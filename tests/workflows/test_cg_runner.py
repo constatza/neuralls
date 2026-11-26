@@ -20,9 +20,16 @@ import numpy as np
 import pytest
 import torch
 from torchalg.models.result import SolverResult
-from torchalg.preconditioners.base import NonLinearPreconditioner, PreconditionerContext
+from torchalg.placement import PlacementProblem, choose_device
+from torchalg.preconditioners.base import (
+    NonLinearPreconditioner,
+    Placement,
+    PreconditionerContext,
+)
 from torchalg.preconditioners.implementations import (
+    IC0Preconditioner,
     Identity,
+    JacobiPreconditioner,
 )
 
 from neuralls.domain.presentation.methods import (
@@ -275,6 +282,45 @@ def test_solve_system_dispatches_by_preconditioner_compatibility(
     # Each preconditioner solves twice: once timed, once untimed to track the exact energy error.
     assert calls == ["flexible", "flexible", "pcg", "pcg"]
     assert all(result.converged for result in results)
+
+
+@pytest.mark.parametrize(
+    ("preconditioner_type", "kind"),
+    [
+        (JacobiPreconditioner, Placement.DENSE_BOUND),
+        (IC0Preconditioner, Placement.SEQUENTIAL_SWEEP),
+    ],
+    ids=["jacobi", "ic0"],
+)
+def test_solve_system_is_placed_by_torchalg_cost_policy_even_with_a_gpu(
+    monkeypatch: pytest.MonkeyPatch,
+    spd_matrix: Tensor,
+    rhs_vector: Tensor,
+    preconditioner_type: type[JacobiPreconditioner | IC0Preconditioner],
+    kind: Placement,
+) -> None:
+    """A visible GPU does not decide the solve device: torchalg's policy is consulted once per
+    system with the preconditioner's bound, and a small CPU-resident system stays on the CPU."""
+    from neuralls.domain.solver import comparison
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    decisions: list[tuple[PlacementProblem, torch.device]] = []
+
+    def _recording_choose_device(problem: PlacementProblem) -> torch.device:
+        device = choose_device(problem)
+        decisions.append((problem, device))
+        return device
+
+    monkeypatch.setattr(comparison, "choose_device", _recording_choose_device)
+    n = spd_matrix.shape[0]
+
+    result = solve_against_reference(
+        spd_matrix, rhs_vector, preconditioner_type().setup(spd_matrix)
+    )
+
+    assert decisions == [(PlacementProblem(n=n, nnz=n * n, kind=kind), torch.device("cpu"))]
+    assert result.converged
+    assert result.exact_error is not None
 
 
 def test_relative_exact_error_preserves_dtype_and_computes_correctly(

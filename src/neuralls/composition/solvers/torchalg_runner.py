@@ -8,12 +8,12 @@ from numpy.typing import NDArray
 from scipy.sparse import csr_array
 from torchalg import pcg
 from torchalg.monitoring import TraceMode
+from torchalg.placement import choose_device, placement_problem
 from torchalg.utils.validation import validate_matrix
 
 from neuralls.domain.generation.interfaces import SolverTrace
 from neuralls.platform.sparse_io.components import to_components
 from neuralls.platform.sparse_io.torch_convert import TORCH_VALUE_DTYPE, to_torch_csr
-from neuralls.shared.device import resolve_device
 from neuralls.shared.types import SystemMatrix
 
 
@@ -59,8 +59,10 @@ def trace_pcg_block(
     callable computes ``A @ v`` exactly as torchalg's own operator wrapper does, and
     ``x0`` is left unset, so torchalg starts from ``r_0 = b`` without the ``A x_0``
     product; both give the same iterates bit for bit as an explicit zero guess. The
-    operator is placed once on the composition device (CUDA when available) and that
-    device is passed to ``pcg``, so torchalg's size-based placement never applies.
+    block is placed once by torchalg's cost policy (``choose_device`` on the CPU-resident
+    operator: CUDA only where the GPU is expected to beat the CPU), the operator moved
+    there and that device passed to ``pcg``, since torchalg cannot see inside a matvec
+    callable to place it itself.
 
     torchalg never wraps its solve in ``torch.no_grad()``, so the block runs under
     ``inference_mode``: without it every call builds an autograd graph only to discard
@@ -79,8 +81,9 @@ def trace_pcg_block(
     Raises:
         ValueError: If ``A`` is not square or holds a non-finite entry.
     """
-    device = resolve_device()
-    operator = _to_torch_operator(A).to(device)
+    operator = _to_torch_operator(A)
+    device = choose_device(placement_problem(operator, None))
+    operator = operator.to(device)
     validate_matrix(operator)
 
     def matvec(vector: torch.Tensor) -> torch.Tensor:

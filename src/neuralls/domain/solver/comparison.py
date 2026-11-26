@@ -12,6 +12,7 @@ import torch
 from torchalg import flexible_cg, pcg
 from torchalg.models.result import SolverResult
 from torchalg.monitoring import TraceMode
+from torchalg.placement import choose_device, placement_problem
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.domain.solver.error_metrics import (
@@ -69,12 +70,14 @@ def solve_system(
     gets the correct and cheapest algorithm for its own properties, from the same zero
     initial guess.
 
-    The solve runs on ``A``'s device, passed to torchalg explicitly so its size-based placement
-    never moves it: the caller places ``A``, ``b`` and the preconditioner.
+    The solve runs where torchalg's placement puts it (``_solve_device``). ``A``, ``b``, the
+    initial guess, the reference solution and a module preconditioner are moved there once,
+    before the timer starts, so no timed repeat pays a host-to-device copy, and every vector
+    the result compares (``x_sol`` against ``x*``, the true residual) shares that device.
 
     Args:
         A: System matrix tensor.
-        b: Right-hand side vector tensor, on ``A``'s device.
+        b: Right-hand side vector tensor.
         preconditioner: The method's built preconditioner.
         name: Result identifier recorded on the result.
         reference: The reference solution of this system, or why there is none; from
@@ -84,7 +87,11 @@ def solve_system(
     Returns:
         The solve's result; a failed or non-finite solve is a result with ``error`` set.
     """
-    x0 = torch.zeros_like(b, dtype=A.dtype, device=A.device)
+    device = _solve_device(A, preconditioner)
+    A, b = A.to(device), b.to(device)
+    if isinstance(preconditioner, torch.nn.Module):
+        preconditioner.to(device)
+    x0 = torch.zeros_like(b, dtype=A.dtype)
     x0_base = x0.clone()  # the solvers may update x0 in place
     solve = partial(
         _solve_one, A, b, x0, preconditioner,
@@ -93,7 +100,7 @@ def solve_system(
     timed = repeat_timed_outcome(
         lambda: solve(x_exact=None),
         params.timing,
-        device=A.device,
+        device=device,
         fingerprint=lambda solved: solved[1].iterations,
     )
     exact_reference = _outcome_of(reference)
@@ -128,7 +135,7 @@ def solve_system(
             pass
     match reference:
         case ReferenceSolution(x=x_exact):
-            x_ref = x_exact.to(device=A.device, dtype=A.dtype)
+            x_ref = x_exact.to(device=device, dtype=A.dtype)
             exact_error: float | None = relative_exact_error(x_sol, x_ref)
             energy_error = _untimed_energy_error(lambda: solve(x_exact=x_ref))
         case ExactSolutionUnavailable():
@@ -159,6 +166,19 @@ def solve_system(
         solve_time_samples=timed.samples_seconds,
         timing_agreement=timed.agreement,
     )
+
+
+def _solve_device(A: torch.Tensor, preconditioner: Preconditioner) -> torch.device:
+    """The device torchalg's ``solve()`` would pick for ``A`` with no ``device=`` argument.
+
+    Decided here rather than inside the solve because ``x_exact`` and the timer need it first,
+    and because torchalg would otherwise copy a CPU ``A`` to the GPU on every timed repeat.
+    Same rule as torchalg: an accelerator-resident ``A`` stays where it is (a neural method's
+    matrix lives on its model's device), a CPU one goes where the cost policy says.
+    """
+    if A.device.type != "cpu":
+        return A.device
+    return choose_device(placement_problem(A, preconditioner))
 
 
 type PreparedReference = ReferenceSolver | ExactSolutionUnavailable
@@ -347,7 +367,7 @@ def _solve_one(
         m_max: FCG orthogonalization window; unused on the PCG branch — PCG's
             own (unrelated, off-by-default) periodic-reorthogonalization
             ``m_max`` is intentionally left disabled here.
-        x_exact: Reference solution (already on ``A``'s device/dtype), or
+        x_exact: Reference solution (already on the solve device, in ``A``'s dtype), or
             ``None`` if unavailable.
 
     Returns:
@@ -365,7 +385,6 @@ def _solve_one(
                 preconditioner=preconditioner,
                 trace_mode=TraceMode.MINIMAL,
                 x_exact=x_exact,
-                device=A.device,
             )
         case CGAlgorithm.FCG:
             return flexible_cg(
@@ -379,5 +398,4 @@ def _solve_one(
                 m_max=m_max,
                 trace_mode=TraceMode.MINIMAL,
                 x_exact=x_exact,
-                device=A.device,
             )

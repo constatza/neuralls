@@ -406,9 +406,13 @@ estimation. Spectral estimation is an optional standalone analysis concern, not 
 prerequisite for CG: iterative eigensolvers may require thousands of expensive
 preconditioner applications on large or clustered systems and must not block the
 solver-comparison workflow.
-The loaded matrix and right-hand side are moved to the selected solver device once,
-before any preconditioner is constructed, so stateful preconditioners and CG vectors
-share a device without repeated host-to-device transfers.
+A classical method's matrix and right-hand sides stay on the CPU through setup, and
+`domain.solver.comparison.solve_system` moves the system, the reference solution and a
+module preconditioner once per system to the device torchalg's cost-based placement picks
+(`torchalg.placement.choose_device`), before the solve timer starts. A neural method's
+operands are staged on the model device instead (`comparison_run._operand_device`): its
+preconditioner feeds the bound matrix to the model on every apply, and torchalg keeps an
+accelerator-resident solve where it is.
 
 Plot *styling* (color, as opposed to the label text above) is a
 further separate concern, driven by `PreconditionerComparisonEntry.color_key`
@@ -677,9 +681,9 @@ loaded object. Which checkpoints a config needs comes from the
 predictors, neural POD's inference predictor) through the method's
 `CheckpointLoaders` (`checkpoint_store.py`: the predictor adapter, the batch-inference factory
 and the device both load on). `CheckpointLoaders.dlkit(device)` is the only place composition
-builds DLKit loaders; the comparison session resolves the device once (`comparison_batch.py`),
+builds DLKit loaders; the comparison session resolves the model device once (`comparison_batch.py`),
 passes it through `execute_all` to `execute_method_workload`, and every method's loaders, memory
-observer and neural POD prediction use it. A builder never builds a default loader: a
+observer, POD fit and neural POD prediction use it; it decides no classical solve's device. A builder never builds a default loader: a
 checkpoint-backed preconditioner built without loaders raises `MissingCheckpointLoadersError`,
 and a build that loads no checkpoint needs none. A POD basis does not depend on the
 matrix (only the coarse operator `Phi^T (A Phi)` does), so `comparison/_method_fit.py` fits it

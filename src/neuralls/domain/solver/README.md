@@ -15,8 +15,12 @@ implementations are delegated to `torchalg`.
 - representative seconds and every repeat sample are retained separately.
 
 `comparison.solve_system(A, b, preconditioner, *, name, reference, params)` solves one system
-with one method's built preconditioner on `A`'s device, passed to torchalg as `device` so its size-based placement never moves the solve; the caller places the tensors and frees
-device memory between solves. It uses the failure-aware repeat timer, so a solver exception
+with one method's built preconditioner on the device torchalg's placement picks (`_solve_device`: an
+accelerator-resident `A` stays where it is, a CPU one goes where `torchalg.placement.choose_device`
+sends it for its size and the preconditioner's `Placement`, CUDA only where the GPU is expected to
+win). `A`, `b`, the zero guess, the reference solution and a module preconditioner are moved there
+once before the timer starts, so no timed repeat pays a host-to-device copy and every compared
+vector shares one device; the caller frees device memory between solves. It uses the failure-aware repeat timer, so a solver exception
 still yields a measured failed attempt with its representative duration,
 samples, and peak memory rather than an unmeasured zero-cost row. The solver layer never logs:
 every outcome is on the returned `CGComparisonResult`.

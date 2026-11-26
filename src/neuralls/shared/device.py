@@ -383,11 +383,12 @@ def _initial_agreement(policy: TimingRepeatPolicy, *, has_reference: bool) -> Re
 
 
 def resolve_device() -> torch.device:
-    """CUDA when a GPU is visible, else CPU: the one device composition runs on.
+    """CUDA when a GPU is visible, else CPU: the device neural models run on.
 
-    torchalg's own ``choose_device`` picks by problem size and preconditioner, which would
-    move the models, matrices and memory observer to the CPU for small problems on a GPU
-    host; composition keeps one device for the whole run instead.
+    Checkpoints load, models train and infer, POD bases are fitted and comparison workload
+    memory is observed on it. Linear solves never use it: a solve's device is torchalg's
+    cost-based ``choose_device``, since a GPU kernel's fixed launch and sync latency loses to
+    the CPU on small problems and on sequential triangular sweeps.
     """
     return torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 

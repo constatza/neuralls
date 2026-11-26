@@ -257,6 +257,53 @@ def test_one_setup_per_matrix_reuses_exact_state_only_for_sibling_rhs(
     assert states[0] is not states[2]
 
 
+def test_classical_operands_stay_cpu_resident_whatever_the_model_device(
+    monkeypatch: pytest.MonkeyPatch,
+    one_system_bundle: MatrixWorkload,
+    solver_params: SolverParams,
+    neuralls_settings: NeurallsSettings,
+    prepared_method: PreparedMethodFactory,
+    group_datasets: dict[DatasetId, DatasetPresentation],
+    training_runs: MlflowClient,
+) -> None:
+    """The session device is the neural-model device; a classical method's matrix, RHS and
+    preconditioner stay on the CPU so torchalg's placement, not that device, picks the solve's.
+
+    ``meta`` stands in for a GPU model device on this CPU-only test host: staging an operand
+    there would show up as a non-CPU tensor here.
+    """
+    from neuralls.composition.comparison import comparison_run
+
+    devices: list[tuple[torch.device, torch.device]] = []
+
+    def solve(
+        matrix: torch.Tensor, rhs: torch.Tensor, preconditioner: object, *, name: str, **_: object
+    ) -> CGComparisonResult:
+        del preconditioner
+        devices.append((matrix.device, rhs.device))
+        return _solved_result(name)
+
+    monkeypatch.setattr(comparison_run, "solve_system", solve)
+    monkeypatch.setattr(comparison_run, "compute_reference_solution", lambda *a, **k: NO_REFERENCE)
+    method = ResolvedMethod(StandardPreconditionerConfig(type=PreconditionerType.JACOBI))
+
+    workload = comparison_run.execute_method_workload(
+        method,
+        (one_system_bundle,),
+        datasets=group_datasets,
+        notation=NotationPolicy.default(),
+        params=solver_params,
+        settings=neuralls_settings,
+        prepared=prepared_method(str(method.name)),
+        origin=NoFitData(),
+        training_runs=training_runs,
+        device=torch.device("meta"),
+    )
+
+    assert all(isinstance(event.outcome, SetupCompleted) for event in workload.setup_events)
+    assert devices == [(CPU, CPU)]
+
+
 def test_reference_is_factored_once_per_matrix_from_the_stored_matrix(
     monkeypatch: pytest.MonkeyPatch,
     two_matrix_bundles: tuple[MatrixWorkload, MatrixWorkload],

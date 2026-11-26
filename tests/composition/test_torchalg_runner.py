@@ -15,7 +15,10 @@ import torch
 from scipy.sparse import csr_array
 from torchalg import pcg
 from torchalg.monitoring import TraceMode
+from torchalg.placement import PlacementProblem, choose_device
+from torchalg.preconditioners.base import Placement
 
+from neuralls.composition.solvers import torchalg_runner
 from neuralls.composition.solvers.torchalg_runner import trace_pcg_block
 
 _STEPS = 6
@@ -41,6 +44,42 @@ def test_trace_pcg_block_disables_grad_tracking(
     trace_pcg_block(matrix, rhs, maxiter=5, rtol=1e-6, atol=1e-12)
 
     assert grad_enabled_during_solve == [False]
+
+
+@pytest.mark.parametrize("as_csr", [False, True], ids=["dense", "csr"])
+def test_block_is_placed_once_by_torchalg_cost_policy_even_with_a_gpu(
+    tracing_matrix: np.ndarray,
+    tracing_rhs: np.ndarray,
+    as_csr: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A visible GPU no longer forces the block onto CUDA: torchalg's policy decides, once.
+
+    The block is small, so the policy keeps it on the CPU.
+    """
+    matrix = csr_array(tracing_matrix) if as_csr else tracing_matrix
+    n = tracing_matrix.shape[0]
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    decisions: list[tuple[PlacementProblem, torch.device]] = []
+
+    def _recording_choose_device(problem: PlacementProblem) -> torch.device:
+        device = choose_device(problem)
+        decisions.append((problem, device))
+        return device
+
+    monkeypatch.setattr(torchalg_runner, "choose_device", _recording_choose_device)
+
+    traces = trace_pcg_block(
+        matrix, tracing_rhs, maxiter=_STEPS, rtol=_UNREACHABLE, atol=_UNREACHABLE
+    )
+
+    expected = (
+        PlacementProblem(n=n, nnz=csr_array(tracing_matrix).nnz, kind=Placement.SPMV_BOUND)
+        if as_csr
+        else PlacementProblem(n=n, nnz=n * n, kind=Placement.DENSE_BOUND)
+    )
+    assert decisions == [(expected, torch.device("cpu"))]
+    assert len(traces) == len(tracing_rhs)
 
 
 @pytest.mark.parametrize("as_csr", [False, True], ids=["dense", "csr"])

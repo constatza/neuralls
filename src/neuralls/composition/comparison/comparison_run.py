@@ -89,6 +89,8 @@ from neuralls.shared.digest import canonical_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import DatasetId, PreconditionerName, SetupEventId, SystemId
 
+_CPU = torch.device("cpu")
+
 
 def _breakdown_result(name: str, *, rhs: torch.Tensor, error: str) -> CGComparisonResult:
     """Stand-in result for a preconditioner that failed to build (e.g. IC(0) breakdown).
@@ -154,7 +156,10 @@ class _MethodRun:
         fit: What the method fitted once before its timed setups; a failed fit fails every
             matrix's setup with its error.
         params: Solver and timing parameters.
-        device: Device the matrices and solves live on.
+        device: The neural-model device: checkpoints load, POD bases are fitted and workload
+            memory is observed there, and a neural method's operands live there too
+            (`_operand_device`). Every other method's operands stay on the CPU, so torchalg's
+            placement in `solve_system` picks the device its solves run on.
         offline_cost: One-off generation and fit cost attached to every result.
         observer: Tracks the workload's peak memory across setup and solves.
         method_text: The method as its log lines name it.
@@ -293,7 +298,7 @@ def _solve_bundle(
     if isinstance(factored, ExactSolutionUnavailable):
         logger.warning("Exact-error metrics skipped for {}: {}", where, factored.reason)
     for member in bundle.members:
-        rhs = torch.as_tensor(member.rhs).to(device=run.device, dtype=matrix.dtype)
+        rhs = torch.as_tensor(member.rhs).to(device=matrix.device, dtype=matrix.dtype)
         reference = _reference_for(factored, rhs, run, f"{where}, RHS {member.tag.rhs_ordinal}")
         result = solve_system(
             matrix,
@@ -382,7 +387,7 @@ def _execute_on_device(
     timed_setup = repeat_timed_outcome(
         lambda: _build_scheduled_and_bind(run.service, matrix, setup_config, staged_inputs),
         run.params.timing,
-        device=run.device,
+        device=matrix.device,
         fingerprint=lambda built: setup_fingerprint(built, PreconditionerName(method.name), bundle),
     )
     run.observer.observe_operation(timed_setup.peak_memory_bytes)
@@ -411,6 +416,20 @@ def _execute_on_device(
     return _solve_bundle(run, bundle, matrix, timed_setup.value, setup_event, dataset_text)
 
 
+def _operand_device(run: _MethodRun) -> torch.device:
+    """Where a method's matrix and right-hand sides are staged before its setup.
+
+    A neural preconditioner binds the matrix as a model input and feeds it to the model on
+    every apply, so its operands stay on the model device (torchalg then keeps an
+    accelerator-resident solve there); staged on the CPU, each apply would copy the dense
+    matrix to the model. Every other method's operands stay on the CPU, where torchalg's
+    cost-based placement decides the solve device.
+    """
+    if run.method.config.type is PreconditionerType.NEURAL:
+        return run.device
+    return _CPU
+
+
 def _execute_matrix_bundle(
     run: _MethodRun, bundle: MatrixWorkload, dataset_text: str
 ) -> MatrixBundleResult:
@@ -433,7 +452,7 @@ def _execute_matrix_bundle(
         case NoMethodFit() | FittedPOD():
             pass
     try:
-        matrix = bundle.matrix.to(run.device)
+        matrix = bundle.matrix.to(_operand_device(run))
         # TODO(investigate): neural methods get a dense matrix for setup *and* solve. The
         # predictor needs dense input, but PCG's own `A @ p` does not have to be dense.
         # Until settled: neural solve-only time includes an O(n^2) matvec where classical
