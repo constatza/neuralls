@@ -619,7 +619,7 @@ cross-format rewrites remain blocked by the manifest guard before persistence.
 Dataset storage is split by responsibility:
 - `storage/manifest.py`: typed dataset manifest dataclasses and JSON serialization
 - `storage/generation_formats.py`: the manifest vocabulary the streamed writers share. Manifest
-  assembly is `build_dense_manifest(...)`, which takes array shapes and the run's `DatasetScaling` (scaling, matrix norm, one `alpha` per matrix sample id). `dataset_readers.try_read_matrix_scaling(path, matrix_row)` maps the stored row to its `MatrixSampleId` through `matrix_sample_index` and returns that matrix's `PersistedMatrixScaling`; a dataset without `matrix_sample_index` raises `MissingMatrixSampleIndexError` (the canonical triplet reader likewise), so a row is never read as an id. `dataset_readers.matrix_row` finds a row's stored matrix copy from the copy count and `matrix_sample_index`, never from a layout flag: one copy per row is read at the row, one copy shared by rows bound to one id at 0, and any other combination raises `InconsistentMatrixStorageError` (stored copies, rows, distinct ids) instead of reading a wrong matrix. `read_dataset_manifest` reports an undecodable `scaling` or `provenance` block (a manifest from before system scaling) as `InvalidDatasetManifestError(dataset_dir, field)`, a `ValueError`, so reuse checks treat the dataset as stale and `--force` regenerates it.
+  assembly is `build_dense_manifest(...)`, which takes array shapes and the run's `DatasetScaling` (scaling, matrix norm, one `alpha` per matrix sample id). `dataset_readers.try_read_matrix_scaling(path, row)` maps the dataset row to its `MatrixSampleId` through `matrix_sample_index` and returns that matrix's `PersistedMatrixScaling`; a dataset without `matrix_sample_index` raises `MissingMatrixSampleIndexError` (the canonical triplet reader likewise), so a row is never read as an id. `dataset_readers.matrix_row` finds a row's stored matrix copy from the copy count and `matrix_sample_index`, never from a layout flag: one copy per row is read at the row, one copy per distinct matrix id at the id's rank in the order the rows first reference the ids (a single-matrix dataset at 0), and any other count raises `InconsistentMatrixStorageError` (stored copies, rows, distinct ids) instead of reading a wrong matrix. `dataset_readers.load_row_matrix(dataset_dir, row)` reads a row's matrix through it. `read_dataset_manifest` reports an undecodable `scaling` or `provenance` block (a manifest from before system scaling) as `InvalidDatasetManifestError(dataset_dir, field)`, a `ValueError`, so reuse checks treat the dataset as stale and `--force` regenerates it.
   The per-format differences are carried by a `ManifestLocations` DTO (one `ArtifactLocation(path,
   key)` per artifact), and `zarr`/`hdf5` read the physical matrix shape back from the written
   container. No generation writer buffers samples here. `npy` is not a generation format; the
@@ -669,9 +669,9 @@ from `dataset_shape.py` — `classify_dataset` (single vs multi matrix, from the
 unique ids in `matrix_sample_index`), `load_held_out_fold` (the pinned
 `split.json` test rows grouped by the matrix id each is bound to) and
 `system_dimension` (the system order, from the manifest's RHS shape). A matrix
-id is the sample id the generator bound rows to; the physical row passed to
-`load_system_arrays`/`load_matrix_sparse_sample` is a different number, and the
-planner hands readers the row. Platform itself performs no leakage inference
+id is the sample id the generator bound rows to, a different number from the
+dataset row; the planner hands `load_system_arrays` the dataset row, and the
+readers find its stored matrix copy through `matrix_row`. Platform itself performs no leakage inference
 and has no notion of a test position. Dataset-backed `rhs_source` entries
 resolve a canonical manifest-backed triplet for the one planned row;
 `raw_rhs` sources point at concrete RHS vector files; `raw_lhs` sources point

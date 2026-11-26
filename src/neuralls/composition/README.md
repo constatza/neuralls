@@ -119,7 +119,16 @@ the supported generation formats (`npy` datasets stay readable).
 - `generation/csr_streaming.py` writes CSR datasets. The dense arrays (rhs, solutions, row kind,
   matrix sample index, parameters) use the same `SampleWriter`; the CSR matrix goes through
   `open_csr_matrix_stream` at the manifest's matrix address (`dataset.zarr/matrix` or the
-  `matrix` group of `dataset.h5`).
+  `matrix` group of `dataset.h5`). `[output].matrix_replication` sets the stored copies:
+  `one_per_binding` (the default) writes each distinct matrix id once, at the first batch
+  that references it, sized up front from `BatchStream.matrix_sample_ids`;
+  `duplicate_per_sample` writes one copy per row. A single source matrix is stored once
+  under either. The readers find a row's copy from the stored count and
+  `matrix_sample_index` (`platform/storage/README.md`), so both layouts read back the same
+  matrix for every row. The setting is part of the dataset identity, so changing it (or
+  its default) regenerates the dataset. It is CSR only, like `sparsity_pattern`: dense
+  matrices stay one per row, because DLKit's dense matrix feature reads them row-aligned
+  with the RHS.
 - `generation/streamed_write.py` holds what both of the above share: planning the batch
   stream and rejecting an inexact row count (`open_prepared_stream`), closing a
   partially-written store without masking the real error (`release_after_failure`), and
@@ -444,8 +453,10 @@ turns every `[[comparisons]]` and `[[comparison_sweeps]]` entry into concrete
 concrete `ComparisonRegistryEntry` (unique id, derived RHS seed), a
 `MatrixRef(matrix_id, row)`, the `rhs_row` for the `dataset` kind, and the
 matrix's leakage provenance. A *matrix id* is the sample id the generator bound
-rows to (`matrix_sample_index`); the *row* is the physical storage position
-that matrix and parameter-array readers take. They coincide only by accident, so
+rows to (`matrix_sample_index`); the *row* is the dataset row that matrix and
+parameter-array readers take (a comparison's `matrix_index` is that row, checked
+against the dataset's row count); the matrix readers find the row's stored copy
+through `dataset_readers.matrix_row`. They coincide only by accident, so
 the planner never derives one from the other: it reads the pinned test fold
 (`platform/storage/dataset_shape.py::load_held_out_fold`, matrix id -> held-out
 rows) and takes the matrix's first held-out row.

@@ -377,6 +377,9 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
 - `orchestration.py`: the streamed batch pipeline. `open_batch_stream()` opens the run's
   streams (`_open_streams`), resolves the per-binding allocation (`binding_allocation.py`) and
   plan, then drives `generate_batches()` (see `batch_generator.py`) batch by batch.
+  `BatchStream.matrix_sample_ids` lists the distinct matrix ids the planned rows bind, in
+  the order the rows first reference them; batches follow that binding order, so a writer
+  that stores each id once sizes its matrix store from it before the first batch.
   `_make_strategy_runner()` returns the `StrategyRunner` that produces one strategy's rows for
   one binding, loading each binding's inputs once (`_BindingInputs`, `_load_binding_inputs`).
   Dataset-level norm and scale values are folded in by `ScalarAggregator`. Internal state

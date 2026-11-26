@@ -143,9 +143,10 @@ profile. `config delete NAME` removes a named profile; `default` cannot be
 deleted.
 
 `NEURALLS_GENERATION_WORKERS=<n>` sets the processes that trace the CG trajectories of
-dataset generation (default: one per CPU, `os.process_cpu_count()`). The generated rows do
-not depend on it; on a CPU with two hardware threads per core, the physical core count is
-usually fastest.
+dataset generation (default: one per physical core, `psutil.cpu_count(logical=False)`,
+capped at `os.process_cpu_count()`). The generated rows do not depend on it. A second
+worker per core shares that core's execution units and adds contention rather than
+throughput, so on a 6-core, 12-thread CPU 6 workers generate faster than 12.
 
 `neuralls` does **not** auto-discover `.env`, `.env.local`, or a repo root.
 There is no hidden cwd-based configuration search.

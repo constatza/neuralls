@@ -13,7 +13,11 @@ directories, artifact resolution) stay in `platform/storage/`.
   Indices are int64 and values float64 regardless of the container.
 - `layout.py`: `choose_layout` picks the layout from the sparsity patterns, the
   pack functions flatten samples into member arrays, and `members_for` maps a
-  layout to its member names. Member name constants live here.
+  layout to its member names. Member name constants live here. `convert_once`
+  converts each distinct matrix object of a batch once and reuses the result for its
+  repeats: a generation batch repeats its binding's one matrix object on every row, and
+  the conversion (a copy and an index sort) is deterministic, so no stored byte changes.
+  The pack functions and the stream writer convert through it.
 - `protocol.py`: `SparseLocation`, `SparseSummary`, the `SparseReader` and
   `SparseWriter` protocols, and the streaming pair `SparseStreamWriter` and
   `CsrMemberSink`.
@@ -69,7 +73,8 @@ opens a `SparseStreamWriter` that receives samples batch by batch:
   positions compare equal whatever their index order. Explicitly stored zeros are kept,
   because the shared layout stores them. The pattern is the shape, `indptr` and
   `indices`; values are never compared. The comparison is one pass over the integer
-  arrays and never densifies a matrix. The check runs before a batch's rows are
+  arrays and never densifies a matrix. A matrix object repeated in a batch is
+  canonicalised and checked once. The check runs before a batch's rows are
   written, so a mismatch leaves no partial rows in the staging container.
 - Per-sample members (`shape`, `sample_offsets`, shared `data`) are created at full
   shape and filled by row offset. The ragged `indptr`, `indices` and `data` are
@@ -122,3 +127,10 @@ matrices therefore share one content digest, and a dataset can move between
 containers without changing its identity. The samples are read with `iter_samples`
 and hashed on a few threads (sha256 releases the GIL), with a bounded read-ahead and the
 digests combined in sample order, so the value equals hashing them one by one.
+
+The digest covers the stored samples, not one matrix per row. Which stored sample a row
+reads is fixed by the stored sample count and the `matrix_sample_index` artifact, which
+the digest also hashes (`platform/storage/dataset_readers.py::matrix_row`). A dataset
+stored one matrix per matrix id (`[output].matrix_replication = "one_per_binding"`) and
+the same rows stored one matrix per row therefore digest differently, while a
+single-matrix dataset, stored once under either setting, keeps one digest.
