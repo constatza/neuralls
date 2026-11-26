@@ -33,8 +33,9 @@ from neuralls.platform.storage.comparison import (
     matrix_file_order,
 )
 from neuralls.platform.storage.dataset_readers import (
-    list_available_matrix_indices,
+    read_training_sample_count,
     resolve_canonical_training_triplet,
+    resolve_dataset_artifacts,
     try_read_matrix_scaling,
 )
 from neuralls.platform.storage.dataset_shape import system_dimension
@@ -93,16 +94,19 @@ class ComparisonSourceHandler(Protocol):
     def resolve(self, ctx: ComparisonSourceContext) -> ResolvedComparisonInput: ...
 
 
-def require_stored_matrix_row(matrix_path: Path, matrix_index: int) -> int:
-    """Return `matrix_index` after checking the dataset actually stores that matrix row."""
+def require_dataset_row(matrix_path: Path, matrix_index: int) -> int:
+    """Return `matrix_index` after checking it names a row of the comparison dataset.
+
+    A comparison addresses its matrix by dataset row; the readers find the row's stored
+    copy, whichever `MatrixReplication` the dataset was written with.
+    """
     if not matrix_path.is_dir():
         return matrix_index
-    stored_rows = list_available_matrix_indices(matrix_path)
-    if not stored_rows:
-        raise ValueError(f"No matrix samples are available in comparison dataset '{matrix_path}'.")
-    if matrix_index not in stored_rows:
+    rows = read_training_sample_count(resolve_dataset_artifacts(matrix_path))
+    if not 0 <= matrix_index < rows:
         raise ValueError(
-            f"matrix_index={matrix_index} is not valid for comparison dataset '{matrix_path}'."
+            f"matrix_index={matrix_index} is not a row of comparison dataset '{matrix_path}' "
+            f"({rows} rows)."
         )
     return matrix_index
 
@@ -163,7 +167,7 @@ class GeneratedSourceHandler:
         validate_comparison_matrix_input(spec.matrix_path)
 
     def resolve(self, ctx: ComparisonSourceContext) -> ResolvedComparisonInput:
-        matrix_index = require_stored_matrix_row(ctx.matrix_path, ctx.matrix_index)
+        matrix_index = require_dataset_row(ctx.matrix_path, ctx.matrix_index)
         matrix = _load_matrix(ctx.matrix_path, matrix_index)
         match ctx.rhs_source_kind:
             case ComparisonRhsSourceKind.GAUSSIAN:
@@ -205,7 +209,7 @@ class RawLhsSourceHandler:
         _require_external_vector_fits(spec, source)
 
     def resolve(self, ctx: ComparisonSourceContext) -> ResolvedComparisonInput:
-        matrix_index = require_stored_matrix_row(ctx.matrix_path, ctx.matrix_index)
+        matrix_index = require_dataset_row(ctx.matrix_path, ctx.matrix_index)
         cfg = RawLhsSourceModel.model_validate(
             {"kind": ctx.rhs_source_kind, **(ctx.rhs_source_params or {})}
         )
@@ -250,7 +254,7 @@ class RawRhsSourceHandler:
         _require_external_vector_fits(spec, source)
 
     def resolve(self, ctx: ComparisonSourceContext) -> ResolvedComparisonInput:
-        matrix_index = require_stored_matrix_row(ctx.matrix_path, ctx.matrix_index)
+        matrix_index = require_dataset_row(ctx.matrix_path, ctx.matrix_index)
         cfg = RawRhsSourceModel.model_validate(
             {"kind": ctx.rhs_source_kind, **(ctx.rhs_source_params or {})}
         )

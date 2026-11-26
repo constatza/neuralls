@@ -13,7 +13,7 @@ from neuralls.composition.identity.generation import generation_identity
 from neuralls.domain.identity import StageIdentity
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.shared.constants import SERIAL_GENERATION_WORKERS
-from neuralls.shared.types import MatrixFormat, SparsityPattern
+from neuralls.shared.types import MatrixFormat, MatrixReplication, SparsityPattern
 
 
 def process_config(
@@ -24,6 +24,7 @@ def process_config(
     identity: StageIdentity | None = None,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
+    matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
     generation_workers: int = SERIAL_GENERATION_WORKERS,
 ) -> Path:
     """Process a data config and execute the declared generation plan.
@@ -36,6 +37,7 @@ def process_config(
         identity: Precomputed generation identity; derived from `config` when None.
         matrix_format: Storage format of the system matrices (`[output].matrix_format`).
         sparsity_pattern: Layout of the stored CSR samples (`[output].sparsity_pattern`).
+        matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
         generation_workers: Processes that trace the CG trajectories; the rows do not
             depend on it.
 
@@ -56,6 +58,7 @@ def process_config(
         force=force,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
+        matrix_replication=matrix_replication,
     )
 
     if config.test.solutions_path:

@@ -122,6 +122,19 @@ class SparsityPattern(StrEnum):
     """Each sample keeps its own pattern; accepts any matrices."""
 
 
+class MatrixReplication(StrEnum):
+    """How many copies of each CSR matrix a dataset stores; ``[output].matrix_replication``.
+
+    Readers tell the two apart from the stored copy count and the rows' matrix ids, so
+    either one reads back the same matrix for every row.
+    """
+
+    ONE_PER_BINDING = "one_per_binding"
+    """Each distinct matrix id once, in the order the rows first reference it."""
+    DUPLICATE_PER_SAMPLE = "duplicate_per_sample"
+    """One copy per row (one copy in all when the source holds a single matrix)."""
+
+
 SystemMatrix = np.ndarray | csr_array
 """A system matrix in either supported format: dense ndarray or CSR."""
 

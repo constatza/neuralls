@@ -20,7 +20,7 @@ from neuralls.composition.generation.dataset_builder import build_dataset
 from neuralls.domain.generation.plan import GenerationPlan, StrategySpec
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec
 from neuralls.shared.constants import DEFAULT_RANDOM_SEED
-from neuralls.shared.types import MatrixFormat, SparsityPattern
+from neuralls.shared.types import MatrixFormat, MatrixReplication, SparsityPattern
 
 
 def _execute_solution_archive(
@@ -31,6 +31,7 @@ def _execute_solution_archive(
     force: bool = False,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
+    matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
 ) -> Path:
     """Execute a solution-archive-only dataset build.
 
@@ -40,6 +41,7 @@ def _execute_solution_archive(
         generation_cfg: GenerationConfig providing shuffle/seed defaults.
         matrix_format: Storage format of the system matrices.
         sparsity_pattern: Layout of the stored CSR samples (`[output].sparsity_pattern`).
+        matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
 
     Returns:
         Path to the generated dataset directory.
@@ -85,6 +87,7 @@ def _execute_solution_archive(
         identity=context.identity,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
+        matrix_replication=matrix_replication,
     )
     return Path(dataset_path)
 
@@ -100,6 +103,7 @@ def _execute_synthetic_generation(
     force: bool = False,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
+    matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
 ) -> Path:
     """Execute a mixed synthetic + archive dataset build.
 
@@ -113,6 +117,7 @@ def _execute_synthetic_generation(
         matrix: Optional loaded system matrix (required for provide_rhs derivation).
         matrix_format: Storage format of the system matrices.
         sparsity_pattern: Layout of the stored CSR samples (`[output].sparsity_pattern`).
+        matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
 
     Returns:
         Path to the generated dataset directory.
@@ -185,6 +190,7 @@ def _execute_synthetic_generation(
         identity=context.identity,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
+        matrix_replication=matrix_replication,
     )
     return Path(dataset_path)
 
@@ -197,6 +203,7 @@ def _execute_rhs_archive_only(
     force: bool = False,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
+    matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
 ) -> Path:
     """Execute an RHS-archive-only dataset build.
 
@@ -206,6 +213,7 @@ def _execute_rhs_archive_only(
         generation_cfg: GenerationConfig providing global options.
         matrix_format: Storage format of the system matrices.
         sparsity_pattern: Layout of the stored CSR samples (`[output].sparsity_pattern`).
+        matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
 
     Returns:
         Path to the generated dataset directory.
@@ -242,6 +250,7 @@ def _execute_rhs_archive_only(
         identity=context.identity,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
+        matrix_replication=matrix_replication,
     )
     return Path(dataset_path)
 
@@ -255,6 +264,7 @@ def _execute_plan(
     force: bool = False,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
+    matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
 ) -> Path:
     """Dispatch execution to the appropriate executor based on the generation plan.
 
@@ -267,6 +277,7 @@ def _execute_plan(
             `context.dataset_dir`.
         matrix_format: Storage format of the system matrices.
         sparsity_pattern: Layout of the stored CSR samples (`[output].sparsity_pattern`).
+        matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
 
     Returns:
         Path to the generated dataset directory.
@@ -290,6 +301,7 @@ def _execute_plan(
             force=force,
             matrix_format=matrix_format,
             sparsity_pattern=sparsity_pattern,
+            matrix_replication=matrix_replication,
         )
 
     if has_synthetic_strategies or has_solution_archive:
@@ -303,6 +315,7 @@ def _execute_plan(
             force=force,
             matrix_format=matrix_format,
             sparsity_pattern=sparsity_pattern,
+            matrix_replication=matrix_replication,
         )
 
     if rhs_archive_strategy is None:
@@ -315,4 +328,5 @@ def _execute_plan(
         force=force,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
+        matrix_replication=matrix_replication,
     )

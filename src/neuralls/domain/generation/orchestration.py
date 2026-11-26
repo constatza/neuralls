@@ -418,6 +418,8 @@ class BatchStream:
         plan: Row budget of the run. Its total is the row count the writer must reach, and
             it is only defined when the plan is exact.
         single_matrix: True when every row shares one matrix (broadcast layout).
+        matrix_sample_ids: Distinct matrix sample ids the planned rows bind, in the order
+            the rows first reference them.
         batches: Batches in binding order, then strategy order. Consuming them also
             observes each binding's scalars into ``scale``, so ``scale`` is complete
             once the iterator is exhausted.
@@ -428,6 +430,7 @@ class BatchStream:
 
     plan: BatchPlan
     single_matrix: bool
+    matrix_sample_ids: tuple[int, ...]
     batches: Iterator[SampleBatch]
     matrix_for: Callable[[int], SystemMatrix]
     scale: ScalarAggregator
@@ -517,6 +520,13 @@ def open_batch_stream(
     return BatchStream(
         plan=plan,
         single_matrix=streams.single_matrix_mode,
+        # Batches follow the plan's binding order, so this is the rows' first-reference order.
+        matrix_sample_ids=tuple(
+            dict.fromkeys(
+                streams.bindings[binding.binding_index].matrix_sample_id
+                for binding in plan.bindings
+            )
+        ),
         batches=observed_batches(),
         matrix_for=matrix_for,
         scale=scale,

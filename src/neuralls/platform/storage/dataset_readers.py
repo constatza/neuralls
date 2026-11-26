@@ -27,9 +27,6 @@ from neuralls.shared.digest import RowSliceable
 from neuralls.shared.enum_codecs import decode_row_kind_array
 from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId, RowKind
 
-_SHARED_MATRIX_COPIES = 1
-"""Stored matrix copies of a single-matrix dataset: one, shared by every row."""
-
 
 @dataclass(frozen=True, slots=True)
 class ResolvedDatasetArtifact:
@@ -204,9 +201,9 @@ def _select_canonical_row(
 class InconsistentMatrixStorageError(ValueError):
     """A dataset's stored matrix copies do not match its rows' matrix bindings.
 
-    A dataset stores either one matrix copy per row or one copy shared by rows that all bind
-    the same matrix id. Any other combination has no defined copy for a row, and guessing one
-    would silently read the wrong matrix.
+    A dataset stores either one matrix copy per row or one copy per distinct matrix id
+    (`MatrixReplication`). Any other copy count has no defined copy for a row, and guessing
+    one would silently read the wrong matrix.
     """
 
     def __init__(
@@ -218,8 +215,8 @@ class InconsistentMatrixStorageError(ValueError):
         self.matrix_ids = matrix_ids
         super().__init__(
             f"Dataset '{dataset_dir}' stores {stored_copies} matrix copies for {rows} rows "
-            f"bound to {matrix_ids} matrix ids; expected one copy per row, or one copy shared "
-            f"by rows bound to one id. Regenerate it with `{REGENERATE_DATASETS_COMMAND}`."
+            f"bound to {matrix_ids} matrix ids; expected one copy per row, or one copy per "
+            f"matrix id. Regenerate it with `{REGENERATE_DATASETS_COMMAND}`."
         )
 
 
@@ -235,9 +232,11 @@ def matrix_row(
     A matrix id is the sample id the generator bound the row to
     (`matrix_sample_index`); it names a matrix, not a storage position. The storage is
     derived from the stored copy count and the bindings, never from a layout flag: one
-    copy per row puts each row's matrix at the row itself, and one copy shared by rows
-    that all bind one id puts it at 0. This is the only place an id is turned into a
-    storage index.
+    copy per row puts each row's matrix at the row itself, and one copy per distinct id
+    (`MatrixReplication.ONE_PER_BINDING`, and every single-matrix dataset) stores the ids in
+    the order the rows first reference them. The two can only coincide when every row binds
+    its own id, and then both put row ``i`` at ``i``, so no dataset is ambiguous. This is the
+    only place an id is turned into a storage index.
 
     Args:
         matrix: The dataset's resolved matrix artifact.
@@ -252,12 +251,13 @@ def matrix_row(
     rows = bindings.shape[0]
     if stored == rows:
         return row_index
-    matrix_ids = np.unique(bindings).size
-    if stored == _SHARED_MATRIX_COPIES and matrix_ids == 1:
-        return 0
-    raise InconsistentMatrixStorageError(
-        dataset_dir, stored_copies=stored, rows=rows, matrix_ids=matrix_ids
-    )
+    ids, first_rows = np.unique(bindings, return_index=True)
+    if stored != ids.size:
+        raise InconsistentMatrixStorageError(
+            dataset_dir, stored_copies=stored, rows=rows, matrix_ids=ids.size
+        )
+    stored_ids = bindings[np.sort(first_rows)]
+    return int(np.flatnonzero(stored_ids == bindings[row_index])[0])
 
 
 class MissingMatrixSampleIndexError(ValueError):
@@ -330,10 +330,7 @@ def resolve_canonical_training_triplet(
     )
     bindings = _matrix_bindings(artifacts, dataset_dir)
     matrix_id = _matrix_sample_id(bindings, row_index, dataset_dir)
-    matrix = load_matrix_sparse_sample(
-        dataset_dir,
-        matrix_row(artifacts.matrix, bindings, row_index=row_index, dataset_dir=dataset_dir),
-    )
+    matrix = _row_matrix(artifacts, bindings, row_index, dataset_dir)
     rhs = _load_sample(artifacts.rhs, row_index).reshape(-1)
     lhs = _load_sample(artifacts.solutions, row_index).reshape(-1)
     # STANDARD rows are genuine Ax=b pairs; CG_INTERNAL rows are CG
@@ -353,13 +350,12 @@ def resolve_canonical_training_triplet(
     )
 
 
-def try_read_matrix_scaling(path: str | Path, matrix_row: int) -> PersistedMatrixScaling | None:
-    """Return the persisted scaling of one stored matrix iff `path` is a dataset dir.
+def try_read_matrix_scaling(path: str | Path, row: int) -> PersistedMatrixScaling | None:
+    """Return the persisted scaling of one row's matrix iff `path` is a dataset dir.
 
     Args:
         path: Candidate dataset directory or raw file path.
-        matrix_row: Physical storage row of the matrix; its matrix id is read from the
-            dataset's `matrix_sample_index`.
+        row: Dataset row; its matrix id is read from the dataset's `matrix_sample_index`.
 
     Returns:
         The dataset's scaling with that matrix's scale factor, or `None` when `path`
@@ -373,7 +369,7 @@ def try_read_matrix_scaling(path: str | Path, matrix_row: int) -> PersistedMatri
         return None
     artifacts = resolve_dataset_artifacts(candidate)
     return artifacts.scaling.for_matrix(
-        _matrix_sample_id(_matrix_bindings(artifacts, candidate), matrix_row, candidate)
+        _matrix_sample_id(_matrix_bindings(artifacts, candidate), row, candidate)
     )
 
 
@@ -510,6 +506,35 @@ def load_matrix_sparse_sample(dataset_dir: str | Path, sample_index: int) -> csr
     return csr_array(_load_sample(artifact, sample_index))
 
 
+def _row_matrix(
+    artifacts: DatasetArtifacts, bindings: np.ndarray, row: int, dataset_dir: str | Path
+) -> csr_array:
+    stored = matrix_row(artifacts.matrix, bindings, row_index=row, dataset_dir=dataset_dir)
+    if artifacts.matrix.matrix_format is MatrixFormat.CSR:
+        return _read_csr_sample(artifacts.matrix, stored)
+    return csr_array(_load_sample(artifacts.matrix, stored))
+
+
+def load_row_matrix(dataset_dir: str | Path, row: int) -> csr_array:
+    """Load the matrix of one dataset row as a ``csr_array``, whatever the matrix storage.
+
+    Args:
+        dataset_dir: Dataset directory containing ``manifest.json``.
+        row: Dataset row; its stored copy is found by ``matrix_row``.
+
+    Raises:
+        MissingMatrixSampleIndexError: If the dataset stores no ``matrix_sample_index``.
+        IndexError: If the row is outside the dataset.
+    """
+    artifacts = resolve_dataset_artifacts(dataset_dir)
+    bindings = _matrix_bindings(artifacts, dataset_dir)
+    if not 0 <= row < bindings.shape[0]:
+        raise IndexError(
+            f"row={row} out of range for {dataset_dir} (available rows: 0..{bindings.shape[0] - 1})."
+        )
+    return _row_matrix(artifacts, bindings, row, dataset_dir)
+
+
 def load_matrix_dense_sample(dataset_dir: str | Path, sample_index: int = 0) -> np.ndarray:
     """Load one dense matrix sample from a manifest-driven dataset directory.
 
@@ -565,16 +590,6 @@ def load_matrix_sample_index(dataset_dir: str | Path) -> np.ndarray:
             f"Dataset '{dataset_dir}' does not expose matrix_sample_index metadata. Regenerate it first."
         )
     return _load_resolved_native(artifact).astype(np.int64, copy=False).reshape(-1)
-
-
-def list_available_matrix_indices(dataset_dir: str | Path) -> tuple[int, ...]:
-    """List valid physical matrix indices for a dataset."""
-    matrix = resolve_dataset_artifacts(dataset_dir).matrix
-    if matrix.n_matrix_samples is not None:
-        return tuple(range(int(matrix.n_matrix_samples)))
-    if matrix.shape:
-        return tuple(range(int(matrix.shape[0])))
-    return ()
 
 
 def load_standard_row_indices(

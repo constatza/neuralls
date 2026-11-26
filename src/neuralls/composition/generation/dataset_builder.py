@@ -33,7 +33,7 @@ from neuralls.platform.storage.manifest_io import (
 )
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SERIAL_GENERATION_WORKERS
 from neuralls.shared.device import ResourceUsage, track_resource_usage
-from neuralls.shared.types import DatasetFormat, MatrixFormat, SparsityPattern
+from neuralls.shared.types import DatasetFormat, MatrixFormat, MatrixReplication, SparsityPattern
 
 _GENERATION_DEVICE = torch.device("cpu")
 
@@ -159,17 +159,24 @@ def is_dataset_reusable(dataset_dir: Path, identity: StageIdentity) -> bool:
 
 
 def _streamed_writer_for(
-    matrix_format: MatrixFormat, sparsity_pattern: SparsityPattern
+    matrix_format: MatrixFormat,
+    sparsity_pattern: SparsityPattern,
+    matrix_replication: MatrixReplication,
 ) -> StreamedWriter:
     """The streamed writer for a matrix format.
 
-    The sparsity pattern only applies to CSR; the dense writer takes no layout argument.
+    The sparsity pattern and the matrix replication only apply to CSR; the dense writer
+    takes no layout argument.
     """
     match matrix_format:
         case MatrixFormat.DENSE:
             return write_dense_streamed
         case MatrixFormat.CSR:
-            return partial(write_csr_streamed, sparsity_pattern=sparsity_pattern)
+            return partial(
+                write_csr_streamed,
+                sparsity_pattern=sparsity_pattern,
+                matrix_replication=matrix_replication,
+            )
 
 
 def _with_default_solvers(spec: DatasetSpec, solver: TracingSolverCallable) -> DatasetSpec:
@@ -196,6 +203,7 @@ def build_dataset(
     identity: StageIdentity | None = None,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
+    matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
     generation_workers: int = SERIAL_GENERATION_WORKERS,
 ) -> str:
     """Build a persisted dataset by streaming batches from the generator to storage.
@@ -217,6 +225,8 @@ def build_dataset(
         identity: Generation identity used for reuse and stamped into the manifest.
         matrix_format: Storage format of the system matrices (``[output].matrix_format``).
         sparsity_pattern: Stored CSR layout (``[output].sparsity_pattern``); CSR only.
+        matrix_replication: Stored CSR matrix copies (``[output].matrix_replication``);
+            CSR only.
         source_provenance: Scientific description of the source problem. The manifest records
             it with every generation strategy's parameters, seed and realized row count.
         generation_workers: Processes that trace the CG trajectories; the rows do not
@@ -237,7 +247,7 @@ def build_dataset(
     if not force and identity is not None and is_dataset_reusable(dataset_path, identity):
         logger.info(f"Dataset already exists at '{dataset_dir}'; skipping regeneration.")
         return dataset_dir
-    streamed_writer = _streamed_writer_for(matrix_format, sparsity_pattern)
+    streamed_writer = _streamed_writer_for(matrix_format, sparsity_pattern, matrix_replication)
     # Generation stays on the CPU: numpy/scipy sampling, and the residual PCG
     # runs on CPU tensors (composition/solvers/torchalg_runner.py), so the
     # measurement must not report CUDA memory for work that never reaches it. The peak

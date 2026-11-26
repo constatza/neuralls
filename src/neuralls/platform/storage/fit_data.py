@@ -11,10 +11,8 @@ from scipy.sparse import csr_array
 from neuralls.platform.storage.dataset_readers import (
     load_dense_training_arrays,
     load_matrix_sample_index,
-    load_matrix_sparse_sample,
     load_parameter_arrays,
-    matrix_row,
-    resolve_dataset_artifacts,
+    load_row_matrix,
 )
 
 
@@ -32,7 +30,4 @@ class FsFitDataLoader:
         return load_matrix_sample_index(dataset_dir)
 
     def scaled_matrix(self, dataset_dir: Path, row: int, matrix_id: int) -> csr_array:
-        artifact = resolve_dataset_artifacts(dataset_dir).matrix
-        bindings = load_matrix_sample_index(dataset_dir)
-        physical = matrix_row(artifact, bindings, row_index=row, dataset_dir=dataset_dir)
-        return load_matrix_sparse_sample(dataset_dir, physical)
+        return load_row_matrix(dataset_dir, row)

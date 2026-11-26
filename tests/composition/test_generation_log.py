@@ -60,6 +60,7 @@ def capped_stream(noticed_batch: SampleBatch) -> BatchStream:
     return BatchStream(
         plan=BatchPlan(bindings=()),
         single_matrix=True,
+        matrix_sample_ids=(0,),
         batches=iter((noticed_batch.slice(0, 2), noticed_batch.slice(2, 4))),
         matrix_for=lambda sample_id: np.eye(3),
         scale=ScalarAggregator(),

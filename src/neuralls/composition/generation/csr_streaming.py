@@ -8,7 +8,6 @@ that is renamed to the dataset directory only after the manifest is written.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 
 from scipy.sparse import csr_array
@@ -20,7 +19,6 @@ from neuralls.composition.generation.streamed_write import (
     open_prepared_stream,
     release_after_failure,
 )
-from neuralls.domain.generation.batch import SampleBatch
 from neuralls.domain.generation.orchestration import BatchStream
 from neuralls.domain.generation.sample_writer import SampleWriter, StrategyRowCount
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
@@ -35,12 +33,10 @@ from neuralls.shared.types import (
     DatasetFormat,
     LayoutType,
     MatrixFormat,
+    MatrixReplication,
     SparsityPattern,
     SystemMatrix,
 )
-
-_ONE_SAMPLE: int = 1
-"""Stored CSR samples for a single shared matrix: every row reuses the one stored matrix."""
 
 
 def write_csr_streamed(
@@ -50,6 +46,7 @@ def write_csr_streamed(
     dataset_format: DatasetFormat,
     *,
     sparsity_pattern: SparsityPattern,
+    matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
 ) -> tuple[StrategyRowCount, ...]:
     """Generate a CSR dataset batch by batch and commit it to ``dataset_dir``.
 
@@ -64,6 +61,9 @@ def write_csr_streamed(
         sparsity_pattern: ``[output].sparsity_pattern``. ``shared`` stores one pattern and
             raises if a matrix's pattern differs from the first; ``ragged`` stores each
             matrix's own pattern.
+        matrix_replication: ``[output].matrix_replication``. ``one_per_binding`` stores each
+            distinct matrix id once, in the order the rows first reference it;
+            ``duplicate_per_sample`` stores one copy per row.
 
     Returns:
         Rows each strategy wrote, as recorded by the sample writer.
@@ -74,7 +74,9 @@ def write_csr_streamed(
     """
     return commit_with_rows(
         dataset_dir,
-        lambda staging: _write_into(source, spec, staging, dataset_format, sparsity_pattern),
+        lambda staging: _write_into(
+            source, spec, staging, dataset_format, sparsity_pattern, matrix_replication
+        ),
     )
 
 
@@ -84,14 +86,16 @@ def _write_into(
     staging_dir: Path,
     dataset_format: DatasetFormat,
     sparsity_pattern: SparsityPattern,
+    matrix_replication: MatrixReplication,
 ) -> tuple[StrategyRowCount, ...]:
     stream = open_prepared_stream(source, spec, matrix_format=MatrixFormat.CSR)
+    per_row = _stores_one_matrix_per_row(stream, matrix_replication)
     store = open_dense_array_store(staging_dir, dataset_format)
     try:
         csr_writer = open_csr_matrix_stream(
             dataset_format,
             csr_matrix_container(staging_dir, dataset_format),
-            planned_samples=_planned_matrix_samples(stream),
+            planned_samples=stream.plan.total_rows if per_row else len(stream.matrix_sample_ids),
             layout=_layout_for(sparsity_pattern),
         )
     except BaseException:
@@ -104,7 +108,7 @@ def _write_into(
             matrix_for=None,
             single_matrix=stream.single_matrix,
         )
-        _write_batches(stream, writer, csr_writer)
+        _write_batches(stream, writer, csr_writer, per_row=per_row)
         artifacts = writer.finalize()
         summary = csr_writer.close()
     except BaseException:
@@ -125,28 +129,35 @@ def _write_batches(
     stream: BatchStream,
     writer: SampleWriter,
     csr_writer: SparseStreamWriter,
+    *,
+    per_row: bool,
 ) -> None:
     """Feed each batch to the dense writer and its matrix samples to the CSR stream.
 
-    A single shared matrix is written once, at the first batch. Otherwise the stored
-    samples are one per row, in generation order, which is what the buffered path stores.
+    Per row, the stored samples are the rows' matrices in generation order. Otherwise each
+    matrix id is written once, at the first batch that references it, so the stored order is
+    the order the rows first reference the ids, which is how the readers find a row's matrix.
     """
-    matrix_written = False
+    written: set[int] = set()
     for batch in logged_batches(stream):
         if not len(batch):
             continue
         writer.write_batch(batch)
-        if not stream.single_matrix:
-            csr_writer.write_batch(_csr_rows(stream, batch))
+        if per_row:
+            csr_writer.write_batch(
+                [_csr_sample(stream, int(sample_id)) for sample_id in batch.matrix_sample_index]
+            )
             continue
-        if matrix_written:
-            continue
-        matrix_written = True
-        csr_writer.write_batch([_csr_sample(stream, int(batch.matrix_sample_index[0]))])
-
-
-def _csr_rows(stream: BatchStream, batch: SampleBatch) -> Sequence[csr_array]:
-    return [_csr_sample(stream, int(sample_id)) for sample_id in batch.matrix_sample_index]
+        new_ids = [
+            sample_id
+            for sample_id in dict.fromkeys(
+                int(sample_id) for sample_id in batch.matrix_sample_index
+            )
+            if sample_id not in written
+        ]
+        if new_ids:
+            written.update(new_ids)
+            csr_writer.write_batch([_csr_sample(stream, sample_id) for sample_id in new_ids])
 
 
 def _csr_sample(stream: BatchStream, sample_id: int) -> csr_array:
@@ -156,9 +167,13 @@ def _csr_sample(stream: BatchStream, sample_id: int) -> csr_array:
     return matrix
 
 
-def _planned_matrix_samples(stream: BatchStream) -> int:
-    """Stored CSR samples: one for a shared matrix, one per row otherwise."""
-    return _ONE_SAMPLE if stream.single_matrix else stream.plan.total_rows
+def _stores_one_matrix_per_row(stream: BatchStream, replication: MatrixReplication) -> bool:
+    """Whether every row gets its own stored copy; a single source matrix is always stored once."""
+    match replication:
+        case MatrixReplication.ONE_PER_BINDING:
+            return False
+        case MatrixReplication.DUPLICATE_PER_SAMPLE:
+            return not stream.single_matrix
 
 
 def _layout_for(sparsity_pattern: SparsityPattern) -> LayoutType:

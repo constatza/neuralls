@@ -10,7 +10,7 @@ from scipy.sparse import csr_array
 
 from neuralls.shared.types import MatrixFormat, SystemMatrix
 
-from .dataset_readers import load_matrix_sparse_sample
+from .dataset_readers import load_row_matrix
 from .datasets import (
     load_dataset_manifest,
     load_dense_training_arrays,
@@ -109,11 +109,15 @@ together with that function so earlier results are not reused."""
 
 
 def load_comparison_matrix(matrix_path: Path, matrix_index: int = 0) -> csr_array:
-    """Load one comparison matrix as CSR (`COMPARISON_MATRIX_FORMAT`), keeping sparse storage."""
+    """Load one comparison matrix as CSR (`COMPARISON_MATRIX_FORMAT`), keeping sparse storage.
+
+    For a dataset directory `matrix_index` is the dataset row whose matrix is wanted; a
+    standalone matrix file holds one matrix and ignores it.
+    """
     path = Path(matrix_path)
     if path.is_dir():
         load_dataset_manifest(path)
-        return load_matrix_sparse_sample(path, matrix_index)
+        return load_row_matrix(path, matrix_index)
     return csr_array(_load_array_file(path))
 
 

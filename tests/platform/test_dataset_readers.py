@@ -70,6 +70,9 @@ def _matrix_artifact(stored_copies: int) -> ResolvedDatasetArtifact:
     [
         pytest.param(1, [7, 7, 7, 7, 7], 0, id="one-copy-shared-by-one-id"),
         pytest.param(5, [0, 1, 2, 3, 4], 3, id="one-copy-per-row"),
+        pytest.param(5, [4, 4, 9, 9, 2], 3, id="one-copy-per-row-of-shared-ids"),
+        pytest.param(3, [5, 5, 9, 2, 5], 2, id="one-copy-per-id-in-first-row-order"),
+        pytest.param(3, [5, 5, 9, 5, 2], 0, id="one-copy-per-id-revisited-id"),
     ],
 )
 def test_matrix_row_maps_a_dataset_row_to_its_stored_copy(
@@ -90,6 +93,7 @@ def test_matrix_row_maps_a_dataset_row_to_its_stored_copy(
     [
         pytest.param(1, [0, 0, 1, 1, 1], 2, id="one-copy-for-two-ids"),
         pytest.param(3, [0, 1, 2, 3, 4], 5, id="fewer-copies-than-rows"),
+        pytest.param(2, [5, 5, 9, 2, 5], 3, id="fewer-copies-than-ids"),
     ],
 )
 def test_matrix_row_refuses_copies_that_match_no_storage(

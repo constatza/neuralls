@@ -34,7 +34,13 @@ from neuralls.shared.constants import (
 from neuralls.shared.digest import Cosmetic
 from neuralls.shared.scientific_description.models import ValidatedLabel
 from neuralls.shared.system_scaling import GershgorinScaling, SystemScaling
-from neuralls.shared.types import DatasetFormat, EigenvectorSelection, MatrixFormat, SparsityPattern
+from neuralls.shared.types import (
+    DatasetFormat,
+    EigenvectorSelection,
+    MatrixFormat,
+    MatrixReplication,
+    SparsityPattern,
+)
 
 
 class SourceConfig(BaseModel):
@@ -401,9 +407,16 @@ class OutputConfig(BaseModel):
             "layout, so it is part of the dataset digest."
         ),
     )
-    matrix_replication: Literal["duplicate_per_sample"] = Field(
-        default="duplicate_per_sample",
-        description="Matrix replication policy",
+    matrix_replication: MatrixReplication = Field(
+        default=MatrixReplication.ONE_PER_BINDING,
+        description=(
+            "Stored CSR matrix copies ('one_per_binding' or 'duplicate_per_sample'). "
+            "'one_per_binding' stores each distinct matrix id once and the rows reference it "
+            "through matrix_sample_index; 'duplicate_per_sample' stores one copy per row. CSR "
+            "only, like sparsity_pattern: dense matrices stay one per row, because DLKit's dense "
+            "matrix feature reads them row-aligned with the RHS. Not Cosmetic: it changes the "
+            "stored matrices, so it is part of the dataset identity."
+        ),
     )
     # TODO: float32 unsupported at the generation level: the dtype is pinned to
     # "float64" here and in `domain/generation/sample_writer.py` (`FLOAT_DTYPE`) and the
