@@ -42,26 +42,24 @@ class _SolverCallRecorder:
 
     calls: list[dict[str, Any]] = field(default_factory=list)
 
-    def maxiters(self) -> list[int]:
-        """The `maxiter` recorded on each call, in call order."""
-        return [call["maxiter"] for call in self.calls]
+    def iterations(self) -> list[int]:
+        """The `iterations` recorded on each call, in call order."""
+        return [call["iterations"] for call in self.calls]
 
 
 @pytest.fixture
 def spy_solver(
     residual_solver: TracingSolverCallable,
 ) -> tuple[TracingSolverCallable, _SolverCallRecorder]:
-    """Wrap `residual_solver`, recording each call's kwargs (notably `maxiter`).
+    """Wrap `residual_solver`, recording each call's kwargs (`iterations`).
 
     Used to verify the CPU-waste guarantee directly — that a strategy never
-    calls the solver with `maxiter` greater than `StepWindow.stop`.
+    calls the solver with `iterations` greater than `StepWindow.stop`.
     """
     recorder = _SolverCallRecorder()
 
-    def wrapped(
-        A: SystemMatrix, rhs: NDArray, *, maxiter: int, rtol: float, atol: float
-    ) -> Sequence[SolverTrace]:
-        recorder.calls.append({"maxiter": maxiter, "rtol": rtol, "atol": atol})
-        return residual_solver(A, rhs, maxiter=maxiter, rtol=rtol, atol=atol)
+    def wrapped(A: SystemMatrix, rhs: NDArray, *, iterations: int) -> Sequence[SolverTrace]:
+        recorder.calls.append({"iterations": iterations})
+        return residual_solver(A, rhs, iterations=iterations)
 
     return wrapped, recorder

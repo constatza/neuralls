@@ -79,7 +79,7 @@ class StepWindow:
 
         The upper bound is `None` ("to the actual end of the array"), not
         `stop + 1` — the trajectory is already capped at `stop + 1` rows by
-        construction (the solver/smoother is called with `maxiter=stop`),
+        construction (the solver/smoother is called with `iterations=stop`),
         so this is a no-op when that cap is exactly reached, and correct by
         construction when the trajectory stopped earlier.
         """

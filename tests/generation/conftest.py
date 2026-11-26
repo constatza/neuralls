@@ -57,11 +57,9 @@ def make_trace_solver() -> Callable[[Callable[[int], int]], TracingSolverCallabl
             A: SystemMatrix,
             rhs: NDArray[np.float64],
             *,
-            maxiter: int,
-            rtol: float,
-            atol: float,
+            iterations: int,
         ) -> list[SolverTrace]:
-            del maxiter, rtol, atol
+            del iterations
             return [_trace(A.shape[0]) for _ in rhs]
 
         return _solve

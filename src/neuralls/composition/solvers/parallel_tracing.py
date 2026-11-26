@@ -1,11 +1,17 @@
 """Process-parallel block tracing: the independent CG systems of a block split across workers.
 
-Generation's CG trajectories are short single-RHS torchalg solves whose cost is Python
-dispatch, not arithmetic, so neither torch's intra-op threads nor threads in this process
-speed them up (the GIL serialises the dispatch). Worker processes do. Every system is
-solved by the same ``trace_pcg_block`` code a serial run uses, from the same inputs, so
-the traces are identical bit for bit, whatever the worker count; they are returned in
-row order.
+Each worker traces its contiguous chunk with the same ``trace_pcg_block`` a serial run
+uses, one batched torchalg solve per chunk, and the traces are returned in row order.
+A chunk is a narrower block than the whole, and the batched column dots and block product
+may sum in another order at another width, so the traces equal the serial ones to
+rounding, not bit for bit.
+
+A batched solve issues the same few torch calls per step whatever its width, so Python
+dispatch no longer dominates and splitting a block buys only the arithmetic spread over
+cores, which torch's intra-op threads already give one in-process solve. Each worker also
+receives the pickled matrix and returns its full histories through a pipe. On the 6-core
+reference machine (27-point stencil, n=2940, 10 CG steps, 129 systems) the six-worker pool
+took 93 ms per block against 33 ms for one in-process batched solve with six torch threads.
 """
 
 from __future__ import annotations
@@ -31,12 +37,11 @@ A trace is bitwise independent of the thread count (row-wise CSR products, fixed
 reductions), so this changes speed only."""
 
 MIN_PARALLEL_ROWS: Final = 10
-"""Fewest systems in a block worth sending to the pool; a smaller block is solved in this
-process. Sending a block costs a fixed few milliseconds whatever its chunk count: the matrix
-is pickled to the workers, and each one converts and validates it again before solving. On
-the 6-core reference machine (s3d stand-in, n=2946, 10 CG steps) a block of 8 systems took
-10.2 ms in process against 11.3 ms at best in the pool, and a block of 12 took 16.8 ms
-against 13.0 ms."""
+"""Fewest systems in a block sent to the pool; a smaller block is solved in this process.
+Sending a block costs a fixed few milliseconds whatever its chunk count: the matrix is
+pickled to the workers, and each one converts and validates it again before solving. On
+the 6-core reference machine (27-point stencil, n=2940, 10 CG steps) a block of 12 systems
+took 2.7 ms in process against 9.1 ms in the pool."""
 
 _PRELOAD: Final = ["neuralls.composition.solvers.torchalg_runner"]
 """Imported once by the fork server, so workers fork with torch and torchalg loaded."""
@@ -86,16 +91,14 @@ class ParallelTracingSolver:
         A: SystemMatrix,
         rhs: NDArray[np.float64],
         *,
-        maxiter: int,
-        rtol: float,
-        atol: float,
+        iterations: int,
     ) -> list[SolverTrace]:
         chunks = block_chunks(len(rhs), self._workers)
         if chunks == 1:
-            return trace_pcg_block(A, rhs, maxiter=maxiter, rtol=rtol, atol=atol)
+            return trace_pcg_block(A, rhs, iterations=iterations)
         pool = self._started_pool()
         futures = [
-            pool.submit(trace_pcg_block, A, chunk, maxiter=maxiter, rtol=rtol, atol=atol)
+            pool.submit(trace_pcg_block, A, chunk, iterations=iterations)
             for chunk in np.array_split(rhs, chunks)
         ]
         return [trace for future in futures for trace in future.result()]

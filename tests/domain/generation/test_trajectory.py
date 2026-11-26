@@ -28,6 +28,8 @@ _PROPAGATION_RTOL = 1e-8
 _PROPAGATION_ATOL = 1e-10
 """Roundoff tolerances: the auto-omega spectral-radius estimate is invariant only up to
 its own rounding (about 1e-9 relative), the rest far below it."""
+_BLOCKING_RTOL = 1e-10
+"""Batched CG blocks of another width differ only in summation order, far below this."""
 
 
 @pytest.fixture
@@ -80,28 +82,33 @@ def snapshot_pairs(dense_spd: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return errors @ dense_spd.T, errors
 
 
-def test_cg_errors_are_identical_when_the_systems_are_split_into_blocks(
+def test_cg_errors_agree_to_rounding_when_the_systems_are_split_into_blocks(
     matrix: SystemMatrix,
     probes: np.ndarray,
     solver: TracingSolverCallable,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Rows, row order and indices do not depend on how the systems are blocked."""
+    """Rows agree to rounding, and row order and indices exactly, however the systems are blocked.
+
+    A narrower batched block may sum its column dots and products in another order.
+    """
     rhs = ComputeRhsTransform(matrix).transform(probes)
     whole = cg_error_traces(matrix, rhs, probes, _WINDOW, solver)
     calls: list[int] = []
 
-    def counting(A: SystemMatrix, block: np.ndarray, **kwargs: float) -> list:
+    def counting(A: SystemMatrix, block: np.ndarray, *, iterations: int) -> list:
         calls.append(len(block))
-        return list(solver(A, block, **kwargs))
+        return list(solver(A, block, iterations=iterations))
 
     monkeypatch.setattr("neuralls.domain.generation.trajectory._SOLVER_CALL_HISTORY_BYTES", 1)
     blocked = cg_error_traces(matrix, rhs, probes, _WINDOW, counting)
 
     assert calls == [1, 1, 1]
-    np.testing.assert_array_equal(blocked.residuals, whole.residuals)
-    np.testing.assert_array_equal(blocked.errors, whole.errors)
-    np.testing.assert_array_equal(blocked.solutions_current, whole.solutions_current)
+    np.testing.assert_allclose(blocked.residuals, whole.residuals, rtol=_BLOCKING_RTOL)
+    np.testing.assert_allclose(blocked.errors, whole.errors, rtol=_BLOCKING_RTOL)
+    np.testing.assert_allclose(
+        blocked.solutions_current, whole.solutions_current, rtol=_BLOCKING_RTOL
+    )
     np.testing.assert_array_equal(blocked.sample_indices, whole.sample_indices)
     np.testing.assert_array_equal(blocked.iteration_indices, whole.iteration_indices)
 

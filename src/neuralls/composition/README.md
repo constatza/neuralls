@@ -9,7 +9,7 @@ The composition package owns wiring and config-driven assembly.
 - `generation/`: config-driven dataset orchestration, dataset persistence wiring, and default services (`default_services.py` holds the tracing services and `FS_ARCHIVE_SOURCE`, the production `ArchiveSource` that `domain/generation` reads archive files through; each streamed generation run wraps it in its own `CachingArchiveSource`)
 - `inference/`: inference data-loading composition helpers
 - `preconditioners/`: config-to-`torchalg` preconditioner factory wiring; one `(PreconditionerType, MatrixFormat)` table selects the dense or sparse CSR builder (Identity, Jacobi, ILU, IC0, AMG, ADAPTIVE_SA_AMG, BOOTSTRAP_AMG, NeuralAMG, Neural)
-- `solvers/`: config/workflow-to-`torchalg` solver runner adapters; `trace_pcg_block` accepts a dense ndarray or a `csr_array` and converts CSR once per block of right-hand sides into a sparse CSR tensor; `parallel_tracing.tracing_solver` splits a block over worker processes
+- `solvers/`: config/workflow-to-`torchalg` solver runner adapters; `trace_pcg_block` accepts a dense ndarray or a `csr_array`, converts CSR once per block of right-hand sides into a sparse CSR tensor and traces the block in one torchalg `BatchedPCGSolver` call; `parallel_tracing.tracing_solver` splits a block over worker processes
 - `tracking/`: tracking tag and run-spec assembly; `tracking/services.py` holds the `TrackingServices` port (clients, identity stores, artifact lease managers, comparison runs) and the `MLFLOW_TRACKING` default; `tracking/comparison_runs.py` holds the `ComparisonRuns` port (`session` yields a `SessionRun`, whose `method_run` yields a `MethodRun`; each run carries its own `failures` sink)
 
 ## Semantic Difference

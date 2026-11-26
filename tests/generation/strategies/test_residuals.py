@@ -381,13 +381,13 @@ def test_residuals_samples_minus_one_requires_finite_source(
 # ---------------------------------------------------------------------------
 
 
-def test_residuals_maxiter_equals_window_stop(
+def test_residuals_iterations_equal_window_stop(
     spd_matrix: np.ndarray,
     single_rhs: np.ndarray,
     spy_solver: tuple[TracingSolverCallable, _SolverCallRecorder],
     archive_source: InMemoryArchiveSource,
 ) -> None:
-    """The solver is always called with maxiter == config.window.stop, never more."""
+    """The solver is always called with iterations == config.window.stop, never more."""
     solver, recorder = spy_solver
     stop = 9
     cfg = {"samples": 4, "stop": stop, "start": 1, "seed": 0}
@@ -404,7 +404,7 @@ def test_residuals_maxiter_equals_window_stop(
     )
 
     assert recorder.calls, "solver was never called"
-    assert all(m == stop for m in recorder.maxiters())
+    assert all(m == stop for m in recorder.iterations())
 
 
 def test_single_rhs_true_solution_is_the_same_for_csr_and_dense(

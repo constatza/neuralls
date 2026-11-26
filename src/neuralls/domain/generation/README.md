@@ -233,11 +233,11 @@ dimension alone — see `composition/README.md`'s generated-RHS-kinds note.
    not normalized, drawn from the strategy's seeded generator.
 2. Propagation. `cg_error_traces` is the known-solution CG realization:
    `b = A z`, `x_0 = 0`, exactly `window.stop` iterations through the injected
-   tracing solver at an unreachable tolerance, rows `(r_k, e_k = z - x_k)` with
+   tracing solver, rows `(r_k, e_k = z - x_k)` with
    `r_k = b - A x_k` as the solver returns it. The solver
    (`interfaces.TracingSolverCallable`) takes a block of right-hand sides and returns
    one `SolverTrace` (residual and iterate histories) per system in system order, so an
-   implementation may solve the independent systems in parallel. The systems go to it
+   implementation may solve the independent systems together or in parallel. The systems go to it
    in consecutive blocks whose histories fit `_SOLVER_CALL_HISTORY_BYTES` (64 MiB);
    each block is reduced to the window's rows before the next is solved, so the full
    histories of a long system list never exist at once. The archive-backed `residuals`
@@ -306,26 +306,26 @@ Mirrors Python's own `slice`/`range` vocabulary — `stop`/`start`/`step`:
 - **`step`** (default 1) keeps every `step`-th row within the selected
   range.
 
-Trajectory configs expose no CG tolerance. A reachable `rtol`/`atol` would
-let the solver stop before `stop`, and the row budget below depends on every
-trajectory being full length, so the keys are rejected at config construction
-as unknown fields (`extra="forbid"`).
+Trajectory configs expose no CG tolerance. A tolerance could only stop a
+trajectory before `stop`, and the row budget below depends on every trajectory
+being full length, so the keys are rejected at config construction as unknown
+fields (`extra="forbid"`).
 
 Call sites use `window.select_with_indices(trajectory)` to get the kept
 rows and their original step indices from one call over one array — this
 is what guarantees the two can never be computed from mismatched arrays by
 mistake.
 
-### Trajectory CG tolerance
+### Trajectory CG iteration count
 
-`trajectory.cg_error_traces` passes a fixed tolerance of `1e-20` to the solver
-(`TRAJECTORY_UNREACHABLE_TOLERANCE`). That value is below float64 machine
-epsilon, so CG can never satisfy it and always runs exactly `stop`
-iterations. It must be passed explicitly: torchalg's defaults (`1e-6` /
-`1e-14`) are reachable and would stop the trajectory early.
+`trajectory.cg_error_traces` calls the solver with `iterations=window.stop` and no
+tolerance: `TracingSolverCallable` has no stopping test, so the default solver
+(torchalg's `BatchedPCGSolver`) runs exactly `stop` iterations on every system whose
+residual does not reach exactly zero first. One that does breaks down (its next step
+length is `0 / 0`), and its trace ends at the zero residual, as a single-RHS solve would.
 
 The row budget assumes every base system yields exactly K_rows rows, which holds only
-when its solve runs to `window.stop`. A base system that converges earlier is an error:
+when its solve runs to `window.stop`. A base system whose trace ends earlier is an error:
 `trace_utils.require_full_trajectory` raises `TrajectoryShortfallError` (a `RuntimeError`)
 on its raw rows, before trimming, in both trajectory propagations. Padding a short trajectory would hide the early stop, so it is
 not done. A window the solver cannot reach is therefore a config error: tighten `stop` or

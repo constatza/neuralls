@@ -31,20 +31,16 @@ class SolverTrace:
 
 
 class TracingSolverCallable(Protocol):
-    """Runs a tracing CG from ``x_0 = 0`` on every right-hand side of a block.
+    """Runs exactly ``iterations`` traced CG steps from ``x_0 = 0`` on every right-hand side.
 
-    The systems are independent, so an implementation may solve them in any order or
-    in parallel; it returns one trace per row of ``rhs``, in row order.
+    There is no tolerance: a trace has ``iterations + 1`` rows unless its system's
+    residual reaches exactly zero first, where its trace ends. The systems are
+    independent, so an implementation may solve them in any order, together or in
+    parallel; it returns one trace per row of ``rhs``, in row order.
     """
 
     def __call__(
-        self,
-        A: SystemMatrix,
-        rhs: NDArray[np.float64],
-        *,
-        maxiter: int,
-        rtol: float,
-        atol: float,
+        self, A: SystemMatrix, rhs: NDArray[np.float64], *, iterations: int
     ) -> Sequence[SolverTrace]: ...
 
 

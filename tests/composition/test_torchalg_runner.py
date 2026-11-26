@@ -1,10 +1,8 @@
-"""The block tracing adapter around torchalg's PCG.
+"""The block tracing adapter around torchalg's batched PCG.
 
-torchalg never wraps its own solve loop in ``torch.no_grad()``/``torch.inference_mode()``,
-and dataset generation runs thousands of traced solves per binding, so without the guard
-every solve builds an unused autograd graph. The adapter also converts and validates the
-operator once per block and starts from ``x0 = None``; its traces must equal a plain
-``pcg`` call on the operator tensor with an explicit zero guess, bit for bit.
+The adapter traces a whole block of right-hand sides in one ``BatchedPCGSolver`` call;
+each system's trace must equal the single-RHS ``pcg`` trace it replaces, to rounding
+(the batched column dots and block product may sum in another order).
 """
 
 from __future__ import annotations
@@ -20,44 +18,61 @@ from torchalg.preconditioners.base import Placement
 
 from neuralls.composition.solvers import torchalg_runner
 from neuralls.composition.solvers.torchalg_runner import trace_pcg_block
+from neuralls.domain.generation.interfaces import SolverTrace
+from neuralls.shared.types import SystemMatrix
 
 _STEPS = 6
-_UNREACHABLE = 1e-20
+_ROUNDING_RTOL = 1e-10
+"""Batched and single-RHS CG differ only in summation order, far below this."""
 
 
-def test_trace_pcg_block_disables_grad_tracking(
-    spd_system: tuple[np.ndarray, np.ndarray],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """``trace_pcg_block`` must call torchalg's ``pcg`` with grad tracking off."""
-    matrix, rhs = spd_system
-    grad_enabled_during_solve: list[bool] = []
-    trace = torch.zeros((1, matrix.shape[0]), dtype=torch.float64)
-
-    def _fake_pcg(_operator: object, b_tensor: torch.Tensor, **_kwargs: object):
-        grad_enabled_during_solve.append(torch.is_grad_enabled())
-        info = type("Info", (), {"residual_vectors": trace, "solution_vectors": trace})()
-        return b_tensor, info
-
-    monkeypatch.setattr("neuralls.composition.solvers.torchalg_runner.pcg", _fake_pcg)
-
-    trace_pcg_block(matrix, rhs, maxiter=5, rtol=1e-6, atol=1e-12)
-
-    assert grad_enabled_during_solve == [False]
+@pytest.fixture(params=[False, True], ids=["dense", "csr"])
+def tracing_system(request: pytest.FixtureRequest, tracing_matrix: np.ndarray) -> SystemMatrix:
+    """``tracing_matrix`` in each format the adapter accepts."""
+    return csr_array(tracing_matrix) if request.param else tracing_matrix
 
 
-@pytest.mark.parametrize("as_csr", [False, True], ids=["dense", "csr"])
+@pytest.fixture
+def single_rhs_traces(tracing_matrix: np.ndarray, tracing_rhs: np.ndarray) -> list[SolverTrace]:
+    """The per-system ``pcg`` traces the batched adapter replaces: no stopping test."""
+    operator = torch.as_tensor(tracing_matrix)
+    traces = []
+    for b in tracing_rhs:
+        _, info = pcg(
+            operator,
+            torch.as_tensor(b),
+            maxiter=_STEPS,
+            rtol=0.0,
+            atol=0.0,
+            trace_mode=TraceMode.FULL,
+            device=torch.device("cpu"),
+        )
+        assert info.residual_vectors is not None
+        assert info.solution_vectors is not None
+        traces.append(
+            SolverTrace(
+                residuals=info.residual_vectors.numpy(), iterates=info.solution_vectors.numpy()
+            )
+        )
+    return traces
+
+
+def _assert_equal_to_rounding(actual: np.ndarray, expected: np.ndarray) -> None:
+    np.testing.assert_allclose(
+        actual, expected, rtol=_ROUNDING_RTOL, atol=_ROUNDING_RTOL * np.abs(expected).max()
+    )
+
+
 def test_block_is_placed_once_by_torchalg_cost_policy_even_with_a_gpu(
+    tracing_system: SystemMatrix,
     tracing_matrix: np.ndarray,
     tracing_rhs: np.ndarray,
-    as_csr: bool,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A visible GPU no longer forces the block onto CUDA: torchalg's policy decides, once.
 
     The block is small, so the policy keeps it on the CPU.
     """
-    matrix = csr_array(tracing_matrix) if as_csr else tracing_matrix
     n = tracing_matrix.shape[0]
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     decisions: list[tuple[PlacementProblem, torch.device]] = []
@@ -69,57 +84,38 @@ def test_block_is_placed_once_by_torchalg_cost_policy_even_with_a_gpu(
 
     monkeypatch.setattr(torchalg_runner, "choose_device", _recording_choose_device)
 
-    traces = trace_pcg_block(
-        matrix, tracing_rhs, maxiter=_STEPS, rtol=_UNREACHABLE, atol=_UNREACHABLE
-    )
+    traces = trace_pcg_block(tracing_system, tracing_rhs, iterations=_STEPS)
 
     expected = (
         PlacementProblem(n=n, nnz=csr_array(tracing_matrix).nnz, kind=Placement.SPMV_BOUND)
-        if as_csr
+        if isinstance(tracing_system, csr_array)
         else PlacementProblem(n=n, nnz=n * n, kind=Placement.DENSE_BOUND)
     )
     assert decisions == [(expected, torch.device("cpu"))]
     assert len(traces) == len(tracing_rhs)
 
 
-@pytest.mark.parametrize("as_csr", [False, True], ids=["dense", "csr"])
-def test_traces_equal_a_plain_pcg_from_an_explicit_zero_guess(
-    tracing_matrix: np.ndarray, tracing_rhs: np.ndarray, as_csr: bool
+def test_block_traces_equal_single_rhs_pcg_to_rounding(
+    tracing_system: SystemMatrix,
+    tracing_rhs: np.ndarray,
+    single_rhs_traces: list[SolverTrace],
 ) -> None:
-    """The block traces equal per-system ``pcg`` on the operator tensor with ``x0 = 0``."""
-    matrix = csr_array(tracing_matrix) if as_csr else tracing_matrix
-    operator = torch.as_tensor(tracing_matrix)
-    if as_csr:
-        operator = operator.to_sparse_csr()
+    """Each system's trace is the single-RHS ``pcg`` trace, ``_STEPS + 1`` rows, in row order."""
+    traces = trace_pcg_block(tracing_system, tracing_rhs, iterations=_STEPS)
 
-    traces = trace_pcg_block(
-        matrix, tracing_rhs, maxiter=_STEPS, rtol=_UNREACHABLE, atol=_UNREACHABLE
-    )
-
-    assert len(traces) == len(tracing_rhs)
-    for trace, b in zip(traces, tracing_rhs, strict=True):
-        _, info = pcg(
-            operator,
-            torch.as_tensor(b),
-            torch.zeros(len(b), dtype=torch.float64),
-            maxiter=_STEPS,
-            rtol=_UNREACHABLE,
-            atol=_UNREACHABLE,
-            trace_mode=TraceMode.FULL,
-            device=torch.device("cpu"),
-        )
-        assert info.residual_vectors is not None
-        assert info.solution_vectors is not None
-        np.testing.assert_array_equal(trace.residuals, info.residual_vectors.numpy())
-        np.testing.assert_array_equal(trace.iterates, info.solution_vectors.numpy())
+    assert len(traces) == len(single_rhs_traces)
+    for trace, reference in zip(traces, single_rhs_traces, strict=True):
+        assert trace.residuals.shape == (_STEPS + 1, tracing_rhs.shape[1])
+        _assert_equal_to_rounding(trace.residuals, reference.residuals)
+        _assert_equal_to_rounding(trace.iterates, reference.iterates)
 
 
 def test_a_non_finite_matrix_is_refused_once_for_the_block(
     tracing_matrix: np.ndarray, tracing_rhs: np.ndarray
 ) -> None:
-    """The per-block validation keeps torchalg's refusal of a non-finite operator."""
+    """The batched solver's validation keeps torchalg's refusal of a non-finite operator."""
     poisoned = tracing_matrix.copy()
     poisoned[3, 3] = np.nan
 
     with pytest.raises(ValueError, match="non-finite"):
-        trace_pcg_block(poisoned, tracing_rhs, maxiter=_STEPS, rtol=_UNREACHABLE, atol=_UNREACHABLE)
+        trace_pcg_block(poisoned, tracing_rhs, iterations=_STEPS)

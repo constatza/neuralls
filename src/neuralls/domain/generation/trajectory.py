@@ -38,12 +38,6 @@ from .strategy_configs import (
 from .trace_utils import require_full_trajectory
 from .transforms import ComputeRhsTransform
 
-TRAJECTORY_UNREACHABLE_TOLERANCE = 1e-20
-"""Below float64 machine epsilon (~2.2e-16), so CG can never satisfy it and every
-trajectory runs exactly `window.stop` iterations. Passed explicitly because
-torchalg's own defaults (1e-6 / 1e-14) are reachable and would stop early,
-producing a trajectory shorter than the window and a TrajectoryShortfallError."""
-
 
 def draw_probes(
     rng: np.random.Generator, count: int, n: int, distribution: ProbeDistribution
@@ -117,13 +111,7 @@ def cg_error_traces(
     block = _systems_per_solver_call(matrix.shape[0], window.stop)
 
     for block_start in range(0, len(rhs), block):
-        traces = solver(
-            matrix,
-            rhs[block_start : block_start + block],
-            maxiter=window.stop,
-            rtol=TRAJECTORY_UNREACHABLE_TOLERANCE,
-            atol=TRAJECTORY_UNREACHABLE_TOLERANCE,
-        )
+        traces = solver(matrix, rhs[block_start : block_start + block], iterations=window.stop)
         block_solutions = solutions[block_start : block_start + block]
         for offset, (trace, true_sol) in enumerate(zip(traces, block_solutions, strict=True)):
             sample_idx = block_start + offset

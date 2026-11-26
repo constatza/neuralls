@@ -1,4 +1,8 @@
-"""Process-parallel block tracing returns the serial traces, bit for bit and in row order."""
+"""Process-parallel block tracing returns the serial traces, to rounding and in row order.
+
+A chunk is a narrower batched block than the whole, and the batched column dots and block
+product may sum in another order at another width, so equality is to rounding, not bitwise.
+"""
 
 from __future__ import annotations
 
@@ -16,9 +20,16 @@ from neuralls.composition.solvers.parallel_tracing import (
 from neuralls.composition.solvers.torchalg_runner import trace_pcg_block
 
 _STEPS = 6
-_UNREACHABLE = 1e-20
+_ROUNDING_RTOL = 1e-12
+"""Chunked and whole-block traces differ only in summation order, far below this."""
 _WORKERS = 3
 _BLOCK_SEED = 11
+
+
+def _assert_equal_to_rounding(actual: np.ndarray, expected: np.ndarray) -> None:
+    np.testing.assert_allclose(
+        actual, expected, rtol=_ROUNDING_RTOL, atol=_ROUNDING_RTOL * np.abs(expected).max()
+    )
 
 
 def _block(tracing_matrix: np.ndarray, rows: int) -> np.ndarray:
@@ -40,19 +51,17 @@ def narrow_block(tracing_matrix: np.ndarray) -> np.ndarray:
 def test_parallel_traces_equal_the_serial_traces_in_row_order(
     tracing_matrix: np.ndarray, wide_block: np.ndarray
 ) -> None:
-    """A block split over three workers gives the serial block's traces exactly."""
+    """A block split over three workers gives the serial block's traces to rounding."""
     matrix = csr_array(tracing_matrix)
-    serial = trace_pcg_block(
-        matrix, wide_block, maxiter=_STEPS, rtol=_UNREACHABLE, atol=_UNREACHABLE
-    )
+    serial = trace_pcg_block(matrix, wide_block, iterations=_STEPS)
 
     with tracing_solver(_WORKERS) as solver:
-        parallel = solver(matrix, wide_block, maxiter=_STEPS, rtol=_UNREACHABLE, atol=_UNREACHABLE)
+        parallel = solver(matrix, wide_block, iterations=_STEPS)
 
     assert len(parallel) == len(serial)
     for left, right in zip(parallel, serial, strict=True):
-        np.testing.assert_array_equal(left.residuals, right.residuals)
-        np.testing.assert_array_equal(left.iterates, right.iterates)
+        _assert_equal_to_rounding(left.residuals, right.residuals)
+        _assert_equal_to_rounding(left.iterates, right.iterates)
 
 
 def test_one_worker_is_the_serial_solver() -> None:
@@ -96,12 +105,10 @@ def test_a_block_of_one_chunk_is_solved_in_this_process(
     """One chunk is the serial solve: no pool, no copy of the matrix to a worker."""
     monkeypatch.setattr(parallel_tracing, "ProcessPoolExecutor", _RefusingPool)
     matrix = csr_array(tracing_matrix)
-    serial = trace_pcg_block(
-        matrix, narrow_block, maxiter=_STEPS, rtol=_UNREACHABLE, atol=_UNREACHABLE
-    )
+    serial = trace_pcg_block(matrix, narrow_block, iterations=_STEPS)
 
     with tracing_solver(_WORKERS) as solver:
-        traces = solver(matrix, narrow_block, maxiter=_STEPS, rtol=_UNREACHABLE, atol=_UNREACHABLE)
+        traces = solver(matrix, narrow_block, iterations=_STEPS)
 
     for left, right in zip(traces, serial, strict=True):
         np.testing.assert_array_equal(left.residuals, right.residuals)
