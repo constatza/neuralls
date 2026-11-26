@@ -30,6 +30,14 @@ _WORKER_TORCH_THREADS: Final = 1
 A trace is bitwise independent of the thread count (row-wise CSR products, fixed-order
 reductions), so this changes speed only."""
 
+MIN_PARALLEL_ROWS: Final = 10
+"""Fewest systems in a block worth sending to the pool; a smaller block is solved in this
+process. Sending a block costs a fixed few milliseconds whatever its chunk count: the matrix
+is pickled to the workers, and each one converts and validates it again before solving. On
+the 6-core reference machine (s3d stand-in, n=2946, 10 CG steps) a block of 8 systems took
+10.2 ms in process against 11.3 ms at best in the pool, and a block of 12 took 16.8 ms
+against 13.0 ms."""
+
 _PRELOAD: Final = ["neuralls.composition.solvers.torchalg_runner"]
 """Imported once by the fork server, so workers fork with torch and torchalg loaded."""
 
@@ -50,8 +58,19 @@ def _pool_context() -> multiprocessing.context.BaseContext:
     return multiprocessing.get_context("spawn")
 
 
+def block_chunks(rows: int, workers: int) -> int:
+    """Contiguous chunks a block of ``rows`` systems splits into.
+
+    One, solved in this process, below ``MIN_PARALLEL_ROWS``; else one per worker, never
+    more than one per system.
+    """
+    if rows < MIN_PARALLEL_ROWS:
+        return 1
+    return min(workers, rows)
+
+
 class ParallelTracingSolver:
-    """Block tracing solver that splits each block into contiguous chunks, one per worker.
+    """Block tracing solver that splits each block into contiguous chunks, at most one per worker.
 
     The pool starts on the first block, so a run without CG strategies never pays for it.
     """
@@ -71,11 +90,13 @@ class ParallelTracingSolver:
         rtol: float,
         atol: float,
     ) -> list[SolverTrace]:
+        chunks = block_chunks(len(rhs), self._workers)
+        if chunks == 1:
+            return trace_pcg_block(A, rhs, maxiter=maxiter, rtol=rtol, atol=atol)
         pool = self._started_pool()
-        chunks = np.array_split(rhs, min(self._workers, len(rhs)))
         futures = [
             pool.submit(trace_pcg_block, A, chunk, maxiter=maxiter, rtol=rtol, atol=atol)
-            for chunk in chunks
+            for chunk in np.array_split(rhs, chunks)
         ]
         return [trace for future in futures for trace in future.result()]
 
