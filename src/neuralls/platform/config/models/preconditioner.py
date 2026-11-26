@@ -51,7 +51,6 @@ from neuralls.shared.scientific_description.catalog import (
     COMPATIBLE_RELAXATION_SWEEPS,
     COMPATIBLE_RELAXATION_TOLERANCE,
     DAMPING,
-    DROP_TOLERANCE,
     FALLBACK,
     ITERATION_LIMIT,
     MAX_COARSE_DIMENSION,
@@ -212,28 +211,19 @@ class StandardPreconditionerConfig(BasePreconditionerConfig):
 
 
 class IC0PreconditionerConfig(BasePreconditionerConfig):
-    """IC(0) preconditioner configuration with threshold parameter.
+    """IC(0) preconditioner configuration.
 
+    Has no distinguishing fields: torchalg's IC(0) takes every non-zero stored
+    entry of the lower triangle as its pattern and has no drop threshold.
     Comparison uses torchalg's CSR IC(0) implementation. The dense masked
     implementation remains available for explicitly dense callers.
     """
 
     type: Annotated[Literal[PreconditionerType.IC0], IDENTITY_ROLE] = PreconditionerType.IC0
-    threshold: Annotated[float, Fact(DROP_TOLERANCE)] = Field(
-        default=0.0,
-        description=(
-            "Drop tolerance - entries with |value| <= threshold are treated as zeros. "
-            "An absolute constant is unsafe here: comparisons run against a "
-            "system_scaling-scaled matrix, so a fixed absolute threshold's "
-            "effective strictness shifts with each matrix's own scale and can "
-            "silently drop structurally-real entries, corrupting the IC(0) "
-            "sparsity pattern. Default 0.0 only drops exact zeros."
-        ),
-    )
 
     def slug(self) -> str:
-        """Deterministic slug for this config."""
-        return f"ic0_threshold{slug_number(self.threshold)}"
+        """Deterministic slug: the bare type name."""
+        return self.type.value
 
 
 class NeuralPreconditionerConfig(BasePreconditionerConfig, NeuralCheckpointRef):

@@ -113,7 +113,6 @@ def test_comparison_digest_stable(make_comparison: ComparisonFactory) -> None:
     [
         {"rtol": 1e-6},
         {"max_iterations": 7},
-        {"ic0_threshold": 0.1},
         {"pod_rank": 5},
         {"rhs_std": 2.0},
     ],

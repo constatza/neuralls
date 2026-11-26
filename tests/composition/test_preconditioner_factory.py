@@ -53,14 +53,12 @@ from neuralls.platform.config.models.preconditioner import (
     AdaptiveSAPreconditionerConfig,
     AMGPreconditionerConfig,
     BootstrapAMGPreconditionerConfig,
-    IC0PreconditionerConfig,
     NeuralPreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
     parse_preconditioner_config,
 )
 from neuralls.platform.dlkit.predictor_adapter import OwningDLKitNeuralPreconditioner
-from neuralls.shared.types import MatrixFormat
 from tests.loaders_support import cpu_loaders
 
 # ==============================================================================
@@ -269,23 +267,6 @@ def test_factory_creates_ilu_preconditioner(dense_spd_matrix: torch.Tensor) -> N
     precond = create_preconditioner(dense_spd_matrix, config)
 
     assert isinstance(precond, ILUPreconditioner)
-
-
-@pytest.mark.parametrize("matrix_format", [MatrixFormat.DENSE, MatrixFormat.CSR])
-def test_factory_rejects_a_nonzero_ic0_drop_threshold(
-    dense_spd_matrix: torch.Tensor, matrix_format: MatrixFormat
-) -> None:
-    """torchalg's IC(0) has no drop threshold, so a non-zero one fails instead of being ignored."""
-    matrix = (
-        dense_spd_matrix
-        if matrix_format is MatrixFormat.DENSE
-        else dense_spd_matrix.to_sparse_csr()
-    )
-
-    with pytest.raises(ValueError, match="drop threshold"):
-        create_preconditioner(
-            matrix, IC0PreconditionerConfig(threshold=1e-3), matrix_format=matrix_format
-        )
 
 
 # ==============================================================================

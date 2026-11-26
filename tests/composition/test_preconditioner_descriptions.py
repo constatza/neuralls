@@ -114,7 +114,7 @@ POD_DATASET_DIR = Path("pod-fit-dataset")
             "Jacobi",
             id="jacobi-invents-no-parameters",
         ),
-        pytest.param(IC0PreconditionerConfig(), "IC0 (τ=0)", id="ic0-drop-tolerance-at-default"),
+        pytest.param(IC0PreconditionerConfig(), "IC0", id="ic0-bare"),
         pytest.param(
             AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig()),
             "AMG (L=2, θ=0.25)",

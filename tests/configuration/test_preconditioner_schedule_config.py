@@ -31,7 +31,7 @@ def test_name_is_derived_from_type_for_parameterless_variants() -> None:
 
 def test_name_is_derived_from_distinguishing_fields() -> None:
     """`name` is never user-settable — it's always derived from type + fields."""
-    assert IC0PreconditionerConfig().name == "ic0_threshold0"
+    assert IC0PreconditionerConfig().name == "ic0"
     assert AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig()).name == (
         "amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p25_omegaauto"
     )
@@ -39,8 +39,8 @@ def test_name_is_derived_from_distinguishing_fields() -> None:
 
 def test_name_collides_for_identical_configs_and_differs_otherwise() -> None:
     """Two configs with identical fields derive the identical name; a differing field changes it."""
-    first = IC0PreconditionerConfig(threshold=0.001)
-    second = IC0PreconditionerConfig(threshold=0.001)
-    third = IC0PreconditionerConfig(threshold=0.002)
+    first = AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig(theta=0.25))
+    second = AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig(theta=0.25))
+    third = AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig(theta=0.5))
     assert first.name == second.name
     assert first.name != third.name

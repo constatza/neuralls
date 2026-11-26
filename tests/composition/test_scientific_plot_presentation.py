@@ -120,7 +120,7 @@ def _legend_texts(cohort: PreparedComparisonPresentation, policy: NotationPolicy
 STANDALONE_LEGEND = [
     "Identity",
     "Jacobi",
-    "IC0 (τ=0)",
+    "IC0",
     "AMG (L=2, θ=0.25)",
     "AMG (L=2, θ=0.5)",
     "aSA (L=2, m=3, θ=0)",
@@ -136,7 +136,7 @@ POD_LEGEND = [
 MATHTEXT_LEGEND = [
     "Identity",
     "Jacobi",
-    "IC0 ($\\tau=0$)",
+    "IC0",
     "AMG ($L=2$, $\\theta=0.25$)",
     "AMG ($L=2$, $\\theta=0.5$)",
     "aSA ($L=2$, $m_c=3$, $\\theta=0$)",

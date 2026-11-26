@@ -55,7 +55,6 @@ def make_comparison(matrix_file: Path, snapshot_dir: Path) -> ComparisonFactory:
         *,
         rtol: float = 1e-8,
         max_iterations: int = 100,
-        ic0_threshold: float = 0.0,
         pod_rank: int = 4,
         rhs_std: float = 1.0,
         rhs_mask: RhsMask = _NO_MASK,
@@ -80,7 +79,7 @@ def make_comparison(matrix_file: Path, snapshot_dir: Path) -> ComparisonFactory:
             general=ComparisonGeneral(params=params, data=data),
             preconditioners=(
                 StandardPreconditionerConfig(type="jacobi", name=jacobi_name),
-                IC0PreconditionerConfig(threshold=ic0_threshold),
+                IC0PreconditionerConfig(),
                 AMGPreconditionerConfig(
                     coarsening=PODCoarseningConfig(dataset_dir=snapshot_dir, rank=pod_rank)
                 ),

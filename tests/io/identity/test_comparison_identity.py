@@ -39,7 +39,6 @@ def test_identical_config_gives_the_same_key(
     [
         {"rtol": 1e-6},
         {"max_iterations": 50},
-        {"ic0_threshold": 0.5},
         {"pod_rank": 8},
         {"rhs_std": 2.0},
         {"rhs_mask": RandomMask(density=0.1)},
@@ -48,7 +47,6 @@ def test_identical_config_gives_the_same_key(
     ids=[
         "rtol",
         "max_iterations",
-        "static-preconditioner-param",
         "pod-rank",
         "rhs-source",
         "rhs-mask",

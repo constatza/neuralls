@@ -33,6 +33,7 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
+from neuralls.platform.config.models.slugs import slug_number
 
 
 def test_standard_preconditioner_slug_is_bare_type() -> None:
@@ -41,20 +42,20 @@ def test_standard_preconditioner_slug_is_bare_type() -> None:
     assert StandardPreconditionerConfig(type=PreconditionerType.JACOBI).name == "jacobi"
 
 
-def test_ic0_slug_includes_threshold() -> None:
-    """IC0's only distinguishing field, the drop threshold, appears in its slug."""
-    assert IC0PreconditionerConfig(threshold=0.001).name == "ic0_threshold0p001"
-    assert (
-        IC0PreconditionerConfig(threshold=0.002).name
-        != IC0PreconditionerConfig(threshold=0.001).name
-    )
+def test_ic0_slug_is_bare_type() -> None:
+    """IC(0) has no distinguishing fields (torchalg's IC(0) has no drop threshold)."""
+    assert IC0PreconditionerConfig().name == "ic0"
 
 
-def test_ic0_slug_is_ascii_for_large_and_small_exponents() -> None:
-    """A `%g`-formatted exponent's `+`/`-` never leaks into the slug (MLflow-safe)."""
-    assert IC0PreconditionerConfig(threshold=1e8).name == "ic0_threshold1e08"
-    assert IC0PreconditionerConfig(threshold=1e-8).name == "ic0_threshold1eneg08"
-    assert IC0PreconditionerConfig(threshold=1e8).name.isascii()
+def test_ic0_ignores_a_legacy_threshold_key() -> None:
+    """A stale `threshold` key (old TOML files) is ignored like any other unknown key."""
+    assert IC0PreconditionerConfig.model_validate({"threshold": 0.0}).name == "ic0"
+
+
+def test_slug_number_is_ascii_for_large_and_small_exponents() -> None:
+    """A `%g`-formatted exponent's `+`/`-` never leaks into a slug (MLflow-safe)."""
+    assert slug_number(1e8) == "1e08"
+    assert slug_number(1e-8) == "1eneg08"
 
 
 def test_amg_aggregation_slug_includes_theta_and_omega() -> None:
@@ -268,8 +269,8 @@ def test_trained_assignment_ref_slug_includes_assignment_id() -> None:
 
 def test_identical_configs_collide_on_name() -> None:
     """Two configs with identical type and fields are the same preconditioner by construction."""
-    first = IC0PreconditionerConfig(threshold=0.001)
-    second = IC0PreconditionerConfig(threshold=0.001)
+    first = IC0PreconditionerConfig()
+    second = IC0PreconditionerConfig()
     assert first.name == second.name
 
 
@@ -277,7 +278,7 @@ def test_identical_configs_collide_on_name() -> None:
     "build",
     [
         lambda: StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
-        lambda: IC0PreconditionerConfig(threshold=0.001),
+        lambda: IC0PreconditionerConfig(),
         lambda: NeuralPreconditionerConfig(
             model_ref=RegisteredModelRefConfig(name="FFNN", selector=ByAlias(alias="best"))
         ),

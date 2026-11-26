@@ -145,19 +145,9 @@ def _build_sparse_ilu(
 
 
 def _check_ic0_config(config: ConcretePreconditionerConfig) -> None:
-    """Reject a config torchalg's IC(0) cannot honour.
-
-    torchalg's IC(0) takes every non-zero stored entry as pattern and has no drop
-    threshold, which is exactly the default ``threshold = 0.0``; any other value would
-    be silently ignored, so it fails here instead.
-    """
+    """Reject a config that is not an ``IC0PreconditionerConfig``."""
     if not isinstance(config, IC0PreconditionerConfig):
         raise TypeError(f"IC(0) type requires IC0PreconditionerConfig, got {type(config)}")
-    if config.threshold != 0.0:
-        raise ValueError(
-            f"IC(0) drop threshold {config.threshold} is unsupported: torchalg's IC(0) keeps "
-            "every non-zero entry as pattern, so only threshold = 0.0 is valid"
-        )
 
 
 def _build_dense_ic0(
