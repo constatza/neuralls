@@ -7,8 +7,6 @@ from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from pathlib import Path
 
-from torchalg.utils.device import resolve_device
-
 from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.comparison_execute import (
     batch_dataset_presentations,
@@ -56,7 +54,7 @@ from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.tracking.comparison_runs import MethodRecordContext
 from neuralls.platform.tracking.mlflow import ensure_experiment
 from neuralls.platform.tracking.runtime_environment import collect_runtime_environment
-from neuralls.shared.device import warm_up_device
+from neuralls.shared.device import resolve_device, warm_up_device
 from neuralls.shared.digest import digest_memo
 from neuralls.shared.workflow_failures import (
     ComparisonBatchFailureContext,

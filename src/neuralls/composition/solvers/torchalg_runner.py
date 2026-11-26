@@ -8,12 +8,12 @@ from numpy.typing import NDArray
 from scipy.sparse import csr_array
 from torchalg import pcg
 from torchalg.monitoring import TraceMode
-from torchalg.utils.device import resolve_device
 from torchalg.utils.validation import validate_matrix
 
 from neuralls.domain.generation.interfaces import SolverTrace
 from neuralls.platform.sparse_io.components import to_components
 from neuralls.platform.sparse_io.torch_convert import TORCH_VALUE_DTYPE, to_torch_csr
+from neuralls.shared.device import resolve_device
 from neuralls.shared.types import SystemMatrix
 
 
@@ -59,8 +59,8 @@ def trace_pcg_block(
     callable computes ``A @ v`` exactly as torchalg's own operator wrapper does, and
     ``x0`` is left unset, so torchalg starts from ``r_0 = b`` without the ``A x_0``
     product; both give the same iterates bit for bit as an explicit zero guess. The
-    operator is placed once on the device torchalg would pick for it (CUDA when
-    available), so a callable leaves the arithmetic on the same device as before.
+    operator is placed once on the composition device (CUDA when available) and that
+    device is passed to ``pcg``, so torchalg's size-based placement never applies.
 
     torchalg never wraps its solve in ``torch.no_grad()``, so the block runs under
     ``inference_mode``: without it every call builds an autograd graph only to discard

@@ -8,7 +8,6 @@ from typing import Any
 
 import numpy as np
 from loguru import logger
-from torchalg.utils.device import resolve_device
 
 from neuralls.application.inference.models import DataSource, InferenceConfig
 from neuralls.application.inference.prediction import run_prediction
@@ -24,6 +23,7 @@ from neuralls.platform.reporting.predictions import (
     save_synthetic_predictions,
 )
 from neuralls.platform.storage.filesystem import sanitize_identifier
+from neuralls.shared.device import resolve_device
 
 
 @dataclass(frozen=True, slots=True)

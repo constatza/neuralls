@@ -144,24 +144,38 @@ def _build_sparse_ilu(
     return SparseILUPreconditioner().setup(matrix), None
 
 
+def _check_ic0_config(config: ConcretePreconditionerConfig) -> None:
+    """Reject a config torchalg's IC(0) cannot honour.
+
+    torchalg's IC(0) takes every non-zero stored entry as pattern and has no drop
+    threshold, which is exactly the default ``threshold = 0.0``; any other value would
+    be silently ignored, so it fails here instead.
+    """
+    if not isinstance(config, IC0PreconditionerConfig):
+        raise TypeError(f"IC(0) type requires IC0PreconditionerConfig, got {type(config)}")
+    if config.threshold != 0.0:
+        raise ValueError(
+            f"IC(0) drop threshold {config.threshold} is unsupported: torchalg's IC(0) keeps "
+            "every non-zero entry as pattern, so only threshold = 0.0 is valid"
+        )
+
+
 def _build_dense_ic0(
     matrix: torch.Tensor, config: ConcretePreconditionerConfig, deps: _BuildDeps
 ) -> tuple[Preconditioner, CoarseningStrategy | None]:
-    """Dense IC(0) preconditioner with its drop threshold."""
+    """Dense IC(0) preconditioner on the non-zero pattern of the lower triangle."""
     del deps
-    if not isinstance(config, IC0PreconditionerConfig):
-        raise TypeError(f"IC(0) type requires IC0PreconditionerConfig, got {type(config)}")
-    return IC0Preconditioner(threshold=config.threshold).setup(matrix), None
+    _check_ic0_config(config)
+    return IC0Preconditioner().setup(matrix), None
 
 
 def _build_sparse_ic0(
     matrix: torch.Tensor, config: ConcretePreconditionerConfig, deps: _BuildDeps
 ) -> tuple[Preconditioner, CoarseningStrategy | None]:
-    """Sparse CSR IC(0) preconditioner with its drop threshold."""
+    """Sparse CSR IC(0) preconditioner on the non-zero pattern of the lower triangle."""
     del deps
-    if not isinstance(config, IC0PreconditionerConfig):
-        raise TypeError(f"IC(0) type requires IC0PreconditionerConfig, got {type(config)}")
-    return SparseIC0Preconditioner(threshold=config.threshold).setup(matrix), None
+    _check_ic0_config(config)
+    return SparseIC0Preconditioner().setup(matrix), None
 
 
 def _build_sparse_amg(
@@ -181,7 +195,6 @@ def _build_sparse_amg(
     if isinstance(config.coarsening, AggregationCoarseningConfig):
         return (
             sparse_vcycle_amg(
-                matrix,
                 theta=config.coarsening.theta,
                 omega=config.coarsening.omega,
                 n_levels=config.n_levels,
@@ -207,7 +220,7 @@ def _build_sparse_amg(
         coarse_solver_factory=dense_lu_coarse_solver,
     )
     preconditioner = MultigridAMGPreconditioner(
-        matrix=matrix, coarsening=coarsening, cycle=cycle, n_levels=config.n_levels, linear=True
+        coarsening=coarsening, cycle=cycle, n_levels=config.n_levels, linear=True
     ).setup(matrix)
     return preconditioner, None
 
@@ -257,7 +270,7 @@ def _build_amg(
         n_post=config.post_smoothing_steps,
     )
     preconditioner = AMGPreconditioner(
-        matrix, coarsening=coarsening, cycle=cycle, n_levels=config.n_levels, linear=True
+        coarsening=coarsening, cycle=cycle, n_levels=config.n_levels, linear=True
     ).setup(matrix)
     return preconditioner, coarsening
 
@@ -481,7 +494,7 @@ def _build_neural_amg(
         n_post=config.post_smoothing_steps,
     )
     preconditioner = AMGPreconditioner(
-        matrix, coarsening=coarsening, cycle=cycle, n_levels=config.n_levels, linear=False
+        coarsening=coarsening, cycle=cycle, n_levels=config.n_levels, linear=False
     ).setup(matrix)
     return preconditioner, None
 

@@ -1442,7 +1442,7 @@ requires-dist = [
     { name = "tcl", specifier = ">=0.2" },
     { name = "tomli-w", specifier = ">=1.0.0" },
     { name = "torch", specifier = ">=2.8.0,<3.0", index = "https://download.pytorch.org/whl/cu132" },
-    { name = "torchalg", git = "https://github.com/constatza/torchalg.git?branch=main" },
+    { name = "torchalg", specifier = ">=0.2,<0.3", index = "https://test.pypi.org/simple/" },
     { name = "typer", specifier = ">=0.19.2" },
     { name = "zarr", specifier = ">=3.2.0" },
 ]
@@ -2714,10 +2714,14 @@ wheels = [
 
 [[package]]
 name = "torchalg"
-version = "0.1.0"
-source = { git = "https://github.com/constatza/torchalg.git?branch=main#c3d65cbe6a3b61824a2a499faaa130d8ee712216" }
+version = "0.2.0"
+source = { registry = "https://test.pypi.org/simple/" }
 dependencies = [
     { name = "torch" },
+]
+sdist = { url = "https://test-files.pythonhosted.org/packages/5e/d8/bdc844469f0ac98c8cc72b48ec9cc9f5eded88a68c35301bc351b609d38c/torchalg-0.2.0.tar.gz", hash = "sha256:8de46bc646fac9d4d65659d8b1caa4f84cb13f3b926c25e550410d7f5dd4b139", size = 363368, upload-time = "2026-11-26T09:44:41.84Z" }
+wheels = [
+    { url = "https://test-files.pythonhosted.org/packages/89/c8/4d1c7b281f36af669a79fa5ebdd8f584a8369afe5a883f94702c77b45dac/torchalg-0.2.0-py3-none-any.whl", hash = "sha256:0850b6cda6a29db90c4510bb1ff9d51ff6a262fe8a0f6f44aaaa1c253e0428c5", size = 450215, upload-time = "2026-11-26T09:44:39.89Z" },
 ]
 
 [[package]]

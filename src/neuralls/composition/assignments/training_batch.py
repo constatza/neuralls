@@ -34,7 +34,6 @@ from dlkit.common.results import TrainingResult as DlkitTrainingResult
 from dlkit.engine.workflows.multi_run import MultiRunSpec
 from dlkit.interfaces.api import run_multirun_spec
 from loguru import logger
-from torchalg.utils.device import resolve_device
 
 from neuralls.application.models import (
     AssignmentFailed,
@@ -93,6 +92,7 @@ from neuralls.shared.device import (
     begin_resource_usage,
     end_resource_usage,
     release_device_memory,
+    resolve_device,
 )
 
 

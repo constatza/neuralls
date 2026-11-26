@@ -219,12 +219,18 @@ def test_solve_system_dispatches_by_preconditioner_compatibility(
     """Non-linear preconditioners route to flexible_cg; SPD ones route to pcg."""
 
     class DummyNonLinearPreconditioner(NonLinearPreconditioner):
+        _set_up = False
+
+        @property
+        def is_ready(self) -> bool:
+            return self._set_up
+
         def setup(
             self,
             matrix: torch.Tensor,
             context: PreconditionerContext | None = None,
         ) -> DummyNonLinearPreconditioner:
-            self._mark_ready()
+            self._set_up = True
             return self
 
         def apply(

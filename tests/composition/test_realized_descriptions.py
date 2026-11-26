@@ -42,7 +42,7 @@ def tridiagonal() -> torch.Tensor:
 def built_aggregation_amg(tridiagonal: torch.Tensor) -> AMGPreconditioner:
     cycle = VCycle(smoother=JacobiSmoother(omega=0.67), n_pre=1, n_post=1)
     return AMGPreconditioner(
-        tridiagonal, coarsening=AggregationCoarsening(omega=0.67), cycle=cycle, n_levels=2
+        coarsening=AggregationCoarsening(omega=0.67), cycle=cycle, n_levels=2
     ).setup(tridiagonal)
 
 
@@ -67,9 +67,7 @@ def test_capturing_aggregation_facts_does_not_build_the_transfer_again(
 
 
 def test_sparse_aggregation_amg_reports_its_coarse_dimension(tridiagonal: torch.Tensor) -> None:
-    built = sparse_vcycle_amg(tridiagonal.to_sparse_csr(), theta=0.25, n_levels=2).setup(
-        tridiagonal.to_sparse_csr()
-    )
+    built = sparse_vcycle_amg(theta=0.25, n_levels=2).setup(tridiagonal.to_sparse_csr())
 
     facts = describe_realized_preconditioner(built)
 
@@ -79,7 +77,7 @@ def test_sparse_aggregation_amg_reports_its_coarse_dimension(tridiagonal: torch.
 def test_describing_an_unbuilt_preconditioner_fails_loudly(tridiagonal: torch.Tensor) -> None:
     cycle = VCycle(smoother=JacobiSmoother(omega=0.67), n_pre=1, n_post=1)
     unbuilt = AMGPreconditioner(
-        tridiagonal, coarsening=AggregationCoarsening(omega=0.67), cycle=cycle, n_levels=2
+        coarsening=AggregationCoarsening(omega=0.67), cycle=cycle, n_levels=2
     )
 
     with pytest.raises(PreconditionerNotReadyError):
@@ -87,6 +85,10 @@ def test_describing_an_unbuilt_preconditioner_fails_loudly(tridiagonal: torch.Te
 
 
 class _UnknownPreconditioner(Preconditioner):
+    @property
+    def is_ready(self) -> bool:
+        return True
+
     def setup(self, matrix: torch.Tensor, context: object = None) -> _UnknownPreconditioner:
         return self
 

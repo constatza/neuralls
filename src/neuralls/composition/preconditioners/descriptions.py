@@ -12,7 +12,7 @@ from __future__ import annotations
 from functools import singledispatch
 
 import torch
-from torchalg.multigrid.hierarchy import MultigridHierarchy
+from torchalg.multigrid.hierarchy import PreparedHierarchy
 from torchalg.preconditioners.base import Preconditioner, PreconditionerNotReadyError
 from torchalg.preconditioners.implementations import (
     IC0Preconditioner,
@@ -106,7 +106,7 @@ def _first_coarse_dimension(precond: AMGPreconditioner) -> int:
     repeat the setup cost per matrix outside the timed and failure-handled setup.
     """
     match precond._hierarchy:
-        case MultigridHierarchy(levels=(_, coarse, *_)):
+        case PreparedHierarchy(levels=(_, coarse, *_)):
             return int(coarse.matrix.shape[0])
         case _:
             raise PreconditionerNotReadyError(

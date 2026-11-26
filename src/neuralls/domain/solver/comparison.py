@@ -69,7 +69,8 @@ def solve_system(
     gets the correct and cheapest algorithm for its own properties, from the same zero
     initial guess.
 
-    The solve runs on ``A``'s device: the caller places ``A``, ``b`` and the preconditioner.
+    The solve runs on ``A``'s device, passed to torchalg explicitly so its size-based placement
+    never moves it: the caller places ``A``, ``b`` and the preconditioner.
 
     Args:
         A: System matrix tensor.
@@ -364,6 +365,7 @@ def _solve_one(
                 preconditioner=preconditioner,
                 trace_mode=TraceMode.MINIMAL,
                 x_exact=x_exact,
+                device=A.device,
             )
         case CGAlgorithm.FCG:
             return flexible_cg(
@@ -377,4 +379,5 @@ def _solve_one(
                 m_max=m_max,
                 trace_mode=TraceMode.MINIMAL,
                 x_exact=x_exact,
+                device=A.device,
             )

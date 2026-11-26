@@ -27,12 +27,18 @@ class _TrackingPreconditioner(Preconditioner, BindableInputs):
     def bind_inputs(self, **inputs: torch.Tensor) -> None:
         self.bound = dict(inputs)
 
+    _set_up = False
+
+    @property
+    def is_ready(self) -> bool:
+        return self._set_up
+
     def setup(
         self,
         matrix: torch.Tensor,
         context: PreconditionerContext | None = None,
     ) -> _TrackingPreconditioner:
-        self._mark_ready()
+        self._set_up = True
         return self
 
     def apply(

@@ -382,6 +382,16 @@ def _initial_agreement(policy: TimingRepeatPolicy, *, has_reference: bool) -> Re
     return Agreed() if has_reference else Unchecked()
 
 
+def resolve_device() -> torch.device:
+    """CUDA when a GPU is visible, else CPU: the one device composition runs on.
+
+    torchalg's own ``choose_device`` picks by problem size and preconditioner, which would
+    move the models, matrices and memory observer to the CPU for small problems on a GPU
+    host; composition keeps one device for the whole run instead.
+    """
+    return torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
+
+
 def release_device_memory() -> None:
     """Return cached CUDA device *and* pinned-host blocks to the driver (no-op without CUDA).
 

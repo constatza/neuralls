@@ -53,12 +53,14 @@ from neuralls.platform.config.models.preconditioner import (
     AdaptiveSAPreconditionerConfig,
     AMGPreconditionerConfig,
     BootstrapAMGPreconditionerConfig,
+    IC0PreconditionerConfig,
     NeuralPreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
     parse_preconditioner_config,
 )
 from neuralls.platform.dlkit.predictor_adapter import OwningDLKitNeuralPreconditioner
+from neuralls.shared.types import MatrixFormat
 from tests.loaders_support import cpu_loaders
 
 # ==============================================================================
@@ -267,6 +269,23 @@ def test_factory_creates_ilu_preconditioner(dense_spd_matrix: torch.Tensor) -> N
     precond = create_preconditioner(dense_spd_matrix, config)
 
     assert isinstance(precond, ILUPreconditioner)
+
+
+@pytest.mark.parametrize("matrix_format", [MatrixFormat.DENSE, MatrixFormat.CSR])
+def test_factory_rejects_a_nonzero_ic0_drop_threshold(
+    dense_spd_matrix: torch.Tensor, matrix_format: MatrixFormat
+) -> None:
+    """torchalg's IC(0) has no drop threshold, so a non-zero one fails instead of being ignored."""
+    matrix = (
+        dense_spd_matrix
+        if matrix_format is MatrixFormat.DENSE
+        else dense_spd_matrix.to_sparse_csr()
+    )
+
+    with pytest.raises(ValueError, match="drop threshold"):
+        create_preconditioner(
+            matrix, IC0PreconditionerConfig(threshold=1e-3), matrix_format=matrix_format
+        )
 
 
 # ==============================================================================
@@ -532,7 +551,7 @@ def test_factory_creates_adaptive_sa_preconditioner_with_fixed_theta(
     precond = create_preconditioner(dense_spd_matrix, config)
 
     assert isinstance(precond, AdaptiveSAPreconditioner)
-    assert len(precond._result.matrices) == 2
+    assert len(precond.result.matrices) == 2
 
     residual = torch.ones(5, dtype=torch.float64)
     result = precond.apply(residual)
@@ -553,11 +572,11 @@ def test_factory_creates_adaptive_sa_preconditioner_with_explicit_num_candidates
     precond = create_preconditioner(dense_spd_matrix, config)
 
     assert isinstance(precond, AdaptiveSAPreconditioner)
-    assert precond._result.candidates.shape[1] == 3
+    assert precond.result.candidates.shape[1] == 3
     expected = AdaptiveSAPreconditioner(
         num_candidates=3, max_levels=2, max_coarse=1, theta=0.1
     ).setup(dense_spd_matrix)
-    assert precond._result.matrices[-1].shape[0] == expected._result.matrices[-1].shape[0]
+    assert precond.result.matrices[-1].shape[0] == expected.result.matrices[-1].shape[0]
 
 
 def test_factory_adaptive_sa_requires_adaptive_sa_config(
@@ -592,11 +611,11 @@ def test_factory_creates_bootstrap_amg_preconditioner(
 
     assert isinstance(precond, BootstrapAMGPreconditioner)
     expected = BootstrapAMGPreconditioner(max_coarse=5, seed=0).setup(dense_spd_matrix_20)
-    assert precond._result.matrices[-1].shape[0] == expected._result.matrices[-1].shape[0]
+    assert precond.result.matrices[-1].shape[0] == expected.result.matrices[-1].shape[0]
     # n_levels=10 default is a ceiling on torchalg's coarsening loop, not an
     # exact count — real depth here is governed by max_coarse and settles
     # well under the ceiling (see BootstrapAMGPreconditionerConfig's docstring).
-    assert len(precond._result.matrices) == len(expected._result.matrices) < config.n_levels
+    assert len(precond.result.matrices) == len(expected.result.matrices) < config.n_levels
 
     residual = torch.ones(20, dtype=torch.float64)
     result = precond.apply(residual)

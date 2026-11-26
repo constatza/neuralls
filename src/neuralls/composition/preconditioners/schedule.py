@@ -103,10 +103,8 @@ def create_scheduled_preconditioner(
         limit_iters=None if schedule.limit_iters < 0 else schedule.limit_iters,
         start_iter=schedule.start_iter,
     )
-    # Builders return ready matrix-dependent primaries.  The wrapper still owns
-    # fallback setup, but must not prepare the same primary a second time.
-    if getattr(primary, "_is_ready", False):
-        fallback_precond.setup(None)
-        scheduled._mark_ready()
+    # Builders return ready matrix-dependent primaries; the Identity fallback is ready from
+    # construction, so the wrapper is ready too and must not prepare the primary a second time.
+    if primary.is_ready:
         return scheduled
     return scheduled.setup(matrix)

@@ -274,7 +274,7 @@ def jacobi(tridiag_spd_matrix: torch.Tensor) -> JacobiPreconditioner:
 def aggregation_amg(tridiag_spd_matrix: torch.Tensor) -> AMGPreconditioner:
     cycle = VCycle(smoother=JacobiSmoother(omega=0.67), n_pre=2, n_post=2)
     return AMGPreconditioner(
-        tridiag_spd_matrix, coarsening=AggregationCoarsening(omega=0.67), cycle=cycle, n_levels=2
+        coarsening=AggregationCoarsening(omega=0.67), cycle=cycle, n_levels=2
     ).setup(tridiag_spd_matrix)
 
 
@@ -285,7 +285,7 @@ def pod_amg(tridiag_spd_matrix: torch.Tensor) -> AMGPreconditioner:
     coeffs = torch.randn(6, 2, generator=generator, dtype=torch.float64)
     coarsening = PODCoarseningStrategy(compute_pod_basis(coeffs @ ensemble, 2))
     cycle = VCycle(smoother=JacobiSmoother(omega=0.67), n_pre=2, n_post=2)
-    return AMGPreconditioner(tridiag_spd_matrix, coarsening=coarsening, cycle=cycle, n_levels=2)
+    return AMGPreconditioner(coarsening=coarsening, cycle=cycle, n_levels=2)
 
 
 def test_realized_aggregation_reports_the_coarse_dimension(
