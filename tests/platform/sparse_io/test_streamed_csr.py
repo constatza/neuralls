@@ -202,3 +202,24 @@ def test_streamed_no_samples_raises(format_name: str, tmp_path: Path) -> None:
             planned_samples=0,
             layout=LayoutType.MANY_MATRICES,
         )
+
+
+@pytest.mark.parametrize("format_name", FORMATS)
+@pytest.mark.parametrize(("matrices_fixture", "layout"), LAYOUTS)
+def test_iter_samples_equals_reading_each_sample(
+    request: pytest.FixtureRequest,
+    format_name: str,
+    tmp_path: Path,
+    matrices_fixture: str,
+    layout: LayoutType,
+) -> None:
+    """One pass through the opened container yields exactly the per-index samples, in order."""
+    samples = request.getfixturevalue(matrices_fixture)
+    location = _location(format_name, tmp_path, "streamed")
+    _stream(format_name, location, samples, TWO_SAMPLES_PER_BATCH, layout)
+    reader, _ = backend_for(format_name)
+
+    iterated = list(reader.iter_samples(location))
+
+    for got, want in zip(iterated, _read_all(format_name, location, len(samples)), strict=True):
+        _assert_components_equal(got, want)

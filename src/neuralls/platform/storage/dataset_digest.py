@@ -8,21 +8,29 @@ format and location); `stat_digest` is the cheap snapshot that lets
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
+from typing import Final
 
 from scipy.sparse import csr_array
 
 from neuralls.platform.storage.dataset_readers import (
     DatasetArtifacts,
     ResolvedDatasetArtifact,
-    load_matrix_sparse_sample,
+    iter_csr_samples,
     open_resolved_array,
     resolve_dataset_artifacts,
 )
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
 from neuralls.shared.digest import Digest, array_digest, canonical_digest
 from neuralls.shared.types import MatrixFormat
+
+_HASH_THREADS: Final = 4
+"""Threads hashing CSR samples; reads stay serial, so a few threads keep up with them."""
+
+_HASH_IN_FLIGHT: Final = 2 * _HASH_THREADS
+"""Samples read ahead of the hashing threads, bounding the samples held in memory."""
 
 
 def _artifact_roles(artifacts: DatasetArtifacts) -> dict[str, ResolvedDatasetArtifact]:
@@ -61,17 +69,25 @@ def _matrix_digest(data_dir: Path, artifact: ResolvedDatasetArtifact) -> Digest:
     """Digest the matrix role; a CSR dataset is hashed sample by sample as CSR.
 
     A CSR matrix artifact is a container group (zarr or hdf5), not one flat array, so it
-    cannot be streamed through `open_resolved_array`. Each sample is read through the format-independent
-    loader and hashed by its CSR components.
+    cannot be streamed through `open_resolved_array`. The samples are read in order through
+    one opened container and hashed by their CSR components on a few threads: sha256
+    releases the GIL, so hashing overlaps the next reads. At most `_HASH_IN_FLIGHT` samples
+    are held at once, and the digests are combined in sample order, so the result equals
+    hashing the samples one by one.
     """
     if artifact.matrix_format is not MatrixFormat.CSR:
         return _artifact_digest(artifact)
-    return canonical_digest(
-        {
-            f"sample.{index}": _csr_sample_digest(load_matrix_sparse_sample(data_dir, index))
-            for index in range(artifact.shape[0])
-        }
-    )
+    with ThreadPoolExecutor(max_workers=_HASH_THREADS) as pool:
+        sample_digests = pool.map(
+            _csr_sample_digest, iter_csr_samples(artifact), buffersize=_HASH_IN_FLIGHT
+        )
+        digests = {f"sample.{index}": digest for index, digest in enumerate(sample_digests)}
+    if len(digests) != artifact.shape[0]:
+        raise ValueError(
+            f"CSR matrix artifact at {data_dir} holds {len(digests)} samples, "
+            f"its manifest records {artifact.shape[0]}"
+        )
+    return canonical_digest(digests)
 
 
 def dataset_content_digest(data_dir: Path) -> Digest:

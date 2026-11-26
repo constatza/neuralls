@@ -8,7 +8,7 @@ the group directory is the location.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -88,24 +88,33 @@ class ZarrSparseReader:
         sample_count = int(shape_table.shape[0])
         if not 0 <= sample_index < sample_count:
             raise IndexError(f"sample_index {sample_index} out of range for {sample_count} samples")
-        rows, cols = (int(extent) for extent in shape_table[sample_index])
-        if _layout_of(group) is LayoutType.SHARED_PATTERN:
-            indptr = _int_array(_member(group, INDPTR_ARRAY))
-            indices = _int_array(_member(group, INDICES_ARRAY))
-            data = np.asarray(_member(group, DATA_ARRAY)[sample_index], dtype=VALUE_DTYPE)
-        else:
-            ptr_bounds = indptr_offsets(shape_table)
-            nnz_bounds = _int_array(_member(group, SAMPLE_OFFSETS_ARRAY))
-            ptr_start, ptr_stop = (
-                int(bound) for bound in ptr_bounds[sample_index : sample_index + 2]
-            )
-            nnz_start, nnz_stop = (
-                int(bound) for bound in nnz_bounds[sample_index : sample_index + 2]
-            )
-            indptr = _int_array(_member(group, INDPTR_ARRAY), slice(ptr_start, ptr_stop))
-            indices = _int_array(_member(group, INDICES_ARRAY), slice(nnz_start, nnz_stop))
-            data = np.asarray(_member(group, DATA_ARRAY)[nnz_start:nnz_stop], dtype=VALUE_DTYPE)
-        return CsrComponents(indptr=indptr, indices=indices, data=data, shape=(rows, cols))
+        return _read_open_sample(group, shape_table, sample_index)
+
+    def iter_samples(self, location: SparseLocation) -> Iterator[CsrComponents]:
+        """Read every sample in order through one opened group, one sample at a time."""
+        group = zarr.open_group(str(location.path), mode="r")
+        shape_table = _int_array(_member(group, SHAPE_ARRAY))
+        for sample_index in range(int(shape_table.shape[0])):
+            yield _read_open_sample(group, shape_table, sample_index)
+
+
+def _read_open_sample(
+    group: zarr.Group, shape_table: NDArray[np.int64], sample_index: int
+) -> CsrComponents:
+    rows, cols = (int(extent) for extent in shape_table[sample_index])
+    if _layout_of(group) is LayoutType.SHARED_PATTERN:
+        indptr = _int_array(_member(group, INDPTR_ARRAY))
+        indices = _int_array(_member(group, INDICES_ARRAY))
+        data = np.asarray(_member(group, DATA_ARRAY)[sample_index], dtype=VALUE_DTYPE)
+    else:
+        ptr_bounds = indptr_offsets(shape_table)
+        nnz_bounds = _int_array(_member(group, SAMPLE_OFFSETS_ARRAY))
+        ptr_start, ptr_stop = (int(bound) for bound in ptr_bounds[sample_index : sample_index + 2])
+        nnz_start, nnz_stop = (int(bound) for bound in nnz_bounds[sample_index : sample_index + 2])
+        indptr = _int_array(_member(group, INDPTR_ARRAY), slice(ptr_start, ptr_stop))
+        indices = _int_array(_member(group, INDICES_ARRAY), slice(nnz_start, nnz_stop))
+        data = np.asarray(_member(group, DATA_ARRAY)[nnz_start:nnz_stop], dtype=VALUE_DTYPE)
+    return CsrComponents(indptr=indptr, indices=indices, data=data, shape=(rows, cols))
 
 
 class ZarrMemberSink:

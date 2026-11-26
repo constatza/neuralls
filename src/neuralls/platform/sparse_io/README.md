@@ -41,6 +41,10 @@ directories, artifact resolution) stay in `platform/storage/`.
   layout without reading any sample data.
 - `SparseReader.read_sample(location, sample_index) -> CsrComponents` reads one sample
   and touches only that sample's slices. An out-of-range index raises `IndexError`.
+- `SparseReader.iter_samples(location) -> Iterator[CsrComponents]` yields every sample
+  in order through one opened container; each item equals `read_sample` at its index.
+  A whole-dataset pass (the content digest) uses it instead of reopening the container
+  and rereading the shape table once per sample.
 - `SparseLocation(path, key)`: zarr treats `path` as the group directory and ignores
   `key`. hdf5 treats `path` as the file and `key` as the group name, defaulting to
   `HDF5_GROUP_KEY` (`"matrix"`).
@@ -115,4 +119,6 @@ The dataset content digest (`platform/storage/dataset_digest.py`) hashes each CS
 sample from its components: shape, indptr, indices and data. It never hashes the
 stored layout or the container. A zarr and an hdf5 CSR dataset holding the same
 matrices therefore share one content digest, and a dataset can move between
-containers without changing its identity.
+containers without changing its identity. The samples are read with `iter_samples`
+and hashed on a few threads (sha256 releases the GIL), with a bounded read-ahead and the
+digests combined in sample order, so the value equals hashing them one by one.

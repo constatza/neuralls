@@ -6,7 +6,7 @@ depend on the contract without importing any particular storage library.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Protocol
@@ -41,6 +41,10 @@ class SparseReader(Protocol):
     def summary(self, location: SparseLocation) -> SparseSummary: ...
 
     def read_sample(self, location: SparseLocation, sample_index: int) -> CsrComponents: ...
+
+    def iter_samples(self, location: SparseLocation) -> Iterator[CsrComponents]:
+        """Every sample in order, the container opened once for the whole pass."""
+        ...
 
 
 class SparseWriter(Protocol):

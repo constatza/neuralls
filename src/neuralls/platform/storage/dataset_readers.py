@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -462,6 +462,22 @@ def _read_csr_sample(artifact: ResolvedDatasetArtifact, sample_index: int) -> cs
     reader, _ = backend_for(artifact.format)
     location = SparseLocation(path=artifact.path, key=artifact.key)
     return to_scipy(reader.read_sample(location, sample_index))
+
+
+def iter_csr_samples(artifact: ResolvedDatasetArtifact) -> Iterator[csr_array]:
+    """Every CSR sample of a matrix artifact, in order, through one opened container.
+
+    Equal to ``_read_csr_sample`` at every index, without reopening the container and
+    rereading its shape table once per sample.
+
+    Raises:
+        ValueError: If the artifact is not stored as CSR.
+    """
+    if artifact.matrix_format is not MatrixFormat.CSR:
+        raise ValueError(f"Matrix artifact at {artifact.path} is not stored as CSR")
+    reader, _ = backend_for(artifact.format)
+    location = SparseLocation(path=artifact.path, key=artifact.key)
+    return (to_scipy(sample) for sample in reader.iter_samples(location))
 
 
 def _load_matrix_dense_sample(artifact: ResolvedDatasetArtifact, sample_index: int) -> np.ndarray:
