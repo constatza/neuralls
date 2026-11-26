@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from neuralls.domain.generation.interfaces import TracingSolverCallable
+from neuralls.domain.generation.interfaces import SolverTrace, TracingSolverCallable
 from neuralls.shared.types import SystemMatrix
 
 
@@ -58,9 +59,9 @@ def spy_solver(
     recorder = _SolverCallRecorder()
 
     def wrapped(
-        A: SystemMatrix, b: NDArray, x0: NDArray, *, maxiter: int, rtol: float, atol: float
-    ) -> tuple[NDArray, Any]:
+        A: SystemMatrix, rhs: NDArray, *, maxiter: int, rtol: float, atol: float
+    ) -> Sequence[SolverTrace]:
         recorder.calls.append({"maxiter": maxiter, "rtol": rtol, "atol": atol})
-        return residual_solver(A, b, x0, maxiter=maxiter, rtol=rtol, atol=atol)
+        return residual_solver(A, rhs, maxiter=maxiter, rtol=rtol, atol=atol)
 
     return wrapped, recorder

@@ -80,6 +80,32 @@ def snapshot_pairs(dense_spd: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return errors @ dense_spd.T, errors
 
 
+def test_cg_errors_are_identical_when_the_systems_are_split_into_blocks(
+    matrix: SystemMatrix,
+    probes: np.ndarray,
+    solver: TracingSolverCallable,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rows, row order and indices do not depend on how the systems are blocked."""
+    rhs = ComputeRhsTransform(matrix).transform(probes)
+    whole = cg_error_traces(matrix, rhs, probes, _WINDOW, solver)
+    calls: list[int] = []
+
+    def counting(A: SystemMatrix, block: np.ndarray, **kwargs: float) -> list:
+        calls.append(len(block))
+        return list(solver(A, block, **kwargs))
+
+    monkeypatch.setattr("neuralls.domain.generation.trajectory._SOLVER_CALL_HISTORY_BYTES", 1)
+    blocked = cg_error_traces(matrix, rhs, probes, _WINDOW, counting)
+
+    assert calls == [1, 1, 1]
+    np.testing.assert_array_equal(blocked.residuals, whole.residuals)
+    np.testing.assert_array_equal(blocked.errors, whole.errors)
+    np.testing.assert_array_equal(blocked.solutions_current, whole.solutions_current)
+    np.testing.assert_array_equal(blocked.sample_indices, whole.sample_indices)
+    np.testing.assert_array_equal(blocked.iteration_indices, whole.iteration_indices)
+
+
 def test_draw_probes_draws_the_requested_distribution() -> None:
     gaussian = draw_probes(np.random.default_rng(0), 4, 6, "gaussian")
     rademacher = draw_probes(np.random.default_rng(0), 4, 6, "rademacher")

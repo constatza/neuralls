@@ -1,5 +1,5 @@
 """Composition-level solver adapters for torchalg orchestration."""
 
-from .torchalg_runner import run_traced_pcg
+from .torchalg_runner import trace_pcg_block
 
-__all__ = ["run_traced_pcg"]
+__all__ = ["trace_pcg_block"]

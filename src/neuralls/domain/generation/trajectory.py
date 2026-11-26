@@ -69,10 +69,19 @@ def draw_probes(
             assert_never(distribution)
 
 
-def _tensor_trace_to_numpy(value: torch.Tensor | None) -> np.ndarray:
-    if value is None:
-        return np.array([])
-    return value.detach().cpu().numpy()
+_SOLVER_CALL_HISTORY_BYTES = 64 * 2**20
+"""Bound on the full residual and iterate histories one solver call returns. Every
+history is held until its block is reduced to the window's rows, so the bound caps
+the memory a long system list would otherwise take at once."""
+
+_HISTORIES_PER_SYSTEM = 2
+"""A trace holds two histories: residuals and iterates."""
+
+
+def _systems_per_solver_call(n: int, steps: int) -> int:
+    """Systems per solver call that keep the returned histories within the bound."""
+    history_bytes = _HISTORIES_PER_SYSTEM * (steps + 1) * n * np.dtype(np.float64).itemsize
+    return max(1, _SOLVER_CALL_HISTORY_BYTES // history_bytes)
 
 
 def cg_error_traces(
@@ -89,7 +98,9 @@ def cg_error_traces(
         rhs: Right-hand sides b, shape (systems, n).
         solutions: Known solutions x*, shape (systems, n); the errors are ``x* - x_k``.
         window: The steps to run (``stop``) and keep.
-        solver: Tracing CG solver returning residual and iterate histories.
+        solver: Block tracing CG solver, one trace per system in system order. It is
+            called on consecutive blocks of systems whose histories fit
+            ``_SOLVER_CALL_HISTORY_BYTES``.
 
     Returns:
         The kept ``(r_k, x_k, e_k)`` rows of every system, in system order.
@@ -97,36 +108,35 @@ def cg_error_traces(
     Raises:
         TrajectoryShortfallError: If a system's trajectory ends before ``window.stop``.
     """
-    n = matrix.shape[0]
     expected_indices = window.resolve_indices(window.stop + 1)
     residual_blocks: list[np.ndarray] = []
     iterate_blocks: list[np.ndarray] = []
     error_blocks: list[np.ndarray] = []
     sample_indices: list[np.ndarray] = []
     iteration_indices: list[np.ndarray] = []
+    block = _systems_per_solver_call(matrix.shape[0], window.stop)
 
-    for sample_idx, (rhs_vec, true_sol) in enumerate(zip(rhs, solutions)):
-        _, info = solver(
+    for block_start in range(0, len(rhs), block):
+        traces = solver(
             matrix,
-            rhs_vec,
-            np.zeros(n, dtype=np.float64),
+            rhs[block_start : block_start + block],
             maxiter=window.stop,
             rtol=TRAJECTORY_UNREACHABLE_TOLERANCE,
             atol=TRAJECTORY_UNREACHABLE_TOLERANCE,
         )
-        residual_seq, indices = window.select_with_indices(
-            _tensor_trace_to_numpy(info.residual_vectors)
-        )
-        require_full_trajectory(indices, expected_indices, sample_idx, window.stop)
-        iterates_full = _tensor_trace_to_numpy(info.solution_vectors)
-        iterate_seq = window.select(iterates_full) if iterates_full.size > 0 else iterates_full
-
-        residual_blocks.append(residual_seq)
-        iterate_blocks.append(iterate_seq)
-        error_blocks.append(np.array([true_sol - x_k for x_k in iterate_seq], dtype=np.float64))
-        sidx, iidx = _build_trace_indices(sample_idx, indices)
-        sample_indices.append(sidx)
-        iteration_indices.append(iidx)
+        block_solutions = solutions[block_start : block_start + block]
+        for offset, (trace, true_sol) in enumerate(zip(traces, block_solutions, strict=True)):
+            sample_idx = block_start + offset
+            residual_seq, indices = window.select_with_indices(trace.residuals)
+            require_full_trajectory(indices, expected_indices, sample_idx, window.stop)
+            # Copies, so the full histories are released with the block.
+            iterate_seq = window.select(trace.iterates).copy()
+            residual_blocks.append(residual_seq.copy())
+            iterate_blocks.append(iterate_seq)
+            error_blocks.append(np.array([true_sol - x_k for x_k in iterate_seq], dtype=np.float64))
+            sidx, iidx = _build_trace_indices(sample_idx, indices)
+            sample_indices.append(sidx)
+            iteration_indices.append(iidx)
 
     return ErrorTraceSamples(
         residuals=np.vstack(residual_blocks),

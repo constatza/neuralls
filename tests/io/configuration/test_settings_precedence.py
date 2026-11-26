@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,11 @@ from pydantic import ValidationError
 
 import neuralls.platform.config.profile as profile_module
 from neuralls.platform.config.profile import ProfileConfig, save_profile
-from neuralls.platform.config.settings import get_settings, load_case_settings
+from neuralls.platform.config.settings import (
+    GENERATION_WORKERS_ENV_VAR,
+    get_settings,
+    load_case_settings,
+)
 
 
 def _write_case_config(path: Path) -> None:
@@ -122,3 +127,44 @@ def test_get_settings_does_not_scan_cwd_env_files(
 
     with pytest.raises(ValidationError):
         get_settings()
+
+
+@pytest.fixture
+def default_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A saved default profile holding every root, with no root override in the env."""
+    for key in ("NEURALLS_PROCESSED_DIR", "NEURALLS_OUTPUT_DIR", GENERATION_WORKERS_ENV_VAR):
+        monkeypatch.delenv(key, raising=False)
+    profile_file = tmp_path / "config.toml"
+    _configure_profile_path(monkeypatch, profile_file)
+    save_profile(
+        "default",
+        ProfileConfig(
+            raw_dir=tmp_path / "raw",
+            processed_dir=tmp_path / "processed",
+            output_dir=tmp_path / "output",
+        ),
+        _config_file=profile_file,
+    )
+
+
+@pytest.mark.usefixtures("default_profile")
+def test_generation_workers_default_to_the_usable_cpu_count() -> None:
+    """Without an override, generation uses one worker per CPU this process may use."""
+    assert load_case_settings().generation_workers == (os.process_cpu_count() or 1)
+
+
+@pytest.mark.usefixtures("default_profile")
+def test_process_env_sets_the_generation_workers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``NEURALLS_GENERATION_WORKERS`` overrides the worker count of a case run."""
+    monkeypatch.setenv(GENERATION_WORKERS_ENV_VAR, "3")
+
+    assert load_case_settings().generation_workers == 3
+
+
+@pytest.mark.usefixtures("default_profile")
+def test_a_worker_count_below_one_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Zero workers cannot generate anything, so the settings refuse it."""
+    monkeypatch.setenv(GENERATION_WORKERS_ENV_VAR, "0")
+
+    with pytest.raises(ValidationError):
+        load_case_settings()

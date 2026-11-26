@@ -81,12 +81,24 @@ def write_job(tmp_path: Path) -> JobWriter:
 
 
 @pytest.fixture
-def spd_system() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """A tiny symmetric positive-definite system: ``(A, b, x0)`` as NumPy arrays."""
+def spd_system() -> tuple[np.ndarray, np.ndarray]:
+    """A tiny symmetric positive-definite system: ``(A, rhs block)`` as NumPy arrays."""
     matrix = np.array([[4.0, 1.0], [1.0, 3.0]])
-    rhs = np.array([1.0, 2.0])
-    initial_guess = np.zeros(2)
-    return matrix, rhs, initial_guess
+    rhs = np.array([[1.0, 2.0]])
+    return matrix, rhs
+
+
+@pytest.fixture
+def tracing_matrix() -> np.ndarray:
+    """A 24x24 symmetric positive-definite matrix with a spread spectrum, seeded."""
+    factor = np.random.default_rng(7).standard_normal((24, 24))
+    return factor @ factor.T + 24.0 * np.eye(24)
+
+
+@pytest.fixture
+def tracing_rhs(tracing_matrix: np.ndarray) -> np.ndarray:
+    """Seven independent right-hand sides for ``tracing_matrix``, seeded."""
+    return np.random.default_rng(11).standard_normal((7, tracing_matrix.shape[0]))
 
 
 @pytest.fixture

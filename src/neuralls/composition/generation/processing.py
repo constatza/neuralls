@@ -12,6 +12,7 @@ from neuralls.composition.generation._strategy_executor import _execute_plan
 from neuralls.composition.identity.generation import generation_identity
 from neuralls.domain.identity import StageIdentity
 from neuralls.platform.config.models.data_models import DataConfigFile
+from neuralls.shared.constants import SERIAL_GENERATION_WORKERS
 from neuralls.shared.types import MatrixFormat, SparsityPattern
 
 
@@ -23,6 +24,7 @@ def process_config(
     identity: StageIdentity | None = None,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
+    generation_workers: int = SERIAL_GENERATION_WORKERS,
 ) -> Path:
     """Process a data config and execute the declared generation plan.
 
@@ -34,12 +36,18 @@ def process_config(
         identity: Precomputed generation identity; derived from `config` when None.
         matrix_format: Storage format of the system matrices (`[output].matrix_format`).
         sparsity_pattern: Layout of the stored CSR samples (`[output].sparsity_pattern`).
+        generation_workers: Processes that trace the CG trajectories; the rows do not
+            depend on it.
 
     Returns:
         Path to the generated dataset directory.
     """
     context, plan = _build_context(config=config)
-    context = replace(context, identity=identity or generation_identity(config))
+    context = replace(
+        context,
+        identity=identity or generation_identity(config),
+        generation_workers=generation_workers,
+    )
     dataset_dir = _execute_plan(
         context,
         config.generation,

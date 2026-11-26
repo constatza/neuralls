@@ -3,26 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 from numpy.typing import NDArray
-
-from neuralls.shared.types import SystemMatrix
-
-
-class TracingSolverPort(Protocol):
-    """Callable protocol for traced linear solves."""
-
-    def __call__(
-        self,
-        A: SystemMatrix,
-        b: NDArray,
-        x0: NDArray,
-        *,
-        maxiter: int,
-        rtol: float,
-        atol: float,
-    ) -> tuple[NDArray, Any]: ...
 
 
 class ArrayStore(Protocol):

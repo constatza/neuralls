@@ -81,6 +81,7 @@ def process_data_from_config(
             identity=identity,
             matrix_format=config.output.matrix_format,
             sparsity_pattern=config.output.sparsity_pattern,
+            generation_workers=settings.generation_workers,
         )
     except ValidationError as exc:
         raise ValueError(str(exc)) from exc

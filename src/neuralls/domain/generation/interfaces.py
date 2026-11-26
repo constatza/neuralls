@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
@@ -16,22 +17,35 @@ from .notices import SolveNotice
 from .ports import ArchiveSource
 
 
-class TracingSolverCallable(Protocol):
-    """Callable that runs a tracing iterative solver.
+@dataclass(frozen=True, slots=True)
+class SolverTrace:
+    """Residual and iterate history of one traced CG run from ``x_0 = 0``.
 
-    The returned second element must have .iteration_history populated.
+    Attributes:
+        residuals: ``r_k``, one row per iteration ``k = 0..steps``, shape (steps + 1, n).
+        iterates: ``x_k``, aligned with ``residuals``, shape (steps + 1, n).
+    """
+
+    residuals: NDArray[np.float64]
+    iterates: NDArray[np.float64]
+
+
+class TracingSolverCallable(Protocol):
+    """Runs a tracing CG from ``x_0 = 0`` on every right-hand side of a block.
+
+    The systems are independent, so an implementation may solve them in any order or
+    in parallel; it returns one trace per row of ``rhs``, in row order.
     """
 
     def __call__(
         self,
         A: SystemMatrix,
-        b: NDArray,
-        x0: NDArray,
+        rhs: NDArray[np.float64],
         *,
         maxiter: int,
         rtol: float,
         atol: float,
-    ) -> tuple[NDArray, Any]: ...
+    ) -> Sequence[SolverTrace]: ...
 
 
 @dataclass(frozen=True, slots=True)

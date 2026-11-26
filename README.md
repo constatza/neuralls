@@ -142,6 +142,11 @@ Root overrides work after profile selection:
 profile. `config delete NAME` removes a named profile; `default` cannot be
 deleted.
 
+`NEURALLS_GENERATION_WORKERS=<n>` sets the processes that trace the CG trajectories of
+dataset generation (default: one per CPU, `os.process_cpu_count()`). The generated rows do
+not depend on it; on a CPU with two hardware threads per core, the physical core count is
+usually fastest.
+
 `neuralls` does **not** auto-discover `.env`, `.env.local`, or a repo root.
 There is no hidden cwd-based configuration search.
 

@@ -22,6 +22,13 @@ _ENV_TO_FIELD = {
     "NEURALLS_PROCESSED_DIR": "processed_dir",
     "NEURALLS_OUTPUT_DIR": "output_dir",
 }
+GENERATION_WORKERS_ENV_VAR = "NEURALLS_GENERATION_WORKERS"
+_GENERATION_WORKERS_FIELD = "generation_workers"
+
+
+def _default_generation_workers() -> int:
+    """One generation worker per CPU this process may use."""
+    return os.process_cpu_count() or 1
 
 
 class NeurallsSettings(BaseSettings):
@@ -43,6 +50,14 @@ class NeurallsSettings(BaseSettings):
     raw_dir: Path | None = Field(default=None, description="Raw matrices and archives root")
     processed_dir: Path = Field(..., description="Generated datasets root")
     output_dir: Path = Field(..., description="MLflow artifacts, checkpoints, figures root")
+    generation_workers: int = Field(
+        default_factory=_default_generation_workers,
+        ge=1,
+        description=(
+            "Processes that trace dataset-generation CG trajectories "
+            "(NEURALLS_GENERATION_WORKERS); the generated rows do not depend on it"
+        ),
+    )
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -116,6 +131,12 @@ def _read_root_overrides_from_process_env() -> dict[str, str]:
     return values
 
 
+def _read_generation_workers_from_process_env() -> dict[str, str]:
+    """Read the generation worker count override from the current process environment."""
+    env_value = os.getenv(GENERATION_WORKERS_ENV_VAR)
+    return {} if env_value is None else {_GENERATION_WORKERS_FIELD: env_value}
+
+
 def _build_case_root_mapping(
     *,
     env_file: Path | None,
@@ -163,4 +184,8 @@ def load_case_settings(
         env_file=env_file_path,
         profile_values=profile_values,
     )
-    return _absolute_roots(NeurallsSettings.model_validate(root_mapping))
+    return _absolute_roots(
+        NeurallsSettings.model_validate(
+            {**root_mapping, **_read_generation_workers_from_process_env()}
+        )
+    )

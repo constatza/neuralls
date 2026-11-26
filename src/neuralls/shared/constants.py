@@ -55,6 +55,10 @@ DEFAULT_NUM_SAMPLES = 6000
 
 DEFAULT_WRITE_BATCH_SIZE = 1024
 
+# Generation worker processes that trace CG trajectories; one solves in the calling
+# process without a pool (composition/solvers/parallel_tracing.py).
+SERIAL_GENERATION_WORKERS = 1
+
 # Default seed and ratios for a dataset's pinned train/validation/test split
 # (see composition/generation/split_pinning.py). A dataset config's `[split]`
 # section overrides them; the split is a pure function of the dataset's

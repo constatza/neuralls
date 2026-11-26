@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import numpy as np
 import torch
+from numpy.typing import NDArray
 from scipy.sparse import csr_array
 from torchalg import pcg
-from torchalg.models.result import SolverResult
 from torchalg.monitoring import TraceMode
+from torchalg.utils.device import resolve_device
+from torchalg.utils.validation import validate_matrix
 
+from neuralls.domain.generation.interfaces import SolverTrace
 from neuralls.platform.sparse_io.components import to_components
 from neuralls.platform.sparse_io.torch_convert import TORCH_VALUE_DTYPE, to_torch_csr
 from neuralls.shared.types import SystemMatrix
@@ -34,42 +37,71 @@ def _to_torch_operator(matrix: SystemMatrix) -> torch.Tensor:
             return to_torch_csr(to_components(matrix))
 
 
-def run_traced_pcg(
+def _trace(info_vectors: torch.Tensor | None) -> NDArray[np.float64]:
+    if info_vectors is None:
+        raise RuntimeError("torchalg PCG under TraceMode.FULL returned no vector history")
+    return info_vectors.detach().cpu().numpy()
+
+
+def trace_pcg_block(
     A: SystemMatrix,
-    b: np.ndarray,
-    x0: np.ndarray,
+    rhs: NDArray[np.float64],
     *,
     maxiter: int,
     rtol: float,
     atol: float,
-) -> tuple[np.ndarray, SolverResult]:
-    """Run torchalg PCG on NumPy-loaded workflow arrays and return trace data.
+) -> list[SolverTrace]:
+    """Run traced torchalg PCG from ``x_0 = 0`` on every row of ``rhs``.
 
-    Generation archives are still NumPy-backed. This function is the workflow
-    boundary that converts those arrays once, runs torchalg with tensors, and
-    converts only the solution back for the existing generation DTOs.
-    ``SolverResult.direction_vectors`` is populated natively by torchalg
-    under ``TraceMode.FULL``.
+    The operator is converted and checked once for the whole block, not once per
+    right-hand side: ``A`` is validated here (square, finite) and handed to ``pcg`` as
+    a matvec callable, which torchalg's per-solve validation does not rescan. The
+    callable computes ``A @ v`` exactly as torchalg's own operator wrapper does, and
+    ``x0`` is left unset, so torchalg starts from ``r_0 = b`` without the ``A x_0``
+    product; both give the same iterates bit for bit as an explicit zero guess. The
+    operator is placed once on the device torchalg would pick for it (CUDA when
+    available), so a callable leaves the arithmetic on the same device as before.
 
-    The operator ``A`` may be dense or CSR; a CSR operator is converted once
-    into a sparse CSR tensor and never densified.
+    torchalg never wraps its solve in ``torch.no_grad()``, so the block runs under
+    ``inference_mode``: without it every call builds an autograd graph only to discard
+    it, and the accumulating graphs make Python's cyclic GC pauses long.
 
-    torchalg never wraps its solve in ``torch.no_grad()``, so without this
-    guard every call builds a full autograd graph purely to be discarded by
-    the ``.detach()`` below — dataset generation calls this thousands of
-    times per binding, and the accumulating graphs make Python's cyclic GC
-    pauses long and unpredictable. ``inference_mode`` is used over
-    ``no_grad`` since nothing downstream ever needs autograd metadata on
-    these tensors, not even the version counters ``no_grad`` still tracks.
+    Args:
+        A: System matrix, dense or CSR; a CSR matrix is never densified.
+        rhs: Right-hand sides, shape (systems, n).
+        maxiter: Iterations per system.
+        rtol: Relative residual tolerance.
+        atol: Absolute residual tolerance.
+
+    Returns:
+        One residual and iterate history per row of ``rhs``, in row order.
+
+    Raises:
+        ValueError: If ``A`` is not square or holds a non-finite entry.
     """
+    device = resolve_device()
+    operator = _to_torch_operator(A).to(device)
+    validate_matrix(operator)
+
+    def matvec(vector: torch.Tensor) -> torch.Tensor:
+        return operator @ vector
+
+    traces: list[SolverTrace] = []
     with torch.inference_mode():
-        x, info = pcg(
-            _to_torch_operator(A),
-            torch.as_tensor(b, dtype=TORCH_VALUE_DTYPE),
-            torch.as_tensor(x0, dtype=TORCH_VALUE_DTYPE),
-            maxiter=maxiter,
-            rtol=rtol,
-            atol=atol,
-            trace_mode=TraceMode.FULL,
-        )
-    return x.detach().cpu().numpy(), info
+        for b in rhs:
+            _, info = pcg(
+                matvec,
+                torch.as_tensor(b, dtype=TORCH_VALUE_DTYPE),
+                maxiter=maxiter,
+                rtol=rtol,
+                atol=atol,
+                trace_mode=TraceMode.FULL,
+                device=device,
+            )
+            traces.append(
+                SolverTrace(
+                    residuals=_trace(info.residual_vectors),
+                    iterates=_trace(info.solution_vectors),
+                )
+            )
+    return traces

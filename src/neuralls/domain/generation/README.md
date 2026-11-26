@@ -234,7 +234,13 @@ dimension alone — see `composition/README.md`'s generated-RHS-kinds note.
 2. Propagation. `cg_error_traces` is the known-solution CG realization:
    `b = A z`, `x_0 = 0`, exactly `window.stop` iterations through the injected
    tracing solver at an unreachable tolerance, rows `(r_k, e_k = z - x_k)` with
-   `r_k = b - A x_k` as the solver returns it. The archive-backed `residuals`
+   `r_k = b - A x_k` as the solver returns it. The solver
+   (`interfaces.TracingSolverCallable`) takes a block of right-hand sides and returns
+   one `SolverTrace` (residual and iterate histories) per system in system order, so an
+   implementation may solve the independent systems in parallel. The systems go to it
+   in consecutive blocks whose histories fit `_SOLVER_CALL_HISTORY_BYTES` (64 MiB);
+   each block is reduced to the window's rows before the next is solved, so the full
+   histories of a long system list never exist at once. The archive-backed `residuals`
    strategy runs the same function on its archived solutions. `jacobi_probe_traces`
    runs `window.stop` sweeps of the weighted-Jacobi error propagation
    `v <- v - omega * D^-1 A v` (torchalg's `apply_jacobi_damping_trajectory` for
@@ -451,8 +457,9 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
   kwargs at every call-chain layer
 - `ports.py`: `ArrayStore` (the write-only dense store that `SampleWriter` depends on),
   `ArchiveSource` (the read-only view of the archive files: `exists`, `is_file`, `glob`,
-  `modified_time`, `creation_time`, `row_count`, `load_vector`) and `TracingSolverPort`
-  protocol definitions consumed by the composition layer. `ArchiveSource` is injected beside
+  `modified_time`, `creation_time`, `row_count`, `load_vector`) protocol definitions
+  consumed by the composition layer; the block tracing solver protocol,
+  `TracingSolverCallable`, lives in `interfaces.py`. `ArchiveSource` is injected beside
   `readers` into `open_batch_stream()` and reaches the file-backed strategies through
   `run_generation(archive_source=...)`; the archive-backed and single-RHS registrations
   require it, so `domain/` never lists, stats or opens a file itself
@@ -570,7 +577,7 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
 
 Config-driven generation entrypoints now live in
 `neuralls.composition.generation.processing`, which wires the generation domain
-to default tracing solvers through `neuralls.domain.generation.ports`.
+to the default tracing solver (`TracingSolverCallable`, `interfaces.py`).
 
 ## Dataset Storage
 
