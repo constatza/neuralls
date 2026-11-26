@@ -28,6 +28,7 @@ from neuralls.platform.sparse_io.layout import (
     SAMPLE_OFFSETS_ARRAY,
     SHAPE_ARRAY,
     SHAPE_COLUMNS,
+    convert_once,
     pack_per_sample,
     shape_table,
 )
@@ -94,17 +95,21 @@ class _SharedLayout:
     def write(
         self, sink: CsrMemberSink, samples: Sequence[csr_array], start: int, planned: int
     ) -> None:
-        canonical = [canonicalise_csr(sample) for sample in samples]
+        canonical = convert_once(samples, canonicalise_csr)
         if self._pattern is None:
             self._pattern = canonical[_FIRST_SAMPLE]
+        checked: set[int] = set()
         for offset, sample in enumerate(canonical):
+            if id(sample) in checked:
+                continue
+            checked.add(id(sample))
             if not csr_pattern_matches(self._pattern, sample):
                 raise ValueError(
                     f"shared-pattern stream: stored sample {start + offset} has a "
                     f"sparsity pattern that differs from sample {_FIRST_SAMPLE}; set "
                     '[output].sparsity_pattern = "ragged" when matrices differ in pattern'
                 )
-        parts = [to_components(sample) for sample in canonical]
+        parts = convert_once(canonical, to_components)
         if not self._created:
             self._create(sink, planned, to_components(self._pattern))
         data = np.stack([part.data for part in parts]).astype(VALUE_DTYPE, copy=False)

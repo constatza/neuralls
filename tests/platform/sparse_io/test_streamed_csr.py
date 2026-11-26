@@ -223,3 +223,51 @@ def test_iter_samples_equals_reading_each_sample(
 
     for got, want in zip(iterated, _read_all(format_name, location, len(samples)), strict=True):
         _assert_components_equal(got, want)
+
+
+_REPEATS = 3
+
+
+@pytest.fixture
+def conversion_count(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Counts every CSR-to-components conversion the stream's layouts make."""
+    from neuralls.platform.sparse_io import layout as layout_module
+    from neuralls.platform.sparse_io import stream as stream_module
+
+    calls = [0]
+
+    def counted(matrix: csr_array) -> CsrComponents:
+        calls[0] += 1
+        return to_components(matrix)
+
+    monkeypatch.setattr(layout_module, "to_components", counted)
+    monkeypatch.setattr(stream_module, "to_components", counted)
+    return calls
+
+
+@pytest.mark.parametrize(("matrices_fixture", "layout"), LAYOUTS)
+def test_a_matrix_repeated_in_a_batch_is_converted_once_and_stored_per_row(
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+    matrices_fixture: str,
+    layout: LayoutType,
+    conversion_count: list[int],
+) -> None:
+    """A batch repeats its binding's one matrix per row; the stored rows equal distinct copies."""
+    matrix: csr_array = request.getfixturevalue(matrices_fixture)[0]
+    copies = [csr_array(matrix, copy=True) for _ in range(_REPEATS)]
+    _stream("zarr", _location("zarr", tmp_path, "single"), [matrix], ONE_SAMPLE_PER_BATCH, layout)
+    single_conversions = conversion_count[0]
+    _stream("zarr", _location("zarr", tmp_path, "copies"), copies, _REPEATS, layout)
+    conversion_count[0] = 0
+    repeated = _location("zarr", tmp_path, "repeated")
+
+    _stream("zarr", repeated, [matrix] * _REPEATS, _REPEATS, layout)
+
+    assert conversion_count[0] == single_conversions
+    for got, want in zip(
+        _read_all("zarr", repeated, _REPEATS),
+        _read_all("zarr", _location("zarr", tmp_path, "copies"), _REPEATS),
+        strict=True,
+    ):
+        _assert_components_equal(got, want)

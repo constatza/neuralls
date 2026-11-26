@@ -7,7 +7,7 @@ layout applies and builds the flat arrays for it; it performs no I/O.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -52,6 +52,19 @@ class SharedPatternPack:
     indices: NDArray[np.int64]
     data: NDArray[np.float64]
     shape: NDArray[np.int64]
+
+
+def convert_once[T](matrices: Sequence[csr_array], convert: Callable[[csr_array], T]) -> list[T]:
+    """``[convert(m) for m in matrices]``, converting each distinct matrix object once.
+
+    A batch repeats its binding's one matrix object on every row, and the conversion (a copy
+    and an index sort) is deterministic, so reusing it per object changes no stored byte.
+    """
+    converted: dict[int, T] = {}
+    for matrix in matrices:
+        if id(matrix) not in converted:
+            converted[id(matrix)] = convert(matrix)
+    return [converted[id(matrix)] for matrix in matrices]
 
 
 def choose_layout(matrices: Sequence[csr_array]) -> LayoutType:
@@ -106,7 +119,7 @@ def pack_per_sample(matrices: Sequence[csr_array]) -> PerSamplePack:
     Returns:
         The flat arrays and offsets described in the storage module docstring.
     """
-    parts = [to_components(matrix) for matrix in matrices]
+    parts = convert_once(matrices, to_components)
     shape_array = shape_table([part.shape for part in parts])
     nnz_counts = np.array([part.data.shape[0] for part in parts], dtype=INDEX_DTYPE)
     return PerSamplePack(
@@ -133,7 +146,7 @@ def pack_shared_pattern(matrices: Sequence[csr_array]) -> SharedPatternPack:
     """
     if choose_layout(matrices) is not LayoutType.SHARED_PATTERN:
         raise ValueError("pack_shared_pattern requires all matrices to share one sparsity pattern")
-    parts = [to_components(matrix) for matrix in matrices]
+    parts = convert_once(matrices, to_components)
     first = parts[0]
     return SharedPatternPack(
         indptr=first.indptr,
