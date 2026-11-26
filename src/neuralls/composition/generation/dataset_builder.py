@@ -11,9 +11,9 @@ import torch
 from loguru import logger
 
 from neuralls.composition.generation.csr_streaming import write_csr_streamed
+from neuralls.composition.generation.default_services import make_solver
 from neuralls.composition.generation.dense_streaming import write_dense_streamed
 from neuralls.composition.generation.generation_log import log_strategy_rows
-from neuralls.composition.solvers.parallel_tracing import tracing_solver
 from neuralls.domain.generation.interfaces import TracingSolverCallable
 from neuralls.domain.generation.provenance import describe_dataset_generation
 from neuralls.domain.generation.sample_writer import StrategyRowCount
@@ -31,7 +31,7 @@ from neuralls.platform.storage.manifest_io import (
     read_dataset_manifest,
     save_dataset_manifest,
 )
-from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SERIAL_GENERATION_WORKERS
+from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.device import ResourceUsage, track_resource_usage
 from neuralls.shared.types import DatasetFormat, MatrixFormat, MatrixReplication, SparsityPattern
 
@@ -204,7 +204,6 @@ def build_dataset(
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
-    generation_workers: int = SERIAL_GENERATION_WORKERS,
 ) -> str:
     """Build a persisted dataset by streaming batches from the generator to storage.
 
@@ -229,8 +228,6 @@ def build_dataset(
             CSR only.
         source_provenance: Scientific description of the source problem. The manifest records
             it with every generation strategy's parameters, seed and realized row count.
-        generation_workers: Processes that trace the CG trajectories; the rows do not
-            depend on it.
 
     Returns:
         The `dataset_dir` that now holds the dataset.
@@ -250,14 +247,10 @@ def build_dataset(
     streamed_writer = _streamed_writer_for(matrix_format, sparsity_pattern, matrix_replication)
     # Generation stays on the CPU: numpy/scipy sampling, and the residual PCG
     # runs on CPU tensors (composition/solvers/torchalg_runner.py), so the
-    # measurement must not report CUDA memory for work that never reaches it. The peak
-    # memory is this process's; tracing worker processes are not counted.
-    with (
-        tracing_solver(generation_workers) as solver,
-        track_resource_usage(_GENERATION_DEVICE) as usage,
-    ):
+    # measurement must not report CUDA memory for work that never reaches it.
+    with track_resource_usage(_GENERATION_DEVICE) as usage:
         realized = streamed_writer(
-            source, _with_default_solvers(spec, solver), dataset_path, dataset_format
+            source, _with_default_solvers(spec, make_solver()), dataset_path, dataset_format
         )
     log_strategy_rows(realized)
     # Stamped only after the commit rename: an interrupted run never gets an identity.

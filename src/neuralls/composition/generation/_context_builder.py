@@ -18,7 +18,7 @@ from neuralls.domain.generation.specs import SourceSpec
 from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
 from neuralls.platform.config.models.data_models import DataConfigFile, GenerationConfig
-from neuralls.shared.constants import DEFAULT_WRITE_BATCH_SIZE, SERIAL_GENERATION_WORKERS
+from neuralls.shared.constants import DEFAULT_WRITE_BATCH_SIZE
 from neuralls.shared.scientific_description.models import ScientificDescription, ValidatedLabel
 from neuralls.shared.system_scaling import SystemScaling
 from neuralls.shared.types import DatasetFormat
@@ -46,8 +46,6 @@ class DataGenerationContext:
         dataset_format: Storage format family for persisted dataset artifacts.
         identity: Generation identity used for reuse and stamped into the manifest.
         write_batch_size: Rows generated and written per batch.
-        generation_workers: Processes that trace the CG trajectories; the rows do not
-            depend on it.
         source_provenance: Scientific description of the source problem, from the
             required ``[source] problem``.
     """
@@ -70,7 +68,6 @@ class DataGenerationContext:
     dataset_format: DatasetFormat = "hdf5"
     identity: StageIdentity | None = None
     write_batch_size: int = DEFAULT_WRITE_BATCH_SIZE
-    generation_workers: int = SERIAL_GENERATION_WORKERS
 
     def source_spec(self, *, rhs_path: str | None = None) -> SourceSpec:
         """Project the source-side fields into the domain's SourceSpec.

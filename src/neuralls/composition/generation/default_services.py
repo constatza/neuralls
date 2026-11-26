@@ -17,9 +17,9 @@ FS_ARCHIVE_SOURCE: ArchiveSource = FsArchiveSource()
 
 
 def make_solver() -> TracingSolverCallable:
-    """The default serial tracing solver of the ``residuals``/``cg_errors`` strategies.
+    """The default tracing solver of the ``residuals``/``cg_errors`` strategies.
 
-    It traces torchalg PCG with full iteration history in this process; a generation
-    run with several workers uses ``composition.solvers.parallel_tracing`` instead.
+    It traces torchalg PCG with full iteration history in this process, one batched solve
+    per block of right-hand sides (``composition/solvers/README.md`` gives the measurements).
     """
     return trace_pcg_block

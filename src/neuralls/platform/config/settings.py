@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import psutil
 from pydantic import Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -23,21 +22,6 @@ _ENV_TO_FIELD = {
     "NEURALLS_PROCESSED_DIR": "processed_dir",
     "NEURALLS_OUTPUT_DIR": "output_dir",
 }
-GENERATION_WORKERS_ENV_VAR = "NEURALLS_GENERATION_WORKERS"
-_GENERATION_WORKERS_FIELD = "generation_workers"
-
-
-def _default_generation_workers() -> int:
-    """One generation worker per physical core, and no more than the CPUs this process may use.
-
-    A worker traces CG trajectories on one torch thread, a chain of small Python-dispatched
-    kernels. An SMT sibling shares its core's execution units, so a second worker per core
-    adds contention rather than throughput: on a 6-core, 12-thread CPU, 6 workers generate
-    faster than 12. An unknown core count falls back to the usable CPU count.
-    """
-    usable = os.process_cpu_count() or 1
-    physical = psutil.cpu_count(logical=False)
-    return min(physical, usable) if physical else usable
 
 
 class NeurallsSettings(BaseSettings):
@@ -59,14 +43,6 @@ class NeurallsSettings(BaseSettings):
     raw_dir: Path | None = Field(default=None, description="Raw matrices and archives root")
     processed_dir: Path = Field(..., description="Generated datasets root")
     output_dir: Path = Field(..., description="MLflow artifacts, checkpoints, figures root")
-    generation_workers: int = Field(
-        default_factory=_default_generation_workers,
-        ge=1,
-        description=(
-            "Processes that trace dataset-generation CG trajectories "
-            "(NEURALLS_GENERATION_WORKERS); the generated rows do not depend on it"
-        ),
-    )
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -140,12 +116,6 @@ def _read_root_overrides_from_process_env() -> dict[str, str]:
     return values
 
 
-def _read_generation_workers_from_process_env() -> dict[str, str]:
-    """Read the generation worker count override from the current process environment."""
-    env_value = os.getenv(GENERATION_WORKERS_ENV_VAR)
-    return {} if env_value is None else {_GENERATION_WORKERS_FIELD: env_value}
-
-
 def _build_case_root_mapping(
     *,
     env_file: Path | None,
@@ -193,8 +163,4 @@ def load_case_settings(
         env_file=env_file_path,
         profile_values=profile_values,
     )
-    return _absolute_roots(
-        NeurallsSettings.model_validate(
-            {**root_mapping, **_read_generation_workers_from_process_env()}
-        )
-    )
+    return _absolute_roots(NeurallsSettings.model_validate(root_mapping))
