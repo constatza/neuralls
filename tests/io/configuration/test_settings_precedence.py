@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import psutil
 import pytest
 from pydantic import ValidationError
 
@@ -148,9 +149,22 @@ def default_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures("default_profile")
-def test_generation_workers_default_to_the_usable_cpu_count() -> None:
-    """Without an override, generation uses one worker per CPU this process may use."""
-    assert load_case_settings().generation_workers == (os.process_cpu_count() or 1)
+@pytest.mark.parametrize(
+    ("physical", "usable", "expected"),
+    [
+        pytest.param(6, 12, 6, id="one-per-physical-core-of-an-smt-cpu"),
+        pytest.param(6, 2, 2, id="no-more-than-the-cpus-this-process-may-use"),
+        pytest.param(None, 4, 4, id="usable-cpus-when-the-core-count-is-unknown"),
+    ],
+)
+def test_generation_workers_default_to_the_physical_core_count(
+    monkeypatch: pytest.MonkeyPatch, physical: int | None, usable: int, expected: int
+) -> None:
+    """Without an override, generation uses one worker per physical core it may use."""
+    monkeypatch.setattr(psutil, "cpu_count", lambda logical=True: usable if logical else physical)
+    monkeypatch.setattr(os, "process_cpu_count", lambda: usable)
+
+    assert load_case_settings().generation_workers == expected
 
 
 @pytest.mark.usefixtures("default_profile")

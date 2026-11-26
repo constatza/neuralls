@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import psutil
 from pydantic import Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -27,8 +28,16 @@ _GENERATION_WORKERS_FIELD = "generation_workers"
 
 
 def _default_generation_workers() -> int:
-    """One generation worker per CPU this process may use."""
-    return os.process_cpu_count() or 1
+    """One generation worker per physical core, and no more than the CPUs this process may use.
+
+    A worker traces CG trajectories on one torch thread, a chain of small Python-dispatched
+    kernels. An SMT sibling shares its core's execution units, so a second worker per core
+    adds contention rather than throughput: on a 6-core, 12-thread CPU, 6 workers generate
+    faster than 12. An unknown core count falls back to the usable CPU count.
+    """
+    usable = os.process_cpu_count() or 1
+    physical = psutil.cpu_count(logical=False)
+    return min(physical, usable) if physical else usable
 
 
 class NeurallsSettings(BaseSettings):
