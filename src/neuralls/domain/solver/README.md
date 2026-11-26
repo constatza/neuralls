@@ -15,7 +15,7 @@ implementations are delegated to `torchalg`.
 - representative seconds and every repeat sample are retained separately.
 
 `comparison.solve_system(A, b, preconditioner, *, name, reference, params)` solves one system
-with one method's built preconditioner on `A`'s device; the caller places the tensors and frees
+with one method's built preconditioner on `A`'s device, passed to torchalg as `device` so its size-based placement never moves the solve; the caller places the tensors and frees
 device memory between solves. It uses the failure-aware repeat timer, so a solver exception
 still yields a measured failed attempt with its representative duration,
 samples, and peak memory rather than an unmeasured zero-cost row. The solver layer never logs:
