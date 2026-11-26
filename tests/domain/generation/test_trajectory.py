@@ -132,6 +132,20 @@ def test_jacobi_probes_are_invariant_under_matrix_scaling(
     )
 
 
+def test_sparse_jacobi_probes_match_the_dense_trajectories(
+    dense_spd: np.ndarray, probes: np.ndarray
+) -> None:
+    """The CSR sweep, run on every probe at once, reproduces the dense helper's rows."""
+    omega = 0.6
+    dense = jacobi_probe_traces(dense_spd, probes, _WINDOW, omega)
+    sparse = jacobi_probe_traces(csr_array(dense_spd), probes, _WINDOW, omega)
+
+    np.testing.assert_allclose(sparse.solutions, dense.solutions, rtol=1e-12, atol=1e-14)
+    np.testing.assert_allclose(sparse.residuals, dense.residuals, rtol=1e-12, atol=1e-14)
+    np.testing.assert_array_equal(sparse.sample_indices, dense.sample_indices)
+    np.testing.assert_array_equal(sparse.iteration_indices, dense.iteration_indices)
+
+
 def test_no_snapshot_scaling_returns_the_rows_unchanged(
     snapshot_pairs: tuple[np.ndarray, np.ndarray],
 ) -> None:

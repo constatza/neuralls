@@ -165,16 +165,17 @@ def _sparse_damping_trajectories(
         check_invariants=True,
     )
     smoother = SparseJacobiSmoother(omega=omega).prepare(operator)
-    trajectories = []
-    for row in probes:
-        zero_rhs = torch.zeros_like(row)
-        x = row
-        history = [x]
-        for _ in range(steps):
-            x = smoother.smooth(zero_rhs, x, steps=1)
-            history.append(x)
-        trajectories.append(torch.stack(history))
-    return torch.stack(trajectories)
+    # Every probe sweeps at once as one (n_dofs, n_vectors) block: one sparse
+    # matrix-matrix product per sweep instead of one per probe. The block product
+    # may sum a row in another order than the vector product, so rows can differ
+    # from a probe-at-a-time sweep by roundoff only.
+    x = probes.T.contiguous()
+    zero_rhs = torch.zeros_like(x)
+    history = [x]
+    for _ in range(steps):
+        x = smoother.smooth(zero_rhs, x, steps=1)
+        history.append(x)
+    return torch.stack(history).permute(2, 0, 1)
 
 
 def _damping_trajectories(

@@ -240,7 +240,8 @@ dimension alone — see `composition/README.md`'s generated-RHS-kinds note.
    `v <- v - omega * D^-1 A v` (torchalg's `apply_jacobi_damping_trajectory` for
    dense matrices; its sparse `JacobiSmoother` for CSR, whose torch CSR constructor
    checks index and shape invariants and which prepares its matrix-dependent state
-   once), rows `(A e_k, e_k)`. `omega` defaults to unset, matching
+   once and sweeps every probe at once as one `(n, probes)` block, so a row can
+   differ from a probe-at-a-time sweep by roundoff only), rows `(A e_k, e_k)`. `omega` defaults to unset, matching
    `torchalg.preconditioners.implementations.amg.smoothers.JacobiSmoother`'s own
    spectral-radius rule, so "smooth" means the same weighted-Jacobi map the AMG
    smoother runs.
