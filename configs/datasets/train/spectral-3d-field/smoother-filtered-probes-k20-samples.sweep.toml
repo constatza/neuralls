@@ -10,8 +10,7 @@ scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
 shuffle = true
 seed = 42
 
-# `start` left unset (default -1): keeps only the final, fully-damped sweep
-# per probe. See domain/generation/README.md's "Jacobi-Filtered Probes"
+# Each probe keeps one row, its final, fully-damped sweep. See domain/generation/README.md's "Jacobi-Filtered Probes"
 # section for why `stop` here isn't comparable to CG's `stop`.
 [[generation.strategy]]
 name = "jacobi_probes"

@@ -32,11 +32,11 @@ POD snapshot datasets use one of two strategies, which name the snapshot source
 and so the fitted method (POD-CG or POD-JP):
 
 - `cg_errors`: Gaussian probes `z`, `b = A z`, exactly `stop` CG iterations from
-  `x_0 = 0`; rows `(r_k, e_k = z - x_k)` of the kept iterations.
+  `x_0 = 0`; rows `(r_k, e_k = z - x_k)` with `k = stop`.
 - `jacobi_probes`: Gaussian or Rademacher probes (`probe_distribution`) damped by
   `stop` weighted-Jacobi sweeps (`omega`, default auto); rows `(A e_k, e_k)`.
 
-Both keep the steps `start`/`stop`/`step` select and accept an optional
+Both keep one row per probe, the state after `stop` steps, and accept an optional
 `snapshot_scaling` (default `{ kind = "norm", norm = "l2" }`; `{ kind = "none" }` keeps
 the rows as generated). `{ kind = "norm", norm = "l2" }` or `norm = "energy"` scales each row pair by `||e_k||^-power` (`power`, default 1),
 with the energy norm taken in the scaled matrix the rows were generated with. Both

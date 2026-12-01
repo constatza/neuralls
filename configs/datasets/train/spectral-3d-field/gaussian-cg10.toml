@@ -9,8 +9,7 @@ scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
 shuffle = true
 seed = 42
 
-# `start` left unset (default -1): keeps only the last CG iterate's
-# residual/error pair per trajectory.
+# Each trajectory keeps one row, its last CG iterate's residual/error pair.
 [[generation.strategy]]
 name = "cg_errors"
 samples = 5000

@@ -10,9 +10,8 @@ scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
 shuffle = true
 seed = 42
 
-# `start` left unset (default -1): keeps only the last CG iterate's
-# residual/error pair per trajectory.
-# The depth-1 point keeps the iterate after one step, never trajectory row 0.
+# Each trajectory keeps one row, its last CG iterate's residual/error pair.
+# The depth-1 point keeps the iterate after one step, never the untouched probe.
 [[generation.strategy]]
 name = "cg_errors"
 # N = 1000 fit rows (180-matrix fit fold), the shared POD study baseline.
