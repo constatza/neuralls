@@ -284,10 +284,9 @@ rows and POD-JP (k = 20) on 2502, through its own tracked
 
 A sweep file lists only the non-baseline values. The baseline point is the
 tracked baseline file, assigned explicitly, so the same data is never
-generated twice under two ids. A depth point is valid only when its kept
-window excludes trajectory row 0, the untouched probe: every study dataset
-leaves `start` unset and keeps only the last row, so `stop = 1` keeps the
-iterate after one step. A window that would keep row 0 starts its grid at 2.
+generated twice under two ids. Every dataset keeps one row per probe, the
+state after `stop` steps, so `stop = 1` keeps the iterate after one step and
+never the untouched probe.
 
 The job entries intentionally omit `display_name`: a POD label is built from the
 fitted rank, an energy fit's inner product and its fit dataset's recorded
