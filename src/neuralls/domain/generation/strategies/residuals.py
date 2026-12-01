@@ -2,8 +2,9 @@
 
 True solutions come from archive files (or the explicit solution rows), their RHS is
 ``b = A x`` (or the archived RHS), and CG runs from ``x_0 = 0`` through the shared
-``trajectory.cg_error_traces`` propagation, keeping the residuals together with the
-exact error targets ``e_k = x_true - x_k`` of the selected iterations. These rows are
+``trajectory.cg_final_errors`` propagation for exactly ``stop`` iterations, keeping each
+system's final residual together with its exact error target ``e_k = x_true - x_k``,
+``k = stop``. These rows are
 neural-network training data; the random-probe POD snapshot source is ``cg_errors``.
 """
 
@@ -11,21 +12,18 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..counts import resolve_trace_generation_counts, trace_rows_per_base_system
-from ..interfaces import ArchiveData, ArchiveField, ErrorTraceRows, TracingSolverCallable
+from ..counts import resolve_base_system_count
+from ..interfaces import ArchiveData, ArchiveField, ErrorTraceRows, FinalIterateSolverCallable
 from ..matrix_operator import MatrixOperator
 from ..ports import ArchiveSource
 from ..providers import HybridInputProvider, provide_solutions
 from ..runner import register_single_rhs_strategy
 from ..strategy_configs import ResidualErrorConfig
-from ..trace_utils import _referenced_sample_count, _trim_error_traces
-from ..trajectory import cg_error_traces
+from ..trajectory import cg_final_errors
 from ..transforms import ComputeRhsTransform
 
 
-@register_single_rhs_strategy(
-    rows_per_base_system=trace_rows_per_base_system(ResidualErrorConfig),
-)
+@register_single_rhs_strategy
 class ResidualsStrategy:
     ConfigType = ResidualErrorConfig
     name = "residuals"
@@ -83,12 +81,12 @@ class ResidualsStrategy:
         matrix: np.ndarray,
         *,
         cfg: dict,
-        solver: TracingSolverCallable,
+        solver: FinalIterateSolverCallable,
         archive_source: ArchiveSource,
         single_rhs: np.ndarray | None = None,
         archive: ArchiveData | None = None,
     ) -> ErrorTraceRows:
-        """Generate samples with full residual error traces.
+        """Generate one final residual/error row per base system.
 
         Supports two modes:
         - Single RHS mode: If single_rhs provided, run CG multiple times on the same RHS
@@ -98,16 +96,16 @@ class ResidualsStrategy:
             matrix: System matrix
             cfg: Configuration dictionary
             archive_source: Lists and loads the files ``solutions_glob`` matches
+            solver: Final-iterate CG solver.
             single_rhs: Optional single RHS vector. If provided, all samples solve A @ x = single_rhs
             archive: Optional archive data to seed generation
 
         Returns:
-            GeneratedSamples with error_traces populated
+            ErrorTraceRows: one ``(r_k, e_k)`` row per base system, ``k = stop``.
         """
         # Validate and convert to typed config
         config = ResidualErrorConfig(**cfg)
 
-        window = config.window
         rng = np.random.default_rng(config.seed)
         available_systems: int | None = None
 
@@ -116,11 +114,8 @@ class ResidualsStrategy:
                 matrix, config, archive_source, archive, rng
             )
 
-        num_base_systems, final_rows = resolve_trace_generation_counts(
-            config.samples,
-            window=window,
-            available_systems=available_systems,
-            strategy_name=self.name,
+        num_base_systems = resolve_base_system_count(
+            config.samples, available_systems=available_systems, strategy_name=self.name
         )
 
         # Choose mode based on single_rhs parameter
@@ -159,13 +154,9 @@ class ResidualsStrategy:
                 transform = ComputeRhsTransform(matrix)
                 rhs_samples = transform.transform(sols)
 
-        error_traces = cg_error_traces(matrix, rhs_samples, sols, window, solver)
-        error_traces = _trim_error_traces(error_traces, final_rows)
-        referenced_samples = _referenced_sample_count(error_traces.sample_indices)
-
         return ErrorTraceRows(
             matrix=matrix,
-            rhs=rhs_samples[:referenced_samples],
-            solutions=sols[:referenced_samples],
-            error_traces=error_traces,
+            rhs=rhs_samples,
+            solutions=sols,
+            error_traces=cg_final_errors(matrix, rhs_samples, sols, config.stop, solver),
         )

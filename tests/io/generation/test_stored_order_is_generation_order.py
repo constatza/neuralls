@@ -36,7 +36,7 @@ _MATRIX_SIZE = 5
 _COUNTS = {"gaussian_forward": 6, "cg_errors": 6}
 
 
-_STRATEGY_OVERRIDES = {"cg_errors": {"stop": 3, "start": 1}}
+_STRATEGY_OVERRIDES = {"cg_errors": {"stop": 3}}
 
 
 @pytest.fixture

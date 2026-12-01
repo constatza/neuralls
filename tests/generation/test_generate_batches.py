@@ -1,9 +1,9 @@
 """Batched generation must emit the pre-shuffle row order of the accumulation path.
 
-The golden values were captured from the pre-batching pipeline (``shuffle=False``,
-three SPD matrices, gaussian_forward + cg_errors): exact digests of the integer
-row kinds and matrix indices, and the norm of every float row, compared within a
-tolerance that BLAS rounding differences stay under. Batch size only changes how the rows
+The golden values were captured with ``shuffle=False``, three SPD matrices and
+gaussian_forward + cg_errors (one row per probe, its state after ``stop`` CG steps):
+exact digests of the integer row kinds and matrix indices, and the norm of every float
+row, compared within a tolerance that BLAS rounding differences stay under. Batch size only changes how the rows
 are chunked, never their order or content, so every size must match them and reproduce
 the rows of one-row batches.
 """
@@ -38,20 +38,20 @@ _FLOAT_RTOL = 1e-10
 this sits well above the ~1e-14 drift of differing BLAS builds and far below any change."""
 _GOLDEN_ROW_NORMS: dict[str, tuple[float, ...]] = {
     "rhs": (
-        0.26338671314991224, 0.3969597240568228, 0.4869905272227404, 0.3394472961872561,
-        0.14364892492821074, 0.02012804684667811, 0.005185173157010943, 0.29635072786682887,
-        0.3752047093962407, 0.1267206421862817, 0.04480299129528736, 0.005477028119804654,
+        0.26338671314991224, 0.3969597240568228, 0.0059364618049121375, 0.002312326700838508,
+        0.4869905272227404, 0.3394472961872561, 0.00518517315701099, 0.0022982349340291384,
+        0.29635072786682887, 0.3752047093962407, 0.00547702811980464, 0.002683654720125834,
     ),
     "solutions": (
-        1.1403862977121118, 2.277021248314017, 1.7639366376356738, 1.5460354792771318,
-        0.7222819165838849, 0.07293898160180759, 0.022776137233625468, 1.119466401551306,
-        1.6829061345451362, 0.6022762416029702, 0.18053780221106996, 0.029836880540006105,
+        1.1403862977121118, 2.277021248314017, 0.04112650630855039, 0.015860783325401234,
+        1.7639366376356738, 1.5460354792771318, 0.02277613723362563, 0.01070291403635418,
+        1.119466401551306, 1.6829061345451362, 0.029836880540006105, 0.014884484143464131,
     ),
 }  # fmt: skip
 _NUM_MATRICES = 3
 _GOLDEN_INTEGER_DIGESTS: dict[str, str] = {
-    "row_kind_codes": "62a7c5d9837d645b",
-    "matrix_sample_index": "c3af06584c6a3d1a",
+    "row_kind_codes": "8d546942c5cae20d",
+    "matrix_sample_index": "ef34a7ad43e00545",
 }
 _FLOAT_ARRAYS = tuple(_GOLDEN_ROW_NORMS)
 
@@ -90,9 +90,7 @@ def generation_order_spec(solver_overrides: dict[str, Any]) -> DatasetSpec:
             seed=1234,
             shuffle=False,
             # Unscaled rows: the golden values predate the l2 snapshot-scaling default.
-            strategy_overrides={
-                "cg_errors": {"stop": 3, "start": 1, "snapshot_scaling": {"kind": "none"}}
-            },
+            strategy_overrides={"cg_errors": {"stop": 3, "snapshot_scaling": {"kind": "none"}}},
             solver_overrides=solver_overrides,
         ),
         scaling=GershgorinScaling(),

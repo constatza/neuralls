@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from neuralls.domain.generation import run_generation
-from neuralls.domain.generation.interfaces import TracingSolverCallable
+from neuralls.domain.generation.interfaces import FinalIterateSolverCallable
 from neuralls.domain.generation.strategy_configs import (
     CgErrorsConfig,
     JacobiProbesConfig,
@@ -41,7 +41,7 @@ def archive_source() -> InMemoryArchiveSource:
 @pytest.fixture
 def cg_errors(
     spd_matrix: np.ndarray,
-    residual_solver: TracingSolverCallable,
+    residual_solver: FinalIterateSolverCallable,
     archive_source: InMemoryArchiveSource,
 ) -> RunCgErrors:
     """Run ``cg_errors`` on the SPD matrix with a given config and optional single RHS."""
@@ -65,7 +65,7 @@ def cg_errors(
 def test_cg_errors_emit_exactly_the_row_budget(
     cg_errors: RunCgErrors, spd_matrix: np.ndarray, samples: int
 ) -> None:
-    traces = cg_errors({"samples": samples, "stop": 3, "start": 1, "seed": 0}, None)
+    traces = cg_errors({"samples": samples, "stop": 3, "seed": 0}, None)
 
     n = spd_matrix.shape[0]
     assert (traces.residuals.shape, traces.solutions.shape) == ((samples, n), (samples, n))
@@ -81,9 +81,7 @@ def test_cg_errors_emit_exactly_the_row_budget(
 def test_cg_error_rows_satisfy_a_e_equals_r(
     cg_errors: RunCgErrors, spd_matrix: np.ndarray, scaling: dict[str, str]
 ) -> None:
-    traces = cg_errors(
-        {"samples": 10, "stop": 4, "start": 1, "seed": 0, "snapshot_scaling": scaling}, None
-    )
+    traces = cg_errors({"samples": 10, "stop": 4, "seed": 0, "snapshot_scaling": scaling}, None)
 
     np.testing.assert_allclose(
         traces.residuals, traces.solutions @ spd_matrix.T, rtol=1e-9, atol=1e-9
@@ -92,7 +90,7 @@ def test_cg_error_rows_satisfy_a_e_equals_r(
 
 def test_cg_errors_ignore_a_binding_rhs(cg_errors: RunCgErrors, spd_matrix: np.ndarray) -> None:
     """The probes are the strategy's own systems: a shared RHS changes nothing."""
-    cfg = {"samples": 6, "stop": 3, "start": 1, "seed": 4}
+    cfg = {"samples": 6, "stop": 3, "seed": 4}
 
     with_rhs = cg_errors(cfg, np.ones(spd_matrix.shape[0]))
     without = cg_errors(cfg, None)

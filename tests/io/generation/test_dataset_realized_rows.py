@@ -38,10 +38,10 @@ _READERS = MatrixReaders(
     generic=partial(read_matrix, lazy=True), dense=partial(read_dense_npy, lazy=True)
 )
 _DIMENSION = 4
-_ARCHIVE_FILES = 5
-_WINDOW = {"stop": 3, "start": 1}
-"""A trace window yielding several rows per base system (K > 1)."""
 _BUDGET = 6
+_ARCHIVE_FILES = _BUDGET
+"""One archive solution per ``residuals`` base system, so the budget is not capped."""
+_CG_STEPS = {"stop": 3}
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,10 +73,10 @@ def _generated(kind: GenerationStrategyKind, archives: Mapping[str, str]) -> Cas
     name = kind.value
     match kind:
         case GenerationStrategyKind.RESIDUALS:
-            window = {**_WINDOW, "solutions_glob": archives["solutions_glob"]}
-            return Case({name: _BUDGET}, {name: window})
+            options = {**_CG_STEPS, "solutions_glob": archives["solutions_glob"]}
+            return Case({name: _BUDGET}, {name: options})
         case GenerationStrategyKind.CG_ERRORS | GenerationStrategyKind.JACOBI_PROBES:
-            return Case({name: _BUDGET}, {name: _WINDOW})
+            return Case({name: _BUDGET}, {name: _CG_STEPS})
         case GenerationStrategyKind.SPARSE_RHS:
             return Case({name: 3}, {name: {"indices": [0], "values": [1.0]}})
         case GenerationStrategyKind.SOLUTION_ARCHIVE | GenerationStrategyKind.SCALED_SOLUTIONS:

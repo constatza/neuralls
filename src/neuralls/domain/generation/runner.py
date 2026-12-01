@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, cast, overload
 
@@ -13,22 +13,13 @@ from neuralls.shared.types import SystemMatrix
 from .interfaces import (
     ArchiveData,
     ArchiveGenerationStrategy,
+    FinalIterateSolverCallable,
     GeneratedSamples,
     MatrixGenerationStrategy,
     SingleRhsGenerationStrategy,
-    TracingSolverCallable,
 )
 from .ports import ArchiveSource
 from .strategy_configs import BaseStrategyConfig
-
-RowsPerBaseSystem = Callable[[Mapping[str, Any]], int]
-"""Maps a strategy's raw config to K_rows, the trajectory rows one base system yields."""
-
-
-def _one_row_per_base_system(cfg: Mapping[str, Any]) -> int:
-    """Strategies with no trajectory emit one row per base system."""
-    del cfg
-    return 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +28,6 @@ class MatrixStrategyRegistration:
 
     strategy: MatrixGenerationStrategy
     supports_single_rhs: Literal[False] = False
-    rows_per_base_system: RowsPerBaseSystem = _one_row_per_base_system
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +36,6 @@ class ArchiveStrategyRegistration:
 
     strategy: ArchiveGenerationStrategy
     supports_single_rhs: Literal[False] = False
-    rows_per_base_system: RowsPerBaseSystem = _one_row_per_base_system
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +44,6 @@ class SingleRhsStrategyRegistration:
 
     strategy: SingleRhsGenerationStrategy
     supports_single_rhs: Literal[True] = True
-    rows_per_base_system: RowsPerBaseSystem = _one_row_per_base_system
 
 
 StrategyRegistration = (
@@ -69,38 +57,14 @@ class StrategyRegistry:
     def __init__(self) -> None:
         self._strategies: dict[str, StrategyRegistration] = {}
 
-    def register_matrix(
-        self,
-        strategy: MatrixGenerationStrategy,
-        *,
-        rows_per_base_system: RowsPerBaseSystem = _one_row_per_base_system,
-    ) -> None:
-        self._strategies[strategy.name] = MatrixStrategyRegistration(
-            strategy,
-            rows_per_base_system=rows_per_base_system,
-        )
+    def register_matrix(self, strategy: MatrixGenerationStrategy) -> None:
+        self._strategies[strategy.name] = MatrixStrategyRegistration(strategy)
 
-    def register_archive(
-        self,
-        strategy: ArchiveGenerationStrategy,
-        *,
-        rows_per_base_system: RowsPerBaseSystem = _one_row_per_base_system,
-    ) -> None:
-        self._strategies[strategy.name] = ArchiveStrategyRegistration(
-            strategy,
-            rows_per_base_system=rows_per_base_system,
-        )
+    def register_archive(self, strategy: ArchiveGenerationStrategy) -> None:
+        self._strategies[strategy.name] = ArchiveStrategyRegistration(strategy)
 
-    def register_single_rhs(
-        self,
-        strategy: SingleRhsGenerationStrategy,
-        *,
-        rows_per_base_system: RowsPerBaseSystem = _one_row_per_base_system,
-    ) -> None:
-        self._strategies[strategy.name] = SingleRhsStrategyRegistration(
-            strategy,
-            rows_per_base_system=rows_per_base_system,
-        )
+    def register_single_rhs(self, strategy: SingleRhsGenerationStrategy) -> None:
+        self._strategies[strategy.name] = SingleRhsStrategyRegistration(strategy)
 
     def names(self) -> tuple[str, ...]:
         return tuple(self._strategies)
@@ -117,31 +81,22 @@ _registry = StrategyRegistry()
 @overload
 def register_strategy[StrategyClass](
     strategy_cls: type[StrategyClass],
-    *,
-    rows_per_base_system: RowsPerBaseSystem = ...,
 ) -> type[StrategyClass]: ...
 
 
 @overload
 def register_strategy[StrategyClass](
     strategy_cls: None = None,
-    *,
-    rows_per_base_system: RowsPerBaseSystem = ...,
 ) -> Callable[[type[StrategyClass]], type[StrategyClass]]: ...
 
 
 def register_strategy[StrategyClass](
     strategy_cls: type[StrategyClass] | None = None,
-    *,
-    rows_per_base_system: RowsPerBaseSystem = _one_row_per_base_system,
 ) -> type[StrategyClass] | Callable[[type[StrategyClass]], type[StrategyClass]]:
     """Register a matrix-only generation strategy (see ``register_single_rhs_strategy``)."""
 
     def _decorate(cls: type[StrategyClass]) -> type[StrategyClass]:
-        _registry.register_matrix(
-            cast(MatrixGenerationStrategy, cls()),
-            rows_per_base_system=rows_per_base_system,
-        )
+        _registry.register_matrix(cast(MatrixGenerationStrategy, cls()))
         return cls
 
     if strategy_cls is None:
@@ -151,16 +106,11 @@ def register_strategy[StrategyClass](
 
 def register_archive_strategy[StrategyClass](
     strategy_cls: type[StrategyClass] | None = None,
-    *,
-    rows_per_base_system: RowsPerBaseSystem = _one_row_per_base_system,
 ) -> type[StrategyClass] | Any:
     """Register a generation strategy that reads archive files through an ``ArchiveSource``."""
 
     def _decorate(cls: type[StrategyClass]) -> type[StrategyClass]:
-        _registry.register_archive(
-            cast(ArchiveGenerationStrategy, cls()),
-            rows_per_base_system=rows_per_base_system,
-        )
+        _registry.register_archive(cast(ArchiveGenerationStrategy, cls()))
         return cls
 
     if strategy_cls is None:
@@ -170,35 +120,16 @@ def register_archive_strategy[StrategyClass](
 
 def register_single_rhs_strategy[StrategyClass](
     strategy_cls: type[StrategyClass] | None = None,
-    *,
-    rows_per_base_system: RowsPerBaseSystem = _one_row_per_base_system,
 ) -> type[StrategyClass] | Any:
-    """Register a generation strategy that supports shared RHS dispatch.
-
-    ``rows_per_base_system`` gives K_rows for trajectory strategies so the orchestrator
-    can convert a row budget into whole base systems. The default (one row per base
-    system) suits strategies without a trajectory.
-    """
+    """Register a generation strategy that supports shared RHS dispatch."""
 
     def _decorate(cls: type[StrategyClass]) -> type[StrategyClass]:
-        _registry.register_single_rhs(
-            cast(SingleRhsGenerationStrategy, cls()),
-            rows_per_base_system=rows_per_base_system,
-        )
+        _registry.register_single_rhs(cast(SingleRhsGenerationStrategy, cls()))
         return cls
 
     if strategy_cls is None:
         return _decorate
     return _decorate(strategy_cls)
-
-
-def rows_per_base_system(strategy_name: str, cfg: Mapping[str, Any]) -> int:
-    """Return K_rows: trace rows one base system contributes to the strategy's output.
-
-    Raises:
-        KeyError: If the strategy name is unknown.
-    """
-    return _registry.get(strategy_name).rows_per_base_system(cfg)
 
 
 def registered_strategy_names() -> tuple[str, ...]:
@@ -233,7 +164,7 @@ def run_generation(
     matrix: SystemMatrix,
     *,
     cfg: dict[str, Any],
-    solver: TracingSolverCallable | None = None,
+    solver: FinalIterateSolverCallable | None = None,
     archive_source: ArchiveSource | None = None,
     archive: ArchiveData | None = None,
     single_rhs: np.ndarray | None = None,

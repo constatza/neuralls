@@ -114,50 +114,24 @@ def test_resolve_binding_strategy_counts_rejects_replacement(
         )
 
 
-def test_row_kind_codes_length_matches_trace_rows(
-    spd_matrix: np.ndarray,
-    solver_overrides: dict,
-    archive_source: InMemoryArchiveSource,
-) -> None:
-    """row_kind_codes must align with the trace rows, not with the base-system count.
-
-    cg_errors produces N base systems but N*rows_per_system trace pairs, so one
-    row kind per emitted pair is required.
-    """
-    # stop=4, start=1 → K = 4 - 1 + 1 = 4 rows per system; samples=8 → 2 base systems, 8 trace pairs.
-    result = _stack_strategies(
-        spd_matrix,
-        MixtureSpec(
-            counts={"cg_errors": 8},
-            seed=0,
-            strategy_overrides={"cg_errors": {"stop": 4, "start": 1}},
-            solver_overrides=solver_overrides,
-        ),
-        archive_source,
-    )
-
-    assert result.row_kind_codes.shape[0] == result.rhs.shape[0]
-
-
 def test_mixed_strategy_row_kind_codes_concatenated_correctly(
     spd_matrix: np.ndarray,
     solver_overrides: dict,
     archive_source: InMemoryArchiveSource,
 ) -> None:
-    """row_kind_codes must cover every row in order: forward rows first, then trace rows."""
+    """row_kind_codes must cover every row in order: forward rows first, then CG rows."""
     from neuralls.shared.enum_codecs import decode_row_kind_array
     from neuralls.shared.types import RowKind
 
     # gaussian_forward:3 → 3 STANDARD rows
-    # cg_errors:4 with stop=2, start=1 → K = 2 - 1 + 1 = 2 rows per system;
-    #   2 base systems × 2 rows = 4 trace rows (iterates 1 and 2 of each system)
+    # cg_errors:4 → 4 probes, one CG_INTERNAL row each (the state after stop = 2 steps)
     result = _stack_strategies(
         spd_matrix,
         MixtureSpec(
             counts={"gaussian_forward": 3, "cg_errors": 4},
             seed=0,
             shuffle=False,
-            strategy_overrides={"cg_errors": {"stop": 2, "start": 1}},
+            strategy_overrides={"cg_errors": {"stop": 2}},
             solver_overrides=solver_overrides,
         ),
         archive_source,
@@ -167,11 +141,7 @@ def test_mixed_strategy_row_kind_codes_concatenated_correctly(
     assert result.row_kind_codes.shape[0] == 7
 
     kinds = decode_row_kind_array(result.row_kind_codes)
-    assert kinds[:3] == (RowKind.STANDARD,) * 3
-    assert kinds[3] == RowKind.CG_INTERNAL  # iter 1, system 0
-    assert kinds[4] == RowKind.CG_INTERNAL  # iter 2, system 0
-    assert kinds[5] == RowKind.CG_INTERNAL  # iter 1, system 1
-    assert kinds[6] == RowKind.CG_INTERNAL  # iter 2, system 1
+    assert kinds == (RowKind.STANDARD,) * 3 + (RowKind.CG_INTERNAL,) * 4
 
 
 def test_gaussian_split_mix_preserves_requested_total_rows(
@@ -188,7 +158,7 @@ def test_gaussian_split_mix_preserves_requested_total_rows(
             seed=0,
             shuffle=False,
             strategy_overrides={
-                "cg_errors": {"stop": 2, "start": 1, "seed": 42},
+                "cg_errors": {"stop": 2, "seed": 42},
                 "gaussian_forward": {"seed": 43},
             },
             solver_overrides=solver_overrides,
@@ -199,8 +169,8 @@ def test_gaussian_split_mix_preserves_requested_total_rows(
     assert result.rhs.shape[0] == 10
     assert result.solutions.shape == result.rhs.shape
     assert result.row_kind_codes.shape[0] == 10
-    # stop=2, start=1 -> K=2 rows per base system, both CG_INTERNAL (iterate 0,
-    # the base pair, is never emitted); all 5 trace rows precede the 5 forward rows.
+    # One CG_INTERNAL row per probe (the state after stop = 2 steps); all 5 CG rows
+    # precede the 5 forward rows.
     assert decode_row_kind_array(result.row_kind_codes) == (
         RowKind.CG_INTERNAL,
         RowKind.CG_INTERNAL,
@@ -237,7 +207,6 @@ def test_archive_split_mix_uses_solution_archive_skip(
             strategy_overrides={
                 "residuals": {
                     "stop": 2,
-                    "start": 1,
                     "solutions_glob": glob_pattern,
                     "shuffle": False,
                 },

@@ -267,8 +267,6 @@ STANDARD_DEVIATION = _key("standard_deviation")
 LOWER_BOUND = _key("lower_bound")
 UPPER_BOUND = _key("upper_bound")
 PROBE_DISTRIBUTION = _key("probe_distribution")
-WINDOW_START = _key("window_start")
-WINDOW_STRIDE = _key("window_stride")
 EIGENVALUE_SELECTION = _key("eigenvalue_selection")
 EIGENVECTOR_COUNT = _key("eigenvector_count")
 EIGENVECTOR_INCLUSION = _key("eigenvector_inclusion")
@@ -385,10 +383,6 @@ FACT_DEFINITIONS: tuple[FactDefinition, ...] = (
         categories=_categories(
             ("gaussian", "𝒩", "\\mathcal{N}"), ("rademacher", "Rad", "\\mathrm{Rad}")
         ),
-    ),
-    _definition(WINDOW_START, _A, _C, 450, None, "kₛ", "k_s", frozenset({FactValueKind.INTEGER})),
-    _definition(
-        WINDOW_STRIDE, _A, _C, 460, None, "Δk", "\\Delta k", frozenset({FactValueKind.INTEGER})
     ),
     _definition(
         EIGENVALUE_SELECTION,

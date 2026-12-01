@@ -115,7 +115,7 @@ def multi_matrix_mixture_dataset(
                 counts={"gaussian_forward": 6, "cg_errors": 6},
                 seed=1234,
                 shuffle=False,
-                strategy_overrides={"cg_errors": {"stop": 3, "start": 1}},
+                strategy_overrides={"cg_errors": {"stop": 3}},
                 solver_overrides=solver_overrides,
             ),
             scaling=GershgorinScaling(),
@@ -137,12 +137,11 @@ def test_multi_matrix_mixture_allocation(multi_matrix_mixture_dataset: Path) -> 
     Hand derivation, 3 matrices, gaussian_forward 6 rows, cg_errors 6 rows:
 
     - gaussian_forward: 6 // 3 = 2 STANDARD rows per matrix, remainder 0.
-    - cg_errors: window 1..3 gives K_rows = 3 - 1 + 1 = 3, so B = ceil(6 / 3) = 2
-      base systems. Two of the three matrices get one base system (3 rows each) and one
-      gets none, which matrix is chosen by the seed. Overshoot is 0. Iteration 0, the base
-      pair, is never emitted, so every residual row is CG_INTERNAL.
-    - Per matrix totals are therefore {2, 5, 5} in some order; rows are grouped by matrix
-      in matrix order.
+    - cg_errors: one row per base system (its state after stop = 3 steps), so 6 base
+      systems, 6 // 3 = 2 per matrix, remainder 0. Iteration 0, the base pair, is never
+      emitted, so every residual row is CG_INTERNAL.
+    - Per matrix totals are therefore {4, 4, 4}; rows are grouped by matrix in matrix
+      order.
     """
     rhs, solutions = load_dense_training_arrays(multi_matrix_mixture_dataset)
     matrix_index = load_matrix_sample_index(multi_matrix_mixture_dataset)
@@ -155,12 +154,12 @@ def test_multi_matrix_mixture_allocation(multi_matrix_mixture_dataset: Path) -> 
     assert np.all(np.linalg.norm(rhs, axis=1) > 0.0)
     assert matrix_index.shape == (12,)
     assert np.all(np.diff(matrix_index) >= 0)
-    assert sorted(np.bincount(matrix_index, minlength=3).tolist()) == [2, 5, 5]
+    assert np.bincount(matrix_index, minlength=3).tolist() == [4, 4, 4]
     assert np.bincount(kinds, minlength=2).tolist() == [6, 6]
     standard_per_matrix = np.bincount(matrix_index[kinds == standard], minlength=3)
     internal_per_matrix = np.bincount(matrix_index[kinds == internal], minlength=3)
     assert sorted(standard_per_matrix.tolist()) == [2, 2, 2]
-    assert sorted(internal_per_matrix.tolist()) == [0, 3, 3]
+    assert internal_per_matrix.tolist() == [2, 2, 2]
 
 
 def test_multi_matrix_mixture_stored_matrix_and_manifest(

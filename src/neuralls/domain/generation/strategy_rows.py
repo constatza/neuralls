@@ -8,7 +8,7 @@ import numpy as np
 from pydantic import ValidationError
 
 from neuralls.shared.enum_codecs import encode_row_kind_array
-from neuralls.shared.types import GenerationStrategyKind, RowKind, SystemMatrix
+from neuralls.shared.types import GenerationStrategyKind, SystemMatrix
 
 from .interfaces import (
     ArchiveData,
@@ -42,48 +42,33 @@ class _StrategyRows:
     notices: tuple[SolveNotice, ...] = ()
 
 
-def _row_kind_codes(
-    strategy_name: str, row_count: int, iteration_indices: np.ndarray | None
-) -> np.ndarray:
-    """Classify each emitted row, using the trace iteration indices of a trace strategy."""
+def _row_kind_codes(strategy_name: str, row_count: int) -> np.ndarray:
+    """Classify each emitted row by the strategy that produced it."""
     if row_count == 0:
         return encode_row_kind_array([])
     base_kind = classify_strategy_row_kind(GenerationStrategyKind(strategy_name))
-    # iter 0 is STANDARD only because CG initialises at x_0 = 0:
-    # r_0 = b - A@0 = b  and  e_0 = x_true - 0 = x_true → (r_0, e_0) = (b, x_true).
-    # WARNING: if the solver ever uses a non-zero initial guess this breaks silently.
-    if iteration_indices is not None:
-        return encode_row_kind_array(
-            [RowKind.STANDARD if i == 0 else base_kind for i in iteration_indices]
-        )
     return encode_row_kind_array([base_kind] * row_count)
 
 
 def _rows_of(strategy_name: str, generated: GeneratedSamples) -> _StrategyRows:
     """The training pairs of one strategy result, whatever its row shape."""
+    row_kind_codes = _row_kind_codes(strategy_name, generated.row_count)
     match generated:
         case ErrorTraceRows(error_traces=traces):
             return _StrategyRows(
                 rhs=traces.residuals,  # r_k
                 solutions=traces.errors,  # e_k = x_true - x_k
-                row_kind_codes=_row_kind_codes(
-                    strategy_name, generated.row_count, traces.iteration_indices
-                ),
+                row_kind_codes=row_kind_codes,
             )
         case ResidualTraceRows(residual_traces=traces):
             return _StrategyRows(
-                rhs=traces.residuals,  # A @ p_k
-                solutions=traces.solutions,  # p_k
-                row_kind_codes=_row_kind_codes(
-                    strategy_name, generated.row_count, traces.iteration_indices
-                ),
+                rhs=traces.residuals,  # A e_k
+                solutions=traces.solutions,  # e_k
+                row_kind_codes=row_kind_codes,
             )
         case SolvedRows(rhs=rhs, solutions=solutions, notices=notices):
             return _StrategyRows(
-                rhs=rhs,
-                solutions=solutions,
-                row_kind_codes=_row_kind_codes(strategy_name, generated.row_count, None),
-                notices=notices,
+                rhs=rhs, solutions=solutions, row_kind_codes=row_kind_codes, notices=notices
             )
 
 

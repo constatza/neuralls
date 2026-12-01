@@ -21,7 +21,7 @@ from typing import Any
 from neuralls.shared.constants import DEFAULT_WRITE_BATCH_SIZE
 from neuralls.shared.system_scaling import GershgorinScaling, SystemScaling
 
-from .interfaces import TracingSolverCallable
+from .interfaces import FinalIterateSolverCallable
 from .source_streams import EnumerateBy
 
 
@@ -75,7 +75,7 @@ class MixtureSpec:
     seed: int = 42
     shuffle: bool = True
     strategy_overrides: Mapping[str, Mapping[str, Any]] | None = None
-    solver_overrides: Mapping[str, TracingSolverCallable] | None = None
+    solver_overrides: Mapping[str, FinalIterateSolverCallable] | None = None
 
 
 @dataclass(frozen=True, slots=True)

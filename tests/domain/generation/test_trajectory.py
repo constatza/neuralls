@@ -1,4 +1,4 @@
-"""The shared snapshot-trajectory steps: propagation scale invariance and row scaling."""
+"""The shared final-state snapshot steps: propagation, scale invariance and row scaling."""
 
 from __future__ import annotations
 
@@ -9,13 +9,12 @@ import pytest
 from scipy.sparse import csr_array
 
 from neuralls.composition.generation.default_services import make_solver
-from neuralls.domain.generation.interfaces import TracingSolverCallable
-from neuralls.domain.generation.step_window import StepWindow
+from neuralls.domain.generation.interfaces import FinalIterates, FinalIterateSolverCallable
 from neuralls.domain.generation.strategy_configs import NormSnapshotScaling, NoSnapshotScaling
 from neuralls.domain.generation.trajectory import (
-    cg_error_traces,
+    cg_final_errors,
     draw_probes,
-    jacobi_probe_traces,
+    jacobi_final_probes,
     scale_rows,
 )
 from neuralls.domain.generation.transforms import ComputeRhsTransform
@@ -23,7 +22,7 @@ from neuralls.shared.types import SystemMatrix
 
 _DIMENSION = 10
 _ALPHA = 37.5
-_WINDOW = StepWindow(stop=5, start=1)
+_STOP = 5
 _PROPAGATION_RTOL = 1e-8
 _PROPAGATION_ATOL = 1e-10
 """Roundoff tolerances: the auto-omega spectral-radius estimate is invariant only up to
@@ -69,8 +68,8 @@ def probes() -> np.ndarray:
 
 
 @pytest.fixture
-def solver() -> TracingSolverCallable:
-    """The production tracing CG solver."""
+def solver() -> FinalIterateSolverCallable:
+    """The production final-iterate CG solver."""
     return make_solver()
 
 
@@ -85,23 +84,23 @@ def snapshot_pairs(dense_spd: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def test_cg_errors_agree_to_rounding_when_the_systems_are_split_into_blocks(
     matrix: SystemMatrix,
     probes: np.ndarray,
-    solver: TracingSolverCallable,
+    solver: FinalIterateSolverCallable,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Rows agree to rounding, and row order and indices exactly, however the systems are blocked.
+    """Rows agree to rounding, in row order, however the systems are blocked.
 
     A narrower batched block may sum its column dots and products in another order.
     """
     rhs = ComputeRhsTransform(matrix).transform(probes)
-    whole = cg_error_traces(matrix, rhs, probes, _WINDOW, solver)
+    whole = cg_final_errors(matrix, rhs, probes, _STOP, solver)
     calls: list[int] = []
 
-    def counting(A: SystemMatrix, block: np.ndarray, *, iterations: int) -> list:
+    def counting(A: SystemMatrix, block: np.ndarray, *, iterations: int) -> FinalIterates:
         calls.append(len(block))
-        return list(solver(A, block, iterations=iterations))
+        return solver(A, block, iterations=iterations)
 
-    monkeypatch.setattr("neuralls.domain.generation.trajectory._SOLVER_CALL_HISTORY_BYTES", 1)
-    blocked = cg_error_traces(matrix, rhs, probes, _WINDOW, counting)
+    monkeypatch.setattr("neuralls.domain.generation.trajectory._SOLVER_BLOCK_BYTES", 1)
+    blocked = cg_final_errors(matrix, rhs, probes, _STOP, counting)
 
     assert calls == [1, 1, 1]
     np.testing.assert_allclose(blocked.residuals, whole.residuals, rtol=_BLOCKING_RTOL)
@@ -109,8 +108,6 @@ def test_cg_errors_agree_to_rounding_when_the_systems_are_split_into_blocks(
     np.testing.assert_allclose(
         blocked.solutions_current, whole.solutions_current, rtol=_BLOCKING_RTOL
     )
-    np.testing.assert_array_equal(blocked.sample_indices, whole.sample_indices)
-    np.testing.assert_array_equal(blocked.iteration_indices, whole.iteration_indices)
 
 
 def test_draw_probes_draws_the_requested_distribution() -> None:
@@ -125,14 +122,14 @@ def test_cg_errors_are_invariant_under_matrix_scaling(
     matrix: SystemMatrix,
     scaled_matrix: SystemMatrix,
     probes: np.ndarray,
-    solver: TracingSolverCallable,
+    solver: FinalIterateSolverCallable,
 ) -> None:
     """CG iterates do not change when A and b are divided by alpha; residuals scale by 1/alpha."""
-    reference = cg_error_traces(
-        matrix, ComputeRhsTransform(matrix).transform(probes), probes, _WINDOW, solver
+    reference = cg_final_errors(
+        matrix, ComputeRhsTransform(matrix).transform(probes), probes, _STOP, solver
     )
-    result = cg_error_traces(
-        scaled_matrix, ComputeRhsTransform(scaled_matrix).transform(probes), probes, _WINDOW, solver
+    result = cg_final_errors(
+        scaled_matrix, ComputeRhsTransform(scaled_matrix).transform(probes), probes, _STOP, solver
     )
 
     np.testing.assert_allclose(
@@ -151,8 +148,8 @@ def test_jacobi_probes_are_invariant_under_matrix_scaling(
     matrix: SystemMatrix, scaled_matrix: SystemMatrix, probes: np.ndarray, omega: float | None
 ) -> None:
     """Weighted-Jacobi sweeps depend on D^-1 A only; residuals A e scale by 1/alpha."""
-    reference = jacobi_probe_traces(matrix, probes, _WINDOW, omega)
-    result = jacobi_probe_traces(scaled_matrix, probes, _WINDOW, omega)
+    reference = jacobi_final_probes(matrix, probes, _STOP, omega)
+    result = jacobi_final_probes(scaled_matrix, probes, _STOP, omega)
 
     np.testing.assert_allclose(
         result.solutions, reference.solutions, rtol=_PROPAGATION_RTOL, atol=_PROPAGATION_ATOL
@@ -165,18 +162,18 @@ def test_jacobi_probes_are_invariant_under_matrix_scaling(
     )
 
 
-def test_sparse_jacobi_probes_match_the_dense_trajectories(
-    dense_spd: np.ndarray, probes: np.ndarray
+def test_jacobi_probes_are_the_final_weighted_jacobi_sweep(
+    matrix: SystemMatrix, dense_spd: np.ndarray, probes: np.ndarray
 ) -> None:
-    """The CSR sweep, run on every probe at once, reproduces the dense helper's rows."""
+    """Each row is ``e_k = (I - omega D^-1 A)^k z`` with ``k = stop`` and ``r_k = A e_k``."""
     omega = 0.6
-    dense = jacobi_probe_traces(dense_spd, probes, _WINDOW, omega)
-    sparse = jacobi_probe_traces(csr_array(dense_spd), probes, _WINDOW, omega)
+    propagation = np.eye(_DIMENSION) - omega * dense_spd / np.diag(dense_spd)[:, None]
+    expected = probes @ np.linalg.matrix_power(propagation, _STOP).T
 
-    np.testing.assert_allclose(sparse.solutions, dense.solutions, rtol=1e-12, atol=1e-14)
-    np.testing.assert_allclose(sparse.residuals, dense.residuals, rtol=1e-12, atol=1e-14)
-    np.testing.assert_array_equal(sparse.sample_indices, dense.sample_indices)
-    np.testing.assert_array_equal(sparse.iteration_indices, dense.iteration_indices)
+    final = jacobi_final_probes(matrix, probes, _STOP, omega)
+
+    np.testing.assert_allclose(final.solutions, expected, rtol=1e-12, atol=1e-14)
+    np.testing.assert_allclose(final.residuals, expected @ dense_spd.T, rtol=1e-12, atol=1e-12)
 
 
 def test_no_snapshot_scaling_returns_the_rows_unchanged(

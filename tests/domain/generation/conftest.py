@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 
-import numpy as np
 import pytest
 
 from neuralls.domain.generation.bindings import SystemBinding
@@ -44,25 +42,5 @@ def make_mixture() -> Callable[..., MixtureSpec]:
 
 @pytest.fixture
 def archive_source() -> InMemoryArchiveSource:
-    """Empty in-memory archive; ``make_archive_glob`` registers files in it."""
+    """Empty in-memory archive."""
     return InMemoryArchiveSource()
-
-
-@pytest.fixture
-def make_archive_glob(archive_source: InMemoryArchiveSource) -> Callable[[int], str]:
-    """Register ``num_files`` archive files in ``archive_source`` and return their glob.
-
-    Only the file names matter to the allocator, which lists the pool before any read.
-    """
-
-    def _build(num_files: int) -> str:
-        directory = Path("archive")
-        for k in range(num_files):
-            archive_source.add(directory / f"solution_{k:03d}.txt", np.zeros(1))
-        return str(directory / "solution_*.txt")
-
-    return _build
-
-
-TRACE_WINDOW_OVERRIDES: dict[str, int] = {"start": 1, "stop": 4, "step": 1}
-"""Window giving K_rows = 4 (rows 1..4 of a trajectory run to stop=4; K = stop - start + 1)."""

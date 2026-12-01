@@ -1,16 +1,16 @@
-"""Snapshot trajectories shared by the CG-error and Jacobi-probe strategies.
+"""Final snapshot states shared by the CG-error and Jacobi-probe strategies.
 
 The two POD snapshot sources differ only in how a probe ``z`` is propagated:
 
-- CG errors: ``b = A z``, ``x_0 = 0``, exactly ``window.stop`` CG iterations,
-  rows ``(r_k, e_k)`` with ``e_k = z - x_k`` and ``r_k = b - A x_k`` as the solver
-  returns it (``r_k = A e_k`` in exact arithmetic).
-- Jacobi probes: ``e_k = (I - omega D^-1 A)^k z`` (the weighted-Jacobi error
-  propagation on ``A y = 0``), rows ``(A e_k, e_k)``.
+- CG errors: ``b = A z``, ``x_0 = 0``, exactly ``stop`` CG iterations, one row
+  ``(r_k, e_k)`` with ``k = stop``, ``e_k = z - x_k`` and ``r_k = b - A x_k`` as the
+  solver returns it (``r_k = A e_k`` in exact arithmetic).
+- Jacobi probes: ``e_k = (I - omega D^-1 A)^k z`` with ``k = stop`` (the weighted-Jacobi
+  error propagation on ``A y = 0``), one row ``(A e_k, e_k)``.
 
-Both keep the steps a ``StepWindow`` selects, refuse a trajectory shorter than the
-window, and may scale each kept row by a power of its error norm
-(``scale_rows``). Every function is pure: the CG solver is injected.
+Only the state after ``stop`` steps is kept; no intermediate step is ever stored. A CG
+run that breaks down before ``stop`` is refused, and each row may be scaled by a power
+of its error norm (``scale_rows``). Every function is pure: the CG solver is injected.
 """
 
 from __future__ import annotations
@@ -20,23 +20,42 @@ from typing import Literal, assert_never
 import numpy as np
 import torch
 from scipy.sparse import csr_array
-from torchalg.preconditioners.implementations.pod import apply_jacobi_damping_trajectory
+from torchalg.preconditioners.implementations.pod import apply_jacobi_damping
 from torchalg.sparse.preconditioners.amg.smoothers import JacobiSmoother as SparseJacobiSmoother
 
 from neuralls.domain.normalization import ErrorTraceSamples, ResidualTraceSamples
 from neuralls.shared.types import SystemMatrix
 
-from .counts import _build_trace_indices
-from .interfaces import TracingSolverCallable
-from .step_window import StepWindow
+from .interfaces import FinalIterateSolverCallable
 from .strategy_configs import (
     NormSnapshotScaling,
     NoSnapshotScaling,
     ProbeDistribution,
     SnapshotScaling,
 )
-from .trace_utils import require_full_trajectory
 from .transforms import ComputeRhsTransform
+
+
+class TrajectoryShortfallError(RuntimeError):
+    """A base system's CG run broke down before its ``stop`` steps.
+
+    Row budgets count one row per base system, the state after exactly ``stop`` steps.
+    A run whose residual reaches exactly zero earlier has no such state (its step length
+    turns ``0 / 0``), and keeping its non-finite row would hide that, so the generation
+    fails instead.
+
+    Attributes:
+        system: Position of the first broken-down base system in the solver input.
+        stop: The step count the run did not reach.
+    """
+
+    def __init__(self, system: int, stop: int) -> None:
+        super().__init__(
+            f"base system {system} broke down before stop={stop}: its residual reached "
+            "zero earlier, so it has no state after stop steps"
+        )
+        self.system = system
+        self.stop = stop
 
 
 def draw_probes(
@@ -63,88 +82,87 @@ def draw_probes(
             assert_never(distribution)
 
 
-_SOLVER_CALL_HISTORY_BYTES = 64 * 2**20
-"""Bound on the full residual and iterate histories one solver call returns. Every
-history is held until its block is reduced to the window's rows, so the bound caps
-the memory a long system list would otherwise take at once."""
+_SOLVER_BLOCK_BYTES = 2 * 2**20
+"""Bound on one ``(n, systems)`` float64 block handed to the solver in one call. A
+strategy's whole row budget reaches ``cg_final_errors`` at once, and the batched solver
+keeps a few blocks of that shape (right-hand sides, iterate, residual, direction,
+product), so its working memory stays a small multiple of this bound whatever the
+budget.
 
-_HISTORIES_PER_SYSTEM = 2
-"""A trace holds two histories: residuals and iterates."""
+The bound is set by speed, not memory: every CG step streams those blocks several times,
+and once they outgrow the last-level cache each pass runs at DRAM bandwidth. On a
+6-core CPU with a 32 MiB L3, 258 systems of 50 steps took 0.11 s at 2 MiB against
+0.25 s at 64 MiB (2-D Laplacian, n = 3136), 0.86 s against 6.48 s (n = 40000) and
+3.1 s against 14.3 s (n = 90000).
+shortcut: tuned on one 32 MiB-L3 machine; derive it from the cache size if a machine
+with a much smaller last-level cache generates datasets."""
 
 
-def _systems_per_solver_call(n: int, steps: int) -> int:
-    """Systems per solver call that keep the returned histories within the bound."""
-    history_bytes = _HISTORIES_PER_SYSTEM * (steps + 1) * n * np.dtype(np.float64).itemsize
-    return max(1, _SOLVER_CALL_HISTORY_BYTES // history_bytes)
+def _systems_per_solver_call(n: int) -> int:
+    """Systems per solver call whose ``(n, systems)`` block fits ``_SOLVER_BLOCK_BYTES``."""
+    return max(1, _SOLVER_BLOCK_BYTES // (n * np.dtype(np.float64).itemsize))
 
 
-def cg_error_traces(
+def _require_finite_rows(residuals: np.ndarray, iterates: np.ndarray, stop: int) -> None:
+    """Raise on the first system whose final residual or iterate is non-finite.
+
+    Raises:
+        TrajectoryShortfallError: If a system broke down before ``stop`` steps.
+    """
+    finite = np.isfinite(residuals).all(axis=1) & np.isfinite(iterates).all(axis=1)
+    broken = np.flatnonzero(~finite)
+    if broken.size:
+        raise TrajectoryShortfallError(int(broken[0]), stop)
+
+
+def cg_final_errors(
     matrix: SystemMatrix,
     rhs: np.ndarray,
     solutions: np.ndarray,
-    window: StepWindow,
-    solver: TracingSolverCallable,
+    stop: int,
+    solver: FinalIterateSolverCallable,
 ) -> ErrorTraceSamples:
-    """Run CG from ``x_0 = 0`` on every ``(b, x*)`` pair and keep the window's steps.
+    """Run exactly ``stop`` CG steps from ``x_0 = 0`` on every ``(b, x*)`` pair.
 
     Args:
         matrix: System matrix A.
         rhs: Right-hand sides b, shape (systems, n).
         solutions: Known solutions x*, shape (systems, n); the errors are ``x* - x_k``.
-        window: The steps to run (``stop``) and keep.
-        solver: Block tracing CG solver, one trace per system in system order. It is
-            called on consecutive blocks of systems whose histories fit
-            ``_SOLVER_CALL_HISTORY_BYTES``.
+        stop: CG steps per system.
+        solver: Block final-iterate CG solver. It is called on consecutive blocks of
+            systems whose ``(n, systems)`` block fits ``_SOLVER_BLOCK_BYTES``.
 
     Returns:
-        The kept ``(r_k, x_k, e_k)`` rows of every system, in system order.
+        The ``(r_k, x_k, e_k)`` row of every system after ``stop`` steps, in system order.
 
     Raises:
-        TrajectoryShortfallError: If a system's trajectory ends before ``window.stop``.
+        TrajectoryShortfallError: If a system breaks down before ``stop`` steps.
     """
-    expected_indices = window.resolve_indices(window.stop + 1)
-    residual_blocks: list[np.ndarray] = []
-    iterate_blocks: list[np.ndarray] = []
-    error_blocks: list[np.ndarray] = []
-    sample_indices: list[np.ndarray] = []
-    iteration_indices: list[np.ndarray] = []
-    block = _systems_per_solver_call(matrix.shape[0], window.stop)
-
+    iterates = np.empty_like(rhs, dtype=np.float64)
+    residuals = np.empty_like(rhs, dtype=np.float64)
+    block = _systems_per_solver_call(matrix.shape[0])
     for block_start in range(0, len(rhs), block):
-        traces = solver(matrix, rhs[block_start : block_start + block], iterations=window.stop)
-        block_solutions = solutions[block_start : block_start + block]
-        for offset, (trace, true_sol) in enumerate(zip(traces, block_solutions, strict=True)):
-            sample_idx = block_start + offset
-            residual_seq, indices = window.select_with_indices(trace.residuals)
-            require_full_trajectory(indices, expected_indices, sample_idx, window.stop)
-            # Copies, so the full histories are released with the block.
-            iterate_seq = window.select(trace.iterates).copy()
-            residual_blocks.append(residual_seq.copy())
-            iterate_blocks.append(iterate_seq)
-            error_blocks.append(np.array([true_sol - x_k for x_k in iterate_seq], dtype=np.float64))
-            sidx, iidx = _build_trace_indices(sample_idx, indices)
-            sample_indices.append(sidx)
-            iteration_indices.append(iidx)
-
+        rows = slice(block_start, block_start + block)
+        final = solver(matrix, rhs[rows], iterations=stop)
+        iterates[rows] = final.iterates
+        residuals[rows] = final.residuals
+    _require_finite_rows(residuals, iterates, stop)
     return ErrorTraceSamples(
-        residuals=np.vstack(residual_blocks),
-        solutions_current=np.vstack(iterate_blocks),
-        errors=np.vstack(error_blocks),
+        residuals=residuals,
+        solutions_current=iterates,
+        errors=solutions - iterates,
         true_solutions=solutions,
-        sample_indices=np.concatenate(sample_indices),
-        iteration_indices=np.concatenate(iteration_indices),
     )
 
 
-def _sparse_damping_trajectories(
+def _sparse_damped_probes(
     matrix: csr_array, probes: torch.Tensor, *, omega: float | None, steps: int
 ) -> torch.Tensor:
-    """Weighted-Jacobi trajectories for a CSR matrix, without densifying it.
+    """Weighted-Jacobi damping for a CSR matrix, without densifying it.
 
-    Mirrors ``apply_jacobi_damping_trajectory`` (dense torch only) with the
-    torchalg sparse ``JacobiSmoother``, which accepts a torch CSR operator.
-    The operator is built from the scipy buffers directly, so the O(n^2)
-    dense copy never exists.
+    Mirrors ``apply_jacobi_damping`` (dense torch only) with the torchalg sparse
+    ``JacobiSmoother``, which accepts a torch CSR operator. The operator is built from
+    the scipy buffers directly, so the O(n^2) dense copy never exists.
 
     Args:
         matrix: Square SPD system matrix in CSR format.
@@ -153,7 +171,7 @@ def _sparse_damping_trajectories(
         steps: Number of damping sweeps per vector.
 
     Returns:
-        torch.Tensor: Trajectories, shape (n_vectors, steps + 1, n_dofs).
+        torch.Tensor: Damped vectors after ``steps`` sweeps, shape (n_vectors, n_dofs).
     """
     operator = torch.sparse_csr_tensor(
         torch.as_tensor(matrix.indptr, dtype=torch.int64),
@@ -167,19 +185,14 @@ def _sparse_damping_trajectories(
     # matrix-matrix product per sweep instead of one per probe. The block product
     # may sum a row in another order than the vector product, so rows can differ
     # from a probe-at-a-time sweep by roundoff only.
-    x = probes.T.contiguous()
-    zero_rhs = torch.zeros_like(x)
-    history = [x]
-    for _ in range(steps):
-        x = smoother.smooth(zero_rhs, x, steps=1)
-        history.append(x)
-    return torch.stack(history).permute(2, 0, 1)
+    columns = probes.T.contiguous()
+    return smoother.smooth(torch.zeros_like(columns), columns, steps).T
 
 
-def _damping_trajectories(
+def _damped_probes(
     matrix: SystemMatrix, probes: np.ndarray, *, omega: float | None, steps: int
-) -> torch.Tensor:
-    """Dispatch the Jacobi damping sweep on the matrix format.
+) -> np.ndarray:
+    """Dispatch the Jacobi damping on the matrix format.
 
     Dense input uses the torchalg dense helper; CSR input uses the sparse smoother,
     so the matrix is never densified.
@@ -191,60 +204,39 @@ def _damping_trajectories(
         steps: Number of damping sweeps per vector.
 
     Returns:
-        torch.Tensor: Trajectories, shape (n_vectors, steps + 1, n_dofs).
+        Damped vectors after ``steps`` sweeps, shape (n_vectors, n_dofs).
     """
     probes_t = torch.as_tensor(probes)
     match matrix:
         case np.ndarray():
-            return apply_jacobi_damping_trajectory(
+            damped = apply_jacobi_damping(
                 probes_t, torch.as_tensor(matrix), omega=omega, steps=steps
             )
         case csr_array():
-            return _sparse_damping_trajectories(matrix, probes_t, omega=omega, steps=steps)
+            damped = _sparse_damped_probes(matrix, probes_t, omega=omega, steps=steps)
+    return damped.numpy()
 
 
-def jacobi_probe_traces(
+def jacobi_final_probes(
     matrix: SystemMatrix,
     probes: np.ndarray,
-    window: StepWindow,
+    stop: int,
     omega: float | None,
 ) -> ResidualTraceSamples:
-    """Damp every probe by ``window.stop`` weighted-Jacobi sweeps and keep the window's steps.
+    """Damp every probe by exactly ``stop`` weighted-Jacobi sweeps.
 
     Args:
         matrix: System matrix A.
         probes: Initial errors z, shape (probes, n), in the matrix dtype.
-        window: The sweeps to run (``stop``) and keep.
+        stop: Sweeps per probe.
         omega: Jacobi damping factor; ``None`` selects torchalg's spectral rule.
 
     Returns:
-        The kept ``(A e_k, e_k)`` rows of every probe, in probe order.
-
-    Raises:
-        TrajectoryShortfallError: If a probe's trajectory ends before ``window.stop``.
+        The ``(A e_k, e_k)`` row of every probe after ``stop`` sweeps, in probe order.
     """
-    trajectories = _damping_trajectories(matrix, probes, omega=omega, steps=window.stop)
-    rhs_transform = ComputeRhsTransform(matrix)
-    expected_indices = window.resolve_indices(window.stop + 1)
-    error_blocks: list[np.ndarray] = []
-    residual_blocks: list[np.ndarray] = []
-    sample_indices: list[np.ndarray] = []
-    iteration_indices: list[np.ndarray] = []
-
-    for sample_idx, trajectory in enumerate(trajectories):
-        selected, indices = window.select_with_indices(trajectory.numpy())
-        require_full_trajectory(indices, expected_indices, sample_idx, window.stop)
-        error_blocks.append(selected)
-        residual_blocks.append(rhs_transform.transform(selected))
-        sidx, iidx = _build_trace_indices(sample_idx, indices)
-        sample_indices.append(sidx)
-        iteration_indices.append(iidx)
-
+    errors = _damped_probes(matrix, probes, omega=omega, steps=stop)
     return ResidualTraceSamples(
-        residuals=np.vstack(residual_blocks),
-        solutions=np.vstack(error_blocks),
-        sample_indices=np.concatenate(sample_indices),
-        iteration_indices=np.concatenate(iteration_indices),
+        residuals=ComputeRhsTransform(matrix).transform(errors), solutions=errors
     )
 
 

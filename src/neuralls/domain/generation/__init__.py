@@ -14,7 +14,6 @@ Public API:
 Architecture:
     - types: Immutable data structures
     - helpers: Pure utility functions
-    - trace_utils: Trace manipulation
     - orchestration: High-level streamed workflow (open_batch_stream)
     - strategies: Individual generation strategies (registry pattern)
     - runner: Strategy registry and dispatcher

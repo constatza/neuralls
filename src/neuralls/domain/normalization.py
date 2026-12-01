@@ -42,18 +42,13 @@ _SPARSE_NORM_ORDER: Final[dict[MatrixNormType, Literal["fro"] | float]] = {
 
 @dataclass(frozen=True, slots=True)
 class ResidualTraceSamples:
-    """Residual → solution trace pairs from CG iterations.
+    """Residual → solution snapshot pairs, one row per probe after the final step k.
 
-    Captures residuals r_k and corresponding solutions x_k at iteration k.
-    Training mapping: N(r_k) → x_k
+    Training mapping: N(r_k) → e_k
     """
 
     residuals: np.ndarray
     solutions: np.ndarray
-    sample_indices: np.ndarray
-    iteration_indices: np.ndarray
-    search_directions: np.ndarray | None = None
-    search_direction_products: np.ndarray | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,8 +63,6 @@ class ErrorTraceSamples:
     solutions_current: np.ndarray  # x_k (for error computation only)
     errors: np.ndarray  # x* - x_k (training targets)
     true_solutions: np.ndarray  # x* per sample
-    sample_indices: np.ndarray
-    iteration_indices: np.ndarray
 
 
 # =============================================================================

@@ -49,13 +49,9 @@ from neuralls.shared.scientific_description.catalog import (
     STEPS,
     UPPER_BOUND,
     VERIFICATION_TOLERANCE,
-    WINDOW_START,
-    WINDOW_STRIDE,
     FactRole,
 )
 from neuralls.shared.types import EigenvectorSelection, MatrixFormat
-
-from .step_window import StepWindow
 
 _OPERATIONAL = Omitted(FactRole.OPERATIONAL)
 _PROVENANCE = Omitted(FactRole.PROVENANCE)
@@ -169,62 +165,24 @@ class BaseStrategyConfig(BaseModel):
     )
 
 
-class _StepWindowFields(BaseModel):
-    """start/stop/step fields for any strategy harvesting a bounded trajectory.
+class _FinalStepFields(BaseModel):
+    """The step count of a strategy that runs a fixed-length iteration and keeps its end.
 
     Mixed into a strategy config alongside `BaseStrategyConfig` (multiple
     inheritance) rather than folded into it directly, since not every
-    strategy harvests a trajectory — see `StepWindow` for the semantics.
+    strategy runs an iteration.
     """
 
     stop: Annotated[int, Fact(ITERATION_COUNT)] = Field(
         ...,
-        description="Iteration/sweep cap — the solver/smoother runs exactly this many steps, never more.",
-        ge=1,
-    )
-    start: Annotated[int | None, Fact(WINDOW_START, show=Show.NOT_NONE)] = Field(
-        None,
         description=(
-            "First step kept (inclusive). Omitted (None) means -1: keep only the last "
-            "step. Negative values count back from the last step (-(stop+1)..-1); positive "
-            "values are absolute and must be below stop (1..stop-1). The first kept step "
-            "must be >= 1, since step 0 is the base pair (r0 = b, e0 = x*) and is never "
-            "emitted."
+            "Iterations/sweeps run, exactly, never more. Each base system emits one row: "
+            "its state after stop steps."
         ),
-    )
-    step: Annotated[int, Fact(WINDOW_STRIDE, show=Show.NON_DEFAULT)] = Field(
-        1,
-        description="Keep every Nth step within [start, stop].",
         ge=1,
     )
 
     model_config = ConfigDict(frozen=True)
-
-    @property
-    def window(self) -> StepWindow:
-        """The `StepWindow` these fields describe."""
-        return StepWindow(start=self.start, stop=self.stop, step=self.step)
-
-    @model_validator(mode="after")
-    def _validate_window(self) -> _StepWindowFields:
-        """Check the StepWindow bounds, then that the first kept step is >= 1.
-
-        Step 0 would emit the base pair (r0 = b, e0 = x*), which generation
-        never needs: CG always begins at x0 = 0, so iterate 0 is that pair.
-        Negative starts resolve against the trajectory end, so the check runs
-        on the indices a full-length trajectory would keep, which catches a
-        start that reaches index 0 there.
-        """
-        window = self.window  # raises ValueError via StepWindow.__post_init__ if inconsistent
-        kept = window.resolve_indices(self.stop + 1)
-        if not kept:
-            raise ValueError("window keeps no step")
-        if kept[0] < 1:
-            raise ValueError(
-                f"start must keep a first step >= 1 (got first kept step {kept[0]}): "
-                "step 0 is the base pair (r0 = b, e0 = x*) and is never emitted"
-            )
-        return self
 
 
 class NeutralOnesConfig(BaseStrategyConfig):
@@ -304,18 +262,18 @@ type SnapshotScaling = Annotated[
 ]
 
 
-class _SnapshotTrajectoryConfig(BaseStrategyConfig, _StepWindowFields):
-    """Fields shared by the probe-trajectory snapshot strategies (CG errors, Jacobi probes)."""
+class _SnapshotTrajectoryConfig(BaseStrategyConfig, _FinalStepFields):
+    """Fields shared by the probe snapshot strategies (CG errors, Jacobi probes)."""
 
     samples: Annotated[int, _OPERATIONAL] = Field(
         ...,
-        description="Number of snapshot rows to generate. (>0=exact count)",
+        description="Number of snapshot rows (one per probe) to generate. (>0=exact count)",
         ge=1,  # narrower than BaseStrategyConfig's ge=-1: random probes have no finite
         # source, so samples=-1 ("all") is never meaningful — reject it at construction.
     )
     snapshot_scaling: Annotated[SnapshotScaling, Nested()] = Field(
         default=NormSnapshotScaling(norm="l2"),
-        description="Per-row scaling of the kept (r_k, e_k) pairs; unit l2 error norm by default.",
+        description="Per-row scaling of the (r_k, e_k) pairs; unit l2 error norm by default.",
     )
 
 
@@ -323,25 +281,23 @@ class CgErrorsConfig(_SnapshotTrajectoryConfig):
     """Configuration for CgErrorsStrategy.
 
     Each Gaussian probe ``z`` is the known solution of ``A x = A z``; CG runs exactly
-    ``stop`` iterations from ``x_0 = 0`` and ``window`` keeps the error/residual pairs
-    ``(r_k, e_k = z - x_k)`` of the selected iterations.
+    ``stop`` iterations from ``x_0 = 0`` and the probe's row is the final error/residual
+    pair ``(r_k, e_k = z - x_k)``, ``k = stop``.
     """
 
 
 class JacobiProbesConfig(_SnapshotTrajectoryConfig):
     """Configuration for JacobiProbesStrategy.
 
-    Random probe vectors are damped by `stop` weighted-Jacobi sweeps before
-    being kept (per `window`) as error snapshots — the directions that
+    Random probe vectors are damped by `stop` weighted-Jacobi sweeps and the
+    fully-damped result is kept as the error snapshot — the directions that
     survive are, by construction, the ones a Jacobi smoother handles poorly
-    (what a multigrid coarse-grid correction needs to cover). By default
-    (`start` omitted, i.e. -1) only the fully-damped final sweep is kept; an
-    explicit `start` selects which damping sweeps are kept.
+    (what a multigrid coarse-grid correction needs to cover).
     """
 
     stop: Annotated[int, Fact(STEPS)] = Field(
         ...,
-        description="Iteration/sweep cap — the solver/smoother runs exactly this many steps, never more.",
+        description="Damping sweeps run, exactly; each probe's row is its state after them.",
         ge=1,
     )
     probe_distribution: Annotated[
@@ -443,13 +399,13 @@ class ConstantInverseConfig(ConstantForwardConfig):
     )
 
 
-class BaseTraceConfig(BaseStrategyConfig, _StepWindowFields):
+class BaseTraceConfig(BaseStrategyConfig, _FinalStepFields):
     """Shared configuration for archive-backed CG trace-collection strategies.
 
-    The first kept step must be >= 1 (see `_StepWindowFields`), so the base
-    pair at iterate 0 is never emitted. The trajectory always runs to `stop`;
-    the CG tolerance is not configurable here because any real tolerance
-    would let CG stop early and break the fixed-length trajectory contract.
+    Each base system emits its state after exactly `stop >= 1` CG steps, so the
+    base pair at iterate 0 is never emitted. The CG tolerance is not configurable
+    here because any real tolerance would let CG stop early and break that
+    fixed-length contract.
     """
 
     solutions_glob: Annotated[str | None, _PROVENANCE] = Field(

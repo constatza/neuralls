@@ -1,14 +1,9 @@
-"""Strategy sample counts, and trace-row counts for trajectory-harvesting strategies."""
+"""Strategy sample counts, and base-system counts for the CG strategies."""
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping
-from typing import Any, Protocol
-
-import numpy as np
-
-from .step_window import StepWindow
+from collections.abc import Mapping
 
 
 def rounded_counts(total: int, proportions: Mapping[str, float]) -> dict[str, int]:
@@ -102,82 +97,28 @@ def resolve_strategy_counts(
     return nonzero
 
 
-def _build_trace_indices(
-    sample_idx: int,
-    indices: range,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Build sample and iteration index arrays for trace data.
-
-    Pure function. `indices` is an already-resolved set of trajectory step
-    indices (e.g. from `StepWindow.select_with_indices`), not a `StepWindow`
-    — this keeps the "which rows were selected" and "what are their
-    original indices" pairing structurally impossible to compute from two
-    different arrays by mistake (see `step_window.py`'s
-    `select_with_indices` docstring).
-
-    Args:
-        sample_idx: Sample index for this trace.
-        indices: The trajectory step indices that were kept.
-
-    Returns:
-        Tuple of (sample_indices, iteration_indices).
-    """
-    iteration_indices = np.fromiter(indices, dtype=np.int64)
-    return (
-        np.full(iteration_indices.shape[0], sample_idx, dtype=np.int64),
-        iteration_indices,
-    )
-
-
-def trace_rows_per_system(window: StepWindow) -> int:
-    """Return the worst-case number of kept trace rows for one base system.
-
-    Computed against `window.stop + 1` — the trajectory length when the
-    safety cap is fully used, which is always the case for trajectories:
-    the solver runs exactly `window.stop` steps, so every base system yields
-    exactly this many rows. Used only to budget how many base systems to run up front — see
-    `resolve_trace_generation_counts`.
-    """
-    return len(window.resolve_indices(window.stop + 1))
-
-
-class _WindowedConfig(Protocol):
-    """A validated strategy config that exposes its trajectory window."""
-
-    @property
-    def window(self) -> StepWindow: ...
-
-
-def trace_rows_per_base_system(
-    config_type: Callable[..., _WindowedConfig],
-) -> Callable[[Mapping[str, Any]], int]:
-    """Build the K_rows callable for a trace strategy from its config model."""
-
-    def _rows(cfg: Mapping[str, Any]) -> int:
-        return trace_rows_per_system(config_type(**cfg).window)
-
-    return _rows
-
-
-def required_trace_systems(samples: int, *, window: StepWindow) -> int:
-    """Return the base-system count for a desired trace-row budget."""
-    rows_per_system = trace_rows_per_system(window)
-    return max(1, math.ceil(samples / rows_per_system))
-
-
-def resolve_trace_generation_counts(
+def resolve_base_system_count(
     samples: int,
     *,
-    window: StepWindow,
     available_systems: int | None,
     strategy_name: str,
-) -> tuple[int, int | None]:
-    """Resolve base-system count for trajectory-harvesting strategies."""
-    if samples == -1:
-        if available_systems is None:
-            raise ValueError(
-                f"Strategy '{strategy_name}' does not support samples=-1 without "
-                "a finite archive-backed source."
-            )
-        return available_systems, None
-    return required_trace_systems(samples, window=window), samples
+) -> int:
+    """Base systems for a CG strategy's row budget: one row per base system.
+
+    Args:
+        samples: Requested rows, or ``-1`` for every available base system.
+        available_systems: Base systems a finite archive-backed source supplies, or
+            ``None`` when the source is not finite.
+        strategy_name: Quoted in the error.
+
+    Raises:
+        ValueError: If ``samples=-1`` has no finite source to resolve against.
+    """
+    if samples != -1:
+        return samples
+    if available_systems is None:
+        raise ValueError(
+            f"Strategy '{strategy_name}' does not support samples=-1 without "
+            "a finite archive-backed source."
+        )
+    return available_systems

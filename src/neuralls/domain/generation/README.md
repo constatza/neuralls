@@ -82,19 +82,13 @@ gets more than one leftover sample. Every strategy accepts any number of matrice
 mixture may combine archive and generated strategies. `replacement = true` is rejected
 (config validation, `GenerationConfig._reject_replacement`, and `_reject_replacement_request`).
 
-Trajectory strategies (`residuals`, `cg_errors`,
+Iterative strategies (`residuals`, `cg_errors`,
 `jacobi_probes`) take a row budget. They differ in where their starting systems come from:
 `residuals` is archive-backed (a `solutions_glob` or the explicit solution rows, each file used once),
 while `cg_errors` and `jacobi_probes` draw random probe vectors and have no file pool,
-so no glob caps their sample count. Each base system (one solve) yields
-K_rows rows, where K_rows = `len(window.resolve_indices(stop + 1))`, the number of kept steps. For a
-positive start this is `ceil((stop - start + 1) / step)`. It is fixed, independent of the initial guess,
-and registered per strategy in `runner.py` as `rows_per_base_system`. The budget becomes
-B = ceil(R / K_rows) base systems, and the same split above (or the archive map) is applied
-to base systems, not rows. The overshoot O = B * K_rows - R is trimmed from one matrix
-that owns a base system: the lowest-index one for generated strategies, the owner of the
-last unit for archives. Trimming never removes a whole base system, so every matrix keeps
-at least one row.
+so no glob caps their sample count. Each base system (one solve) yields exactly one row,
+its state after `stop` steps, so the row budget is the base-system count and is split
+like any other count (or mapped onto the archive grid).
 
 Archive strategies (`solution_archive`, `rhs_archive`, `scaled_solutions`, `validated_archive`)
 draw from a grid of `M` matrices by `K` files and emit (matrix, file) pairs through
@@ -231,29 +225,31 @@ dimension alone — see `composition/README.md`'s generated-RHS-kinds note.
 
 1. `draw_probes(rng, count, n, distribution)`: Gaussian or Rademacher probes `z`,
    not normalized, drawn from the strategy's seeded generator.
-2. Propagation. `cg_error_traces` is the known-solution CG realization:
-   `b = A z`, `x_0 = 0`, exactly `window.stop` iterations through the injected
-   tracing solver, rows `(r_k, e_k = z - x_k)` with
-   `r_k = b - A x_k` as the solver returns it. The solver
-   (`interfaces.TracingSolverCallable`) takes a block of right-hand sides and returns
-   one `SolverTrace` (residual and iterate histories) per system in system order, so an
-   implementation may solve the independent systems together or in parallel. The systems go to it
-   in consecutive blocks whose histories fit `_SOLVER_CALL_HISTORY_BYTES` (64 MiB);
-   each block is reduced to the window's rows before the next is solved, so the full
-   histories of a long system list never exist at once. The archive-backed `residuals`
-   strategy runs the same function on its archived solutions. `jacobi_probe_traces`
-   runs `window.stop` sweeps of the weighted-Jacobi error propagation
-   `v <- v - omega * D^-1 A v` (torchalg's `apply_jacobi_damping_trajectory` for
-   dense matrices; its sparse `JacobiSmoother` for CSR, whose torch CSR constructor
-   checks index and shape invariants and which prepares its matrix-dependent state
-   once and sweeps every probe at once as one `(n, probes)` block, so a row can
-   differ from a probe-at-a-time sweep by roundoff only), rows `(A e_k, e_k)`. `omega` defaults to unset, matching
+2. Propagation to the final state only; no intermediate step is ever stored.
+   `cg_final_errors` is the known-solution CG realization: `b = A z`, `x_0 = 0`,
+   exactly `stop` iterations through the injected solver, one row
+   `(r_k, e_k = z - x_k)` per system with `k = stop` and `r_k = b - A x_k` as the
+   solver returns it. The solver (`interfaces.FinalIterateSolverCallable`) takes a
+   block of right-hand sides and returns one `FinalIterates` (the final iterates and
+   residuals, one row per system in system order), so an implementation may solve the
+   independent systems together or in parallel. A strategy's whole row budget reaches
+   `cg_final_errors` at once (the write batch only chunks the finished output), so the
+   systems go to the solver in consecutive blocks whose `(n, systems)` float64 block
+   fits `_SOLVER_BLOCK_BYTES` (2 MiB): the batched solver streams a few blocks of that
+   shape every step, so the bound keeps them in the last-level cache (on a 32 MiB-L3
+   CPU, 2 MiB blocks ran 2-10x faster than 64 MiB ones) and the working memory a small
+   multiple of the bound whatever the budget. The archive-backed `residuals` strategy runs the same function on its
+   archived solutions. `jacobi_final_probes` runs `stop` sweeps of the weighted-Jacobi
+   error propagation `v <- v - omega * D^-1 A v` (torchalg's `apply_jacobi_damping`
+   for dense matrices; its sparse `JacobiSmoother` for CSR, whose torch CSR
+   constructor checks index and shape invariants and which prepares its
+   matrix-dependent state once and sweeps every probe at once as one `(n, probes)`
+   block, so a row can differ from a probe-at-a-time sweep by roundoff only), one row
+   `(A e_k, e_k)` per probe. `omega` defaults to unset, matching
    `torchalg.preconditioners.implementations.amg.smoothers.JacobiSmoother`'s own
    spectral-radius rule, so "smooth" means the same weighted-Jacobi map the AMG
    smoother runs.
-3. Window selection with the shared `StepWindow` (below); a trajectory shorter
-   than the window raises `TrajectoryShortfallError`.
-4. `scale_rows(residuals, errors, scaling)`: the strategy's `snapshot_scaling`
+3. `scale_rows(residuals, errors, scaling)`: the strategy's `snapshot_scaling`
    (`NormSnapshotScaling(norm, power)`, by default `norm = "l2"`, `power = 1`, or `NoSnapshotScaling`)
    multiplies each pair by `c_k = ||e_k||^-power`, with `||e_k||_2` or the energy
    norm `||e_k||_A = sqrt(e_k . r_k)` (no extra matrix product, since `r_k = A e_k`;
@@ -262,75 +258,41 @@ dimension alone — see `composition/README.md`'s generated-RHS-kinds note.
    `power = 1` gives unit-norm errors and `power = 0` is the identity.
 
 Jacobi directions the smoother handles well are quickly attenuated, so what
-survives after `window.stop` sweeps is, by construction, smoother-resistant —
+survives after `stop` sweeps is, by construction, smoother-resistant —
 the directions a POD coarse space needs to cover. CG errors after `k` iterations
 are the components Krylov acceleration has not yet removed. Both strategies emit
-`ResidualTraceRows` (`residuals` = `r_k`, `solutions` = `e_k`), one row per kept
-step per probe; `cg_errors` draws Gaussian probes only. The probes are the
+`ResidualTraceRows` (`residuals` = `r_k`, `solutions` = `e_k`), one row per probe;
+`cg_errors` draws Gaussian probes only. The probes are the
 strategy's own systems: `cg_errors` is registered as a single-RHS strategy only to
-receive the tracing solver and ignores any binding RHS or solution sample.
+receive the CG solver and ignores any binding RHS or solution sample.
 `stop` is not comparable between them: CG is Krylov-optimal and converges whatever
 the condition number, while weighted-Jacobi damping depends on
 `rho(I - omega D^-1 A) < 1`.
 
-## Step Selection
+## Step Count
 
-`StepWindow` (`step_window.py`) is the one shared abstraction for "which
-steps of a trajectory to run and keep," used by `trajectory.py`
-(and so by `residuals`, `cg_errors` and `jacobi_probes`) — every strategy that
-harvests snapshots from a bounded iterative trajectory of a single system
-(`krylov.py` is not a consumer: its samples are random basis combinations,
-not sequential iterates). It replaced the `cg_iters`/`every_n`/`steps`
-fields those strategies used to express this independently.
+The iterative configs (`residuals`, `cg_errors`, `jacobi_probes`) share one field,
+`stop` (`_FinalStepFields`, required, `>= 1`): the exact number of CG iterations or
+Jacobi sweeps run, and the step whose state is the row. Only that final state is kept:
+intermediate steps cost memory and no consumer reads them. Step 0 is never emitted,
+since `stop >= 1`: generation always starts CG at `x0 = 0`, so iterate 0 is the base
+pair (`r0 = b`, `e0 = x*`), the right-hand side and the true solution themselves.
 
-Mirrors Python's own `slice`/`range` vocabulary — `stop`/`start`/`step`:
+These configs expose no CG tolerance. A tolerance could only stop a run before `stop`,
+and the row budget depends on every base system reaching it, so the keys are rejected
+at config construction as unknown fields (`extra="forbid"`), as are any other keys.
 
-- **`stop`** (required, no default) is the hard iteration/sweep cap handed
-  to the solver/smoother — exactly `stop` steps are ever attempted, never
-  more. This is what guarantees a strategy never "solves to convergence and
-  then discards most of the trajectory": the cap *is* the selection
-  parameter, not something decided independently of it.
-- **`start`** (optional, default -1 = last step only) is the first step
-  kept, inclusive. Negative values count back from the last step
-  (`-stop..-1`); positive values are absolute (`1..stop`). Step 0 is never
-  emitted: generation always starts CG at x0 = 0, so iterate 0 is the base
-  pair (r0 = b, e0 = x*), and keeping it would put the right-hand side and
-  the true solution into the dataset as trajectory rows. The rule is
-  enforced once, in `_StepWindowFields`, by resolving the window against a
-  full-length trajectory and rejecting it if the first kept index is 0, so
-  every trajectory config (`residuals`, `cg_errors`,
-  `jacobi_probes`) inherits it. Zero and
-  starts below `-stop` are rejected. Row count per base system is
-  `len(window.resolve_indices(stop + 1))`, fixed and independent of x0; no
-  value-based trimming or scanning is done.
-- **`step`** (default 1) keeps every `step`-th row within the selected
-  range.
+### CG breakdown
 
-Trajectory configs expose no CG tolerance. A tolerance could only stop a
-trajectory before `stop`, and the row budget below depends on every trajectory
-being full length, so the keys are rejected at config construction as unknown
-fields (`extra="forbid"`).
-
-Call sites use `window.select_with_indices(trajectory)` to get the kept
-rows and their original step indices from one call over one array — this
-is what guarantees the two can never be computed from mismatched arrays by
-mistake.
-
-### Trajectory CG iteration count
-
-`trajectory.cg_error_traces` calls the solver with `iterations=window.stop` and no
-tolerance: `TracingSolverCallable` has no stopping test, so the default solver
-(torchalg's `BatchedPCGSolver`) runs exactly `stop` iterations on every system whose
-residual does not reach exactly zero first. One that does breaks down (its next step
-length is `0 / 0`), and its trace ends at the zero residual, as a single-RHS solve would.
-
-The row budget assumes every base system yields exactly K_rows rows, which holds only
-when its solve runs to `window.stop`. A base system whose trace ends earlier is an error:
-`trace_utils.require_full_trajectory` raises `TrajectoryShortfallError` (a `RuntimeError`)
-on its raw rows, before trimming, in both trajectory propagations. Padding a short trajectory would hide the early stop, so it is
-not done. A window the solver cannot reach is therefore a config error: tighten `stop` or
-pick a window the solver reaches. `jacobi_probes` always runs
-exactly `window.stop` sweeps, so it never raises this error.
+`trajectory.cg_final_errors` calls the solver with `iterations=stop` and no tolerance:
+`FinalIterateSolverCallable` has no stopping test, so the default solver (torchalg's
+`BatchedPCGSolver().solve`) runs exactly `stop` iterations on every system. A system
+whose residual reaches exactly zero before `stop` breaks down (its next step length is
+`0 / 0`) and comes back non-finite. Such a system has no state after `stop` steps, so
+`cg_final_errors` raises `TrajectoryShortfallError` (a `RuntimeError` carrying the
+`system` position and `stop`) instead of writing a non-finite row. A `stop` the solver
+cannot reach is therefore a config error: lower it. `jacobi_probes` always runs exactly
+`stop` sweeps, so it never raises this error.
 
 ## Residual Families
 
@@ -343,11 +305,9 @@ The repo now uses explicit residual strategy names:
 These names are the supported user-facing identifiers in dataset configs and
 tests.
 
-Residual and trace strategies interpret positive `samples` as the exact final
-flattened row budget. Internally they generate ceil(samples / K_rows) complete CG
-traces, then trim the final trace block so downstream arrays and row-kind metadata have
-exactly `samples` rows. `samples = -1` means all `M*K` (matrix, file) base systems for
-finite archive-backed trace sources.
+Residual strategies interpret positive `samples` as the exact row budget, one base
+system per row. `samples = -1` means all `M*K` (matrix, file) base systems for finite
+archive-backed sources (`counts.resolve_base_system_count`).
 
 Archive-backed pure-pair strategies can skip an initial slice of the deterministic
 archive order with `skip`. When `shuffle = true`, files are shuffled once with
@@ -400,8 +360,8 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
   (`_is_solution_archive`, `_explicit_solution_strategies`).
 - `strategy_rows.py`: `_generate_strategy_rows()` runs one strategy for one binding through
   `run_generation()` (`runner.py`) and returns its `_StrategyRows` (rhs, solutions, row-kind
-  codes), classifying each row's `RowKind` from the strategy's trace iteration indices when
-  present (`_row_kind_codes_for`).
+  codes), classifying every row's `RowKind` from the strategy that produced it
+  (`_row_kind_codes`).
 - `matrix_cache.py`: `_cached_matrix_loader()` returns a loader that scales and measures one
   matrix sample per call (`alpha = scale_factor(A, spec.scaling)`, stored matrix `A / alpha`), keeping only the most recently requested sample (`_CachedMatrix`)
   cached — bindings are visited in order, so one matrix in memory at a time is enough. The
@@ -461,8 +421,8 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
 - `ports.py`: `ArrayStore` (the write-only dense store that `SampleWriter` depends on),
   `ArchiveSource` (the read-only view of the archive files: `exists`, `is_file`, `glob`,
   `modified_time`, `creation_time`, `row_count`, `load_vector`) protocol definitions
-  consumed by the composition layer; the block tracing solver protocol,
-  `TracingSolverCallable`, lives in `interfaces.py`. `ArchiveSource` is injected beside
+  consumed by the composition layer; the block final-iterate CG solver protocol,
+  `FinalIterateSolverCallable`, lives in `interfaces.py`. `ArchiveSource` is injected beside
   `readers` into `open_batch_stream()` and reaches the file-backed strategies through
   `run_generation(archive_source=...)`; the archive-backed and single-RHS registrations
   require it, so `domain/` never lists, stats or opens a file itself
@@ -533,16 +493,12 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
   early); it and `EigenvectorCombinationTransform` wrap the `SystemMatrix` in a `MatrixOperator`
 - `interfaces.py`: the strategy protocols and `GeneratedSamples`, the closed union of what one
   strategy run emits: `SolvedRows` (rhs/solution pairs and their notices), `ResidualTraceRows`
-  (`(r_k, e_k)` snapshot traces of `cg_errors` and `jacobi_probes`) or `ErrorTraceRows`
-  (archive-backed CG traces of `residuals`, with their base systems). Each variant knows its
+  (final `(r_k, e_k)` snapshots of `cg_errors` and `jacobi_probes`) or `ErrorTraceRows`
+  (final archive-backed CG states of `residuals`, with their base systems). Each variant knows its
   `row_count`, and `strategy_rows.py` turns any of them into training pairs with one `match`
-- `trace_utils.py`: trace trimming, offsets, and indexing helpers;
-  `TrajectoryShortfallError` and `require_full_trajectory` reject base systems that
-  converged before `window.stop`
-- `trajectory.py`: the pure snapshot-trajectory steps (`draw_probes`, `cg_error_traces`,
-  `jacobi_probe_traces`, `scale_rows`) shared by the trajectory strategies
-- `step_window.py`: `StepWindow` — which steps of a bounded trajectory to
-  run and keep (see "Step Selection" above)
+- `trajectory.py`: the pure final-state snapshot steps (`draw_probes`, `cg_final_errors`,
+  `jacobi_final_probes`, `scale_rows`) shared by the iterative strategies, and
+  `TrajectoryShortfallError`, which rejects a base system that broke down before `stop`
 - `strategies/`: concrete generation implementations
 - `helpers.py`: a thin re-export surface over the seven focused modules below, kept so
   existing `from .helpers import X` imports keep working. New code imports directly from
@@ -554,9 +510,7 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
 - `descriptions.py`: describes strategies as scientific facts. `describe_strategy` turns one validated strategy config into its facts: every algorithmic parameter (a Krylov dataset states its subspace dimension `m`, a probe dataset its sweeps `k`, count `N`, its probe distribution `𝒟` only when not Gaussian and, when set, its snapshot scaling norm `‖·‖` and power `β`, an inverse-mode strategy its solver and tolerances) plus the strategy's realized row count and a closed seed value (`ExplicitSeed`, `DerivedSeed` or `NoSeed`) that `StrategyProvenance` keeps as typed fields, deriving the `N` and `s` facts from them instead of storing them; archive globs, file selection, and row-storage flags are provenance or operational and are never facts. Names come from the shared strategy-name table (`Krylov Subspace Solutions`, `Jacobi-Filtered Probes`, ...), so a name states what the data is and an unknown strategy raises rather than echoing its identifier. `describe_generation_result()` is the realized form (`N`) that composition logs once per strategy after the run. Every field of a strategy config (and of `SolveConfig`) is annotated `Fact(KEY)`, `Nested()` or `Omitted(role)` in `strategy_configs.py`, and `describe_strategy` walks them with `shared/fact_binding.describe_model`; a field with no binding raises `UnboundFieldError`, and a registry-wide test enforces that every registered config binds all its fields. A parameterless config is simply one whose fields are all omitted (`NeutralOnesConfig`, `SolutionArchiveConfig`).
 - `provenance.py`: `describe_dataset_generation(spec, realized)` describes each strategy the `SampleWriter` recorded rows for, validates its options with its registered config class, and returns the `DatasetGenerationProvenance` that `build_dataset` stamps into the manifest. Row counts come only from `realized` (`DatasetArtifacts.strategy_rows`, counted from the batches actually written), never from the spec: a trace strategy's mixture count is already a row budget, an archive count may be `-1`, and a mixture splits one total across strategies. A strategy whose options carry a `seed` stamps it (`None` means unseeded); otherwise generation derives each binding's stream from the mixture seed (`derive_seed(seed, "binding", i)`, then the strategy label), so the provenance stamps the mixture seed once as `root_seed` and no per-stream value that no stream used. Strategies that wrote no rows are absent.
 - `counts.py`: strategy sample counts (`rounded_counts`, `resolve_strategy_counts`) and
-  trace-row counts for trajectory-harvesting strategies (`trace_rows_per_system`,
-  `trace_rows_per_base_system`, `required_trace_systems`, `resolve_trace_generation_counts`,
-  `_build_trace_indices`).
+  the base-system count of the CG strategies (`resolve_base_system_count`).
 - `linear_solve.py`: `_solve_linear_systems(operator, rhs, SolveConfig)` dispatches through the
   `_SOLVERS` registry, keyed by `SolveConfig.method` (`"direct"`, `"cg"`), a closed set the
   config validates once. `"direct"` calls `MatrixOperator.solve_direct` (cached factor), and
@@ -580,7 +534,7 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
 
 Config-driven generation entrypoints now live in
 `neuralls.composition.generation.processing`, which wires the generation domain
-to the default tracing solver (`TracingSolverCallable`, `interfaces.py`).
+to the default final-iterate CG solver (`FinalIterateSolverCallable`, `interfaces.py`).
 
 ## Dataset Storage
 

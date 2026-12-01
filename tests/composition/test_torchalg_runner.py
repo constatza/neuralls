@@ -1,8 +1,9 @@
-"""The block tracing adapter around torchalg's batched PCG.
+"""The block final-iterate adapter around torchalg's batched PCG.
 
-The adapter traces a whole block of right-hand sides in one ``BatchedPCGSolver`` call;
-each system's trace must equal the single-RHS ``pcg`` trace it replaces, to rounding
-(the batched column dots and block product may sum in another order).
+The adapter solves a whole block of right-hand sides in one ``BatchedPCGSolver`` call;
+each system's final iterate must equal the single-RHS ``pcg`` solution after the same
+number of steps, to rounding (the batched column dots and block product may sum in
+another order).
 """
 
 from __future__ import annotations
@@ -12,18 +13,20 @@ import pytest
 import torch
 from scipy.sparse import csr_array
 from torchalg import pcg
-from torchalg.monitoring import TraceMode
 from torchalg.placement import PlacementProblem, choose_device
 from torchalg.preconditioners.base import Placement
 
 from neuralls.composition.solvers import torchalg_runner
-from neuralls.composition.solvers.torchalg_runner import trace_pcg_block
-from neuralls.domain.generation.interfaces import SolverTrace
+from neuralls.composition.solvers.torchalg_runner import solve_pcg_block
+from neuralls.domain.generation.interfaces import FinalIterates
+from neuralls.domain.generation.trajectory import TrajectoryShortfallError, cg_final_errors
 from neuralls.shared.types import SystemMatrix
 
 _STEPS = 6
 _ROUNDING_RTOL = 1e-10
 """Batched and single-RHS CG differ only in summation order, far below this."""
+_BROKEN_SYSTEM = 2
+"""Row of ``tracing_rhs`` zeroed so its CG run breaks down at the first step."""
 
 
 @pytest.fixture(params=[False, True], ids=["dense", "csr"])
@@ -33,28 +36,23 @@ def tracing_system(request: pytest.FixtureRequest, tracing_matrix: np.ndarray) -
 
 
 @pytest.fixture
-def single_rhs_traces(tracing_matrix: np.ndarray, tracing_rhs: np.ndarray) -> list[SolverTrace]:
-    """The per-system ``pcg`` traces the batched adapter replaces: no stopping test."""
+def single_rhs_finals(tracing_matrix: np.ndarray, tracing_rhs: np.ndarray) -> FinalIterates:
+    """The per-system ``pcg`` solutions after ``_STEPS`` steps: no stopping test."""
     operator = torch.as_tensor(tracing_matrix)
-    traces = []
-    for b in tracing_rhs:
-        _, info = pcg(
-            operator,
-            torch.as_tensor(b),
-            maxiter=_STEPS,
-            rtol=0.0,
-            atol=0.0,
-            trace_mode=TraceMode.FULL,
-            device=torch.device("cpu"),
-        )
-        assert info.residual_vectors is not None
-        assert info.solution_vectors is not None
-        traces.append(
-            SolverTrace(
-                residuals=info.residual_vectors.numpy(), iterates=info.solution_vectors.numpy()
-            )
-        )
-    return traces
+    iterates = np.stack(
+        [
+            pcg(
+                operator,
+                torch.as_tensor(b),
+                maxiter=_STEPS,
+                rtol=0.0,
+                atol=0.0,
+                device=torch.device("cpu"),
+            )[0].numpy()
+            for b in tracing_rhs
+        ]
+    )
+    return FinalIterates(iterates=iterates, residuals=tracing_rhs - iterates @ tracing_matrix.T)
 
 
 def _assert_equal_to_rounding(actual: np.ndarray, expected: np.ndarray) -> None:
@@ -84,7 +82,7 @@ def test_block_is_placed_once_by_torchalg_cost_policy_even_with_a_gpu(
 
     monkeypatch.setattr(torchalg_runner, "choose_device", _recording_choose_device)
 
-    traces = trace_pcg_block(tracing_system, tracing_rhs, iterations=_STEPS)
+    final = solve_pcg_block(tracing_system, tracing_rhs, iterations=_STEPS)
 
     expected = (
         PlacementProblem(n=n, nnz=csr_array(tracing_matrix).nnz, kind=Placement.SPMV_BOUND)
@@ -92,22 +90,32 @@ def test_block_is_placed_once_by_torchalg_cost_policy_even_with_a_gpu(
         else PlacementProblem(n=n, nnz=n * n, kind=Placement.DENSE_BOUND)
     )
     assert decisions == [(expected, torch.device("cpu"))]
-    assert len(traces) == len(tracing_rhs)
+    assert final.iterates.shape == tracing_rhs.shape
 
 
-def test_block_traces_equal_single_rhs_pcg_to_rounding(
+def test_block_final_iterates_equal_single_rhs_pcg_to_rounding(
     tracing_system: SystemMatrix,
     tracing_rhs: np.ndarray,
-    single_rhs_traces: list[SolverTrace],
+    single_rhs_finals: FinalIterates,
 ) -> None:
-    """Each system's trace is the single-RHS ``pcg`` trace, ``_STEPS + 1`` rows, in row order."""
-    traces = trace_pcg_block(tracing_system, tracing_rhs, iterations=_STEPS)
+    """Each row is the single-RHS ``pcg`` state after ``_STEPS`` steps, in row order."""
+    final = solve_pcg_block(tracing_system, tracing_rhs, iterations=_STEPS)
 
-    assert len(traces) == len(single_rhs_traces)
-    for trace, reference in zip(traces, single_rhs_traces, strict=True):
-        assert trace.residuals.shape == (_STEPS + 1, tracing_rhs.shape[1])
-        _assert_equal_to_rounding(trace.residuals, reference.residuals)
-        _assert_equal_to_rounding(trace.iterates, reference.iterates)
+    _assert_equal_to_rounding(final.iterates, single_rhs_finals.iterates)
+    _assert_equal_to_rounding(final.residuals, single_rhs_finals.residuals)
+
+
+def test_a_broken_down_system_is_refused_not_kept(
+    tracing_system: SystemMatrix, tracing_rhs: np.ndarray
+) -> None:
+    """A zero right-hand side breaks down at once; its non-finite row is a typed shortfall."""
+    rhs = tracing_rhs.copy()
+    rhs[_BROKEN_SYSTEM] = 0.0
+
+    with pytest.raises(TrajectoryShortfallError) as raised:
+        cg_final_errors(tracing_system, rhs, rhs, _STEPS, solve_pcg_block)
+
+    assert (raised.value.system, raised.value.stop) == (_BROKEN_SYSTEM, _STEPS)
 
 
 def test_a_non_finite_matrix_is_refused_once_for_the_block(
@@ -118,4 +126,4 @@ def test_a_non_finite_matrix_is_refused_once_for_the_block(
     poisoned[3, 3] = np.nan
 
     with pytest.raises(ValueError, match="non-finite"):
-        trace_pcg_block(poisoned, tracing_rhs, iterations=_STEPS)
+        solve_pcg_block(poisoned, tracing_rhs, iterations=_STEPS)

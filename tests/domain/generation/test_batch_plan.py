@@ -19,13 +19,13 @@ _NUM_MATRICES = 3
 
 @pytest.fixture
 def multi_matrix_spec() -> DatasetSpec:
-    """Two generated strategies over several matrices, with a residual window override."""
+    """Two generated strategies over several matrices, with a CG step override."""
     return DatasetSpec(
         mixture=MixtureSpec(
             counts={"gaussian_forward": 6, "cg_errors": 6},
             seed=1234,
             shuffle=False,
-            strategy_overrides={"cg_errors": {"stop": 3, "start": 1}},
+            strategy_overrides={"cg_errors": {"stop": 3}},
         ),
         scaling=GershgorinScaling(),
     )

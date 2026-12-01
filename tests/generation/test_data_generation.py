@@ -13,10 +13,10 @@ from neuralls.domain.generation.helpers import (
 from neuralls.domain.generation.interfaces import (
     ArchiveData,
     ErrorTraceRows,
+    FinalIterateSolverCallable,
     GeneratedSamples,
     ResidualTraceRows,
     SolvedRows,
-    TracingSolverCallable,
 )
 from tests.fakes.archive_source import InMemoryArchiveSource
 
@@ -40,7 +40,7 @@ def _generate(
     *,
     seed: int = 42,
     overrides: dict[str, dict[str, Any]] | None = None,
-    solver_overrides: dict[str, TracingSolverCallable] | None = None,
+    solver_overrides: dict[str, FinalIterateSolverCallable] | None = None,
     archive_solutions: np.ndarray | None = None,
     archive_rhs: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -82,14 +82,10 @@ def _generate(
 @pytest.mark.parametrize(
     ("counts", "residuals_options"),
     [
-        pytest.param({"residuals": 2}, {"stop": 3, "start": 1}, id="two-rows"),
-        pytest.param({"residuals": 3}, {"stop": 2, "start": 1}, id="more-rows-than-stop"),
-        pytest.param({"residuals": 2}, {"stop": 4, "start": 1}, id="long-trace"),
-        pytest.param({"residuals": 3}, {"stop": 4, "start": 1}, id="trimmed-from-base-systems"),
-        pytest.param(
-            {"neutral_ones": 1, "residuals": 6}, {"stop": 2, "start": 1}, id="after-forward"
-        ),
-        pytest.param({"normal": 2, "residuals": 2}, {"stop": 3, "start": 1}, id="after-generated"),
+        pytest.param({"residuals": 2}, {"stop": 3}, id="two-rows"),
+        pytest.param({"residuals": 3}, {"stop": 1}, id="whole-archive"),
+        pytest.param({"neutral_ones": 1, "residuals": 3}, {"stop": 2}, id="after-forward"),
+        pytest.param({"normal": 2, "residuals": 2}, {"stop": 3}, id="after-generated"),
     ],
 )
 def test_residual_trace_rows_satisfy_the_equation(
@@ -129,7 +125,7 @@ def test_error_strategy_validation(
         _generate(
             small_spd_matrix,
             {"residuals": 8},
-            overrides={"residuals": {"stop": 3, "start": 1}},
+            overrides={"residuals": {"stop": 3}},
             solver_overrides=solver_overrides,
             seed=test_seed,
             archive_solutions=insufficient_archive,

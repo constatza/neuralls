@@ -18,10 +18,10 @@ from loguru import logger
 from neuralls.domain.generation.file_sources import MatrixReaders
 from neuralls.domain.generation.interfaces import (
     ErrorTraceRows,
+    FinalIterateSolverCallable,
     GeneratedSamples,
     ResidualTraceRows,
     SolvedRows,
-    TracingSolverCallable,
 )
 from neuralls.domain.generation.orchestration import BatchStream, open_batch_stream
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
@@ -66,16 +66,16 @@ def binding_matrices() -> list[np.ndarray]:
 
 
 @pytest.fixture
-def residual_solver() -> TracingSolverCallable:
-    """Default tracing solver for residuals / cg_errors strategies."""
+def residual_solver() -> FinalIterateSolverCallable:
+    """Default final-iterate CG solver for the residuals / cg_errors strategies."""
     from neuralls.composition.generation.default_services import make_solver
 
     return make_solver()
 
 
 @pytest.fixture
-def solver_overrides(residual_solver: TracingSolverCallable) -> dict[str, Any]:
-    """Solver overrides covering every single-RHS (trace) strategy."""
+def solver_overrides(residual_solver: FinalIterateSolverCallable) -> dict[str, Any]:
+    """Solver overrides covering every single-RHS (CG) strategy."""
     return {
         "residuals": residual_solver,
         "cg_errors": residual_solver,

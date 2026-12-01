@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -14,7 +13,6 @@ from .bindings import SystemBinding
 from .counts import resolve_strategy_counts
 from .notices import RowCapSource, RowsCapped
 from .ports import ArchiveSource
-from .runner import rows_per_base_system
 from .seeds import derive_seed
 from .specs import DatasetSpec
 from .strategy_properties import (
@@ -102,54 +100,19 @@ def _split_generated_count(
     return allocations
 
 
-def _rows_per_system_for(
-    strategy_name: str,
-    strategy_overrides: Mapping[str, Mapping[str, Any]] | None,
-    samples: int,
-) -> int:
-    """K_rows for one strategy's budget: rows one of its base systems yields."""
-    opts = dict((strategy_overrides or {}).get(strategy_name, {}))
-    return rows_per_base_system(strategy_name, {**opts, "samples": samples})
-
-
-def _split_generated_rows(
-    rows: int,
-    rows_per_system: int,
-    groups: Sequence[Sequence[int]],
-    num_bindings: int,
-    seed: int,
-) -> list[int]:
-    """Split a generated row budget over base systems, then convert back to rows.
-
-    The budget becomes B = ceil(rows / K_rows) base systems, split like any count.
-    The overshoot O = B * K_rows - rows is trimmed from the lowest-index owner of a
-    base system, which always keeps at least one row since O < K_rows.
-    """
-    base_systems = math.ceil(rows / rows_per_system)
-    units = _split_generated_count(base_systems, groups, num_bindings, seed)
-    row_counts = [units_b * rows_per_system for units_b in units]
-    overshoot = base_systems * rows_per_system - rows
-    if overshoot:
-        first_owner = next(idx for idx, units_b in enumerate(units) if units_b > 0)
-        row_counts[first_owner] -= overshoot
-    return row_counts
-
-
 def _allocate_archive_rows(
     *,
     archive_source: ArchiveSource,
     glob_pattern: str,
     skip: int,
     rows: int,
-    rows_per_system: int,
     groups: Sequence[Sequence[int]],
     num_bindings: int,
 ) -> tuple[list[int], list[tuple[int, ...]]]:
-    """Assign archive (matrix, file) base-system units to bindings so no pair repeats.
+    """Assign archive (matrix, file) units, one row each, to bindings so no pair repeats.
 
-    The row request becomes base systems, capped at M*K; the caller reports a cap by
-    comparing the request with the rows returned. Overshoot rows are trimmed from the
-    last-unit owner.
+    The row request is capped at M*K; the caller reports a cap by comparing the request
+    with the rows returned.
     Requires one binding per matrix (checked by the caller).
 
     Returns:
@@ -158,20 +121,14 @@ def _allocate_archive_rows(
     num_matrices = len(groups)
     num_files = _archive_pool_size(archive_source, glob_pattern, skip)
     capacity = num_matrices * num_files
-    requested_rows = capacity * rows_per_system if rows == ALL_SAMPLES else rows
-    requested_base = math.ceil(requested_rows / rows_per_system)
-    emitted_base = min(requested_base, capacity)
-    units = archive_units(num_matrices, num_files, emitted_base)
+    requested = capacity if rows == ALL_SAMPLES else rows
+    units = archive_units(num_matrices, num_files, min(requested, capacity))
 
     files_by_matrix: list[list[int]] = [[] for _ in groups]
     for matrix_pos, file_idx in units:
         files_by_matrix[matrix_pos].append(file_idx)
 
-    row_by_matrix = [len(matrix_files) * rows_per_system for matrix_files in files_by_matrix]
-    overshoot = emitted_base * rows_per_system - requested_rows
-    if units and overshoot > 0:
-        last_unit_matrix, _ = units[-1]
-        row_by_matrix[last_unit_matrix] -= overshoot
+    row_by_matrix = [len(matrix_files) for matrix_files in files_by_matrix]
 
     counts = [0] * num_bindings
     files: list[tuple[int, ...]] = [() for _ in range(num_bindings)]
@@ -298,7 +255,6 @@ def _single_matrix_allocation(
             glob_pattern=glob_pattern,
             skip=_archive_skip(strategy_overrides, strategy_name),
             rows=ALL_SAMPLES,
-            rows_per_system=_rows_per_system_for(strategy_name, strategy_overrides, ALL_SAMPLES),
             groups=[[0]],
             num_bindings=1,
         )
@@ -449,13 +405,11 @@ def _binding_counts_for_strategy(
                 _row_cap(strategy_name, count, capped, RowCapSource.SOLUTION_FILE),
             )
         case (_, _, True, _):
-            rows_per_system = _rows_per_system_for(strategy_name, strategy_overrides, count)
             counts, files = _allocate_archive_rows(
                 archive_source=archive_source,
                 glob_pattern=archive_globs[strategy_name],
                 skip=_archive_skip(strategy_overrides, strategy_name),
                 rows=count,
-                rows_per_system=rows_per_system,
                 groups=groups,
                 num_bindings=num_bindings,
             )
@@ -485,8 +439,7 @@ def _binding_counts_for_strategy(
             # Every binding receives all rows of the solution source, so no split applies.
             return _StrategyAllocation(dict.fromkeys(range(num_bindings), rows_total), {})
         case _:
-            rows_per_system = _rows_per_system_for(strategy_name, strategy_overrides, count)
-            allocations = _split_generated_rows(count, rows_per_system, groups, num_bindings, seed)
+            allocations = _split_generated_count(count, groups, num_bindings, seed)
             per_binding_counts = {
                 binding_idx: binding_count
                 for binding_idx, binding_count in enumerate(allocations)

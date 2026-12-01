@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
@@ -18,30 +17,31 @@ from .ports import ArchiveSource
 
 
 @dataclass(frozen=True, slots=True)
-class SolverTrace:
-    """Residual and iterate history of one traced CG run from ``x_0 = 0``.
+class FinalIterates:
+    """State of a block of CG runs from ``x_0 = 0`` after exactly ``iterations`` steps.
 
     Attributes:
-        residuals: ``r_k``, one row per iteration ``k = 0..steps``, shape (steps + 1, n).
-        iterates: ``x_k``, aligned with ``residuals``, shape (steps + 1, n).
+        iterates: ``x_k``, one row per system, shape (systems, n).
+        residuals: ``r_k = b - A x_k``, aligned with ``iterates``.
     """
 
-    residuals: NDArray[np.float64]
     iterates: NDArray[np.float64]
+    residuals: NDArray[np.float64]
 
 
-class TracingSolverCallable(Protocol):
-    """Runs exactly ``iterations`` traced CG steps from ``x_0 = 0`` on every right-hand side.
+class FinalIterateSolverCallable(Protocol):
+    """Runs exactly ``iterations`` CG steps from ``x_0 = 0`` on every right-hand side.
 
-    There is no tolerance: a trace has ``iterations + 1`` rows unless its system's
-    residual reaches exactly zero first, where its trace ends. The systems are
-    independent, so an implementation may solve them in any order, together or in
-    parallel; it returns one trace per row of ``rhs``, in row order.
+    There is no tolerance and no stopping test. A system whose residual reaches exactly
+    zero before ``iterations`` breaks down: its rows come back non-finite rather than
+    stopped early, and the caller rejects them. The systems are independent, so an
+    implementation may solve them in any order, together or in parallel; it returns one
+    row per row of ``rhs``, in row order.
     """
 
     def __call__(
         self, A: SystemMatrix, rhs: NDArray[np.float64], *, iterations: int
-    ) -> Sequence[SolverTrace]: ...
+    ) -> FinalIterates: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,13 +68,14 @@ class SolvedRows:
 
 @dataclass(frozen=True, slots=True)
 class ResidualTraceRows:
-    """Snapshot traces of ``cg_errors`` and ``jacobi_probes``: the training rows are (r_k, e_k).
+    """Snapshots of ``cg_errors`` and ``jacobi_probes``: the training rows are (r_k, e_k).
 
-    ``r_k = A e_k`` for every row (up to CG rounding), whatever row scaling was applied.
+    ``k`` is the strategy's ``stop``, one row per probe. ``r_k = A e_k`` for every row (up
+    to CG rounding), whatever row scaling was applied.
 
     Attributes:
-        matrix: System matrix the traces belong to.
-        residual_traces: The kept residuals ``r_k`` and errors ``e_k``.
+        matrix: System matrix the snapshots belong to.
+        residual_traces: The final residuals ``r_k`` and errors ``e_k``.
     """
 
     matrix: SystemMatrix
@@ -88,13 +89,13 @@ class ResidualTraceRows:
 
 @dataclass(frozen=True, slots=True)
 class ErrorTraceRows:
-    """CG trajectory traces: the training rows are (r_k, e_k).
+    """Final CG states: the training rows are (r_k, e_k), one per base system, ``k = stop``.
 
     Attributes:
-        matrix: System matrix the traces belong to.
-        rhs: Base-system right-hand sides the traces start from, shape (systems, n).
+        matrix: System matrix the rows belong to.
+        rhs: Base-system right-hand sides CG starts from, shape (systems, n).
         solutions: Base-system true solutions, shape (systems, n).
-        error_traces: The traced residuals and errors.
+        error_traces: The final residuals and errors, row ``i`` from base system ``i``.
     """
 
     matrix: SystemMatrix
@@ -192,7 +193,7 @@ class SingleRhsGenerationStrategy(Protocol):
         matrix: SystemMatrix,
         *,
         cfg: dict[str, Any],
-        solver: TracingSolverCallable,
+        solver: FinalIterateSolverCallable,
         archive_source: ArchiveSource,
         single_rhs: np.ndarray | None = None,
         archive: ArchiveData | None = None,

@@ -9,13 +9,8 @@ from __future__ import annotations
 
 from .archive_files import select_archive_files
 from .counts import (
-    _build_trace_indices,
-    required_trace_systems,
     resolve_strategy_counts,
-    resolve_trace_generation_counts,
     rounded_counts,
-    trace_rows_per_base_system,
-    trace_rows_per_system,
 )
 from .eigen_strategies import (
     _compute_eigendecomposition,
@@ -27,7 +22,6 @@ from .linear_solve import _solve_linear_systems, _verify_solution_accuracy
 from .seeds import derive_seed, derive_strategy_seed, rng_from_seed
 
 __all__ = [
-    "_build_trace_indices",
     "_compute_eigendecomposition",
     "_generate_eigenvector_combinations",
     "_generate_krylov_combinations",
@@ -37,12 +31,8 @@ __all__ = [
     "_verify_solution_accuracy",
     "derive_seed",
     "derive_strategy_seed",
-    "required_trace_systems",
     "resolve_strategy_counts",
-    "resolve_trace_generation_counts",
     "rng_from_seed",
     "rounded_counts",
     "select_archive_files",
-    "trace_rows_per_base_system",
-    "trace_rows_per_system",
 ]

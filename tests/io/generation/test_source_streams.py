@@ -152,7 +152,7 @@ def test_build_dataset_persists_residuals_pairs(tmp_path: Path) -> None:
     matrix_path = tmp_path / "matrix.npy"
     np.save(matrix_path, matrix)
 
-    for idx in range(3):
+    for idx in range(4):
         np.savetxt(tmp_path / f"sol_{idx:03d}.txt", np.array([1.0 + idx, 0.5 + idx]))
 
     out_dir = tmp_path / "residuals_dataset"
@@ -168,7 +168,6 @@ def test_build_dataset_persists_residuals_pairs(tmp_path: Path) -> None:
                 strategy_overrides={
                     "residuals": {
                         "stop": 2,
-                        "start": 1,
                         "solutions_glob": str(tmp_path / "sol_*.txt"),
                     }
                 },
@@ -201,9 +200,7 @@ def test_build_dataset_persists_cg_error_pairs(tmp_path: Path) -> None:
                 shuffle=False,
                 # Unscaled: a converged row has e_k at rounding level, and unit scaling would
                 # amplify that rounding past the A e = r tolerance checked here.
-                strategy_overrides={
-                    "cg_errors": {"stop": 2, "start": 1, "snapshot_scaling": {"kind": "none"}}
-                },
+                strategy_overrides={"cg_errors": {"stop": 2, "snapshot_scaling": {"kind": "none"}}},
             ),
             scaling=NoScaling(),
         ),
@@ -266,9 +263,7 @@ def test_build_dataset_marks_residual_error_rows_with_kind_codes(tmp_path: Path)
                 shuffle=False,
                 # Unscaled: a converged row has e_k at rounding level, and unit scaling would
                 # amplify that rounding past the A e = r tolerance checked here.
-                strategy_overrides={
-                    "cg_errors": {"stop": 2, "start": 1, "snapshot_scaling": {"kind": "none"}}
-                },
+                strategy_overrides={"cg_errors": {"stop": 2, "snapshot_scaling": {"kind": "none"}}},
             ),
             scaling=NoScaling(),
         ),
@@ -278,8 +273,7 @@ def test_build_dataset_marks_residual_error_rows_with_kind_codes(tmp_path: Path)
 
     row_kinds = decode_row_kind_array(load_row_kind_codes(out_dir))
 
-    # stop=2, start=1 -> K=2 rows (iterates 1, 2), both CG_INTERNAL: iterate 0
-    # (the base pair) is never emitted.
+    # One row per probe, the state after stop = 2 steps: CG_INTERNAL, never the base pair.
     assert row_kinds == (RowKind.CG_INTERNAL, RowKind.CG_INTERNAL)
 
 

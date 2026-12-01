@@ -14,7 +14,7 @@ from neuralls.composition.generation.csr_streaming import write_csr_streamed
 from neuralls.composition.generation.default_services import make_solver
 from neuralls.composition.generation.dense_streaming import write_dense_streamed
 from neuralls.composition.generation.generation_log import log_strategy_rows
-from neuralls.domain.generation.interfaces import TracingSolverCallable
+from neuralls.domain.generation.interfaces import FinalIterateSolverCallable
 from neuralls.domain.generation.provenance import describe_dataset_generation
 from neuralls.domain.generation.sample_writer import StrategyRowCount
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
@@ -179,7 +179,7 @@ def _streamed_writer_for(
             )
 
 
-def _with_default_solvers(spec: DatasetSpec, solver: TracingSolverCallable) -> DatasetSpec:
+def _with_default_solvers(spec: DatasetSpec, solver: FinalIterateSolverCallable) -> DatasetSpec:
     """Layer the composition-provided tracing solver under the caller's overrides."""
     mixture = spec.mixture
     defaults = dict.fromkeys(_TRACING_STRATEGIES, solver)

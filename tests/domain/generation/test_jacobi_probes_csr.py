@@ -57,7 +57,6 @@ def _cfg(omega: float | None, distribution: str = "gaussian") -> dict[str, Any]:
         "samples": 6,
         "seed": PROBE_SEED,
         "stop": 4,
-        "start": 1,
         "probe_distribution": distribution,
     }
     if omega is not None:
@@ -73,7 +72,7 @@ def test_csr_output_matches_dense(
     omega: float | None,
     distribution: str,
 ) -> None:
-    """CSR and dense inputs with identical values produce the same traces."""
+    """CSR and dense inputs with identical values produce the same rows."""
     cfg = _cfg(omega, distribution)
 
     dense = residual_trace_rows(run_generation(STRATEGY, dense_spd, cfg=cfg)).residual_traces
@@ -83,8 +82,6 @@ def test_csr_output_matches_dense(
     assert dense.solutions.shape == sparse.solutions.shape
     np.testing.assert_allclose(sparse.solutions, dense.solutions, rtol=1e-10, atol=1e-12)
     np.testing.assert_allclose(sparse.residuals, dense.residuals, rtol=1e-10, atol=1e-12)
-    np.testing.assert_array_equal(sparse.sample_indices, dense.sample_indices)
-    np.testing.assert_array_equal(sparse.iteration_indices, dense.iteration_indices)
 
 
 def test_csr_path_never_densifies(csr_spd: csr_array, toarray_calls: list[int]) -> None:

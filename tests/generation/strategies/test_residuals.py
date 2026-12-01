@@ -1,14 +1,13 @@
-"""Thorough tests for residual-error trace strategies.
+"""Tests for the residual-error strategy: one final CG row per base system.
 
 Mathematical properties under test:
-    - e_k = x_true - x_k  (error = true solution minus current iterate)
+    - e_k = x_true - x_k  (error = true solution minus the iterate after k = stop steps)
     - r_k = b - A @ x_k   (CG residual definition)
     - r_k = A @ e_k        (holds exactly when b = A @ x_true)
 """
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 
 import numpy as np
@@ -16,19 +15,13 @@ import pytest
 from scipy.sparse import csr_array
 
 from neuralls.domain.generation import run_generation
-from neuralls.domain.generation.helpers import trace_rows_per_system
-from neuralls.domain.generation.interfaces import TracingSolverCallable
-from neuralls.domain.generation.step_window import StepWindow
+from neuralls.domain.generation.interfaces import FinalIterateSolverCallable
 from tests.fakes.archive_source import InMemoryArchiveSource
 from tests.generation_support import error_trace_rows
 
 from .conftest import _SolverCallRecorder
 
 ARCHIVE_DIR = Path("archive")
-
-
-def _expected_trace_systems(samples: int, rows_per_system: int) -> int:
-    return max(1, math.ceil(samples / rows_per_system))
 
 
 @pytest.fixture
@@ -62,21 +55,25 @@ def solution_files(
 
 
 # ---------------------------------------------------------------------------
-# Shapes – single-RHS mode
+# Shapes: one row per base system
 # ---------------------------------------------------------------------------
 
 
-def test_residuals_single_rhs_shapes(
+@pytest.mark.parametrize("mode", ["single-rhs", "archive"])
+def test_residuals_emit_one_row_per_base_system(
     spd_matrix: np.ndarray,
     single_rhs: np.ndarray,
-    residual_solver: TracingSolverCallable,
+    solution_files: tuple[list[Path], str],
+    residual_solver: FinalIterateSolverCallable,
     archive_source: InMemoryArchiveSource,
+    mode: str,
 ) -> None:
-    """Single-RHS mode: all output arrays have the correct shapes."""
+    """``samples`` base systems give ``samples`` rows, each the state after ``stop`` steps."""
     n = spd_matrix.shape[0]
-    requested_rows = 10
-    stop = 4
-    cfg = {"samples": requested_rows, "stop": stop, "start": 1, "seed": 0}
+    samples = 3
+    cfg: dict[str, object] = {"samples": samples, "stop": 4, "seed": 0}
+    if mode == "archive":
+        cfg["solutions_glob"] = solution_files[1]
 
     result = error_trace_rows(
         run_generation(
@@ -84,75 +81,16 @@ def test_residuals_single_rhs_shapes(
             spd_matrix,
             cfg=cfg,
             solver=residual_solver,
-            single_rhs=single_rhs,
+            single_rhs=single_rhs if mode == "single-rhs" else None,
             archive_source=archive_source,
         )
     )
-    assert result.solutions is not None
-    assert result.rhs is not None
-
-    rows_per_system = trace_rows_per_system(StepWindow(stop=stop, start=1))
-    expected_systems = _expected_trace_systems(requested_rows, rows_per_system)
-    total = requested_rows
-
-    assert result.rhs.shape == (expected_systems, n)
-    assert result.solutions.shape == (expected_systems, n)
 
     et = result.error_traces
-    assert et is not None
-
-    assert et.residuals.shape == (total, n)
-    assert et.solutions_current.shape == (total, n)
-    assert et.errors.shape == (total, n)
-    assert et.true_solutions.shape == (expected_systems, n)
-    assert et.sample_indices.shape == (total,)
-    assert et.iteration_indices.shape == (total,)
-
-
-# ---------------------------------------------------------------------------
-# Shapes – multiple-RHS mode
-# ---------------------------------------------------------------------------
-
-
-def test_residuals_multi_rhs_shapes(
-    spd_matrix: np.ndarray,
-    solution_files: tuple[list[Path], str],
-    residual_solver: TracingSolverCallable,
-    archive_source: InMemoryArchiveSource,
-) -> None:
-    """Multiple-RHS mode: all output arrays have correct shapes."""
-    _files, glob_pattern = solution_files
-    n = spd_matrix.shape[0]
-    requested_rows = 8
-    stop = 3
-    cfg = {
-        "samples": requested_rows,
-        "stop": stop,
-        "start": 1,
-        "seed": 0,
-        "solutions_glob": glob_pattern,
-    }
-
-    result = error_trace_rows(
-        run_generation(
-            "residuals", spd_matrix, cfg=cfg, solver=residual_solver, archive_source=archive_source
-        )
-    )
-    assert result.rhs is not None
-
-    rows_per_system = trace_rows_per_system(StepWindow(stop=stop, start=1))
-    expected_systems = _expected_trace_systems(requested_rows, rows_per_system)
-    total = requested_rows
-
-    assert result.rhs.shape == (expected_systems, n)
-
-    et = result.error_traces
-    assert et is not None
-
-    assert et.residuals.shape == (total, n)
-    assert et.solutions_current.shape == (total, n)
-    assert et.errors.shape == (total, n)
-    assert et.true_solutions.shape == (expected_systems, n)
+    expected = (samples, n)
+    assert (result.rhs.shape, result.solutions.shape) == (expected, expected)
+    assert (et.residuals.shape, et.solutions_current.shape, et.errors.shape) == (expected,) * 3
+    assert et.true_solutions.shape == expected
 
 
 # ---------------------------------------------------------------------------
@@ -160,206 +98,40 @@ def test_residuals_multi_rhs_shapes(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("strategy", "options"),
-    [
-        pytest.param("residuals", {"samples": 10, "stop": 4}, id="archive"),
-        pytest.param("residuals", {"samples": 6, "stop": 5, "step": 2}, id="archive-stepped"),
-    ],
-)
-def test_trace_pairs_satisfy_the_error_and_residual_identities(
+def test_final_pairs_satisfy_the_error_and_residual_identities(
     spd_matrix: np.ndarray,
     solution_files: tuple[list[Path], str],
-    residual_solver: TracingSolverCallable,
+    residual_solver: FinalIterateSolverCallable,
     archive_source: InMemoryArchiveSource,
-    strategy: str,
-    options: dict[str, int],
 ) -> None:
-    """e_k = x_true - x_k, r_k = b - A x_k and r_k = A e_k hold for every recorded trace pair."""
+    """e_k = x_true - x_k, r_k = b - A x_k and r_k = A e_k hold for every base system's row."""
     _files, glob_pattern = solution_files
-    cfg: dict[str, object] = {"start": 1, "seed": 0, **options}
-    if strategy == "residuals":
-        cfg["solutions_glob"] = glob_pattern
+    cfg = {"samples": 4, "stop": 4, "seed": 0, "solutions_glob": glob_pattern}
 
     result = error_trace_rows(
         run_generation(
-            strategy, spd_matrix, cfg=cfg, solver=residual_solver, archive_source=archive_source
+            "residuals", spd_matrix, cfg=cfg, solver=residual_solver, archive_source=archive_source
         )
     )
 
     et = result.error_traces
-    assert et is not None
-    assert result.rhs is not None
-    for i in range(et.errors.shape[0]):
-        s_idx = et.sample_indices[i]
-        x_k = et.solutions_current[i]
-        np.testing.assert_allclose(et.errors[i], et.true_solutions[s_idx] - x_k, rtol=1e-12)
-        np.testing.assert_allclose(
-            et.residuals[i], result.rhs[s_idx] - spd_matrix @ x_k, rtol=1e-10, atol=1e-10
-        )
-        np.testing.assert_allclose(et.residuals[i], spd_matrix @ et.errors[i], rtol=1e-9, atol=1e-9)
+    x_k = et.solutions_current
+    np.testing.assert_allclose(et.errors, et.true_solutions - x_k, rtol=1e-12)
+    np.testing.assert_allclose(
+        et.residuals, result.rhs - x_k @ spd_matrix.T, rtol=1e-10, atol=1e-10
+    )
+    np.testing.assert_allclose(et.residuals, et.errors @ spd_matrix.T, rtol=1e-9, atol=1e-9)
 
 
 # ---------------------------------------------------------------------------
-# Trace count and indices
+# Budget and solver calls
 # ---------------------------------------------------------------------------
-
-
-def test_residuals_trace_count(
-    spd_matrix: np.ndarray,
-    single_rhs: np.ndarray,
-    residual_solver: TracingSolverCallable,
-    archive_source: InMemoryArchiveSource,
-) -> None:
-    """Positive samples are exact final trace rows, trimming partial final systems."""
-    requested_rows = 7
-    stop = 4
-    cfg = {"samples": requested_rows, "stop": stop, "start": 1, "seed": 0}
-
-    result = error_trace_rows(
-        run_generation(
-            "residuals",
-            spd_matrix,
-            cfg=cfg,
-            solver=residual_solver,
-            single_rhs=single_rhs,
-            archive_source=archive_source,
-        )
-    )
-    assert result.rhs is not None
-
-    et = result.error_traces
-    assert et is not None
-    rows_per_system = trace_rows_per_system(StepWindow(stop=stop, start=1))
-    expected_systems = _expected_trace_systems(requested_rows, rows_per_system)
-    assert et.residuals.shape[0] == requested_rows
-    assert result.rhs.shape[0] == expected_systems
-
-
-def test_residuals_sample_indices(
-    spd_matrix: np.ndarray,
-    single_rhs: np.ndarray,
-    residual_solver: TracingSolverCallable,
-    archive_source: InMemoryArchiveSource,
-) -> None:
-    """sample_indices correctly identifies which base system each trace pair belongs to."""
-    requested_rows = 15
-    stop = 4
-    cfg = {"samples": requested_rows, "stop": stop, "start": 1, "seed": 0}
-
-    result = error_trace_rows(
-        run_generation(
-            "residuals",
-            spd_matrix,
-            cfg=cfg,
-            solver=residual_solver,
-            single_rhs=single_rhs,
-            archive_source=archive_source,
-        )
-    )
-
-    et = result.error_traces
-    assert et is not None
-
-    entries_per_system = trace_rows_per_system(StepWindow(stop=stop, start=1))
-    expected_systems = _expected_trace_systems(requested_rows, entries_per_system)
-    for s in range(expected_systems):
-        start = s * entries_per_system
-        end = min(start + entries_per_system, requested_rows)
-        np.testing.assert_array_equal(et.sample_indices[start:end], s)
-
-
-@pytest.mark.parametrize(
-    ("samples", "window", "expected"),
-    [
-        pytest.param(
-            10,
-            {"stop": 4, "start": 1},
-            [1, 2, 3, 4, 1, 2, 3, 4, 1, 2],
-            id="every-iterate-from-one",
-        ),
-        pytest.param(3, {"stop": 5, "start": 1, "step": 2}, [1, 3, 5], id="stride-two"),
-        pytest.param(
-            3, {"stop": 8, "start": 7}, [7, 8, 7], id="start-near-stop-trims-the-last-system"
-        ),
-    ],
-)
-def test_residuals_iteration_indices(
-    spd_matrix: np.ndarray,
-    single_rhs: np.ndarray,
-    residual_solver: TracingSolverCallable,
-    archive_source: InMemoryArchiveSource,
-    samples: int,
-    window: dict[str, int],
-    expected: list[int],
-) -> None:
-    """Each system keeps the window's iterates (iterate 0, the base pair, never); the last is trimmed."""
-    result = error_trace_rows(
-        run_generation(
-            "residuals",
-            spd_matrix,
-            cfg={"samples": samples, "seed": 0, **window},
-            solver=residual_solver,
-            single_rhs=single_rhs,
-            archive_source=archive_source,
-        )
-    )
-
-    et = result.error_traces
-    assert et is not None
-    np.testing.assert_array_equal(et.iteration_indices, np.array(expected, dtype=np.int64))
-
-
-# ---------------------------------------------------------------------------
-# step downsampling ([m,n) range, first-n, last-n)
-# ---------------------------------------------------------------------------
-
-
-def test_residuals_step_reduces_count(
-    spd_matrix: np.ndarray,
-    single_rhs: np.ndarray,
-    residual_solver: TracingSolverCallable,
-    archive_source: InMemoryArchiveSource,
-) -> None:
-    """step=2 yields half the trace entries (stop=5, start=1 -> 5 residuals; 1,3,5 kept as 3).
-
-    Full: 12 requested over ceil(12 / 5) = 3 systems, trimmed to 12 rows.
-    Half: 6 requested over ceil(6 / 3) = 2 systems of 3 rows = 6 rows, and 12 // 2 = 6.
-    """
-    stop = 5
-    cfg_full = {"samples": 12, "stop": stop, "start": 1, "seed": 0, "step": 1}
-    cfg_half = {"samples": 6, "stop": stop, "start": 1, "seed": 0, "step": 2}
-
-    r_full = error_trace_rows(
-        run_generation(
-            "residuals",
-            spd_matrix,
-            cfg=cfg_full,
-            solver=residual_solver,
-            single_rhs=single_rhs,
-            archive_source=archive_source,
-        )
-    )
-    assert r_full.error_traces is not None
-    r_half = error_trace_rows(
-        run_generation(
-            "residuals",
-            spd_matrix,
-            cfg=cfg_half,
-            solver=residual_solver,
-            single_rhs=single_rhs,
-            archive_source=archive_source,
-        )
-    )
-    assert r_half.error_traces is not None
-
-    assert r_half.error_traces.residuals.shape[0] == r_full.error_traces.residuals.shape[0] // 2
 
 
 def test_residuals_samples_minus_one_requires_finite_source(
     spd_matrix: np.ndarray,
     single_rhs: np.ndarray,
-    residual_solver: TracingSolverCallable,
+    residual_solver: FinalIterateSolverCallable,
     archive_source: InMemoryArchiveSource,
 ) -> None:
     """samples=-1 is rejected for single-RHS mode because the source is unbounded."""
@@ -368,7 +140,7 @@ def test_residuals_samples_minus_one_requires_finite_source(
             run_generation(
                 "residuals",
                 spd_matrix,
-                cfg={"samples": -1, "stop": 4, "start": 1, "seed": 0},
+                cfg={"samples": -1, "stop": 4, "seed": 0},
                 solver=residual_solver,
                 single_rhs=single_rhs,
                 archive_source=archive_source,
@@ -381,16 +153,16 @@ def test_residuals_samples_minus_one_requires_finite_source(
 # ---------------------------------------------------------------------------
 
 
-def test_residuals_iterations_equal_window_stop(
+def test_residuals_iterations_equal_stop(
     spd_matrix: np.ndarray,
     single_rhs: np.ndarray,
-    spy_solver: tuple[TracingSolverCallable, _SolverCallRecorder],
+    spy_solver: tuple[FinalIterateSolverCallable, _SolverCallRecorder],
     archive_source: InMemoryArchiveSource,
 ) -> None:
-    """The solver is always called with iterations == config.window.stop, never more."""
+    """The solver is always called with iterations == config.stop, never more."""
     solver, recorder = spy_solver
     stop = 9
-    cfg = {"samples": 4, "stop": stop, "start": 1, "seed": 0}
+    cfg = {"samples": 4, "stop": stop, "seed": 0}
 
     error_trace_rows(
         run_generation(
@@ -410,11 +182,11 @@ def test_residuals_iterations_equal_window_stop(
 def test_single_rhs_true_solution_is_the_same_for_csr_and_dense(
     spd_matrix: np.ndarray,
     single_rhs: np.ndarray,
-    residual_solver: TracingSolverCallable,
+    residual_solver: FinalIterateSolverCallable,
     archive_source: InMemoryArchiveSource,
 ) -> None:
     """The exact solution used as the error target must not depend on the storage format."""
-    cfg = {"samples": 2, "stop": 3, "start": 1, "seed": 0}
+    cfg = {"samples": 2, "stop": 3, "seed": 0}
 
     dense = error_trace_rows(
         run_generation(
@@ -437,8 +209,6 @@ def test_single_rhs_true_solution_is_the_same_for_csr_and_dense(
         )
     )
 
-    assert dense.error_traces is not None
-    assert sparse.error_traces is not None
     np.testing.assert_allclose(
         sparse.error_traces.true_solutions,
         dense.error_traces.true_solutions,

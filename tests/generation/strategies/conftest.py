@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -10,7 +9,7 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from neuralls.domain.generation.interfaces import SolverTrace, TracingSolverCallable
+from neuralls.domain.generation.interfaces import FinalIterates, FinalIterateSolverCallable
 from neuralls.shared.types import SystemMatrix
 
 
@@ -29,8 +28,8 @@ def sample_matrix(spd_matrix: np.ndarray) -> np.ndarray:
 
 
 @pytest.fixture
-def residual_solver() -> TracingSolverCallable:
-    """Default tracing solver for residuals / residual_traces strategies."""
+def residual_solver() -> FinalIterateSolverCallable:
+    """Default final-iterate CG solver for the residuals / cg_errors strategies."""
     from neuralls.composition.generation.default_services import make_solver
 
     return make_solver()
@@ -49,16 +48,16 @@ class _SolverCallRecorder:
 
 @pytest.fixture
 def spy_solver(
-    residual_solver: TracingSolverCallable,
-) -> tuple[TracingSolverCallable, _SolverCallRecorder]:
+    residual_solver: FinalIterateSolverCallable,
+) -> tuple[FinalIterateSolverCallable, _SolverCallRecorder]:
     """Wrap `residual_solver`, recording each call's kwargs (`iterations`).
 
     Used to verify the CPU-waste guarantee directly — that a strategy never
-    calls the solver with `iterations` greater than `StepWindow.stop`.
+    calls the solver with `iterations` other than its config's `stop`.
     """
     recorder = _SolverCallRecorder()
 
-    def wrapped(A: SystemMatrix, rhs: NDArray, *, iterations: int) -> Sequence[SolverTrace]:
+    def wrapped(A: SystemMatrix, rhs: NDArray, *, iterations: int) -> FinalIterates:
         recorder.calls.append({"iterations": iterations})
         return residual_solver(A, rhs, iterations=iterations)
 
