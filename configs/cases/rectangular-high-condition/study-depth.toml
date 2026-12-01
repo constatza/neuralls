@@ -1,6 +1,6 @@
 # POD parametric study, snapshot depth k (CG iterations or Jacobi sweeps) in {1, 5, 10, 20, 40}
-# at rank c in {20, 100}: the rank-by-depth grid shows which depth a given rank needs.
-# Every dataset keeps only the last trajectory row (`start` unset), so no kept window holds row 0.
+# at the baseline rank c = 100.
+# Every dataset keeps one row per probe, the state after k steps, so k = 1 never stores the untouched probe.
 # Baseline: c = 100, k = 20, N = 1000 for both POD-CG and POD-JP, so a gap between them is due to the
 # snapshot generator alone. Only POD-CG and POD-JP methods are compared; each swept value is its own
 # method, labelled from its facts.
@@ -34,10 +34,6 @@ values = [1, 5, 10, 40]
 label = "jp-depth"
 path_template = "../../datasets/train/rectangular-high-condition/_generated/smoother-filtered-probes-depth-{value}.toml"
 values = [1, 5, 10, 40]
-
-[[jobs]]
-id = "pod-c20"
-path = "../../jobs/pod/pod-rank20.toml"
 
 [[jobs]]
 id = "pod-c100"
@@ -75,27 +71,11 @@ seed = 45
 
 [[assignments]]
 dataset = "gaussian-cg20-n1000-rectangular-high-condition"
-job = "pod-c20"
-
-[[assignments]]
-dataset = "smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
-job = "pod-c20"
-
-[[assignments]]
-dataset = "gaussian-cg20-n1000-rectangular-high-condition"
 job = "pod-c100"
 
 [[assignments]]
 dataset = "smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
 job = "pod-c100"
-
-[[assignment_sweeps]]
-dataset_sweep = "cg-depth"
-job = "pod-c20"
-
-[[assignment_sweeps]]
-dataset_sweep = "jp-depth"
-job = "pod-c20"
 
 [[assignment_sweeps]]
 dataset_sweep = "cg-depth"

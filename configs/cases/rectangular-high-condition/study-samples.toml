@@ -1,5 +1,5 @@
-# POD parametric study, generated snapshot count N in {250, 500, 1000, 2000, 5000} at rank c in
-# {50, 100} for both generators. N = 1000 is the tracked baseline file and POD-CG's N = 5000 is
+# POD parametric study, generated snapshot count N in {250, 500, 1000, 2000, 5000} at the baseline
+# rank c = 100 for both generators. N = 1000 is the tracked baseline file and POD-CG's N = 5000 is
 # gaussian-cg20.toml, both kept outside the sweeps so each is generated once.
 # Baseline: c = 100, k = 20, N = 1000 for both POD-CG and POD-JP, so a gap between them is due to the
 # snapshot generator alone. Only POD-CG and POD-JP methods are compared; each swept value is its own
@@ -34,10 +34,6 @@ values = [250, 500, 2000]
 label = "jp-samples"
 path_template = "../../datasets/train/rectangular-high-condition/_generated/smoother-filtered-probes-nu20-{value}.toml"
 values = [250, 500, 2000, 5000]
-
-[[jobs]]
-id = "pod-c50"
-path = "../../jobs/pod/r50.toml"
 
 [[jobs]]
 id = "pod-c100"
@@ -75,18 +71,6 @@ seed = 45
 
 [[assignments]]
 dataset = "gaussian-cg20-n1000-rectangular-high-condition"
-job = "pod-c50"
-
-[[assignments]]
-dataset = "gaussian-cg20-rectangular-high-condition"
-job = "pod-c50"
-
-[[assignments]]
-dataset = "smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
-job = "pod-c50"
-
-[[assignments]]
-dataset = "gaussian-cg20-n1000-rectangular-high-condition"
 job = "pod-c100"
 
 [[assignments]]
@@ -96,14 +80,6 @@ job = "pod-c100"
 [[assignments]]
 dataset = "smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
 job = "pod-c100"
-
-[[assignment_sweeps]]
-dataset_sweep = "cg-samples"
-job = "pod-c50"
-
-[[assignment_sweeps]]
-dataset_sweep = "jp-samples"
-job = "pod-c50"
 
 [[assignment_sweeps]]
 dataset_sweep = "cg-samples"

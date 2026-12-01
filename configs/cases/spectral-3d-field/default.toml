@@ -59,6 +59,11 @@ path = "../../datasets/train/spectral-3d-field/gaussian-cg10-n280.toml"
 [[datasets]]
 path = "../../datasets/train/spectral-3d-field/smoother-filtered-probes-k20-n2780.toml"
 
+# Matched comparator of POD-CG: same depth (k = 10) and generated count (280) as gaussian-cg10-n280, so the
+# generator is the only difference and the generation cost is equal (about k matvecs per snapshot for both).
+[[datasets]]
+path = "../../datasets/train/spectral-3d-field/smoother-filtered-probes-k10-n280.toml"
+
 [[jobs]]
 id = "pod_rank50"
 path = "../../jobs/pod/r50.toml"
@@ -105,4 +110,8 @@ job = "pod_rank50"
 
 [[assignments]]
 dataset = "smoother-filtered-probes-k20-n2780-spectral-3d-field"
+job = "pod_rank50"
+
+[[assignments]]
+dataset = "smoother-filtered-probes-k10-n280-spectral-3d-field"
 job = "pod_rank50"
