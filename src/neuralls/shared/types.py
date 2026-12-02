@@ -185,12 +185,16 @@ class ComparisonRhsSourceKind(StrEnum):
 
 
 class FitDevice(StrEnum):
-    """Device a POD basis is fitted and timed on.
+    """Device a POD basis was fitted and timed on; independent of the solver and checkpoint devices."""
 
-    The fit is torch-only float64 linear algebra, so it defaults to the CPU: consumer GPUs
-    have weak fp64 throughput. It is independent of the solver and checkpoint devices.
-    """
+    CPU = "cpu"
+    CUDA = "cuda"
 
+
+class FitDeviceSetting(StrEnum):
+    """Configured choice of `FitDevice`: AUTO is CUDA when a GPU is visible, else CPU."""
+
+    AUTO = "auto"
     CPU = "cpu"
     CUDA = "cuda"
 

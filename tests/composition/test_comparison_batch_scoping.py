@@ -79,7 +79,7 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import (
     DatasetId,
-    FitDevice,
+    FitDeviceSetting,
     MatrixId,
     NoFitDataEvidence,
     PreconditionerName,
@@ -443,7 +443,7 @@ def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basi
 ) -> None:
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     system = _system("a", 0)
-    system.cfg.general.params = replace(system.cfg.general.params, fit_device=FitDevice.CUDA)
+    system.cfg.general.params = replace(system.cfg.general.params, fit_device=FitDeviceSetting.CUDA)
     system.resolved.specs = [
         AMGPreconditionerConfig(coarsening=PODCoarseningConfig(dataset_dir=Path("pod"), rank=2))
         if fits_pod
@@ -453,7 +453,7 @@ def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basi
     if fits_pod:
         with pytest.raises(FitDeviceUnavailable) as refused:
             batch_fit_device(_batch([system]), solver_device=CPU)
-        assert refused.value.requested is FitDevice.CUDA
+        assert refused.value.requested is FitDeviceSetting.CUDA
     else:
         assert batch_fit_device(_batch([system]), solver_device=CPU) == CPU
 

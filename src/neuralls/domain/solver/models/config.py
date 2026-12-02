@@ -9,7 +9,7 @@ from torchalg.monitoring import TraceMode
 from neuralls.shared.digest import Cosmetic
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling, SystemScaling
 from neuralls.shared.timing import TimingRepeatPolicy
-from neuralls.shared.types import ComparisonRhsSourceKind, FitDevice, PreconditionerName
+from neuralls.shared.types import ComparisonRhsSourceKind, FitDeviceSetting, PreconditionerName
 
 REFERENCE_PRECISION_MARGIN = 1e-3
 """Default reference residual target is three orders below the comparison rtol."""
@@ -76,7 +76,7 @@ class SolverParams:
     """Measurement effort only — it changes the noise of the recorded times, not what is
     computed, so `Cosmetic()`: editing it never silently invalidates (and reruns) every
     expensive prior comparison. Pass `--force` to remeasure with a higher setting."""
-    fit_device: Annotated[FitDevice, Cosmetic()] = FitDevice.CPU
+    fit_device: Annotated[FitDeviceSetting, Cosmetic()] = FitDeviceSetting.AUTO
     """Where the POD fit is timed — a measurement setting like `timing`, so `Cosmetic()`."""
 
 

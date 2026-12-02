@@ -33,7 +33,7 @@ from neuralls.shared.device import (
     fit_torch_device,
 )
 from neuralls.shared.timing import TimingRepeatPolicy
-from neuralls.shared.types import CostProvenance, FitDevice, InnerProductKind
+from neuralls.shared.types import CostProvenance, FitDevice, FitDeviceSetting, InnerProductKind
 from tests.fakes.fit_data import FakeFitData
 from tests.fakes.split_store import InMemorySplitStore
 
@@ -185,7 +185,7 @@ def test_a_pod_fit_reads_once_and_times_every_repeat_on_its_device(
         _pod(2, InnerProductKind.EUCLIDEAN),
         fit_data=fit_data,
         splits=splits,
-        device=fit_torch_device(fit_device),
+        device=fit_torch_device(FitDeviceSetting(fit_device.value)),
         policy=POLICY,
     )
 
@@ -197,15 +197,21 @@ def test_a_pod_fit_reads_once_and_times_every_repeat_on_its_device(
     assert len(fit_data.dense_reads) == 1
 
 
-def test_a_cuda_fit_device_without_cuda_is_refused_not_run_on_the_cpu(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("setting", "resolved"),
+    [(FitDeviceSetting.AUTO, CPU), (FitDeviceSetting.CPU, CPU), (FitDeviceSetting.CUDA, None)],
+)
+def test_without_cuda_auto_fits_on_the_cpu_and_an_explicit_cuda_is_refused(
+    monkeypatch: pytest.MonkeyPatch, setting: FitDeviceSetting, resolved: torch.device | None
 ) -> None:
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
 
+    if resolved is not None:
+        assert fit_torch_device(setting) == resolved
+        return
     with pytest.raises(FitDeviceUnavailable) as refused:
-        fit_torch_device(FitDevice.CUDA)
-
-    assert refused.value.requested is FitDevice.CUDA
+        fit_torch_device(setting)
+    assert refused.value.requested is setting
 
 
 @pytest.mark.parametrize(

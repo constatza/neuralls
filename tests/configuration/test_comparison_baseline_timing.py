@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from neuralls.platform.config.models.experiments import ComparisonBaseline
 from neuralls.shared.constants import MAX_TIMING_REPEATS
 from neuralls.shared.timing import TimingRepeatPolicy, TimingStatistic
-from neuralls.shared.types import FitDevice
+from neuralls.shared.types import FitDeviceSetting
 
 
 def test_timing_table_is_parsed_into_the_policy() -> None:
@@ -26,8 +26,15 @@ def test_repeats_beyond_the_cap_are_rejected() -> None:
 
 @pytest.mark.parametrize(
     ("raw", "expected"),
-    [({}, FitDevice.CPU), ({"fit_device": "cuda"}, FitDevice.CUDA)],
-    ids=["default-cpu", "cuda"],
+    [
+        ({}, FitDeviceSetting.AUTO),
+        ({"fit_device": "auto"}, FitDeviceSetting.AUTO),
+        ({"fit_device": "cpu"}, FitDeviceSetting.CPU),
+        ({"fit_device": "cuda"}, FitDeviceSetting.CUDA),
+    ],
+    ids=["default-auto", "auto", "cpu", "cuda"],
 )
-def test_fit_device_defaults_to_cpu_and_parses(raw: dict[str, str], expected: FitDevice) -> None:
+def test_fit_device_defaults_to_auto_and_parses(
+    raw: dict[str, str], expected: FitDeviceSetting
+) -> None:
     assert ComparisonBaseline.model_validate(raw).fit_device is expected

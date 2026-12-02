@@ -13,7 +13,7 @@ import torch
 from loguru import logger
 
 from neuralls.shared.timing import TimingRepeatPolicy
-from neuralls.shared.types import FitDevice
+from neuralls.shared.types import FitDeviceSetting
 
 if sys.platform == "win32":
     import psutil
@@ -388,7 +388,7 @@ def resolve_device() -> torch.device:
     """CUDA when a GPU is visible, else CPU: the device neural models run on.
 
     Checkpoints load, models train and infer and comparison workload memory is observed on
-    it; a POD basis is fitted on the configured `FitDevice`, see `fit_torch_device`. Linear
+    it; a POD basis is fitted on the configured `FitDeviceSetting`, see `fit_torch_device`. Linear
     solves never use it: a solve's device is torchalg's cost-based ``choose_device``, since a
     GPU kernel's fixed launch and sync latency loses to the CPU on small problems and on
     sequential triangular sweeps.
@@ -400,10 +400,10 @@ class FitDeviceUnavailable(RuntimeError):
     """The configured fit device is not usable in this process.
 
     Attributes:
-        requested: The `FitDevice` that was asked for.
+        requested: The `FitDeviceSetting` that was asked for.
     """
 
-    def __init__(self, requested: FitDevice) -> None:
+    def __init__(self, requested: FitDeviceSetting) -> None:
         super().__init__(requested)
         self.requested = requested
 
@@ -431,14 +431,16 @@ def is_out_of_memory(error: BaseException) -> bool:
             return False
 
 
-def fit_torch_device(fit_device: FitDevice) -> torch.device:
-    """The torch device for ``fit_device``; raises `FitDeviceUnavailable` without visible CUDA."""
-    match fit_device:
-        case FitDevice.CPU:
+def fit_torch_device(setting: FitDeviceSetting) -> torch.device:
+    """The torch device for ``setting``; raises `FitDeviceUnavailable` for CUDA without a GPU."""
+    match setting:
+        case FitDeviceSetting.AUTO:
+            return resolve_device()
+        case FitDeviceSetting.CPU:
             return torch.device("cpu")
-        case FitDevice.CUDA:
+        case FitDeviceSetting.CUDA:
             if not torch.cuda.is_available():
-                raise FitDeviceUnavailable(fit_device)
+                raise FitDeviceUnavailable(setting)
             return torch.device("cuda")
         case unreachable:
             assert_never(unreachable)
