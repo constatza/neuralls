@@ -651,8 +651,13 @@ generation cost.
 Every timed region, each matrix's setup and each pair's solve, runs per the case's
 `TimingRepeatPolicy`: by default one warm-up execution, discarded with its time and peak memory,
 then three timed repetitions whose median is the event's time. The warm-up absorbs first-call costs
-the once-per-process `warm_up_device` misses (the LU, SVD and eigensolver kernels and the omega
-estimate a setup reaches); the median follows Hoefler & Belli (SC'15), since run times are
+the once-per-process `warm_up_device` misses (the LU, SVD and eigensolver kernels). Every setup
+execution, warm-up included, runs with torchalg's memos cleared (`fresh_memos`), so each repetition
+pays the per-matrix memoized work (the Jacobi omega estimate) a real setup pays; `setup_s` and
+`samples_s` are that fresh timing. The same build is then timed again with the memos left warm and
+stored on the completed setup as `SetupCompleted.memo_warm_s` and `memo_warm_samples_s`
+(`setup_events.memo_warm_setup_s`, `memo_warm_samples_s`; both null exactly when `setup_status` is
+`failed`); `setup_s - memo_warm_s` is the memoized work. No metric or figure reads them yet. The median follows Hoefler & Belli (SC'15), since run times are
 right-skewed and the median is robust to that. Every repetition is stored (`samples_s`), so the
 two-level bootstrap can redraw them. A randomized setup (aSA, BAMG) is built with a seed derived
 per matrix from its configured seed, its matrix set and its matrix id (`composition/comparison/_preconditioner_setup.py::setup_config_for_matrix`):

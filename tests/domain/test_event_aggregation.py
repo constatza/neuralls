@@ -64,6 +64,8 @@ def setup_frame_schema() -> pl.Schema:
             "method": pl.String,
             "setup_s": pl.Float64,
             "samples_s": pl.List(pl.Float64),
+            "memo_warm_setup_s": pl.Float64,
+            "memo_warm_samples_s": pl.List(pl.Float64),
             "peak_memory_bytes": pl.Int64,
             "memory_status": pl.String,
             "setup_status": pl.String,
@@ -133,7 +135,7 @@ def setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, ...]:
             setup_s=6.0,
             samples_s=(5.5, 6.0, 6.5),
             peak_memory=MeasuredPeakMemory(bytes=100),
-            outcome=SetupCompleted(),
+            outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         ),
         MatrixSetupEvent(
             event_id=SetupEventId("setup-20"),
@@ -143,7 +145,7 @@ def setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, ...]:
             setup_s=12.0,
             samples_s=(11.0, 12.0, 13.0),
             peak_memory=UnknownPeakMemory(),
-            outcome=SetupCompleted(),
+            outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         ),
     )
 
@@ -216,7 +218,7 @@ def extreme_setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, 
             setup_s=6.0,
             samples_s=(6.0,),
             peak_memory=UnknownPeakMemory(),
-            outcome=SetupCompleted(),
+            outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         ),
         MatrixSetupEvent(
             event_id=SetupEventId("extreme-20"),
@@ -226,7 +228,7 @@ def extreme_setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, 
             setup_s=12.0,
             samples_s=(12.0,),
             peak_memory=UnknownPeakMemory(),
-            outcome=SetupCompleted(),
+            outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         ),
     )
 
@@ -328,7 +330,7 @@ def ten_matrix_setup_events(
             setup_s=setup_s,
             samples_s=(setup_s,),
             peak_memory=UnknownPeakMemory(),
-            outcome=SetupCompleted(),
+            outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         )
         for index, setup_s in enumerate(ten_matrix_setup_seconds)
     )

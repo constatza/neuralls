@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -10,6 +10,7 @@ import torch
 from loguru import logger
 from mlflow.tracking import MlflowClient
 from torchalg.preconditioners.base import Preconditioner
+from torchalg.utils.weak_cache import fresh_memos
 
 from neuralls.composition.comparison._method_fit import (
     FittedPOD,
@@ -80,6 +81,7 @@ from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.tracking.run_names import render_dataset_label, render_method_label
 from neuralls.shared.device import (
     FailedTimedRuns,
+    TimedRuns,
     Unchecked,
     WorkloadMemoryObserver,
     release_device_memory,
@@ -144,6 +146,21 @@ def _build_scheduled_and_bind(
     scheduled = _build_scheduled(service, matrix, cfg)
     _bind_extra_inputs(scheduled, matrix, staged_inputs)
     return scheduled
+
+
+def _build_with_fresh_memos(
+    service: PreconditionerService,
+    matrix: torch.Tensor,
+    cfg: PreconditionerConfig,
+    staged_inputs: tuple[np.ndarray, ...],
+) -> Preconditioner:
+    """Build one method with every torchalg memo cleared, so it pays its per-matrix memoized work.
+
+    Timed repeats of one build share the matrix object, which keys torchalg's memos (the
+    Jacobi damping estimate); without clearing, only the warm-up would pay for them.
+    """
+    with fresh_memos():
+        return _build_scheduled_and_bind(service, matrix, cfg, staged_inputs)
 
 
 @dataclass(frozen=True, slots=True)
@@ -370,6 +387,22 @@ def _setup_event_id(run: _MethodRun, bundle: MatrixWorkload) -> SetupEventId:
     return SetupEventId(f"{run.method.name}:{bundle.dataset}:{int(bundle.matrix_id)}")
 
 
+def _time_setup(
+    run: _MethodRun,
+    bundle: MatrixWorkload,
+    matrix: torch.Tensor,
+    build: Callable[[], Preconditioner],
+) -> TimedRuns[Preconditioner] | FailedTimedRuns:
+    """Time one build under the run's repeat policy, fingerprinting what each repeat built."""
+    name = PreconditionerName(run.method.name)
+    return repeat_timed_outcome(
+        build,
+        run.params.timing,
+        device=matrix.device,
+        fingerprint=lambda built: setup_fingerprint(built, name, bundle),
+    )
+
+
 def _execute_on_device(
     run: _MethodRun, bundle: MatrixWorkload, matrix: torch.Tensor, dataset_text: str
 ) -> MatrixBundleResult:
@@ -384,11 +417,11 @@ def _execute_on_device(
             run, bundle, event_id, error=exc, dataset_text=dataset_text, timing=_SetupTiming()
         )
     setup_config = setup_config_for_matrix(method.config, bundle.dataset, bundle.matrix_id)
-    timed_setup = repeat_timed_outcome(
-        lambda: _build_scheduled_and_bind(run.service, matrix, setup_config, staged_inputs),
-        run.params.timing,
-        device=matrix.device,
-        fingerprint=lambda built: setup_fingerprint(built, PreconditionerName(method.name), bundle),
+    timed_setup = _time_setup(
+        run,
+        bundle,
+        matrix,
+        lambda: _build_with_fresh_memos(run.service, matrix, setup_config, staged_inputs),
     )
     run.observer.observe_operation(timed_setup.peak_memory_bytes)
     if isinstance(timed_setup, FailedTimedRuns):
@@ -402,6 +435,29 @@ def _execute_on_device(
                 timed_setup.seconds, timed_setup.samples_seconds, timed_setup.peak_memory_bytes
             ),
         )
+    # Same build, memos left warm: its warm-up fills them, so fresh minus warm is the memoized work.
+    warm_setup = _time_setup(
+        run,
+        bundle,
+        matrix,
+        lambda: _build_scheduled_and_bind(run.service, matrix, setup_config, staged_inputs),
+    )
+    if isinstance(warm_setup, FailedTimedRuns):
+        return _setup_failed(
+            run,
+            bundle,
+            event_id,
+            error=warm_setup.error,
+            dataset_text=dataset_text,
+            timing=_SetupTiming(
+                timed_setup.seconds, timed_setup.samples_seconds, timed_setup.peak_memory_bytes
+            ),
+        )
+    outcome = SetupCompleted(
+        memo_warm_s=warm_setup.seconds, memo_warm_samples_s=warm_setup.samples_seconds
+    )
+    del warm_setup
+    release_device_memory()
     setup_event = MatrixSetupEvent(
         event_id=event_id,
         dataset=bundle.dataset,
@@ -410,7 +466,7 @@ def _execute_on_device(
         setup_s=timed_setup.seconds,
         samples_s=timed_setup.samples_seconds,
         peak_memory=MeasuredPeakMemory(timed_setup.peak_memory_bytes),
-        outcome=SetupCompleted(),
+        outcome=outcome,
         repeats=timed_setup.agreement,
     )
     return _solve_bundle(run, bundle, matrix, timed_setup.value, setup_event, dataset_text)

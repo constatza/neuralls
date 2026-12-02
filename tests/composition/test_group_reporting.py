@@ -96,7 +96,7 @@ def test_group_reporting_reduces_completed_workload_events(
                 1.0,
                 (1.0,),
                 MeasuredPeakMemory(10),
-                SetupCompleted(),
+                SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             ),
         ),
         solve_attempts=(
@@ -162,7 +162,7 @@ def test_group_reporting_propagates_method_plot_styles(
                 1.0,
                 (1.0,),
                 MeasuredPeakMemory(10),
-                SetupCompleted(),
+                SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             ),
         ),
         solve_attempts=(),
@@ -213,7 +213,7 @@ def identity_workload(
                 0.0,
                 (0.0,),
                 MeasuredPeakMemory(1),
-                SetupCompleted(),
+                SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             )
             for tag in tags
         }

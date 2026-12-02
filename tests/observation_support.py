@@ -186,8 +186,8 @@ def amg_events() -> MethodEvents:
     return MethodEvents(
         method=AMG,
         setup_events=(
-            _setup(AMG, 1, 6.0, SetupCompleted()),
-            _setup(AMG, 2, 12.0, SetupCompleted()),
+            _setup(AMG, 1, 6.0, SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,))),
+            _setup(AMG, 2, 12.0, SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,))),
             _setup(AMG, 3, 0.5, SetupFailed("assembly failed")),
         ),
         solve_attempts=(
@@ -217,7 +217,9 @@ def jacobi_events() -> MethodEvents:
     return MethodEvents(
         method=JACOBI,
         setup_events=tuple(
-            _setup(JACOBI, matrix, setup_s, SetupCompleted())
+            _setup(
+                JACOBI, matrix, setup_s, SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,))
+            )
             for matrix, setup_s in ((1, 1.0), (2, 2.0), (3, 0.1), (4, 0.2))
         ),
         solve_attempts=tuple(

@@ -77,7 +77,7 @@ def setup_event(
         setup_s=1.25,
         samples_s=(1.0, 1.25, 1.5),
         peak_memory=measured_memory,
-        outcome=SetupCompleted(),
+        outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
     )
 
 
@@ -138,7 +138,7 @@ def test_setup_event_retains_the_complete_raw_payload(setup_event: MatrixSetupEv
     assert setup_event.setup_s == 1.25
     assert setup_event.samples_s == (1.0, 1.25, 1.5)
     assert setup_event.peak_memory == MeasuredPeakMemory(bytes=4096)
-    assert setup_event.outcome == SetupCompleted()
+    assert setup_event.outcome == SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,))
 
 
 def test_solve_attempt_retains_the_complete_raw_payload(solve_attempt: SolveAttempt) -> None:
@@ -168,7 +168,7 @@ def test_solve_attempt_retains_the_complete_raw_payload(solve_attempt: SolveAtte
                 "setup_s": 1.0,
                 "samples_s": (1.0,),
                 "peak_memory": UnknownPeakMemory(),
-                "outcome": SetupCompleted(),
+                "outcome": SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             },
         ),
         (
@@ -180,7 +180,7 @@ def test_solve_attempt_retains_the_complete_raw_payload(solve_attempt: SolveAtte
                 "method": PreconditionerName("amg"),
                 "samples_s": (1.0,),
                 "peak_memory": UnknownPeakMemory(),
-                "outcome": SetupCompleted(),
+                "outcome": SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             },
         ),
         (
@@ -192,7 +192,7 @@ def test_solve_attempt_retains_the_complete_raw_payload(solve_attempt: SolveAtte
                 "method": PreconditionerName("amg"),
                 "setup_s": 1.0,
                 "peak_memory": UnknownPeakMemory(),
-                "outcome": SetupCompleted(),
+                "outcome": SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             },
         ),
         (
@@ -204,7 +204,7 @@ def test_solve_attempt_retains_the_complete_raw_payload(solve_attempt: SolveAtte
                 "method": PreconditionerName("amg"),
                 "setup_s": 1.0,
                 "samples_s": (1.0,),
-                "outcome": SetupCompleted(),
+                "outcome": SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             },
         ),
         (
@@ -288,7 +288,8 @@ def test_solve_outcomes_are_disjoint() -> None:
 def test_setup_outcomes_are_disjoint() -> None:
     """A completed setup has no failure reason and a failed setup must retain one."""
     with pytest.raises(TypeError):
-        SetupCompleted(reason="factorization failed")
+        with_reason: dict[str, object] = {"reason": "factorization failed"}
+        SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(), **with_reason)
     with pytest.raises(TypeError):
         missing_reason: dict[str, object] = {}
         SetupFailed(**missing_reason)

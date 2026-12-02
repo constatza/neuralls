@@ -46,7 +46,7 @@ def _setup(method: PreconditionerName) -> MatrixSetupEvent:
         6.0,
         (6.0,),
         UnknownPeakMemory(),
-        SetupCompleted(),
+        SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
     )
 
 

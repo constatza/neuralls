@@ -64,7 +64,7 @@ def completed_workload(
             1.0,
             (1.0,),
             MeasuredPeakMemory(1),
-            SetupCompleted(),
+            SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         )
         for tag in tags
     )

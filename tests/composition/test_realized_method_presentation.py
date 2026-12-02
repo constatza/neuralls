@@ -64,6 +64,9 @@ from tests.realized_support import completed_workload, levels
 from tests.recipe_support import ALPHA, BETA, GAUSSIAN
 from tests.solver_support import SINGLE_TIMED_RUN
 
+BUILDS_PER_MATRIX = 2
+"""A matrix is built once for its fresh-memo setup timing and once for its warm-memo timing."""
+
 
 class _Built:
     """A weak-referenceable stand-in for a heavy built preconditioner."""
@@ -220,7 +223,7 @@ def test_facts_are_captured_once_per_realized_matrix_with_one_setup_each(
 
     workload = execute(method, matrix_bundles, prepared, solver_params, neuralls_settings)
 
-    assert counters.setups == 2
+    assert counters.setups == 2 * BUILDS_PER_MATRIX
     assert counters.captures == 2
     assert workload.presentation.prepared is prepared
     assert [(s.system_id, s.matrix_id) for s in workload.presentation.systems] == [
@@ -250,7 +253,7 @@ def test_built_preconditioners_are_released_after_capture(
     )
     gc.collect()
 
-    assert len(counters.built) == 2
+    assert len(counters.built) == 2 * BUILDS_PER_MATRIX
     assert all(ref() is None for ref in counters.built)
     assert len(workload.presentation.systems) == 4
 
@@ -478,7 +481,7 @@ def test_partial_setup_failure_keeps_only_the_successful_matrix_systems(
         (SystemId("ds-2-0"), MatrixId(2)),
         (SystemId("ds-2-1"), MatrixId(2)),
     ]
-    assert counters.setups == 1
+    assert counters.setups == BUILDS_PER_MATRIX
 
 
 def test_workload_rejects_realizations_of_systems_it_did_not_plan(

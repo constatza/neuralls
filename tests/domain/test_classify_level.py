@@ -80,7 +80,7 @@ def _setup(method: PreconditionerName, matrix: int = 0) -> MatrixSetupEvent:
         setup_s=2.0,
         samples_s=(2.0,),
         peak_memory=UnknownPeakMemory(),
-        outcome=SetupCompleted(),
+        outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
     )
 
 

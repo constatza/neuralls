@@ -699,13 +699,20 @@ excluded from benchmark cost metrics. The device is
 also warmed once per process before the first system (`shared.device.warm_up_device`),
 so no preconditioner's timing absorbs CUDA/cuSPARSE first-call costs. The warm-up
 covers dense matmul, triangular solve, CSR matvec and the CG loop only: first use of
-LU, Cholesky, SVD, eigensolvers or an iterative spectral-radius estimate is not
+LU, Cholesky, SVD or eigensolvers is not
 pre-paid; the per-run `timing.warmup` (one discarded execution of every timed region by
 default) absorbs it instead, so it lands in no stored sample. The device cache is
 released after each matrix and each preconditioner, never between timing repeats of
 one event.
 
-Each matrix's setup is timed by `repeat_timed_outcome` with a fingerprint
+Each matrix's setup is timed by `repeat_timed_outcome`, every execution (warm-up and repeats) inside
+torchalg's `fresh_memos()` (`comparison_run.py::_build_with_fresh_memos`), so each pays the per-matrix
+memoized work (the Jacobi omega estimate) instead of only the warm-up; the memos are keyed on level
+matrices, never on the fitted POD basis, which stays outside setups. The same build is then timed again
+without clearing (`memo_warm_s`, `memo_warm_samples_s` on `SetupCompleted`, stored as
+`memo_warm_setup_s` / `memo_warm_samples_s` in the setup frame; its built object is discarded), and a
+failure of that run is the matrix's setup failure; the solves use the first fresh timed build. Both
+timings use a fingerprint
 (`_preconditioner_setup.setup_fingerprint`: the built preconditioner's class and realized
 facts), so setup repeats that built different hierarchies are stored `Diverged` as solves
 are; a preconditioner with no realized facts (Identity, Jacobi, ILU, IC(0), neural, POD-coarsened

@@ -60,6 +60,8 @@ SETUP_EVENT_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "method": pl.String,
     "setup_s": pl.Float64,
     "samples_s": pl.List(pl.Float64),
+    "memo_warm_setup_s": pl.Float64,
+    "memo_warm_samples_s": pl.List(pl.Float64),
     "peak_memory_bytes": pl.Int64,
     "memory_status": pl.String,
     "setup_status": pl.String,
@@ -164,7 +166,9 @@ def build_setup_frame(events: Collection[MatrixSetupEvent]) -> pl.DataFrame:
     rows: list[dict[str, object]] = []
     for event in events:
         peak_memory_bytes, memory_status = _memory_fields(event.peak_memory)
-        setup_status, failure_reason = _setup_outcome_fields(event.outcome)
+        setup_status, failure_reason, memo_warm_s, memo_warm_samples_s = _setup_outcome_fields(
+            event.outcome
+        )
         repeat_status, repeat_first, repeat_other = _repeat_fields(event.repeats)
         rows.append(
             {
@@ -174,6 +178,8 @@ def build_setup_frame(events: Collection[MatrixSetupEvent]) -> pl.DataFrame:
                 "method": event.method,
                 "setup_s": event.setup_s,
                 "samples_s": event.samples_s,
+                "memo_warm_setup_s": memo_warm_s,
+                "memo_warm_samples_s": memo_warm_samples_s,
                 "peak_memory_bytes": peak_memory_bytes,
                 "memory_status": memory_status,
                 "setup_status": setup_status,
@@ -243,7 +249,10 @@ def decode_setup_frame(frame: pl.DataFrame) -> tuple[MatrixSetupEvent, ...]:
             samples_s=tuple(row["samples_s"]),
             peak_memory=_decode_memory(row["memory_status"], row["peak_memory_bytes"]),
             outcome=(
-                SetupCompleted()
+                SetupCompleted(
+                    memo_warm_s=row["memo_warm_setup_s"],
+                    memo_warm_samples_s=tuple(row["memo_warm_samples_s"]),
+                )
                 if row["setup_status"] == "completed"
                 else SetupFailed(reason=row["failure_reason"] or "")
             ),
@@ -463,6 +472,12 @@ def validate_decoded_setup_frame(frame: pl.DataFrame) -> None:
             raise ValueError(f"failed setup {event_id!r} is missing a failure reason")
         if status == "completed" and reason is not None:
             raise ValueError(f"completed setup {event_id!r} has a failure reason")
+        warm = (row["memo_warm_setup_s"], row["memo_warm_samples_s"])
+        if status == "completed":
+            _finite_non_negative(warm[0], "memo-warm setup time")
+            _validate_samples(warm[1])
+        elif warm != (None, None):
+            raise ValueError(f"failed setup {event_id!r} has memo-warm timings")
         _validate_repeat_columns(row, event_id, _SETUP_REPEAT_COLUMNS)
         key = (dataset, matrix_id, method)
         if key in setup_keys:
@@ -730,12 +745,14 @@ def _repeat_fields(repeats: RepeatAgreement) -> tuple[str, int | None, int | Non
             assert_never(unreachable)
 
 
-def _setup_outcome_fields(outcome: SetupOutcome) -> tuple[str, str | None]:
+def _setup_outcome_fields(
+    outcome: SetupOutcome,
+) -> tuple[str, str | None, float | None, tuple[float, ...] | None]:
     match outcome:
-        case SetupCompleted():
-            return "completed", None
+        case SetupCompleted(memo_warm_s=memo_warm_s, memo_warm_samples_s=memo_warm_samples_s):
+            return "completed", None, memo_warm_s, memo_warm_samples_s
         case SetupFailed(reason=reason):
-            return "failed", reason
+            return "failed", reason, None, None
         case unreachable:
             assert_never(unreachable)
 

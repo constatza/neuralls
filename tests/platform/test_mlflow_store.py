@@ -200,7 +200,7 @@ def reuse_workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWor
         1.0,
         (1.0,),
         MeasuredPeakMemory(1),
-        SetupCompleted(),
+        SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
     )
     attempt = SolveAttempt(
         SetupEventId("setup-0"),

@@ -33,7 +33,23 @@ type PeakMemory = MeasuredPeakMemory | UnknownPeakMemory
 
 @dataclass(frozen=True, slots=True)
 class SetupCompleted:
-    """A preconditioner setup finished successfully."""
+    """A preconditioner setup finished successfully.
+
+    Attributes:
+        memo_warm_s: Median seconds of the same build timed again with torchalg's memos left
+            warm, so per-matrix memoized work (the Jacobi damping estimate) is paid once by its
+            warm-up and hit by every timed repeat. The event's ``setup_s`` runs with fresh memos
+            instead; the difference is that memoized work.
+        memo_warm_samples_s: Every timed execution behind ``memo_warm_s``, in run order.
+    """
+
+    memo_warm_s: float
+    memo_warm_samples_s: tuple[float, ...]
+
+    def __post_init__(self) -> None:
+        """Reject impossible warm-memo timings before they enter benchmark summaries."""
+        _validate_non_negative(self.memo_warm_s, "memo-warm setup time")
+        _validate_samples(self.memo_warm_samples_s)
 
 
 @dataclass(frozen=True, slots=True)

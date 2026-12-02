@@ -8,6 +8,7 @@ tests.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +16,7 @@ import pytest
 import torch
 from dlkit.infrastructure.types.split import IndexSplit
 from mlflow.tracking import MlflowClient
+from torchalg.preconditioners.implementations.amg._jacobi_omega import jacobi_spectral_radius
 
 from neuralls.composition.comparison import comparison_run
 from neuralls.composition.comparison._preconditioner_setup import (
@@ -30,6 +32,7 @@ from neuralls.composition.comparison.models import (
     ResolvedMethod,
 )
 from neuralls.composition.generation.ports import SplitStore
+from neuralls.composition.preconditioners import coarsening
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.benchmark_events import SetupCompleted, SetupFailed
 from neuralls.domain.solver.models.config import SolverParams
@@ -53,6 +56,7 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.scientific_description.policy import NotationPolicy
+from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import CostProvenance, DatasetId, MatrixId
 from tests.composition.workload_support import matrix_bundle
 from tests.fakes.fit_data import FakeFitData
@@ -101,6 +105,7 @@ def _run_pod(
     prepared_method: PreparedMethodFactory,
     datasets: dict[DatasetId, DatasetPresentation],
     training_runs: MlflowClient,
+    params: SolverParams = _SOLVER_PARAMS,
 ) -> CompletedMethodWorkload:
     pod = PODCoarseningConfig(dataset_dir=POD_FIT_DIR, rank=rank)
     # A resolved identity, as preparation gives it, so nothing digests the fit dataset's files.
@@ -112,7 +117,7 @@ def _run_pod(
         origin=InlineFit(pod),
         datasets=datasets,
         notation=NotationPolicy.default(),
-        params=_SOLVER_PARAMS,
+        params=params,
         settings=settings,
         training_runs=training_runs,
         device=CPU,
@@ -165,9 +170,9 @@ def test_a_failed_pod_fit_is_a_setup_failure_on_every_matrix(
 
 @pytest.fixture
 def build_count(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    """One entry per matrix a method workload builds (the timed unit of a build)."""
+    """One entry per matrix a method workload builds (the fresh-memo timed unit of a build)."""
     builds: list[int] = []
-    real = comparison_run._build_scheduled_and_bind
+    real = comparison_run._build_with_fresh_memos
 
     def counting(
         service: PreconditionerService,
@@ -178,7 +183,7 @@ def build_count(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         builds.append(int(matrix[0, 0]))
         return real(service, matrix, cfg, staged)
 
-    monkeypatch.setattr(comparison_run, "_build_scheduled_and_bind", counting)
+    monkeypatch.setattr(comparison_run, "_build_with_fresh_memos", counting)
     return builds
 
 
@@ -276,3 +281,57 @@ def _planned(entry_id: str, rhs_source: dict[str, object]) -> PlannedSystem:
 
 def test_matrix_key_is_the_planned_matrix_id() -> None:
     assert matrix_key(_planned("a", {"kind": "gaussian"})) == MatrixId(0)
+
+
+@pytest.fixture
+def omega_estimates(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The order of every Jacobi damping estimate torchalg computes, one entry per memo miss."""
+    misses: list[int] = []
+    memo = jacobi_spectral_radius._memo
+    real = memo._function
+
+    def counting(matrix: torch.Tensor, version: int) -> torch.Tensor:
+        misses.append(matrix.shape[0])
+        return real(matrix, version)
+
+    monkeypatch.setattr(memo, "_function", counting)
+    return misses
+
+
+@pytest.fixture
+def pod_basis_fits(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """One entry per `compute_pod_basis` call made through the comparison's setups."""
+    calls: list[int] = []
+    real = coarsening.compute_pod_basis
+
+    def counting(*args: object, **kwargs: object) -> torch.Tensor:
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(coarsening, "compute_pod_basis", counting)
+    return calls
+
+
+def test_every_timed_setup_repeat_pays_its_memoized_work_and_the_warm_run_pays_it_once(
+    omega_estimates: list[int],
+    pod_basis_fits: list[int],
+    pod_fit_data: FakeFitData,
+    neuralls_settings: NeurallsSettings,
+    prepared_method: PreparedMethodFactory,
+    group_datasets: dict[DatasetId, DatasetPresentation],
+    training_runs: MlflowClient,
+) -> None:
+    """Fresh: warm-up + repeats estimate; warm-memo: only its warm-up does. POD basis: never."""
+    timing = TimingRepeatPolicy(repeats=2, warmup=1)
+    workload = _run_pod(
+        1,
+        settings=neuralls_settings,
+        prepared_method=prepared_method,
+        datasets=group_datasets,
+        training_runs=training_runs,
+        params=replace(_SOLVER_PARAMS, timing=timing),
+    )
+
+    assert len(workload.setup_events) == 2
+    assert omega_estimates == [2] * (2 * (timing.warmup + timing.repeats + 1))
+    assert pod_basis_fits == []

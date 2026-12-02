@@ -152,7 +152,7 @@ def workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWorkload:
             1.25,
             (1.0, 1.5, 1.25),
             MeasuredPeakMemory(128),
-            SetupCompleted(),
+            SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         ),
     )
     attempts = (
@@ -239,6 +239,8 @@ def test_event_artifacts_round_trip_preserves_schema_values_order_links_and_vari
             "method": pl.String,
             "setup_s": pl.Float64,
             "samples_s": pl.List(pl.Float64),
+            "memo_warm_setup_s": pl.Float64,
+            "memo_warm_samples_s": pl.List(pl.Float64),
             "peak_memory_bytes": pl.Int64,
             "memory_status": pl.String,
             "setup_status": pl.String,
@@ -284,6 +286,8 @@ def test_event_artifacts_round_trip_preserves_schema_values_order_links_and_vari
             "method": "jacobi",
             "setup_s": 1.25,
             "samples_s": [1.0, 1.5, 1.25],
+            "memo_warm_setup_s": 0.5,
+            "memo_warm_samples_s": [0.5],
             "peak_memory_bytes": 128,
             "memory_status": "measured",
             "setup_status": "completed",

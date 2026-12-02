@@ -43,8 +43,9 @@ class TimingRepeatPolicy:
     The default is one discarded warm-up, then three timed executions reduced by their
     median. The warm-up absorbs first-call costs that `shared.device.warm_up_device` does
     not pre-pay, because they belong to kernels only a real build or solve reaches: the
-    LU, SVD and eigensolver kernels and the damping (omega) estimate of a setup. Three
-    samples give a median, the reduction Hoefler & Belli recommend (SC'15, "Scientific
+    LU, SVD and eigensolver kernels. It does not absorb memoized per-matrix work such as
+    the damping (omega) estimate of a setup: the comparison clears torchalg's memos for
+    every execution, so every repeat pays it. Three samples give a median, the reduction Hoefler & Belli recommend (SC'15, "Scientific
     benchmarking of parallel computing systems"): run times are right-skewed by
     interference, and the median is robust to it where the mean is not. A case that needs
     cheap runs sets `repeats = 1` and `warmup = 0`; every execution repeats the whole region

@@ -45,7 +45,7 @@ def setup_events() -> tuple[MatrixSetupEvent, ...]:
             0.5,
             (0.4, 0.6),
             MeasuredPeakMemory(10),
-            SetupCompleted(),
+            SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         ),
         MatrixSetupEvent(
             SetupEventId("e1"),
@@ -101,6 +101,39 @@ def test_solve_attempts_survive_a_frame_round_trip(
     solve_attempts: tuple[SolveAttempt, ...],
 ) -> None:
     assert decode_solve_frame(build_solve_frame(solve_attempts)) == solve_attempts
+
+
+@pytest.mark.parametrize(
+    ("row", "warm"),
+    [
+        (0, (None, None)),
+        (0, (0.5, None)),
+        (0, (None, [0.5])),
+        (0, (-0.5, [0.5])),
+        (0, (0.5, [-0.5])),
+        (1, (0.5, [0.5])),
+        (1, (0.5, None)),
+    ],
+    ids=[
+        "completed-missing-both",
+        "completed-missing-samples",
+        "completed-missing-median",
+        "completed-negative-median",
+        "completed-negative-sample",
+        "failed-with-both",
+        "failed-with-median",
+    ],
+)
+def test_warm_memo_columns_are_present_exactly_for_completed_setups(
+    setup_events: tuple[MatrixSetupEvent, ...], row: int, warm: tuple[object, object]
+) -> None:
+    frame = build_setup_frame(setup_events)
+    rows = frame.to_dicts()
+    rows[row]["memo_warm_setup_s"], rows[row]["memo_warm_samples_s"] = warm
+    corrupted = pl.DataFrame(rows, schema=frame.schema)
+
+    with pytest.raises((TypeError, ValueError)):
+        decode_setup_frame(corrupted)
 
 
 @pytest.mark.parametrize(

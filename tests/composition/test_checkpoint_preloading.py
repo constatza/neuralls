@@ -298,4 +298,5 @@ def test_preload_runs_once_per_matrix_before_all_its_timed_builds(
         training_runs=training_runs,
     )
 
-    assert events == ["preload", *["build"] * 3, "preload", *["build"] * 3]
+    # Each matrix's repeats are timed twice: with fresh memos, then with warm memos.
+    assert events == ["preload", *["build"] * 6, "preload", *["build"] * 6]

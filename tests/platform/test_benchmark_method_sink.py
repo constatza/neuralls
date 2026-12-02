@@ -105,7 +105,7 @@ def method_workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWo
         1.0,
         (1.0,),
         MeasuredPeakMemory(1),
-        SetupCompleted(),
+        SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
     )
     attempts = tuple(
         SolveAttempt(
