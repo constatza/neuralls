@@ -625,8 +625,8 @@ cost, and every fit is charged its dataset's generation times the share of the p
 the folds it read (`TrainShare` with its `FitFolds`): a POD fit inside the comparison reads the train
 fold, a neural training or search job the train and validation folds (validation drives early
 stopping and checkpoint selection). A POD fit takes the split pinned now (`SplitStore`,
-`FS_SPLIT_STORE`), which is also the only split it fits on, and its fit stage is a `MeasuredFit`: a warm
-repeated median of the basis computation on the batch's fit device, measured before the method's timed setups; a checkpoint takes the split carried by its verified origin,
+`FS_SPLIT_STORE`), which is also the only split it fits on, and its fit stage is a `MeasuredFit`: a
+measured fit (`domain/solver/measurement-protocol.md`); a checkpoint takes the split carried by its verified origin,
 the one its training run recorded.
 The whole duration, the share and the folds are all stored. A dataset with no pinned split or an
 empty train fold leaves that generation `Unavailable`. The origin's resolved refs identify the MLflow
@@ -669,9 +669,10 @@ inputs are content digests, not lease-local paths), checks
 diagnostic membership and event-frame methods, and reconciles summary totals
 with the frames; an older no-schema comparison run is not a cache hit.
 
-**Checkpoint loading and memory.** Loading a checkpoint is file I/O that a
+**Checkpoint loading and device wiring.** Loading a checkpoint is file I/O that a
 deployment pays once, not algorithmic setup cost, so no kind's measured setup
-includes it (`execute_method_workload` is the contract). Before each matrix
+includes it (`execute_method_workload` is the contract; the timed regions are in
+`domain/solver/measurement-protocol.md`). Before each matrix
 setup, `PreconditionerService.preload` ensures every checkpoint the
 config depends on into the method's `CheckpointStore`
 (`preconditioners/checkpoint_store.py`); the timed build then only borrows the
@@ -683,67 +684,31 @@ predictors, neural POD's inference predictor) through the method's
 and the device both load on). `CheckpointLoaders.dlkit(device)` is the only place composition
 builds DLKit loaders; the comparison session resolves the model device once (`comparison_batch.py`),
 passes it through `execute_all` to `execute_method_workload`, and every method's loaders, memory
-observer, POD fit and neural POD prediction use it; it decides no classical solve's device. A builder never builds a default loader: a
+observer and neural POD prediction use it; it decides no classical solve's device. The POD fit runs
+on the separate fit device, which `assignments/comparison_execute.py::batch_fit_device` resolves once
+per batch. `comparison_batch.py::_run_session` warms the solver device and, when it differs, the
+fit device once before the first method. A builder never builds a default loader: a
 checkpoint-backed preconditioner built without loaders raises `MissingCheckpointLoadersError`,
 and a build that loads no checkpoint needs none. A POD basis does not depend on the
 matrix (only the coarse operator `Phi^T (A Phi)` does), so `comparison/_method_fit.py` fits it
-once per method, on only the train fold of its dataset's pinned split (comparisons draw held-out
-systems from the test fold), before the first timed setup, and measures that fit as the method's
-offline `fit` cost; every matrix's setup forms only the transfer and coarse LU from it. The store owns the loaded
+once per method, on only the train fold of its dataset's pinned split, before the first timed
+setup; every matrix's setup forms only the transfer and coarse LU from it. The store owns the loaded
 predictors and builds only borrow them: torchalg's `NeuralPreconditioner` takes an
 already-loaded predictor and never releases it, so a discarded timing repeat cannot
 unload a model the kept build still uses. A neural preconditioner built without a
 preload loads its own predictor and owns it
-(`OwningDLKitNeuralPreconditioner`). Checkpoint and data loading are
-excluded from benchmark cost metrics. The device is
-also warmed once per process before the first system (`shared.device.warm_up_device`),
-and the fit device too when a POD-fitting method runs on another device than the solver's
-(`assignments/comparison_execute.py::batch_fit_device` resolves it once per batch, before any
-method runs, and raises `FitDeviceUnavailable` for CUDA that is not visible), so no timing
-absorbs CUDA/cuSPARSE first-call costs. The warm-up covers dense matmul, triangular solve, CSR
-matvec, the CG loop and the dense QR, Cholesky, SVD, `eigh` and LU kernels: first use at the
-real operands' sizes and sparsity is not pre-paid; the per-run `timing.warmup` (one discarded
-execution of every timed region by default) absorbs it instead, so it lands in no stored sample. The device cache is
-released after each matrix and each preconditioner, never between timing repeats of
-one event.
+(`OwningDLKitNeuralPreconditioner`).
 
-Each matrix's setup is timed twice by `repeat_timed_outcome`, warm-memo first. The warm-memo timing
-builds without clearing torchalg's memos (`memo_warm_s`, `memo_warm_samples_s` on `SetupCompleted`,
-stored as `memo_warm_setup_s` / `memo_warm_samples_s` in the setup frame); its warm-up is at least one
-execution whatever `timing.warmup` says (`MIN_WARM_MEMO_WARMUP`), since a first sample without one would
-pay the memo miss. Its built object is deleted, its peak memory feeds the workload observer and the
-device cache is released before the fresh timing starts, so two builds are never resident; a failure of
-this run is the matrix's setup failure, with its error and timing, and no fresh run follows. Only its
-timings are stored: a `Diverged` agreement is logged by `repeat_timed_outcome` and not kept. The fresh
-timing puts every execution (warm-up and repeats) inside torchalg's `fresh_memos()`
-(`comparison_run.py::_build_with_fresh_memos`), so each pays the per-matrix memoized work (the Jacobi
-omega estimate) instead of only the warm-up; clearing happens on entry, so it does not depend on the
-order. It gives `setup_s` and the stored agreement, and the solves use its first timed build. The memos
-are keyed on level matrices, never on the fitted POD basis, which stays outside setups. Both timings use
-a fingerprint
-(`_preconditioner_setup.setup_fingerprint`: the built preconditioner's class and realized
-facts), so setup repeats that built different hierarchies are stored `Diverged` as solves
-are; a preconditioner with no realized facts (Identity, Jacobi, ILU, IC(0), neural, POD-coarsened
-AMG) has nothing a repeat could differ in, so its fingerprint is `None` and its repeats are stored
-`Unchecked`, not `Agreed`; a failure reading those facts raises `RealizedFactCaptureError` like the capture after
-setup. A randomized setup (aSA, BAMG) is built from `setup_config_for_matrix`, its seed
-`plan.derive_seed(config.seed, crc32(dataset), matrix_id, stream=SETUP_SEED_STREAM)` (a stream
-apart from the RHS seeds; the matrix set enters as the CRC-32 of its id because matrix ids repeat
-across matrix sets): one seed for the warm-up and every repeat of a matrix, a different one per
-matrix of every matrix set; the method's identity, slug and facts keep the
-configured seed, and figure cards state the derivation (`setup_seed`).
+Each matrix's setup is timed twice by `repeat_timed_outcome` (warm memos, then fresh memos, the
+latter stored as `setup_s`, its first build serving the solves); the order, the warm-up rules,
+the per-matrix setup seeds (`setup_config_for_matrix`) and the fingerprints are in
+`domain/solver/measurement-protocol.md`.
 
 The method-owned checkpoint store spans its matrices, so loaded weights are
 shared without sharing a matrix setup event. Each matrix's tensors and prepared
 state are dropped after its last RHS; the checkpoint store is released before
-the next method starts. `WorkloadMemoryObserver` combines operation peaks over
-that lifetime without resetting CUDA peak counters around an already-timed
-setup or solve. CPU `ru_maxrss` is process-wide and monotonic, so a method's CPU
-peak is documented and reported as a lower bound when an earlier workload set a
-higher process high-water mark. For the same reason one event's CPU peak is the larger of its
-warm-up's and its first timed execution's (`shared/device.py::event_peak_memory`): the warm-up,
-the identical computation, raises the mark first, leaving the timed delta at about 0. On CUDA the observed value is PyTorch's allocator
-peak, not total device memory.
+the next method starts. `WorkloadMemoryObserver` combines the operation peaks of a method's
+lifetime (`domain/solver/measurement-protocol.md`, "Memory").
 
 One check runs before anything executes:
 `spec_consistency.validate_dataset_specs_consistent` rejects a dataset whose
@@ -821,8 +786,8 @@ manual action (e.g. called ad hoc or via the MLflow UI for alias management)
 
 Comparison reports name every cost by the cost vocabulary of `domain/solver/README.md`:
 **generation** and **fit** are the offline stages, **setup** prepares a method for one
-matrix and **solve** is one RHS attempt. Checkpoint and data loading, reference-only
-diagnostics, staging, plotting, persistence, and MLflow calls are excluded from online timing.
+matrix and **solve** is one RHS attempt. What each timer includes and excludes is in
+`domain/solver/measurement-protocol.md`.
 The run loop sets each matrix up once and shares it with its RHS; the report charges each
 (matrix, RHS) pair its matrix's whole setup (**online**), while every `_amortized` quantity
 charges a matrix setup once across its planned RHS values. Success rate is converged
@@ -967,7 +932,7 @@ change only redoes the affected work:
    (`ComparisonResolutionContext.artifact_leases`): one download per run id,
    kept until the batch ends. Download and hashing happen in the prepare phase,
    outside every measured walltime, and so is checkpoint *loading* for every
-   checkpoint-backed kind (see "Checkpoint loading and memory" below), so setup
+   checkpoint-backed kind (see "Checkpoint loading and device wiring" above), so setup
    costs stay comparable across kinds.
 
    Per-system comparison identity hits are never accepted as cache hits: old runs

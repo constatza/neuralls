@@ -1,12 +1,8 @@
 """The one-off fit a method runs inside the comparison, before its per-matrix timed setups.
 
 A POD method's basis depends on its fit dataset, never on the matrix it preconditions, so it is
-fitted once per method rather than once per matrix. The train fold, the energy weight and the
-host-to-device copy are read first, outside the timer; the measured region is
-``compute_pod_basis`` alone, run as a discarded warm-up plus timed repeats under the comparison's
-`TimingRepeatPolicy`, on the fit device resolved once per batch. The method's offline ``fit`` cost
-(`MeasuredFit`) is the policy's statistic over the repeats, kept with its samples and device; a
-fit whose inputs do not fit in device memory has no timed run and costs `Unavailable`. Every
+fitted once per method rather than once per matrix. Its method's offline ``fit`` cost is a
+`MeasuredFit`; what is timed and what is not is in `domain/solver/measurement-protocol.md`. Every
 other method has nothing to fit here; neural POD's snapshots come from its checkpoint's
 predictions, so it still fits inside its setup.
 """

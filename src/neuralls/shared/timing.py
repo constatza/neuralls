@@ -41,28 +41,14 @@ class TimingRepeatPolicy:
     """Measurement effort for one timed region (a solve, or a preconditioner build).
 
     The default is one discarded warm-up, then three timed executions reduced by their
-    median. The warm-up absorbs first-call costs that `shared.device.warm_up_device` does
-    not pre-pay, because they belong to kernels only a real build or solve reaches: the
-    sizes and sparsity of the real operands, and an iterative spectral-radius estimate.
-    The process warm-up already pays the dense factorization kernels (QR, Cholesky, SVD,
-    eigh, LU). It does not absorb memoized per-matrix work such as the damping (omega)
-    estimate of a setup: the comparison clears torchalg's memos for every execution, so
-    every repeat pays it. Three samples give a median, the reduction Hoefler & Belli
-    recommend (SC'15, "Scientific benchmarking of parallel computing systems"): run times
-    are right-skewed by interference, and the median is robust to it where the mean is
-    not. A case that needs cheap runs sets `repeats = 1` and `warmup = 0`; every execution
-    repeats the whole region for every (system, preconditioner), so the effort is capped
-    by `MAX_TIMING_REPEATS`.
+    median. A case that needs cheap runs sets `repeats = 1` and `warmup = 0`; every
+    execution repeats the whole region for every (system, preconditioner), so the effort
+    is capped by `MAX_TIMING_REPEATS`. What the warm-up absorbs and why the median is the
+    default are in `domain/solver/measurement-protocol.md`.
 
     Attributes:
         repeats: Timed executions whose samples are reduced by `statistic`.
-        warmup: Untimed executions run first and discarded (neither their time nor their
-            peak memory is stored), absorbing one-off costs (lazy imports, allocator
-            growth, cold caches, first calls of factorization kernels). Costs that occur
-            once per process (CUDA context, cuBLAS/cuSPARSE handles, kernel loading) are
-            instead paid once by `shared.device.warm_up_device` before the first
-            measurement, and checkpoint loading is kept outside the timed region
-            altogether (`PreconditionerService.preload`).
+        warmup: Untimed executions run first and discarded (their time is not stored).
         statistic: Reduction applied to the timed samples.
     """
 

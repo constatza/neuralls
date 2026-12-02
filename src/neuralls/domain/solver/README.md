@@ -10,8 +10,9 @@ implementations are delegated to `torchalg`.
 
 - `MatrixSetupEvent` records one method setup for one matrix.
 - `SolveAttempt` records one RHS attempt and requires its `SetupEventId`.
+- a completed setup (`SetupCompleted`) carries the warm-memo median and samples (`memo_warm_s`, `memo_warm_samples_s`), a failed one (`SetupFailed`) none; both events and every attempt carry the `RepeatAgreement` of their timed repeats (`repeats`);
 - setup and solve success/failure are closed variants;
-- peak memory is either measured or explicitly unknown (CUDA: PyTorch allocator peak; CPU: process RSS high-water delta, a lower bound);
+- peak memory is either measured or explicitly unknown (what is measured: `measurement-protocol.md`);
 - representative seconds and every repeat sample are retained separately.
 
 `comparison.solve_system(A, b, preconditioner, *, name, reference, params)` solves one system
@@ -308,7 +309,7 @@ table = summarize(observations_of_methods(frames), MetricId.ONLINE_S, Population
 ### Cost vocabulary
 
 This table is the single source of every cost name in code, in stored files (`summary.toml`, figure
-tables, MLflow metric keys, figure stems) and in the paper; other docs point here. Each keyword
+tables, MLflow metric keys, figure stems) and in the paper; other docs point here. How each quantity is measured is in `measurement-protocol.md`. Each keyword
 denotes exactly one measured or derived quantity and means the same wherever it appears. The unit
 is a (matrix, RHS) **pair**: $i$ a matrix, $q$ one of its RHS, $n_i$ its planned RHS count.
 
@@ -349,11 +350,9 @@ matrix and `breakeven_matrix_online_amortized_s` is `matrix_online_amortized_s` 
 both methods. `standalone`, `allocated`, `total` (as a cost), `training` (as a cost stage) and `time` as a
 figure-stem word naming a stage are not cost names.
 
-Where the numbers come from: `generation` from the dataset manifest (`HISTORICAL`), `fit` measured
-live for a POD basis fitted inside the comparison (`MEASURED`, the median of warm repeats of the basis computation alone) or from the wall time of the MLflow
-run a checkpoint was resolved from (`HISTORICAL`), `setup` and `solve` from live events
-(`MEASURED`); `offline` is `OfflineStages.combined()` and `full` is `full_cost_seconds`, derived and
-never stored.
+Where the numbers come from: `generation` and a network's `fit` are `HISTORICAL`, a POD basis's `fit`,
+`setup` and `solve` are `MEASURED` (`measurement-protocol.md`); `offline` is `OfflineStages.combined()`
+and `full` is `full_cost_seconds`, derived and never stored.
 
 A stage that does not apply to a method (a classical method has neither offline stage) is
 `NotApplicable` and adds nothing. A stage that applies but has no recorded number is `Unavailable` and is never read as
@@ -362,25 +361,13 @@ full-cost breakdown figure states that the full cost is unknown. Offline cost is
 cost once per workload, so a full cost names the workload it covers and neither is amortized into the
 other.
 
-The fit is not setup. A POD basis depends on its fit dataset, never on the matrix, so the
-comparison fits it once per method before the method's timed setups
-(`composition/comparison/_method_fit.py`) and measures that fit's wall time and peak memory: only the basis computation is timed, as a discarded warm-up and
-timed repeats on the configured `fit_device`; reading the train fold, forming the energy weight and
-copying them to the device happen before the timer. Each matrix's setup then only forms the transfer and
-coarse matrix from the fitted basis. For a network, fit seconds are the start-to-end wall time of the
-one MLflow run the checkpoint was resolved from: the run dlkit opened around the job's `execute()` (for
-a `search` job the best trial's nested run, never the study run), so they span the whole job lifecycle
-(building the data and model, data loading, epochs, checkpointing), not pure fit time. A run's span
-never includes sibling or parent runs, and the checkpoint is uploaded after the run has ended, so upload
-time is outside it. `OfflineStages.fit_origin()` states where a method's fit happened without a stored
-field, from the fit stage's provenance: `InlineFit` for a `MeasuredFit` (inside the comparison),
-`FitJob` for a `Known` (always `HISTORICAL`) or `Unavailable` one (a training job), `NoFit` when no fit stage applies.
-Two checkpoints trained in one run count that run once. Separating the fit from the rest of a training
-job needs instrumentation in the dlkit fit path and is not done.
-
-Checkpoint and input-data loading, validation, staging, plotting, persistence, and MLflow work are
-excluded from online timing: **online time per pair** is solve time plus that matrix's measured
-setup, so no checkpoint or data-read cost is silently charged to a method.
+The fit is not setup: a POD basis is fitted once per method before its timed setups, and each
+setup only forms the transfer and coarse matrix from it. `OfflineStages.fit_origin()` states where a
+method's fit happened without a stored field, from the fit stage's provenance: `InlineFit` for a
+`MeasuredFit` (inside the comparison), `FitJob` for a `Known` (always `HISTORICAL`) or `Unavailable`
+one (a training job), `NoFit` when no fit stage applies. What each fit and setup timer includes and
+excludes, including the wall-time span of a network's training run, is in `measurement-protocol.md`.
+**Online time per pair** is solve time plus that matrix's measured setup.
 
 The **success rate** is converged attempts divided by planned RHS systems;
 failures remain in the denominator and are never assigned a penalty time. An
@@ -645,36 +632,6 @@ from a validated method data origin and the method's measured fit (`resolve_gene
 generation cost.
 `recorded_seconds` returns the seconds of a `Known` cost and `None` otherwise.
 `MethodWorkload` also requires the resolved method's path-free data evidence; the artifact writer records it with the scientific presentation so a future reuse decision can compare provenance, not rendered text.
-
-## Measurement protocol and timing-repeat agreement
-
-Every timed region, each matrix's setup and each pair's solve, runs per the case's
-`TimingRepeatPolicy`: by default one warm-up execution, discarded with its time and peak memory,
-then three timed repetitions whose median is the event's time. The warm-up absorbs first-call costs
-the once-per-process `warm_up_device` misses (kernels at the real operands' sizes and sparsity, and the
-spectral-radius estimate; the dense QR, Cholesky, SVD, `eigh` and LU kernels are already paid). Every setup
-execution, warm-up included, runs with torchalg's memos cleared (`fresh_memos`), so each repetition
-pays the per-matrix memoized work (the Jacobi omega estimate) a real setup pays; `setup_s` and
-`samples_s` are that fresh timing. The same build is timed first with the memos left warm (its warm-up is at least one execution) and
-stored on the completed setup as `SetupCompleted.memo_warm_s` and `memo_warm_samples_s`
-(`setup_events.memo_warm_setup_s`, `memo_warm_samples_s`; both null exactly when `setup_status` is
-`failed`; a completed setup has at least one warm sample); `setup_s - memo_warm_s` is the memoized work.
-No metric or figure reads them yet. The median follows Hoefler & Belli (SC'15), since run times are
-right-skewed and the median is robust to that. Every repetition is stored (`samples_s`), so the
-two-level bootstrap can redraw them. A randomized setup (aSA, BAMG) is built with a seed derived
-per matrix from its configured seed, its matrix set and its matrix id (`composition/comparison/_preconditioner_setup.py::setup_config_for_matrix`):
-the warm-up and every repetition of one matrix use the same seed, and different matrices draw
-different candidates, so seed variability enters the matrix-level interval.
-
-`shared/device.py::repeat_timed_outcome` returns a `RepeatAgreement` with the timing: `SingleRun`
-(one timed execution), `Unchecked` (several, but no fingerprint to compare, or one of `None` for a result with nothing a repeat could differ in), `Agreed`, or
-`Diverged(first, other)` (a repeat's fingerprint differed from the first, so its samples are not
-comparable; the first divergence is logged once). `SolveAttempt.repeats` stores it for every solve,
-fingerprinted by the iteration count; a solve that raised is `Unchecked`, a non-finite iterate
-keeps the agreement of its completed repeats. `MatrixSetupEvent.repeats` stores it for every setup,
-fingerprinted by the built preconditioner's class and realized facts (`setup_fingerprint`: level
-count and coarse dimension of a hierarchy); a setup with no realized facts, or that raised, is
-`Unchecked`.
 
 ## Split records
 

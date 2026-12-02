@@ -487,14 +487,10 @@ def warm_up_device(device: torch.device) -> None:
     preconditioners and CG use (dense matmul and triangular solve, CSR matvec, and
     the dot/axpy loop of CG) on a small SPD system, plus the dense factorizations a POD
     fit and a coarse solve use (QR, Cholesky, SVD, symmetric eigendecomposition, LU), so the
-    first measured fit or setup does not absorb their library initialization. It does not
-    pre-pay first use of an iterative spectral-radius estimate; such costs fall in whichever
-    timed region first needs them, and the device cache is
-    released after each matrix and each preconditioner, never between repeats.
+    first measured fit or setup does not absorb their library initialization.
 
-    This is a per-*process* warm-up. It is deliberately not the per-run
-    `TimingRepeatPolicy.warmup`, which repeats a whole timed build or solve for
-    every (system, preconditioner) just to absorb costs that occur once.
+    This is a per-*process* warm-up, distinct from the per-run `TimingRepeatPolicy.warmup`;
+    what each leaves to the other is in `domain/solver/measurement-protocol.md`.
 
     Args:
         device: Device to warm: the solver device, and the fit device when it differs.

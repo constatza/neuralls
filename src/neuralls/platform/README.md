@@ -377,7 +377,7 @@ the persistence source of truth; the removed scaling-law TOML is not emitted.
 
 **Full-cost breakdown.** Offline cost is a property of the method artifact, so the figure reads it from each method's stored `summary.toml` (`StoredMethod.offline`, passed to `figure_summaries`, which the offline break-even reads too) and the online segments from the report group's workload summaries; at a sub-workload level the full offline cost stands beside only that level's online seconds, which is the cost of serving that workload from a fresh artifact. The figure is stacked vertical bars where colour encodes the stage, not the method: one fixed Okabe-Ito colour per stage (`cost_breakdown_plot.segment_color`; dataset generation, offline fit, matrix setup charged to each pair, solves), no hatches, and the method is the rotated x tick label; one legend of stages (`stacked_segments.segment_key` with the stage colour) sits inside the axes. The text above each bar is the full cost (or "full cost unknown: ...") and, on a second line, the fit origin from `OfflineStages.fit_origin()`: "fit job" (a historical or unavailable fit stage: the wall time of the MLflow run that produced the checkpoint), "fit in comparison, measured" (a POD basis fitted once inside the comparison before the timed setups; its measured seconds are the offline fit segment) or nothing (no fit at all). The table states the same in its `fit_origin` column (`none`, `inline`, `job`). Fit seconds are the measured POD fit or the wall time of the whole training job; `tracking/run_duration.py::run_wall_seconds_from_run` reads a record already fetched during method preparation, so cost attribution does not fetch the same run again (see `domain/solver/README.md`, "Cost vocabulary").
 
-**Memory scope.** Peak memory is an operation- or method-lifetime reading, never a comparison across platforms. On CUDA it is PyTorch's allocator peak (`torch.cuda.max_memory_allocated` after `reset_peak_memory_stats`) for the timed operation; it excludes the CUDA context, library workspaces and non-PyTorch allocations, so it is not total device memory. On CPU it is a process RSS high-water mark (`ru_maxrss`, `peak_wset` on Windows) read as a delta: the process has no reset, so it is a lower bound when an earlier workload set a higher peak (an event's CPU peak is the larger of its warm-up's and first timed execution's, since the warm-up raises the mark first), and a CPU peak must not be compared across methods. `shared/device.py` holds both readings.
+**Memory scope.** Peak memory is an operation- or method-lifetime reading, never a comparison across platforms; what each reading means on CUDA and on the CPU is in `domain/solver/measurement-protocol.md`, "Memory". `shared/device.py` holds both readings.
 
 **Run names.** `tracking/run_names.py::render_run_name` is the only place a typed
 `RunName` (`domain/presentation/run_names.py`) becomes text: plain Unicode under the case's
@@ -416,9 +416,9 @@ already-active method child. The artifact set is defined once by
 `required_artifacts` tag all derive from it:
 
 - `setup_events.parquet` (`setup_s` and `samples_s` are the fresh-memo timing; `memo_warm_setup_s`
-  and `memo_warm_samples_s` are the median and samples of the same build timed with torchalg's memos
-  kept warm, so `setup_s - memo_warm_setup_s` is the memoized work; both null exactly for failed
-  setups, and a completed setup has at least one warm sample), `solve_attempts.parquet`, and `convergence.parquet` (one row per
+  and `memo_warm_samples_s` the warm-memo timing of the same build, both null exactly for failed
+  setups, and a completed setup has at least one warm sample; see
+  `domain/solver/measurement-protocol.md`), `solve_attempts.parquet`, and `convergence.parquet` (one row per
   method, system and iteration with the relative residual and the nullable relative energy
   error). `solve_attempts.parquet` also carries the extra residual measurements as flat
   `residual_status` (`measured`/`unmeasured`), `rhs_norm`, `true_residual_rel` and

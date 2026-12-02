@@ -176,8 +176,8 @@ class _MethodRun:
         fit: What the method fitted once before its timed setups; a failed fit fails every
             matrix's setup with its error.
         params: Solver and timing parameters.
-        device: The neural-model device: checkpoints load, POD bases are fitted and workload
-            memory is observed there, and a neural method's operands live there too
+        device: The neural-model device: checkpoints load and workload memory is observed
+            there, and a neural method's operands live there too
             (`_operand_device`). Every other method's operands stay on the CPU, so torchalg's
             placement in `solve_system` picks the device its solves run on.
         offline_cost: One-off generation and fit cost attached to every result.

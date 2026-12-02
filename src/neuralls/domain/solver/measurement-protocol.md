@@ -1,0 +1,256 @@
+# Measurement protocol
+
+How the comparison measures cost: which regions are timed, what is warmed before them, what stays
+outside them, which device runs what, how repeats reduce to one number, and how failures and memory
+are recorded. The names of the quantities are in the cost vocabulary of `README.md` (this directory);
+the stored columns and tables are in `platform/README.md`. This document owns the procedure.
+
+A comparison measures four regions, each a closed unit: the **per-process warm-up**, a method's
+**offline fit** (a POD basis, fitted once inside the comparison), a method's **setup** for one matrix,
+and one **solve** of one right-hand side (RHS). Everything else is outside every timer (see "What
+no timer includes").
+
+## Timing policy
+
+Every timed region except the process warm-up runs under the case's `TimingRepeatPolicy`
+(`shared/timing.py`, set in `[comparison_baseline] timing`): `warmup` discarded executions, then
+`repeats` timed ones, reduced by `statistic`. The default is one warm-up and three repeats reduced
+by the median.
+
+- The warm-up absorbs first-call costs that the process warm-up cannot pre-pay: kernels at the real
+  operands' sizes and sparsity, lazy imports, allocator growth, cold caches. Its time is dropped.
+  Its peak memory is used only where the device has no scoped peak (see "Memory").
+- The median follows Hoefler and Belli (SC'15, "Scientific benchmarking of parallel computing
+  systems"): run times are right-skewed by interference, and the median is robust to that where the
+  mean is not. Three samples are the smallest count with a median that is not an extreme.
+  `TimingStatistic` also offers `mean` and `min`.
+- Every repeat's wall time is stored next to the reduced number (`samples_s`), so the spread stays
+  visible and the two-level bootstrap redraws the repeats with the same reduction.
+- The effort is capped (`MAX_TIMING_REPEATS`) because every execution repeats the whole region for
+  every (matrix, method) and every pair. A case that needs cheap runs sets `repeats = 1` and
+  `warmup = 0`.
+- Each execution is bracketed by a device synchronization before the clock starts and before it
+  stops (`shared/device.py::track_resource_usage`). CUDA launches are asynchronous, so without it
+  the clock would read launch overhead instead of device work.
+- The policy and `fit_device` are measurement settings. Neither is part of any method's identity, so
+  changing them does not make a stored method run stale.
+
+### Repeat agreement
+
+A region may pass `repeat_timed_outcome` a fingerprint, a small integer summarizing what each
+execution produced. Repeats whose fingerprints differ from the first timed execution's make the
+event `Diverged`: its samples measured different work and are not comparable. The first divergence
+is logged once. The stored agreement is one of:
+
+- `SingleRun`: one timed execution, nothing to compare.
+- `Unchecked`: several executions but nothing to compare, either because the region has no
+  fingerprint or because its fingerprint is `None` (a result with nothing a repeat could differ in).
+  A region raising before the comparison is also `Unchecked`.
+- `Agreed`: every repeat reproduced the first fingerprint.
+- `Diverged(first, other)`.
+
+The fingerprints are, per region: the hash of the basis bytes for a fit; the CRC-32 of the built
+preconditioner's class and realized facts for a setup (`setup_fingerprint`: level count and
+coarse dimension of a hierarchy; `None` for Identity, Jacobi, ILU, IC(0), neural and POD-coarsened
+AMG, which therefore store `Unchecked`); the iteration count for a solve.
+
+## Per-process warm-up
+
+`shared/device.py::warm_up_device` runs once per process and device, before the first method. It
+runs a throwaway 64-row SPD system through the kernels every timed region reaches: dense matmul,
+triangular solve, CSR matvec, the dot and axpy loop of CG (five iterations), and the dense
+factorizations a POD fit and coarse solve use (QR, Cholesky, SVD, symmetric `eigh`, LU). Without
+it, whichever method runs first would absorb the CUDA context, cuBLAS and cuSPARSE handle creation
+and kernel loading, and the comparison would depend on method order.
+
+It warms the solver device (`resolve_device()`: CUDA when visible, else CPU) and, when it
+differs, the fit device. It does not warm an iterative spectral-radius estimate, kernels at the real
+operands' sizes and sparsity, or a CPU solve on a machine whose solver device is CUDA; the per-run
+warm-up above absorbs those.
+
+## Offline fit (POD inside the comparison)
+
+A POD basis depends on its fit dataset, never on the matrix, so `composition/comparison/_method_fit.py`
+fits it once per method, before the method's timed setups and before the workload memory observer
+starts. No setup pays for it. Every other method has nothing to fit here: neural POD's snapshots
+come from its checkpoint's predictions, so it fits inside its setup.
+
+**Outside the timer.** The train-fold rows of the fit dataset's pinned split are read (only train
+rows, so no held-out system shapes the basis it is solved with; `n_snapshots` cuts the row count),
+cast to float64, the energy weight is formed (the train-fold mean matrix as torch CSR) and both
+are copied to the fit device. Float64 because the SVD of nearly dependent snapshots loses accuracy
+in float32. A dataset that cannot be read is a broken input and stops the comparison.
+
+**Fit device.** `[comparison_baseline] fit_device` is `cpu` (default) or `cuda`. CPU is the default
+because the fit is float64 linear algebra and consumer GPUs have weak fp64 throughput. It is
+independent of the solver and checkpoint device. It is resolved once per batch, before any method
+runs (`assignments/comparison_execute.py::batch_fit_device`): a batch with no POD-fitting method
+takes the solver device, so a CUDA fit device that is not visible never blocks it; POD-fitting
+methods that disagree on the device are an error; CUDA requested but not visible raises
+`FitDeviceUnavailable`, never falling back to the CPU.
+
+**Timed region.** Only `compute_pod_basis` runs under the timer, with the policy's discarded
+warm-up, repeats and statistic, on the fit device, fingerprinted by the basis bytes. The fit is
+deterministic on one device, so a `Diverged` fit signals a nondeterministic kernel; it is logged
+and not stored. The captured-energy check that warns below 95% of the snapshot energy runs after
+timing.
+
+**Caught failures.** `ValueError` and `torch.linalg.LinAlgError` (a rank the snapshots cannot
+reach, a weight that is not positive definite) and out-of-memory errors (CUDA's `OutOfMemoryError`,
+or torch's plain `RuntimeError` for a failed CPU allocation, told apart by its allocator message in
+`is_out_of_memory`) make the fit a failure of the method: every matrix then records that error as
+its setup failure and nothing is built. Any other exception is a bug and propagates. A failure in
+a timed run keeps the cost measured up to the failing execution. Running out of memory while
+copying the inputs happens before any timed run, so the fit has no sample and costs `Unavailable`
+(never zero). The device cache is released after the fit's tensors are dropped.
+
+**What is stored.** The fit stage of the method's `[offline.fit]` is a `MeasuredFit`: the reduced
+seconds, the peak memory of the fit, provenance `MEASURED`, every repeat's seconds and the fit
+device. The samples and device are required to read it back.
+
+**Historical fit of a network.** A neural checkpoint is fitted by its training job, outside the
+comparison, so its fit cost is `HISTORICAL`: the start-to-end wall time of the one MLflow run the
+checkpoint was resolved from (the run dlkit opened around the job's `execute()`; for a `search`
+job the best trial's nested run, never the study run). It spans the whole job (building data and
+model, data loading, epochs, checkpointing), not pure fit time. It never includes sibling or
+parent runs, and the checkpoint is uploaded after the run ended, so upload time is outside it. Two
+checkpoints trained in one run count that run once. An explicit checkpoint path has unavailable
+cost. Separating the fit from the rest of a training job would need instrumentation in the dlkit
+fit path and is not done. The record is fetched once during method preparation, outside every
+timer, and the report reads the stored number back without querying MLflow.
+
+**Generation.** The dataset generation time comes from the dataset manifest (`HISTORICAL`). A
+method is charged only the share of the dataset's rows in the folds its fit read: the train fold
+for a POD fit, the train and validation folds for a network (validation selects its checkpoint).
+No fit reads the test fold, so a recorded generation is never charged whole. A dataset without a
+pinned split, or with an empty train fold, leaves generation `Unavailable`. The stored stage keeps
+the whole dataset's seconds, the share and the folds.
+
+## Setup, per (method, matrix)
+
+Each method is built once per matrix and that build serves the matrix's sibling RHS systems. No
+prepared object, hierarchy or factorization crosses a matrix boundary, so every (method, matrix)
+has its own measured setup event whatever the method's role in torchalg.
+
+**Outside the timer.** Checkpoints are loaded once per method by a method-owned
+`CheckpointStore`, and preloaded (`PreconditionerService.preload`) before the matrix's timed
+region; builds borrow the loaded predictors and never release them, so a discarded repeat cannot
+unload a model that the kept build uses. The matrix's host-to-device copy, the neural methods'
+dense conversion, and the staging of extra inputs (parameter arrays) are untimed. Inside the
+timer: constructing the preconditioner, its `setup()` (hierarchy construction, the POD transfer
+and coarse matrix from the fitted basis, neural-POD fitting), the schedule wrapper and the binding
+of extra inputs. A preload failure is the matrix's setup failure with no timing.
+
+**Device.** The timer is synchronized on the matrix's device. A neural method's matrix and RHS stay
+on the model device, since the predictor takes the matrix as input on every apply and a CPU copy
+would be copied to the model each time. Every other method's operands stay on the CPU, where
+torchalg's placement decides the solve device (see "Solve").
+
+**Two timings of one build.**
+
+1. *Warm-memo timing, first.* The build runs without clearing torchalg's memos. Its warm-up is at
+   least one execution whatever `timing.warmup` says (`MIN_WARM_MEMO_WARMUP`), because with none
+   the first sample would pay the memo miss and the median would no longer be the memo-free time.
+   Its reduced time and samples are stored as `memo_warm_setup_s` and `memo_warm_samples_s`. Its
+   agreement is not stored (a `Diverged` one is still logged). The built object is deleted, its
+   peak memory goes to the workload observer, and the device cache is released, so two builds are
+   never resident at once. A failure here is the matrix's setup failure with the measured timing,
+   and no fresh timing follows.
+2. *Fresh-memo timing.* Every execution, warm-up included, runs inside torchalg's `fresh_memos()`
+   (`comparison_run.py::_build_with_fresh_memos`), which clears all memos on entry, so the timing
+   does not depend on the order of the two. This is the stored `setup_s`, `samples_s` and
+   agreement, and the first timed build of this timing is the object that serves the solves.
+
+`setup_s - memo_warm_setup_s` is the memoized work. Fresh memos are the reported number because a
+real deployment pays that work once per matrix, while the benchmark repeats one matrix's single real
+setup several times on the same matrix object; the memos are keyed on that object, so without
+clearing only the warm-up would pay for them and the median would hide a cost a real setup pays.
+Nothing else in the fairness rule is shared across methods or matrices: the memos are keyed on
+level matrices only, never on the fitted POD basis (which stays outside setups, fitted once per
+method) nor on any other method's objects, and the caches of randomized methods (aSA, BAMG) live
+inside one setup and die with it. No metric or figure reads the warm-memo timing yet.
+
+**Per-matrix seeds.** A randomized setup (aSA, BAMG) is built from a seed derived from its
+configured seed, the matrix set and the matrix id (`_preconditioner_setup.py::setup_config_for_matrix`,
+stream `SETUP_SEED_STREAM`, apart from the RHS seeds). The matrix set enters as the CRC-32 of its
+id, a value stable across processes, because matrix ids repeat across matrix sets. The warm-up and
+all repeats of one matrix, in both timings, share one seed, so their fingerprints agree; different
+matrices draw different candidates, which puts the seed's variability into the matrix-level
+interval at no extra cost. The method's identity, slug and facts keep the configured seed, and
+figure cards state the derivation.
+
+## Solve, per (method, system)
+
+`domain/solver/comparison.py::solve_system` times one PCG or flexible-CG solve of one RHS with the
+matrix's single built preconditioner, from a zero initial guess, under the policy.
+
+- **Device.** The solve runs where torchalg's cost-based placement puts it (`choose_device`): an
+  accelerator-resident matrix stays where it is, a CPU matrix goes where the cost model says,
+  because a GPU kernel's launch and synchronization latency loses to the CPU on small problems and
+  on sequential triangular sweeps. `resolve_device()` therefore does not decide it. The matrix,
+  RHS, initial guess, reference solution and a module preconditioner are moved there once before
+  the timer, so no repeat pays a host-to-device copy, and every vector compared afterwards
+  (`x` against `x*`, the true residual) shares the device.
+- **Repeats.** The warm-up and the repeats each run the whole solve. The fingerprint is the
+  iteration count. A solve that raised is `Unchecked`; a non-finite iterate keeps the agreement of
+  its completed repeats. A failed solve keeps its measured time.
+- **Excluded.** The reference solution (a factorization per matrix and a solve per RHS, to a
+  residual target tied to `rtol`), the true-residual evaluation, the exact-error and energy-error
+  metrics and all other diagnostics run outside the timer. The device cache is released after every
+  solve.
+
+## Memory
+
+Peak memory is a reading of one operation or one method's lifetime. It is never a comparison across
+platforms or, on the CPU, across methods.
+
+- **CUDA.** PyTorch's allocator peak, scoped to the timed execution (`reset_peak_memory_stats` at
+  its start). It excludes the CUDA context, library workspaces and non-PyTorch allocations, so it
+  is not total device memory.
+- **CPU.** The process's resident-set high-water mark (`ru_maxrss`; `peak_wset` on Windows) read as
+  a delta across the execution. It has no reset, so the delta is a lower bound whenever an earlier
+  workload already set a higher process peak.
+- **The warm-up's role.** An event's peak comes from `event_peak_memory`: on CUDA the first timed
+  execution's peak; elsewhere the larger of the warm-up's and the first timed execution's, because
+  the warm-up (the identical computation) raises the high-water mark first and leaves the timed
+  delta at about 0.
+- **Workload observer.** `WorkloadMemoryObserver` is started per method after the fit and combines
+  the peaks of its setups (both timings) and solves, plus the allocator state between operations,
+  without resetting counters around an already-timed operation. Its result is the workload peak
+  memory of the method's summary. On the CPU it additionally takes the process delta over the
+  method's lifetime.
+- A solve or setup with no peak reading stores an explicitly unknown peak, never a zero.
+
+## What no timer includes
+
+Checkpoint loading and preloading, dataset and matrix reads, device copies of the matrix and RHS,
+extra-input staging, reference solutions, residual and error diagnostics, validation, system
+scaling, figure staging and plotting, persistence and MLflow calls are outside every online timer.
+`tests/architecture/test_timed_regions_do_no_io.py` enforces that no persistence or tracking call
+appears in a timed region's arguments. So no checkpoint or data-read cost is silently charged to a
+method, and **online time per pair** is exactly that matrix's measured setup plus the pair's solve.
+The offline fit is measured separately and is charged to no setup.
+
+## Failures
+
+A recoverable setup failure (including a failed fit, a preload failure and an exception in either
+setup timing) stores one failed setup event with the timing and peak measured up to the failure and
+records a breakdown result for every RHS of the matrix; no solve runs. A solve that does not
+converge or raises is a failed attempt that keeps its time and iterations; reports treat it as
+censored, never averaged as a success, and it stays in the denominator of the success rate.
+Failures are logged as warnings with the method, matrix set, matrix and RHS they belong to.
+
+## Where each number is stored
+
+| Measurement | Stored as |
+|---|---|
+| setup, fresh memos | `setup_events`: `setup_s`, `samples_s`, `peak_memory_bytes` with `memory_status`, `repeat_status` |
+| setup, warm memos | `setup_events`: `memo_warm_setup_s`, `memo_warm_samples_s` |
+| solve | `solve_attempts`: `solve_s`, `samples_s`, `peak_memory_bytes` with `memory_status`, `repeat_status` |
+| offline fit and generation | the `[offline.fit]` and `[offline.generation]` tables of `summary.toml`, read and written only by `platform/reporting/offline_cost_codec.py` |
+| workload peak memory | `summary.toml` |
+
+The columns and their types are in `platform/README.md` (method artifacts); the types behind them
+are `SetupCompleted`, `SetupFailed`, `SolveAttempt` and `MeasuredPeakMemory` in
+`domain/solver/models/benchmark_events.py`, `MeasuredFit` and `OfflineStages` in `domain/solver/models/cost.py`, and the
+agreement types in `shared/device.py`.
