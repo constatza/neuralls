@@ -81,12 +81,14 @@ cast to float64, the energy weight is formed (the train-fold mean matrix as torc
 are copied to the fit device. Float64 because the SVD of nearly dependent snapshots loses accuracy
 in float32. A dataset that cannot be read is a broken input and stops the comparison.
 
-**Fit device.** `[comparison_baseline] fit_device` is `cpu` (default) or `cuda`. CPU is the default
-because the fit is float64 linear algebra and consumer GPUs have weak fp64 throughput. It is
+**Fit device.** `[comparison_baseline] fit_device` is `auto` (default: CUDA when visible, else CPU),
+`cpu` or `cuda`. Measured on an RTX 4090 (synthetic n=2940, N=1010, c=100) the Euclidean fit takes
+51 ms on CUDA vs 140 ms on CPU and the energy fit 0.72 vs 0.82 s; the device actually used is stored
+in `[offline.fit]`. It is
 independent of the solver and checkpoint device. It is resolved once per batch, before any method
 runs (`assignments/comparison_execute.py::batch_fit_device`): a batch with no POD-fitting method
 takes the solver device, so a CUDA fit device that is not visible never blocks it; POD-fitting
-methods that disagree on the device are an error; CUDA requested but not visible raises
+methods that disagree on the device are an error; an explicit `cuda` that is not visible raises
 `FitDeviceUnavailable`, never falling back to the CPU.
 
 **Timed region.** Only `compute_pod_basis` runs under the timer, with the policy's discarded
