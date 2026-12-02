@@ -36,6 +36,7 @@ from neuralls.domain.solver.models.config import SolverParams
 from neuralls.domain.solver.models.cost import (
     FitFolds,
     Known,
+    MeasuredFit,
     OfflineStages,
     StageCost,
     TrainShare,
@@ -135,8 +136,8 @@ def test_a_pod_method_is_fitted_once_and_its_measured_fit_is_its_offline_fit(
 
     assert pod_fit_data.dense_reads == [POD_FIT_DIR]
     assert [type(event.outcome) for event in workload.setup_events] == [SetupCompleted] * 2
-    assert isinstance(workload.offline_cost.fit, Known)
-    assert workload.offline_cost.fit.provenance is CostProvenance.MEASURED
+    assert isinstance(workload.offline_cost.fit, MeasuredFit)
+    assert workload.offline_cost.fit.cost.provenance is CostProvenance.MEASURED
     assert workload.offline_cost.fit_origin() == InlineFitOrigin()
 
 
@@ -159,7 +160,7 @@ def test_a_failed_pod_fit_is_a_setup_failure_on_every_matrix(
     assert pod_fit_data.dense_reads == [POD_FIT_DIR]
     assert [type(event.outcome) for event in workload.setup_events] == [SetupFailed] * 2
     assert workload.solve_attempts == ()
-    assert isinstance(workload.offline_cost.fit, Known)
+    assert isinstance(workload.offline_cost.fit, MeasuredFit)
 
 
 @pytest.fixture

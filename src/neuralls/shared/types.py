@@ -184,6 +184,17 @@ class ComparisonRhsSourceKind(StrEnum):
     DATASET = "dataset"
 
 
+class FitDevice(StrEnum):
+    """Device a POD basis is fitted and timed on.
+
+    The fit is torch-only float64 linear algebra, so it defaults to the CPU: consumer GPUs
+    have weak fp64 throughput. It is independent of the solver and checkpoint devices.
+    """
+
+    CPU = "cpu"
+    CUDA = "cuda"
+
+
 class CostProvenance(StrEnum):
     """Where a recorded stage cost's wall-clock number actually came from.
 

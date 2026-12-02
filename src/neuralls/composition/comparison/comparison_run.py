@@ -501,7 +501,11 @@ def execute_method_workload(
         )
     # Fitted before the workload observer starts: the fit is offline, not part of the workload.
     method_fit = fit_method(
-        method.config, fit_data=FS_FIT_DATA, splits=FS_SPLIT_STORE, device=device
+        method.config,
+        fit_data=FS_FIT_DATA,
+        splits=FS_SPLIT_STORE,
+        fit_device=params.fit_device,
+        policy=params.timing,
     )
     observer = WorkloadMemoryObserver.start(device)
     planned_list: list[SystemTag] = []

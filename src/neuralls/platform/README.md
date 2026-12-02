@@ -440,7 +440,7 @@ already-active method child. The artifact set is defined once by
   `workload_online_amortized_s` of the cost vocabulary in `domain/solver/README.md`, memory, and the
   method's `[offline.generation]` and `[offline.fit]` stage tables, each a `status` of `not_applicable`, `known` (with `seconds`,
   `provenance` and, when recorded, `peak_bytes`) or `unavailable` (with a `reason` and no
-  number); a known generation stores the whole generation's `dataset_seconds`, the `train_share`
+  number); a measured fit also stores `samples_seconds` (every timed repeat) and `device`, both required to read it back; a known generation stores the whole generation's `dataset_seconds`, the `train_share`
   of them charged and the `fit_folds` (`train` or `train_and_validation`) that share covers, in
   place of `seconds`; `offline_cost_codec.py` is the one reader
   and writer, so a missing block or a known generation without its folds is an error and an

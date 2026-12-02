@@ -143,6 +143,7 @@ def bind_comparison_config(
         "stopping_criterion": baseline.stopping_criterion,
         "m_max": baseline.m_max,
         "timing": baseline.timing,
+        "fit_device": baseline.fit_device,
     }
     if params_override:
         base_params.update(params_override)

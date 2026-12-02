@@ -33,7 +33,12 @@ from neuralls.shared.digest import Cosmetic, InputData
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling, SystemScaling
 from neuralls.shared.timing import TimingRepeatPolicy
-from neuralls.shared.types import ComparisonRhsSourceKind, PreconditionerName, RowKind
+from neuralls.shared.types import (
+    ComparisonRhsSourceKind,
+    FitDevice,
+    PreconditionerName,
+    RowKind,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +62,7 @@ class _SolverParamsModel(BaseModel):
     m_max: int = Field(default=DEFAULT_M_MAX, ge=-1)
     reference_precision_margin: float = Field(default=REFERENCE_PRECISION_MARGIN, gt=0.0, lt=1.0)
     timing: TimingRepeatPolicy = Field(default_factory=TimingRepeatPolicy)
+    fit_device: FitDevice = FitDevice.CPU
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 

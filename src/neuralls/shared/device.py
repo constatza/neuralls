@@ -7,11 +7,13 @@ import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from typing import assert_never
 
 import torch
 from loguru import logger
 
 from neuralls.shared.timing import TimingRepeatPolicy
+from neuralls.shared.types import FitDevice
 
 if sys.platform == "win32":
     import psutil
@@ -385,12 +387,27 @@ def _initial_agreement(policy: TimingRepeatPolicy, *, has_reference: bool) -> Re
 def resolve_device() -> torch.device:
     """CUDA when a GPU is visible, else CPU: the device neural models run on.
 
-    Checkpoints load, models train and infer, POD bases are fitted and comparison workload
-    memory is observed on it. Linear solves never use it: a solve's device is torchalg's
+    Checkpoints load, models train and infer and comparison workload memory is observed on
+    it; a POD basis is fitted on the configured `FitDevice`, see `fit_torch_device`. Linear solves never use it: a solve's device is torchalg's
     cost-based ``choose_device``, since a GPU kernel's fixed launch and sync latency loses to
     the CPU on small problems and on sequential triangular sweeps.
     """
     return torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
+
+
+def fit_torch_device(fit_device: FitDevice) -> torch.device:
+    """The torch device for ``fit_device``; raises when CUDA is requested but not visible."""
+    match fit_device:
+        case FitDevice.CPU:
+            return torch.device("cpu")
+        case FitDevice.CUDA:
+            if not torch.cuda.is_available():
+                raise RuntimeError(
+                    "fit_device = 'cuda' is configured but no CUDA device is visible"
+                )
+            return torch.device("cuda")
+        case unreachable:
+            assert_never(unreachable)
 
 
 def release_device_memory() -> None:
@@ -435,9 +452,9 @@ def warm_up_device(device: torch.device) -> None:
     configuration order. This runs a tiny throwaway workload covering the ops the
     preconditioners and CG use (dense matmul and triangular solve, CSR matvec, and
     the dot/axpy loop of CG) on a small SPD system, plus the dense factorizations a POD
-    fit and a coarse solve use (QR, Cholesky, SVD, LU), so the first measured fit or
+    fit and a coarse solve use (QR, Cholesky, SVD, symmetric eigendecomposition, LU), so the first measured fit or
     setup does not absorb their library initialization. It does not pre-pay first use of
-    eigensolvers or an iterative spectral-radius estimate; such costs fall in whichever
+    an iterative spectral-radius estimate; such costs fall in whichever
     timed region first needs them, and the device cache is
     released after each matrix and each preconditioner, never between repeats.
 
@@ -459,6 +476,7 @@ def warm_up_device(device: torch.device) -> None:
     torch.linalg.qr(matrix)
     torch.linalg.cholesky(matrix)
     torch.linalg.svd(matrix, full_matrices=False)
+    torch.linalg.eigh(matrix)
     torch.linalg.lu_factor(matrix)
     x = torch.zeros_like(rhs)
     residual = rhs.clone()

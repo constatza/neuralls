@@ -26,6 +26,7 @@ from neuralls.shared.constants import DEFAULT_ATOL, DEFAULT_M_MAX, DEFAULT_RTOL
 from neuralls.shared.scientific_description.models import ValidatedLabel
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling, SystemScaling
 from neuralls.shared.timing import TimingRepeatPolicy
+from neuralls.shared.types import FitDevice
 
 
 class MlflowTopologyConfig(BaseModel):
@@ -221,6 +222,9 @@ class ComparisonBaseline(BaseModel):
             warm-up and the median of three timed runs (``TimingRepeatPolicy``);
             a case that needs cheap runs sets ``repeats = 1`` and ``warmup = 0``.
             Capped by ``MAX_TIMING_REPEATS``.
+        fit_device: Device a POD basis is fitted and timed on (``cpu`` or ``cuda``);
+            defaults to ``cpu``, where float64 linear algebra is fastest on consumer
+            hardware. ``cuda`` fails at fit time when no GPU is visible.
     """
 
     rtol: float = Field(default=DEFAULT_RTOL, gt=0.0)
@@ -235,6 +239,7 @@ class ComparisonBaseline(BaseModel):
     presentation: ScientificLabelsConfig = Field(default_factory=ScientificLabelsConfig)
     figure_style: FigureStyleConfig = Field(default_factory=FigureStyleConfig)
     timing: TimingRepeatPolicy = Field(default_factory=TimingRepeatPolicy)
+    fit_device: FitDevice = FitDevice.CPU
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 

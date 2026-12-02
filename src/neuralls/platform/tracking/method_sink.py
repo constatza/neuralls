@@ -123,7 +123,7 @@ class MLflowBenchmarkMethodSink:
         offline = workload.offline_cost
         for key, stage in zip(
             OFFLINE_COST_KEYS,
-            (offline.charged_generation(), offline.fit, offline.combined()),
+            (offline.charged_generation(), offline.fit_stage(), offline.combined()),
             strict=True,
         ):
             seconds = recorded_seconds(stage)

@@ -17,9 +17,11 @@ from neuralls.domain.solver.models.cost import (
     FitFolds,
     FitJob,
     FitOrigin,
+    FitStage,
     GenerationCost,
     InlineFit,
     Known,
+    MeasuredFit,
     NoFit,
     NotApplicable,
     OfflineStages,
@@ -28,9 +30,9 @@ from neuralls.domain.solver.models.cost import (
     TrainShareOfGeneration,
     Unavailable,
 )
-from neuralls.shared.types import CostProvenance
+from neuralls.shared.types import CostProvenance, FitDevice
 
-type StagePayload = dict[str, str | int | float]
+type StagePayload = dict[str, str | int | float | list[float]]
 type OfflinePayload = dict[str, StagePayload]
 
 
@@ -80,7 +82,7 @@ def encode_offline_cost(offline: OfflineStages) -> OfflinePayload:
     """The ``[offline]`` tables of ``summary.toml`` for ``offline``."""
     return {
         "generation": _encode_generation(offline.generation),
-        "fit": _encode_stage(offline.fit),
+        "fit": _encode_fit(offline.fit),
     }
 
 
@@ -90,7 +92,7 @@ def decode_offline_cost(payload: object) -> OfflineStages:
         raise TypeError("the summary has no offline cost block")
     return OfflineStages(
         generation=_decode_generation(payload.get("generation")),
-        fit=_decode_stage(payload.get("fit"), "fit"),
+        fit=_decode_fit(payload.get("fit")),
     )
 
 
@@ -133,6 +135,16 @@ def _decode_generation(payload: object) -> GenerationCost:
             assert_never(unreachable)
 
 
+def _encode_fit(fit: FitStage) -> StagePayload:
+    match fit:
+        case MeasuredFit(cost=cost, samples_seconds=samples, device=device):
+            return {**_encode_stage(cost), "samples_seconds": list(samples), "device": device.value}
+        case NotApplicable() | Known() | Unavailable():
+            return _encode_stage(fit)
+        case unreachable:
+            assert_never(unreachable)
+
+
 def _encode_stage(cost: StageCost) -> StagePayload:
     status = stage_status(cost)
     match cost:
@@ -151,6 +163,28 @@ def _encode_stage(cost: StageCost) -> StagePayload:
             return {"status": status.value, "reason": reason}
         case unreachable:
             assert_never(unreachable)
+
+
+def _decode_fit(payload: object) -> FitStage:
+    """A measured fit states its samples and device; any other stage reads as `_decode_stage`."""
+    stage = _decode_stage(payload, "fit")
+    match stage:
+        case Known(provenance=CostProvenance.MEASURED) if isinstance(payload, dict):
+            return MeasuredFit(
+                stage,
+                _samples(payload.get("samples_seconds")),
+                FitDevice(payload.get("device")),
+            )
+        case NotApplicable() | Known() | Unavailable():
+            return stage
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _samples(value: object) -> tuple[float, ...]:
+    if not isinstance(value, list) or not value:
+        raise TypeError("offline fit samples_seconds must be a non-empty list")
+    return tuple(_non_negative_seconds(sample, "fit sample") for sample in value)
 
 
 def _decode_stage(payload: object, name: str) -> StageCost:

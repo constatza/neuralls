@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import assert_never
 
-from neuralls.shared.types import CostProvenance
+from neuralls.shared.types import CostProvenance, FitDevice
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +41,23 @@ class Unavailable:
 
 
 type StageCost = NotApplicable | Known | Unavailable
+
+
+@dataclass(frozen=True, slots=True)
+class MeasuredFit:
+    """A fit timed live inside the comparison, with the repeats behind its number.
+
+    ``cost`` is `Known` with `MEASURED` provenance: its seconds are the policy's statistic over
+    ``samples_seconds`` and its memory the event's peak. ``device`` is where the fit ran.
+    """
+
+    cost: Known
+    samples_seconds: tuple[float, ...]
+    device: FitDevice
+
+
+type FitStage = StageCost | MeasuredFit
+"""The offline fit stage: any stage cost, or a live measurement that keeps its samples."""
 
 
 class FitFolds(StrEnum):
@@ -163,7 +180,17 @@ class OfflineStages:
     """
 
     generation: GenerationCost
-    fit: StageCost
+    fit: FitStage
+
+    def fit_stage(self) -> StageCost:
+        """The fit as a plain stage cost: a `MeasuredFit` reads as its `Known` cost."""
+        match self.fit:
+            case MeasuredFit(cost=cost):
+                return cost
+            case NotApplicable() | Known() | Unavailable() as stage:
+                return stage
+            case unreachable:
+                assert_never(unreachable)
 
     def charged_generation(self) -> StageCost:
         """The generation cost charged to the artifact, as a plain stage cost."""
@@ -183,6 +210,8 @@ class OfflineStages:
         to fit.
         """
         match self.fit:
+            case MeasuredFit():
+                return InlineFit()
             case Known(provenance=provenance):
                 return _origin_of_known_fit(provenance)
             case Unavailable():
@@ -200,7 +229,7 @@ class OfflineStages:
         (`MEASURED` only if every one of them was timed live) or `NotApplicable` when neither
         applies. Peak memory takes the maximum because the stages never shared a process.
         """
-        named = (("generation", self.charged_generation()), ("fit", self.fit))
+        named = (("generation", self.charged_generation()), ("fit", self.fit_stage()))
         reasons: list[str] = []
         recorded: list[Known] = []
         for name, stage in named:

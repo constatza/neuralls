@@ -10,6 +10,7 @@ from neuralls.domain.solver.models.cost import (
     NO_OFFLINE_COST,
     FitFolds,
     Known,
+    MeasuredFit,
     NotApplicable,
     OfflineStages,
     TrainShare,
@@ -20,7 +21,7 @@ from neuralls.platform.reporting.offline_cost_codec import (
     decode_offline_cost,
     encode_offline_cost,
 )
-from neuralls.shared.types import CostProvenance
+from neuralls.shared.types import CostProvenance, FitDevice
 
 POD_SHARE = TrainShare(0.9, FitFolds.TRAIN)
 NEURAL_SHARE = TrainShare(0.8, FitFolds.TRAIN_AND_VALIDATION)
@@ -39,6 +40,10 @@ OFFLINE_COSTS = (
     OfflineStages(
         TrainShareOfGeneration(Known(10.0, None, CostProvenance.HISTORICAL), NEURAL_SHARE),
         Known(90.25, None, CostProvenance.HISTORICAL),
+    ),
+    OfflineStages(
+        NotApplicable(),
+        MeasuredFit(Known(0.5, 2048, CostProvenance.MEASURED), (0.4, 0.5, 0.6), FitDevice.CPU),
     ),
 )
 
@@ -167,6 +172,19 @@ def test_a_stage_that_does_not_apply_stores_only_its_status() -> None:
         {
             "generation": {"status": "unavailable"},
             "fit": {"status": "not_applicable"},
+        },
+        {
+            "generation": {"status": "not_applicable"},
+            "fit": {"status": "known", "seconds": 0.5, "provenance": "measured", "device": "cpu"},
+        },
+        {
+            "generation": {"status": "not_applicable"},
+            "fit": {
+                "status": "known",
+                "seconds": 0.5,
+                "provenance": "measured",
+                "samples_seconds": [0.5],
+            },
         },
     ],
 )

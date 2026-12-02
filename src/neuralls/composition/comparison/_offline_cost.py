@@ -26,6 +26,7 @@ from neuralls.composition.comparison.method_data_origin import (
 from neuralls.composition.generation.ports import SplitStore
 from neuralls.domain.solver.models.cost import (
     FitFolds,
+    FitStage,
     GenerationCost,
     Known,
     NotApplicable,
@@ -46,7 +47,7 @@ def resolve_offline_cost(
     *,
     runs: MlflowClient,
     splits: SplitStore,
-    measured_fit: StageCost,
+    measured_fit: FitStage,
     run_costs: Mapping[str, Known | Unavailable] | None = None,
 ) -> OfflineStages:
     """Attribute offline stages to the prepared method's validated dependencies.
@@ -64,9 +65,9 @@ def resolve_fit_cost(
     origin: MethodDataOrigin,
     *,
     runs: MlflowClient,
-    measured_fit: StageCost,
+    measured_fit: FitStage,
     run_costs: Mapping[str, Known | Unavailable] | None = None,
-) -> StageCost:
+) -> FitStage:
     """The fit stage of ``origin``.
 
     None for a method with nothing to fit, ``measured_fit`` for one fitted inside the

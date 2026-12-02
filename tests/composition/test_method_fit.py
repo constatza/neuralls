@@ -18,18 +18,19 @@ from neuralls.composition.comparison._method_fit import (
     NoMethodFit,
     fit_method,
 )
-from neuralls.domain.solver.models.cost import Known
+from neuralls.domain.solver.models.cost import MeasuredFit
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
 )
-from neuralls.shared.types import CostProvenance, InnerProductKind
+from neuralls.shared.timing import TimingRepeatPolicy
+from neuralls.shared.types import CostProvenance, FitDevice, InnerProductKind
 from tests.fakes.fit_data import FakeFitData
 from tests.fakes.split_store import InMemorySplitStore
-from tests.loaders_support import CPU
 
+POLICY = TimingRepeatPolicy(warmup=1, repeats=3)
 FIT_DIR = Path("pod-fit")
 N_DOFS = 4
 DIAGONALS = {0: (4.0, 3.0, 2.0, 1.0), 1: (2.0, 5.0, 1.0, 3.0), 2: (90.0, 90.0, 90.0, 90.0)}
@@ -75,13 +76,18 @@ def test_a_pod_fit_is_orthonormal_in_its_inner_product_and_measured(
     inner_product: InnerProductKind,
     weight: np.ndarray,
 ) -> None:
-    fit = fit_method(_pod(2, inner_product), fit_data=fit_data, splits=splits, device=CPU)
+    fit = fit_method(
+        _pod(2, inner_product),
+        fit_data=fit_data,
+        splits=splits,
+        fit_device=FitDevice.CPU,
+        policy=POLICY,
+    )
 
     assert isinstance(fit, FittedPOD)
     gram = fit.basis.mT @ torch.as_tensor(weight) @ fit.basis
     torch.testing.assert_close(gram, torch.eye(2, dtype=torch.float64))
-    assert isinstance(fit.cost, Known)
-    assert fit.cost.provenance is CostProvenance.MEASURED
+    assert fit.cost.cost.provenance is CostProvenance.MEASURED
 
 
 @pytest.mark.parametrize(("n_snapshots", "rows"), [(-1, 5), (3, 3)], ids=["all", "cut"])
@@ -92,7 +98,11 @@ def test_a_pod_fit_reads_only_the_train_fold_cut_to_its_snapshot_count(
     pod = PODCoarseningConfig(dataset_dir=FIT_DIR, rank=2, n_snapshots=n_snapshots)
 
     fit = fit_method(
-        AMGPreconditionerConfig(coarsening=pod), fit_data=fit_data, splits=splits, device=CPU
+        AMGPreconditionerConfig(coarsening=pod),
+        fit_data=fit_data,
+        splits=splits,
+        fit_device=FitDevice.CPU,
+        policy=POLICY,
     )
 
     assert isinstance(fit, FittedPOD)
@@ -104,12 +114,16 @@ def test_a_rank_above_the_snapshot_dimensions_is_a_measured_fit_failure(
     fit_data: FakeFitData, splits: InMemorySplitStore
 ) -> None:
     fit = fit_method(
-        _pod(N_DOFS + 1, InnerProductKind.EUCLIDEAN), fit_data=fit_data, splits=splits, device=CPU
+        _pod(N_DOFS + 1, InnerProductKind.EUCLIDEAN),
+        fit_data=fit_data,
+        splits=splits,
+        fit_device=FitDevice.CPU,
+        policy=POLICY,
     )
 
     assert isinstance(fit, MethodFitFailed)
     assert isinstance(fit.error, ValueError)
-    assert fit.cost.provenance is CostProvenance.MEASURED
+    assert fit.cost.cost.provenance is CostProvenance.MEASURED
 
 
 @pytest.mark.parametrize(("rank", "warnings"), [(1, 1), (N_DOFS, 0)], ids=["low", "full"])
@@ -122,7 +136,13 @@ def test_a_rank_capturing_little_snapshot_energy_is_warned_about(
 ) -> None:
     messages = captured_log("WARNING")
 
-    fit_method(_pod(rank, InnerProductKind.EUCLIDEAN), fit_data=fit_data, splits=splits, device=CPU)
+    fit_method(
+        _pod(rank, InnerProductKind.EUCLIDEAN),
+        fit_data=fit_data,
+        splits=splits,
+        fit_device=FitDevice.CPU,
+        policy=POLICY,
+    )
 
     assert len(messages) == warnings
 
@@ -132,5 +152,87 @@ def test_a_method_without_a_pod_basis_has_nothing_to_fit(
 ) -> None:
     jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
 
-    assert fit_method(jacobi, fit_data=fit_data, splits=splits, device=CPU) == NoMethodFit()
+    assert (
+        fit_method(
+            jacobi, fit_data=fit_data, splits=splits, fit_device=FitDevice.CPU, policy=POLICY
+        )
+        == NoMethodFit()
+    )
     assert fit_data.dense_reads == []
+
+
+@pytest.mark.parametrize(
+    "fit_device",
+    [
+        FitDevice.CPU,
+        pytest.param(
+            FitDevice.CUDA,
+            marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA"),
+        ),
+    ],
+)
+def test_a_pod_fit_reads_once_and_times_every_repeat_on_its_device(
+    fit_data: FakeFitData, splits: InMemorySplitStore, fit_device: FitDevice
+) -> None:
+    fit = fit_method(
+        _pod(2, InnerProductKind.EUCLIDEAN),
+        fit_data=fit_data,
+        splits=splits,
+        fit_device=fit_device,
+        policy=POLICY,
+    )
+
+    assert isinstance(fit, FittedPOD)
+    assert isinstance(fit.cost, MeasuredFit)
+    assert len(fit.cost.samples_seconds) == POLICY.repeats
+    assert fit.cost.device is fit_device
+    assert fit.basis.device.type == fit_device.value
+    assert len(fit_data.dense_reads) == 1
+
+
+def test_a_cuda_fit_without_cuda_is_refused_not_run_on_the_cpu(
+    fit_data: FakeFitData, splits: InMemorySplitStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+
+    with pytest.raises(RuntimeError):
+        fit_method(
+            _pod(2, InnerProductKind.EUCLIDEAN),
+            fit_data=fit_data,
+            splits=splits,
+            fit_device=FitDevice.CUDA,
+            policy=POLICY,
+        )
+
+
+@pytest.mark.parametrize(
+    ("raised", "becomes_failure"),
+    [(ValueError("rank"), True), (RuntimeError("bug"), False)],
+    ids=["compute-error-is-a-failure", "other-error-propagates"],
+)
+def test_only_compute_errors_become_a_fit_failure(
+    fit_data: FakeFitData,
+    splits: InMemorySplitStore,
+    monkeypatch: pytest.MonkeyPatch,
+    raised: Exception,
+    becomes_failure: bool,
+) -> None:
+    def failing(*_args: object, **_kwargs: object) -> torch.Tensor:
+        raise raised
+
+    monkeypatch.setattr("neuralls.composition.comparison._method_fit.compute_pod_basis", failing)
+
+    def fit() -> object:
+        return fit_method(
+            _pod(2, InnerProductKind.EUCLIDEAN),
+            fit_data=fit_data,
+            splits=splits,
+            fit_device=FitDevice.CPU,
+            policy=POLICY,
+        )
+
+    if becomes_failure:
+        assert isinstance(fit(), MethodFitFailed)
+    else:
+        with pytest.raises(RuntimeError):
+            fit()

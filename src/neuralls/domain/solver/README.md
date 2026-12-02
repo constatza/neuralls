@@ -350,7 +350,7 @@ both methods. `standalone`, `allocated`, `total` (as a cost), `training` (as a c
 figure-stem word naming a stage are not cost names.
 
 Where the numbers come from: `generation` from the dataset manifest (`HISTORICAL`), `fit` measured
-live for a POD basis fitted inside the comparison (`MEASURED`) or from the wall time of the MLflow
+live for a POD basis fitted inside the comparison (`MEASURED`, the median of warm repeats of the basis computation alone) or from the wall time of the MLflow
 run a checkpoint was resolved from (`HISTORICAL`), `setup` and `solve` from live events
 (`MEASURED`); `offline` is `OfflineStages.combined()` and `full` is `full_cost_seconds`, derived and
 never stored.
@@ -364,8 +364,9 @@ other.
 
 The fit is not setup. A POD basis depends on its fit dataset, never on the matrix, so the
 comparison fits it once per method before the method's timed setups
-(`composition/comparison/_method_fit.py`) and measures that fit's wall time and peak memory: reading the
-train fold, forming the energy weight and the SVD. Each matrix's setup then only forms the transfer and
+(`composition/comparison/_method_fit.py`) and measures that fit's wall time and peak memory: only the basis computation is timed, as a discarded warm-up and
+timed repeats on the configured `fit_device`; reading the train fold, forming the energy weight and
+copying them to the device happen before the timer. Each matrix's setup then only forms the transfer and
 coarse matrix from the fitted basis. For a network, fit seconds are the start-to-end wall time of the
 one MLflow run the checkpoint was resolved from: the run dlkit opened around the job's `execute()` (for
 a `search` job the best trial's nested run, never the study run), so they span the whole job lifecycle
@@ -629,7 +630,7 @@ artifacts.
 `NotApplicable` (the method has no such stage; reads as zero in sums and plots),
 `Known(wall_time_seconds, peak_memory_bytes, provenance)` (`MEASURED` or `HISTORICAL`), and
 `Unavailable(reason)` (the cost applies but was never recorded; it carries no number, so it is never
-read as zero). The generation stage is a `GenerationCost`: `NotApplicable`, `Unavailable`, or a
+read as zero). The fit stage is a `FitStage`: any `StageCost`, or a `MeasuredFit(cost, samples_seconds, device)` for a POD fit timed inside the comparison, whose `Known` `MEASURED` cost is the policy's statistic over the raw repeat `samples_seconds` on `device` (`OfflineStages.fit_stage()` reads it as that plain `Known`). The generation stage is a `GenerationCost`: `NotApplicable`, `Unavailable`, or a
 `TrainShareOfGeneration(dataset, share)` that keeps the whole dataset's `Known` generation and the
 `TrainShare` charged to the artifact: a value in (0, 1], the share of the dataset's rows in the
 `FitFolds` of the pinned split the fit read (`train` for a POD fit inside the comparison;
