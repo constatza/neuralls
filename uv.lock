@@ -2714,16 +2714,16 @@ wheels = [
 
 [[package]]
 name = "torchalg"
-version = "0.3.0"
+version = "0.3.1"
 source = { registry = "https://test.pypi.org/simple/" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
 ]
-sdist = { url = "https://test-files.pythonhosted.org/packages/e9/a0/d12ca48bf047519f9686f1fd384b71e96b99b2eddd0871d8d5e8806fce23/torchalg-0.3.0.tar.gz", hash = "sha256:138471a2dd46ade1d6d4c8152cb2042072809bb8c66fb4e02e00fde322593212", size = 484918, upload-time = "2026-12-01T13:54:52.956Z" }
+sdist = { url = "https://test-files.pythonhosted.org/packages/bb/fe/090af0774282e077e61365512d796ee39a6dbc71ea57b5ad32c9448d4c47/torchalg-0.3.1.tar.gz", hash = "sha256:67def3d96034dbb8feecfe7e69e63a2da922a2e247e1466354b9149485efcf2a", size = 486312, upload-time = "2026-12-02T06:07:26.136Z" }
 wheels = [
-    { url = "https://test-files.pythonhosted.org/packages/27/5d/cac043b2c404deaaa663c21e70b3945394fb5d4d5400c41ad89de749785a/torchalg-0.3.0-cp314-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:d2891e8ab1a3c16e49d4693e7c1f82d1b3dd87d0d235ea8279ee791ec8ab8921", size = 1100978, upload-time = "2026-12-01T13:54:50.305Z" },
-    { url = "https://test-files.pythonhosted.org/packages/81/bd/5c25ccf142a0866ede8308c299d62178e851b436062737dd73b366e415b0/torchalg-0.3.0-cp314-abi3-win_amd64.whl", hash = "sha256:b5cdef8c9c62e1ea42d090a812a21bf3ee0543635f8eaaeffebed585e5df186a", size = 1306327, upload-time = "2026-12-01T13:54:51.617Z" },
+    { url = "https://test-files.pythonhosted.org/packages/5e/2b/f648ad381fb9406e6cddbf87556ff0d777dba4f76a16c88f46c2b4494007/torchalg-0.3.1-cp314-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:9d304378de6e53fd3565f7ac18a8f423c13205145d9860e6af796d9e8319ba2a", size = 1118684, upload-time = "2026-12-02T06:07:22.727Z" },
+    { url = "https://test-files.pythonhosted.org/packages/65/ef/5c7da8a4484c87c01eec8866437486b1d739c377616f92f36bbbeee99ffc/torchalg-0.3.1-cp314-abi3-win_amd64.whl", hash = "sha256:2c04a2ea88de3f71ddd9ddb4eb7743f2c36ce5c726cb574a410cfe2f55d5c406", size = 1331023, upload-time = "2026-12-02T06:07:24.517Z" },
 ]
 
 [[package]]
