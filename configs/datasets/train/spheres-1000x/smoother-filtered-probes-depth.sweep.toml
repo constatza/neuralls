@@ -1,0 +1,31 @@
+id = "smoother-filtered-probes-depth-spheres-1000x"
+id_template = "smoother-filtered-probes-k{value}-spheres-1000x"
+
+[source]
+problem = "Spheres 1000x"
+matrix_path = "${NEURALLS_RAW_DIR}/matrices/spheres-1000x.txt"
+
+[generation]
+scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
+shuffle = true
+seed = 42
+
+# POD-JP twin of the CG depth grid k in {10, 20, 50, 100} (gaussian-cg10/cg50 tracked files plus
+# gaussian-cg-depth.sweep.toml), so every POD-CG depth has a POD-JP counterpart at the same sample
+# count. Each probe keeps one row, its final, fully-damped sweep; `omega` is left unset (automatic,
+# per matrix). See domain/generation/README.md's "Jacobi-Filtered Probes" section for why `stop`
+# here isn't comparable to CG's `stop`.
+[[generation.strategy]]
+name = "jacobi_probes"
+samples = 5000
+stop = [10, 20, 50, 100]
+probe_distribution = "gaussian"
+
+# The POD fit has no training loop to serve a validation fold, so the
+# dataset keeps none: 4500 fit / 500 test rows of the one matrix.
+[split]
+test_ratio = 0.1
+val_ratio = 0.0
+
+[output]
+data_dir = "${NEURALLS_PROCESSED_DIR}"

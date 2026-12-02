@@ -49,25 +49,30 @@ type = "bootstrap_amg"
 [[datasets]]
 path = "../../datasets/train/spectral-3d-field/gaussian-cg20.toml"
 
-# POD-CG (k = 10) is fitted on 250 rows (280 generated), POD-JP (k = 20) on 2502 (2780 generated):
-# the remainder allocation of rows over the 200 matrices decides how many land in the 180-matrix
-# fit fold, and no generated count gives exactly 2500. Same [split] and seed for both, so both pin
-# the same held-out matrices.
+# Symmetric 2x2 at the sweep baseline rank c = 100: both generators at both budgets, each budget
+# chosen from the c = 100 depth and samples sweeps (study-depth/study-samples) by the same rule, the
+# cheapest setting near each generator's best mean iterations.
+#   (k = 20, 280 generated -> N = 250): POD-CG's plateau; its iterations at N = 250 are within
+#     about 2.5% of its best over N, so more snapshots buy it nothing.
+#   (k = 40, 4460 generated -> N = 4014): POD-JP's best; it still improves at the largest swept k and N.
+# Generated counts give the 180-matrix fit-fold rows by the remainder allocation of rows over the 200
+# matrices. Same [split] and seed for all four, so all pin the same held-out matrices.
 [[datasets]]
-path = "../../datasets/train/spectral-3d-field/gaussian-cg10-n280.toml"
+path = "../../datasets/train/spectral-3d-field/_generated/gaussian-cg20-samples-280.toml"
 
 [[datasets]]
-path = "../../datasets/train/spectral-3d-field/smoother-filtered-probes-k20-n2780.toml"
+path = "../../datasets/train/spectral-3d-field/_generated/smoother-filtered-probes-k20-samples-280.toml"
 
-# Matched comparator of POD-CG: same depth (k = 10) and generated count (280) as gaussian-cg10-n280, so the
-# generator is the only difference and the generation cost is equal (about k matvecs per snapshot for both).
 [[datasets]]
-path = "../../datasets/train/spectral-3d-field/smoother-filtered-probes-k10-n280.toml"
+path = "../../datasets/train/spectral-3d-field/gaussian-cg40-n4460.toml"
+
+[[datasets]]
+path = "../../datasets/train/spectral-3d-field/smoother-filtered-probes-k40-n4460.toml"
 
 [[jobs]]
-id = "pod_rank50"
-path = "../../jobs/pod/r50.toml"
-display_name = "POD (rank 50)"
+id = "pod_rank100"
+path = "../../jobs/pod/pod-rank100.toml"
+display_name = "POD (rank 100)"
 
 # The dataset is a glob over many matrices (`*/K_ff.mtx`), so every recipe is one
 # [[comparison_sweeps]] entry solving on all 20 matrices of the pinned test
@@ -105,13 +110,17 @@ rhs_source = { kind = "sinusoidal", omega = 62.83185307179586 }
 seed = 45
 
 [[assignments]]
-dataset = "gaussian-cg10-n280-spectral-3d-field"
-job = "pod_rank50"
+dataset = "gaussian-cg20-n280-spectral-3d-field"
+job = "pod_rank100"
 
 [[assignments]]
-dataset = "smoother-filtered-probes-k20-n2780-spectral-3d-field"
-job = "pod_rank50"
+dataset = "smoother-filtered-probes-k20-n280-spectral-3d-field"
+job = "pod_rank100"
 
 [[assignments]]
-dataset = "smoother-filtered-probes-k10-n280-spectral-3d-field"
-job = "pod_rank50"
+dataset = "gaussian-cg40-n4460-spectral-3d-field"
+job = "pod_rank100"
+
+[[assignments]]
+dataset = "smoother-filtered-probes-k40-n4460-spectral-3d-field"
+job = "pod_rank100"

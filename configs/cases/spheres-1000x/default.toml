@@ -49,11 +49,9 @@ coarsening = { method = "aggregation", theta = 0.25 }
 [[datasets]]
 path = "../../datasets/train/spheres-1000x/gaussian-cg10.toml"
 
-[[datasets]]
-path = "../../datasets/train/spheres-1000x/smoother-filtered-probes.toml"
-
-# CG depth k in {10, 20, 50, 100}: k = 10 is about 1% of the unpreconditioned CG horizon here, so the
-# deeper trajectories test whether POD-CG trails POD-JP only for lack of depth.
+# Depth k in {10, 20, 50, 100} for both generators, at the same 5000 samples, so every POD-CG
+# setting has a POD-JP twin. k = 10 is about 1% of the unpreconditioned CG horizon here, so the
+# deeper settings test whether either generator trails only for lack of depth.
 [[datasets]]
 path = "../../datasets/train/spheres-1000x/gaussian-cg50.toml"
 
@@ -61,6 +59,11 @@ path = "../../datasets/train/spheres-1000x/gaussian-cg50.toml"
 label = "cg-depth"
 path_template = "../../datasets/train/spheres-1000x/_generated/gaussian-cg-depth-{value}.toml"
 values = [20, 100]
+
+[[dataset_sweeps]]
+label = "jp-depth"
+path_template = "../../datasets/train/spheres-1000x/_generated/smoother-filtered-probes-depth-{value}.toml"
+values = [10, 20, 50, 100]
 
 [[jobs]]
 id = "pod_rank10"
@@ -109,14 +112,6 @@ dataset = "gaussian-cg10-spheres-1000x"
 job = "pod_rank100"
 
 [[assignments]]
-dataset = "smoother-filtered-probes-spheres-1000x"
-job = "pod_rank10"
-
-[[assignments]]
-dataset = "smoother-filtered-probes-spheres-1000x"
-job = "pod_rank100"
-
-[[assignments]]
 dataset = "gaussian-cg50-spheres-1000x"
 job = "pod_rank10"
 
@@ -130,4 +125,12 @@ job = "pod_rank10"
 
 [[assignment_sweeps]]
 dataset_sweep = "cg-depth"
+job = "pod_rank100"
+
+[[assignment_sweeps]]
+dataset_sweep = "jp-depth"
+job = "pod_rank10"
+
+[[assignment_sweeps]]
+dataset_sweep = "jp-depth"
 job = "pod_rank100"
