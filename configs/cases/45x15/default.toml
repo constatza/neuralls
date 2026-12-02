@@ -25,11 +25,6 @@ name = "amg-small-theta"
 type = "amg"
 coarsening = { method = "aggregation", theta = 0.05 }
 
-[[comparison_baseline.preconditioners]]
-name = "amg-medium-theta"
-type = "amg"
-coarsening = { method = "aggregation", theta = 0.25 }
-
 # [[comparison_baseline.preconditioners]]
 # name = "asa-few-candidates"
 # type = "adaptive_sa_amg"

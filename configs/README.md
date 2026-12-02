@@ -180,8 +180,7 @@ Neural network jobs are kept in explicit training/search variants. Parametric
 searches live in sibling case files, one searched axis per file:
 `coarse-dim-search.toml` (AMG dim / POD rank in 10, 100, 200, 300, on
 `gaussian-cg50`) and `stop-search.toml` (`gaussian-cg0`/`cg10`/`cg50` snapshots
-at POD rank 100). The rectangular-high-condition family adds the legacy
-`sample-sweep.toml` plus the POD parametric study cases.
+at POD rank 100). The rectangular-high-condition family adds the POD parametric study cases.
 Every POD parametric study case is named `study-<axis>.toml`, so
 `configs/cases/*/study-*.toml` selects all of them. The 45x15randomE cases are parametric — the underlying
 problem is a family of ~100 stiffness matrices with randomized Young's moduli
@@ -339,7 +338,7 @@ changing what a dataset config or case config *is*:
   dataset variant" — it just avoids retyping them).
 - `[[dataset_sweeps]]` / `[[assignment_sweeps]]` in a case config expand, at
   load time, into ordinary `[[datasets]]` / `[[assignments]]` entries — see
-  `configs/cases/rectangular-high-condition/sample-sweep.toml` for a worked
+  `configs/cases/rectangular-high-condition/study-samples.toml` for a worked
   example. `label` (on a `[[dataset_sweeps]]` entry) and `dataset_sweep` (on
   the matching `[[assignment_sweeps]]` entry) are case-file-local
   cross-reference keys only — never a dataset registry id; every dataset's
@@ -405,8 +404,7 @@ changing what a dataset config or case config *is*:
 
   **Caveat**: `[[assignment_sweeps]]` still binds one `job` to *every* entry
   a `dataset_sweep` produces — if different axis values need different jobs
-  (e.g. each `cg` variant has its own POD recipe, as in
-  `rectangular-high-condition/sample-sweep.toml`), keep that axis as
+  (e.g. each `cg` variant has its own POD recipe), keep that axis as
   separate `[[dataset_sweeps]]`/`[[assignment_sweeps]]` blocks per job
   rather than folding it into one multi-axis block.
 
