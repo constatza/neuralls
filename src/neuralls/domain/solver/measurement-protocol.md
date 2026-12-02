@@ -242,12 +242,55 @@ converge or raises is a failed attempt that keeps its time and iterations; repor
 censored, never averaged as a success, and it stays in the denominator of the success rate.
 Failures are logged as warnings with the method, matrix set, matrix and RHS they belong to.
 
+## Where each phase runs
+
+```mermaid
+flowchart TD
+  F["Fit (POD only): torch eigh/SVD<br/>on fit device (auto: CUDA if visible, else CPU)"] --> S
+  S["Setup: create_preconditioner with A on the CPU<br/>Rust *_BY_DEVICE['cpu'] kernels + torch (LU, pinv, eig, dense B^T A B)"] --> P
+  P{"Placement: choose_device(placement_problem(A, P))"}
+  P -->|"SEQUENTIAL_SWEEP: ic0, ilu"| CPU
+  P -->|"SPMV_BOUND, nnz < 500k: identity, jacobi, all AMG"| CPU
+  P -->|"SPMV_BOUND, nnz >= 500k"| GPU
+  P -->|"A already on an accelerator (neural)"| GPU
+  CPU{"exports to native PCG?"}
+  CPU -->|"identity, jacobi, ic0, ilu"| RN["Rust PCG loop (native.pcg)"]
+  CPU -->|"all AMG (Jacobi smoother, no export)"| TT["torch PCG loop, ATen sparse mv, torch cycle"]
+  GPU --> TG["P.to(cuda) drops any native cycle<br/>torch PCG loop on CUDA"]
+```
+
+| Method | Setup (CPU) | Solve at n ≈ 3k |
+|---|---|---|
+| identity | none | Rust PCG |
+| jacobi | Rust `csr_diagonal` | Rust PCG |
+| ic0, ilu | Rust factor and triangular solver | Rust PCG (`PcgTriangularPair`) |
+| aggregation AMG | Rust strength, aggregation, prolongation, Galerkin, Arnoldi; one torch Krylov pass; torch LU | torch PCG, torch cycle, `lu_solve` |
+| POD AMG | torch `BᵀAB` and LU; Rust diagonal and Arnoldi; one torch Krylov pass | torch PCG, dense transfers, `lu_solve` |
+| adaptive SA | Rust kernels per level and stage; four torch Krylov passes; Rust Gauss-Seidel relaxation | torch PCG, `pinv` product |
+| bootstrap AMG | Rust Gauss-Seidel, triangular, Galerkin, LS kernels; one torch Krylov pass; torch `pinv` | torch PCG, `pinv` product |
+| neural | — | A on the model's device (CUDA when visible), torch PCG |
+
+The solve loop differs by method class. AMG methods (Jacobi smoother) have no native cycle export
+in torchalg 0.3.1, so their solve runs torchalg's torch PCG loop, while identity, Jacobi, IC(0) and
+ILU(0) run the Rust loop `native.pcg`. Their online times therefore include different per-iteration
+loop overhead. A native path for the AMG cycle is requested upstream in torchalg
+`docs/requests/native-paths-for-neuralls.md`.
+
+Adaptive SA's prolongator spectral estimates bypass torchalg's memo, so its
+`setup_s - memo_warm_setup_s` understates its relaxation-weight work; both timings pay for it.
+
+`setup_device` and `solve_device` are recorded per event: the device type of the matrix the
+preconditioner was built on, and the device torchalg's placement chose for the solve operands. The
+solve loop (Rust or torch) is not recorded yet, because torchalg does not report it.
+
 ## Where each number is stored
 
 | Measurement | Stored as |
 |---|---|
 | setup, fresh memos | `setup_events`: `setup_s`, `samples_s`, `peak_memory_bytes` with `memory_status`, `repeat_status` |
 | setup, warm memos | `setup_events`: `memo_warm_setup_s`, `memo_warm_samples_s` |
+| setup device | `setup_events`: `setup_device` (`cpu` or `cuda`) |
+| solve device | `solve_attempts`: `solve_device` (`cpu` or `cuda`) |
 | solve | `solve_attempts`: `solve_s`, `samples_s`, `peak_memory_bytes` with `memory_status`, `repeat_status` |
 | offline fit and generation | the `[offline.fit]` and `[offline.generation]` tables of `summary.toml`, read and written only by `platform/reporting/offline_cost_codec.py` |
 | workload peak memory | `summary.toml` |

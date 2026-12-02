@@ -417,7 +417,8 @@ already-active method child. The artifact set is defined once by
 
 - `setup_events.parquet` (`setup_s` and `samples_s` are the fresh-memo timing; `memo_warm_setup_s`
   and `memo_warm_samples_s` the warm-memo timing of the same build, both null exactly for failed
-  setups, and a completed setup has at least one warm sample; see
+  setups, and a completed setup has at least one warm sample; `setup_device` is the `cpu`/`cuda`
+  device the build ran on, and `solve_attempts.parquet` carries `solve_device` likewise; see
   `domain/solver/measurement-protocol.md`), `solve_attempts.parquet`, and `convergence.parquet` (one row per
   method, system and iteration with the relative residual and the nullable relative energy
   error). `solve_attempts.parquet` also carries the extra residual measurements as flat
