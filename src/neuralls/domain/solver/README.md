@@ -655,10 +655,11 @@ the once-per-process `warm_up_device` misses (kernels at the real operands' size
 spectral-radius estimate; the dense QR, Cholesky, SVD, `eigh` and LU kernels are already paid). Every setup
 execution, warm-up included, runs with torchalg's memos cleared (`fresh_memos`), so each repetition
 pays the per-matrix memoized work (the Jacobi omega estimate) a real setup pays; `setup_s` and
-`samples_s` are that fresh timing. The same build is then timed again with the memos left warm and
+`samples_s` are that fresh timing. The same build is timed first with the memos left warm (its warm-up is at least one execution) and
 stored on the completed setup as `SetupCompleted.memo_warm_s` and `memo_warm_samples_s`
 (`setup_events.memo_warm_setup_s`, `memo_warm_samples_s`; both null exactly when `setup_status` is
-`failed`); `setup_s - memo_warm_s` is the memoized work. No metric or figure reads them yet. The median follows Hoefler & Belli (SC'15), since run times are
+`failed`; a completed setup has at least one warm sample); `setup_s - memo_warm_s` is the memoized work.
+No metric or figure reads them yet. The median follows Hoefler & Belli (SC'15), since run times are
 right-skewed and the median is robust to that. Every repetition is stored (`samples_s`), so the
 two-level bootstrap can redraw them. A randomized setup (aSA, BAMG) is built with a seed derived
 per matrix from its configured seed, its matrix set and its matrix id (`composition/comparison/_preconditioner_setup.py::setup_config_for_matrix`):

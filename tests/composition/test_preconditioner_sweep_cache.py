@@ -315,7 +315,9 @@ def pod_basis_fits(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     return calls
 
 
+@pytest.mark.parametrize("warmup", [0, 1])
 def test_every_timed_setup_repeat_pays_its_memoized_work_and_the_warm_run_pays_it_once(
+    warmup: int,
     omega_estimates: list[int],
     pod_basis_fits: list[int],
     pod_fit_data: FakeFitData,
@@ -324,8 +326,12 @@ def test_every_timed_setup_repeat_pays_its_memoized_work_and_the_warm_run_pays_i
     group_datasets: dict[DatasetId, DatasetPresentation],
     training_runs: MlflowClient,
 ) -> None:
-    """Fresh: warm-up + repeats estimate; warm-memo: only its warm-up does. POD basis: never."""
-    timing = TimingRepeatPolicy(repeats=2, warmup=1)
+    """Fresh: warm-up + repeats estimate; warm-memo: only its warm-up does. POD basis: never.
+
+    The warm-memo run is always warmed (at least one warm-up), so it pays one estimate even
+    when the configured warm-up is 0.
+    """
+    timing = TimingRepeatPolicy(repeats=2, warmup=warmup)
     workload = _run_pod(
         1,
         settings=neuralls_settings,
@@ -336,5 +342,7 @@ def test_every_timed_setup_repeat_pays_its_memoized_work_and_the_warm_run_pays_i
     )
 
     assert len(workload.setup_events) == 2
-    assert omega_estimates == [2] * (2 * (timing.warmup + timing.repeats + 1))
+    # Per matrix: 1 (warm-memo run, its warm-up) + warmup + repeats (fresh run, every execution).
+    # warmup=1: 2 matrices x (1 + 1 + 2) = 8; warmup=0: 2 x (1 + 0 + 2) = 6.
+    assert omega_estimates == [2] * (2 * (1 + warmup + timing.repeats))
     assert pod_basis_fits == []

@@ -707,14 +707,20 @@ execution of every timed region by default) absorbs it instead, so it lands in n
 released after each matrix and each preconditioner, never between timing repeats of
 one event.
 
-Each matrix's setup is timed by `repeat_timed_outcome`, every execution (warm-up and repeats) inside
-torchalg's `fresh_memos()` (`comparison_run.py::_build_with_fresh_memos`), so each pays the per-matrix
-memoized work (the Jacobi omega estimate) instead of only the warm-up; the memos are keyed on level
-matrices, never on the fitted POD basis, which stays outside setups. The same build is then timed again
-without clearing (`memo_warm_s`, `memo_warm_samples_s` on `SetupCompleted`, stored as
-`memo_warm_setup_s` / `memo_warm_samples_s` in the setup frame; its built object is discarded), and a
-failure of that run is the matrix's setup failure; the solves use the first fresh timed build. Both
-timings use a fingerprint
+Each matrix's setup is timed twice by `repeat_timed_outcome`, warm-memo first. The warm-memo timing
+builds without clearing torchalg's memos (`memo_warm_s`, `memo_warm_samples_s` on `SetupCompleted`,
+stored as `memo_warm_setup_s` / `memo_warm_samples_s` in the setup frame); its warm-up is at least one
+execution whatever `timing.warmup` says (`MIN_WARM_MEMO_WARMUP`), since a first sample without one would
+pay the memo miss. Its built object is deleted, its peak memory feeds the workload observer and the
+device cache is released before the fresh timing starts, so two builds are never resident; a failure of
+this run is the matrix's setup failure, with its error and timing, and no fresh run follows. Only its
+timings are stored: a `Diverged` agreement is logged by `repeat_timed_outcome` and not kept. The fresh
+timing puts every execution (warm-up and repeats) inside torchalg's `fresh_memos()`
+(`comparison_run.py::_build_with_fresh_memos`), so each pays the per-matrix memoized work (the Jacobi
+omega estimate) instead of only the warm-up; clearing happens on entry, so it does not depend on the
+order. It gives `setup_s` and the stored agreement, and the solves use its first timed build. The memos
+are keyed on level matrices, never on the fitted POD basis, which stays outside setups. Both timings use
+a fingerprint
 (`_preconditioner_setup.setup_fingerprint`: the built preconditioner's class and realized
 facts), so setup repeats that built different hierarchies are stored `Diverged` as solves
 are; a preconditioner with no realized facts (Identity, Jacobi, ILU, IC(0), neural, POD-coarsened

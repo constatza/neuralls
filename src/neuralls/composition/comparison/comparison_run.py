@@ -89,9 +89,12 @@ from neuralls.shared.device import (
 )
 from neuralls.shared.digest import canonical_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
+from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import DatasetId, PreconditionerName, SetupEventId, SystemId
 
 _CPU = torch.device("cpu")
+MIN_WARM_MEMO_WARMUP = 1
+"""Warm-memo timing needs one warm-up execution to fill the memos it then keeps."""
 
 
 def _breakdown_result(name: str, *, rhs: torch.Tensor, error: str) -> CGComparisonResult:
@@ -392,12 +395,13 @@ def _time_setup(
     bundle: MatrixWorkload,
     matrix: torch.Tensor,
     build: Callable[[], Preconditioner],
+    policy: TimingRepeatPolicy,
 ) -> TimedRuns[Preconditioner] | FailedTimedRuns:
-    """Time one build under the run's repeat policy, fingerprinting what each repeat built."""
+    """Time one build under ``policy``, fingerprinting what each repeat built."""
     name = PreconditionerName(run.method.name)
     return repeat_timed_outcome(
         build,
-        run.params.timing,
+        policy,
         device=matrix.device,
         fingerprint=lambda built: setup_fingerprint(built, name, bundle),
     )
@@ -417,11 +421,42 @@ def _execute_on_device(
             run, bundle, event_id, error=exc, dataset_text=dataset_text, timing=_SetupTiming()
         )
     setup_config = setup_config_for_matrix(method.config, bundle.dataset, bundle.matrix_id)
+    # Warm-memo timing first, so its build is released before the fresh build that feeds the
+    # solves exists; `fresh_memos()` clears the memos on entry, so the fresh timing does not
+    # depend on this order. Its warm-up is at least one execution: with none, the first warm
+    # sample would pay the memo miss and the median would no longer be the memoized-free time.
+    # Its agreement is unused: `repeat_timed_outcome` already logs a `Diverged` warning, and
+    # only the fresh agreement is stored.
+    warm_setup = _time_setup(
+        run,
+        bundle,
+        matrix,
+        lambda: _build_scheduled_and_bind(run.service, matrix, setup_config, staged_inputs),
+        replace(run.params.timing, warmup=max(MIN_WARM_MEMO_WARMUP, run.params.timing.warmup)),
+    )
+    run.observer.observe_operation(warm_setup.peak_memory_bytes)
+    if isinstance(warm_setup, FailedTimedRuns):
+        return _setup_failed(
+            run,
+            bundle,
+            event_id,
+            error=warm_setup.error,
+            dataset_text=dataset_text,
+            timing=_SetupTiming(
+                warm_setup.seconds, warm_setup.samples_seconds, warm_setup.peak_memory_bytes
+            ),
+        )
+    outcome = SetupCompleted(
+        memo_warm_s=warm_setup.seconds, memo_warm_samples_s=warm_setup.samples_seconds
+    )
+    del warm_setup
+    release_device_memory()
     timed_setup = _time_setup(
         run,
         bundle,
         matrix,
         lambda: _build_with_fresh_memos(run.service, matrix, setup_config, staged_inputs),
+        run.params.timing,
     )
     run.observer.observe_operation(timed_setup.peak_memory_bytes)
     if isinstance(timed_setup, FailedTimedRuns):
@@ -435,29 +470,6 @@ def _execute_on_device(
                 timed_setup.seconds, timed_setup.samples_seconds, timed_setup.peak_memory_bytes
             ),
         )
-    # Same build, memos left warm: its warm-up fills them, so fresh minus warm is the memoized work.
-    warm_setup = _time_setup(
-        run,
-        bundle,
-        matrix,
-        lambda: _build_scheduled_and_bind(run.service, matrix, setup_config, staged_inputs),
-    )
-    if isinstance(warm_setup, FailedTimedRuns):
-        return _setup_failed(
-            run,
-            bundle,
-            event_id,
-            error=warm_setup.error,
-            dataset_text=dataset_text,
-            timing=_SetupTiming(
-                timed_setup.seconds, timed_setup.samples_seconds, timed_setup.peak_memory_bytes
-            ),
-        )
-    outcome = SetupCompleted(
-        memo_warm_s=warm_setup.seconds, memo_warm_samples_s=warm_setup.samples_seconds
-    )
-    del warm_setup
-    release_device_memory()
     setup_event = MatrixSetupEvent(
         event_id=event_id,
         dataset=bundle.dataset,

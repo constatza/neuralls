@@ -476,6 +476,8 @@ def validate_decoded_setup_frame(frame: pl.DataFrame) -> None:
         if status == "completed":
             _finite_non_negative(warm[0], "memo-warm setup time")
             _validate_samples(warm[1])
+            if not warm[1]:
+                raise ValueError(f"completed setup {event_id!r} has no memo-warm samples")
         elif warm != (None, None):
             raise ValueError(f"failed setup {event_id!r} has memo-warm timings")
         _validate_repeat_columns(row, event_id, _SETUP_REPEAT_COLUMNS)

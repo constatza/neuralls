@@ -45,14 +45,14 @@ class TimingRepeatPolicy:
     not pre-pay, because they belong to kernels only a real build or solve reaches: the
     sizes and sparsity of the real operands, and an iterative spectral-radius estimate.
     The process warm-up already pays the dense factorization kernels (QR, Cholesky, SVD,
-    eigh, LU). It does not absorb memoized per-matrix work such as
-    the damping (omega) estimate of a setup: the comparison clears torchalg's memos for
-    every execution, so every repeat pays it. Three samples give a median, the reduction
-    Hoefler & Belli recommend (SC'15, "Scientific benchmarking of parallel computing
-    systems"): run times are right-skewed by
-    interference, and the median is robust to it where the mean is not. A case that needs
-    cheap runs sets `repeats = 1` and `warmup = 0`; every execution repeats the whole region
-    for every (system, preconditioner), so the effort is capped by `MAX_TIMING_REPEATS`.
+    eigh, LU). It does not absorb memoized per-matrix work such as the damping (omega)
+    estimate of a setup: the comparison clears torchalg's memos for every execution, so
+    every repeat pays it. Three samples give a median, the reduction Hoefler & Belli
+    recommend (SC'15, "Scientific benchmarking of parallel computing systems"): run times
+    are right-skewed by interference, and the median is robust to it where the mean is
+    not. A case that needs cheap runs sets `repeats = 1` and `warmup = 0`; every execution
+    repeats the whole region for every (system, preconditioner), so the effort is capped
+    by `MAX_TIMING_REPEATS`.
 
     Attributes:
         repeats: Timed executions whose samples are reduced by `statistic`.

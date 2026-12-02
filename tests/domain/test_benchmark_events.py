@@ -289,7 +289,7 @@ def test_setup_outcomes_are_disjoint() -> None:
     """A completed setup has no failure reason and a failed setup must retain one."""
     with pytest.raises(TypeError):
         with_reason: dict[str, object] = {"reason": "factorization failed"}
-        SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(), **with_reason)
+        SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,), **with_reason)
     with pytest.raises(TypeError):
         missing_reason: dict[str, object] = {}
         SetupFailed(**missing_reason)

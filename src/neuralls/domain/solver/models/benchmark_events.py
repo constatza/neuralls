@@ -50,6 +50,8 @@ class SetupCompleted:
         """Reject impossible warm-memo timings before they enter benchmark summaries."""
         _validate_non_negative(self.memo_warm_s, "memo-warm setup time")
         _validate_samples(self.memo_warm_samples_s)
+        if not self.memo_warm_samples_s:
+            raise ValueError("a completed setup needs at least one memo-warm sample")
 
 
 @dataclass(frozen=True, slots=True)

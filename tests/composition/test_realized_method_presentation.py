@@ -64,8 +64,9 @@ from tests.realized_support import completed_workload, levels
 from tests.recipe_support import ALPHA, BETA, GAUSSIAN
 from tests.solver_support import SINGLE_TIMED_RUN
 
-BUILDS_PER_MATRIX = 2
-"""A matrix is built once for its fresh-memo setup timing and once for its warm-memo timing."""
+BUILDS_PER_MATRIX = 3
+"""With one repeat and no warm-up, a matrix is built once for its fresh-memo timing and twice for
+its warm-memo timing, whose warm-up is forced to at least one execution."""
 
 
 class _Built:
