@@ -121,6 +121,7 @@ def _run_pod(
         settings=settings,
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
 
@@ -215,6 +216,7 @@ def test_a_method_is_built_once_per_matrix_whatever_its_setup_role(
         settings=neuralls_settings,
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert len(build_count) == len(workload.setup_events) == 2
@@ -262,6 +264,7 @@ def test_the_offline_cost_is_resolved_once_per_method_and_shared_by_every_matrix
         settings=neuralls_settings,
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert resolved == [training_runs]

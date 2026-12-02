@@ -5,7 +5,7 @@ from __future__ import annotations
 import weakref
 from collections.abc import Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from inspect import isgeneratorfunction
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -21,6 +21,7 @@ from neuralls.composition.assignments import (
     comparison_schedule,
 )
 from neuralls.composition.assignments.comparison_execute import (
+    batch_fit_device,
     execute_all,
 )
 from neuralls.composition.assignments.comparison_prepare import (
@@ -62,18 +63,27 @@ from neuralls.domain.solver.models import MeasuredPeakMemory
 from neuralls.domain.solver.models.config import SolverParams
 from neuralls.domain.solver.models.cost import NO_OFFLINE_COST
 from neuralls.domain.solver.models.workload import MethodWorkload, MethodWorkloadSummary
+from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.comparison import GaussianRhsSourceModel
 from neuralls.platform.config.models.preconditioner import (
+    AMGPreconditionerConfig,
     NeuralPreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
 )
 from neuralls.platform.tracking.run_names import run_name_text
+from neuralls.shared.device import FitDeviceUnavailable
 from neuralls.shared.digest import canonical_digest
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
-from neuralls.shared.types import DatasetId, MatrixId, NoFitDataEvidence, PreconditionerName
+from neuralls.shared.types import (
+    DatasetId,
+    FitDevice,
+    MatrixId,
+    NoFitDataEvidence,
+    PreconditionerName,
+)
 from neuralls.shared.workflow_failures import (
     ComparisonMatrixFailureContext,
     ComparisonMatrixPhase,
@@ -408,6 +418,7 @@ def test_device_is_warmed_once_and_each_method_releases_before_the_next(
         session=session,
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert [event for event in events if not event.startswith(("child:", "facts:", "persist"))] == [
@@ -426,6 +437,27 @@ def test_device_is_warmed_once_and_each_method_releases_before_the_next(
     assert len(workloads) == 2
 
 
+@pytest.mark.parametrize("fits_pod", [True, False], ids=["pod-fit", "no-pod-fit"])
+def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basis(
+    monkeypatch: pytest.MonkeyPatch, fits_pod: bool
+) -> None:
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    system = _system("a", 0)
+    system.cfg.general.params = replace(system.cfg.general.params, fit_device=FitDevice.CUDA)
+    system.resolved.specs = [
+        AMGPreconditionerConfig(coarsening=PODCoarseningConfig(dataset_dir=Path("pod"), rank=2))
+        if fits_pod
+        else StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
+    ]
+
+    if fits_pod:
+        with pytest.raises(FitDeviceUnavailable) as refused:
+            batch_fit_device(_batch([system]), solver_device=CPU)
+        assert refused.value.requested is FitDevice.CUDA
+    else:
+        assert batch_fit_device(_batch([system]), solver_device=CPU) == CPU
+
+
 def test_method_child_wraps_execution_and_persistence(
     events: list[str], session: _EventSession, training_runs: MlflowClient
 ) -> None:
@@ -437,6 +469,7 @@ def test_method_child_wraps_execution_and_persistence(
         session=session,
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert session.method_failures.recorded == []
@@ -464,6 +497,7 @@ def test_method_failure_reraises_original_when_failure_sink_also_fails(
             session=session,
             training_runs=training_runs,
             device=CPU,
+            fit_device=CPU,
         )
 
     assert raised.value is original
@@ -505,6 +539,7 @@ def test_matrix_loading_failure_records_exact_matrix_context_once_in_child(
             session=session,
             training_runs=training_runs,
             device=CPU,
+            fit_device=CPU,
         )
 
     assert raised.value is original
@@ -609,6 +644,7 @@ def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
         session=session,
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert forwarded == {
@@ -628,6 +664,7 @@ def test_method_child_is_named_by_its_presentation_and_logs_configured_facts_bef
         session=session,
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     [method_run] = session.methods

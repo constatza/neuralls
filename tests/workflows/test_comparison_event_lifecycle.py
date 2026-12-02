@@ -169,6 +169,7 @@ def test_setup_failure_is_an_incomplete_zero_attempt_workload(
         origin=NoFitData(),
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert len(workload.setup_events) == 1
@@ -247,6 +248,7 @@ def test_one_setup_per_matrix_reuses_exact_state_only_for_sibling_rhs(
         origin=NoFitData(),
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert len(workload.setup_events) == 2
@@ -298,6 +300,7 @@ def test_classical_operands_stay_cpu_resident_whatever_the_model_device(
         origin=NoFitData(),
         training_runs=training_runs,
         device=torch.device("meta"),
+        fit_device=torch.device("meta"),
     )
 
     assert all(isinstance(event.outcome, SetupCompleted) for event in workload.setup_events)
@@ -342,6 +345,7 @@ def test_reference_is_factored_once_per_matrix_from_the_stored_matrix(
         origin=NoFitData(),
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert len(factored) == len(two_matrix_bundles)
@@ -379,6 +383,7 @@ def test_repeat_samples_are_retained_but_totals_use_one_representative(
         origin=NoFitData(),
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert all(attempt.samples_s == (1.0, 2.0, 3.0) for attempt in workload.solve_attempts)
@@ -478,6 +483,7 @@ def test_io_reference_and_reporting_stay_outside_online_timers(
         origin=NoFitData(),
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert trace == [
@@ -529,6 +535,7 @@ def test_solver_failure_retains_measured_attempt(
         origin=NoFitData(),
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert len(workload.solve_attempts) == 1
@@ -569,6 +576,7 @@ def test_a_failed_factorization_is_reported_once_per_matrix(
         origin=NoFitData(),
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     assert len(workload.solve_attempts) == 4
@@ -597,6 +605,7 @@ def _run_identity_workload(
         origin=NoFitData(),
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
 
@@ -733,6 +742,7 @@ def test_a_non_finite_iterate_is_stored_as_a_solver_error_beside_a_good_solve(
         origin=NoFitData(),
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
     good, poisoned = workload.solve_attempts

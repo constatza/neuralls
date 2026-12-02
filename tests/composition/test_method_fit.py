@@ -13,23 +13,31 @@ from scipy.sparse import csr_array
 from torchalg.utils.pod_basis import compute_pod_basis
 
 from neuralls.composition.comparison._method_fit import (
+    UNMEASURED_FAILURE_REASON,
     FittedPOD,
     MethodFitFailed,
     NoMethodFit,
+    fit_cost,
     fit_method,
 )
-from neuralls.domain.solver.models.cost import MeasuredFit
+from neuralls.domain.solver.models.cost import MeasuredFit, Unavailable
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
 )
+from neuralls.shared.device import (
+    CPU_ALLOCATION_FAILURE,
+    FitDeviceUnavailable,
+    fit_torch_device,
+)
 from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import CostProvenance, FitDevice, InnerProductKind
 from tests.fakes.fit_data import FakeFitData
 from tests.fakes.split_store import InMemorySplitStore
 
+CPU = torch.device("cpu")
 POLICY = TimingRepeatPolicy(warmup=1, repeats=3)
 FIT_DIR = Path("pod-fit")
 N_DOFS = 4
@@ -80,7 +88,7 @@ def test_a_pod_fit_is_orthonormal_in_its_inner_product_and_measured(
         _pod(2, inner_product),
         fit_data=fit_data,
         splits=splits,
-        fit_device=FitDevice.CPU,
+        device=CPU,
         policy=POLICY,
     )
 
@@ -101,7 +109,7 @@ def test_a_pod_fit_reads_only_the_train_fold_cut_to_its_snapshot_count(
         AMGPreconditionerConfig(coarsening=pod),
         fit_data=fit_data,
         splits=splits,
-        fit_device=FitDevice.CPU,
+        device=CPU,
         policy=POLICY,
     )
 
@@ -117,12 +125,13 @@ def test_a_rank_above_the_snapshot_dimensions_is_a_measured_fit_failure(
         _pod(N_DOFS + 1, InnerProductKind.EUCLIDEAN),
         fit_data=fit_data,
         splits=splits,
-        fit_device=FitDevice.CPU,
+        device=CPU,
         policy=POLICY,
     )
 
     assert isinstance(fit, MethodFitFailed)
     assert isinstance(fit.error, ValueError)
+    assert isinstance(fit.cost, MeasuredFit)
     assert fit.cost.cost.provenance is CostProvenance.MEASURED
 
 
@@ -140,7 +149,7 @@ def test_a_rank_capturing_little_snapshot_energy_is_warned_about(
         _pod(rank, InnerProductKind.EUCLIDEAN),
         fit_data=fit_data,
         splits=splits,
-        fit_device=FitDevice.CPU,
+        device=CPU,
         policy=POLICY,
     )
 
@@ -153,9 +162,7 @@ def test_a_method_without_a_pod_basis_has_nothing_to_fit(
     jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
 
     assert (
-        fit_method(
-            jacobi, fit_data=fit_data, splits=splits, fit_device=FitDevice.CPU, policy=POLICY
-        )
+        fit_method(jacobi, fit_data=fit_data, splits=splits, device=CPU, policy=POLICY)
         == NoMethodFit()
     )
     assert fit_data.dense_reads == []
@@ -178,7 +185,7 @@ def test_a_pod_fit_reads_once_and_times_every_repeat_on_its_device(
         _pod(2, InnerProductKind.EUCLIDEAN),
         fit_data=fit_data,
         splits=splits,
-        fit_device=fit_device,
+        device=fit_torch_device(fit_device),
         policy=POLICY,
     )
 
@@ -190,25 +197,26 @@ def test_a_pod_fit_reads_once_and_times_every_repeat_on_its_device(
     assert len(fit_data.dense_reads) == 1
 
 
-def test_a_cuda_fit_without_cuda_is_refused_not_run_on_the_cpu(
-    fit_data: FakeFitData, splits: InMemorySplitStore, monkeypatch: pytest.MonkeyPatch
+def test_a_cuda_fit_device_without_cuda_is_refused_not_run_on_the_cpu(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
 
-    with pytest.raises(RuntimeError):
-        fit_method(
-            _pod(2, InnerProductKind.EUCLIDEAN),
-            fit_data=fit_data,
-            splits=splits,
-            fit_device=FitDevice.CUDA,
-            policy=POLICY,
-        )
+    with pytest.raises(FitDeviceUnavailable) as refused:
+        fit_torch_device(FitDevice.CUDA)
+
+    assert refused.value.requested is FitDevice.CUDA
 
 
 @pytest.mark.parametrize(
     ("raised", "becomes_failure"),
-    [(ValueError("rank"), True), (RuntimeError("bug"), False)],
-    ids=["compute-error-is-a-failure", "other-error-propagates"],
+    [
+        (ValueError("rank"), True),
+        (torch.OutOfMemoryError(), True),
+        (RuntimeError(f"{CPU_ALLOCATION_FAILURE}: you tried to allocate 8 bytes"), True),
+        (RuntimeError("bug"), False),
+    ],
+    ids=["compute-error", "device-oom", "cpu-oom", "other-error-propagates"],
 )
 def test_only_compute_errors_become_a_fit_failure(
     fit_data: FakeFitData,
@@ -227,12 +235,37 @@ def test_only_compute_errors_become_a_fit_failure(
             _pod(2, InnerProductKind.EUCLIDEAN),
             fit_data=fit_data,
             splits=splits,
-            fit_device=FitDevice.CPU,
+            device=CPU,
             policy=POLICY,
         )
 
     if becomes_failure:
-        assert isinstance(fit(), MethodFitFailed)
+        failed = fit()
+        assert isinstance(failed, MethodFitFailed)
+        assert isinstance(failed.cost, MeasuredFit)
     else:
         with pytest.raises(RuntimeError):
             fit()
+
+
+def test_running_out_of_memory_copying_the_inputs_fails_the_method_before_any_timed_run(
+    fit_data: FakeFitData, splits: InMemorySplitStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def out_of_memory(*_args: object, **_kwargs: object) -> torch.Tensor:
+        raise torch.OutOfMemoryError()
+
+    monkeypatch.setattr(torch.Tensor, "to", out_of_memory)
+
+    fit = fit_method(
+        _pod(2, InnerProductKind.EUCLIDEAN),
+        fit_data=fit_data,
+        splits=splits,
+        device=CPU,
+        policy=POLICY,
+    )
+
+    assert isinstance(fit, MethodFitFailed)
+    assert isinstance(fit.error, torch.OutOfMemoryError)
+    assert fit.error.__traceback__ is None
+    assert fit.cost == Unavailable(UNMEASURED_FAILURE_REASON)
+    assert fit_cost(fit) == Unavailable(UNMEASURED_FAILURE_REASON)

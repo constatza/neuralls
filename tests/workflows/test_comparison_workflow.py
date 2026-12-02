@@ -1376,6 +1376,7 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
         settings: NeurallsSettings,
         training_runs: MlflowClient,
         device: torch.device,
+        fit_device: torch.device,
     ) -> CompletedMethodWorkload:
         bundle_sequence = tuple(bundles)
         bundles_seen.extend(bundle_sequence)
@@ -1391,6 +1392,7 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
             settings=settings,
             training_runs=training_runs,
             device=device,
+            fit_device=device,
         )
 
     with (

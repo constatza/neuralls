@@ -28,6 +28,7 @@ from neuralls.domain.solver.models.cost import (
     FitFolds,
     FitStage,
     GenerationCost,
+    InlineFitStage,
     Known,
     NotApplicable,
     OfflineStages,
@@ -47,7 +48,7 @@ def resolve_offline_cost(
     *,
     runs: MlflowClient,
     splits: SplitStore,
-    measured_fit: FitStage,
+    measured_fit: InlineFitStage,
     run_costs: Mapping[str, Known | Unavailable] | None = None,
 ) -> OfflineStages:
     """Attribute offline stages to the prepared method's validated dependencies.
@@ -65,7 +66,7 @@ def resolve_fit_cost(
     origin: MethodDataOrigin,
     *,
     runs: MlflowClient,
-    measured_fit: FitStage,
+    measured_fit: InlineFitStage,
     run_costs: Mapping[str, Known | Unavailable] | None = None,
 ) -> FitStage:
     """The fit stage of ``origin``.

@@ -12,6 +12,7 @@ from neuralls.domain.solver.models.cost import (
     GenerationCost,
     InlineFit,
     Known,
+    MeasuredFit,
     NoFit,
     NotApplicable,
     OfflineStages,
@@ -20,7 +21,7 @@ from neuralls.domain.solver.models.cost import (
     TrainShareOfGeneration,
     Unavailable,
 )
-from neuralls.shared.types import CostProvenance
+from neuralls.shared.types import CostProvenance, FitDevice
 
 WHOLE = TrainShare(1.0, FitFolds.TRAIN)
 GENERATED = Known(10.0, 400, CostProvenance.HISTORICAL)
@@ -101,7 +102,7 @@ def test_combined_is_unavailable_and_names_every_unavailable_stage(
 
 
 UNAVAILABLE = Unavailable("not recorded")
-MEASURED_FIT = Known(3.0, 100, CostProvenance.MEASURED)
+MEASURED_FIT = MeasuredFit(Known(3.0, 100, CostProvenance.MEASURED), (3.0, 3.0, 3.0), FitDevice.CPU)
 
 
 @pytest.mark.parametrize(
@@ -116,7 +117,7 @@ MEASURED_FIT = Known(3.0, 100, CostProvenance.MEASURED)
         (NotApplicable(), UNAVAILABLE, FitJob()),
     ],
 )
-def test_the_fit_origin_is_read_from_the_fit_stage_provenance(
-    generation: GenerationCost, fit: StageCost, expected: FitOrigin
+def test_the_fit_origin_is_read_from_the_fit_stage(
+    generation: GenerationCost, fit: StageCost | MeasuredFit, expected: FitOrigin
 ) -> None:
     assert OfflineStages(generation=generation, fit=fit).fit_origin() == expected

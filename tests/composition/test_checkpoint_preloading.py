@@ -277,6 +277,7 @@ def _run(
         settings=settings,
         training_runs=training_runs,
         device=CPU,
+        fit_device=CPU,
     )
 
 

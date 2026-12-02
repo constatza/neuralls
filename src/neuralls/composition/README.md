@@ -625,8 +625,8 @@ cost, and every fit is charged its dataset's generation times the share of the p
 the folds it read (`TrainShare` with its `FitFolds`): a POD fit inside the comparison reads the train
 fold, a neural training or search job the train and validation folds (validation drives early
 stopping and checkpoint selection). A POD fit takes the split pinned now (`SplitStore`,
-`FS_SPLIT_STORE`), which is also the only split it fits on, and its fit stage is the fit measured
-once before the method's timed setups; a checkpoint takes the split carried by its verified origin,
+`FS_SPLIT_STORE`), which is also the only split it fits on, and its fit stage is a `MeasuredFit`: a warm
+repeated median of the basis computation on the batch's fit device, measured before the method's timed setups; a checkpoint takes the split carried by its verified origin,
 the one its training run recorded.
 The whole duration, the share and the folds are all stored. A dataset with no pinned split or an
 empty train fold leaves that generation `Unavailable`. The origin's resolved refs identify the MLflow
@@ -697,11 +697,13 @@ preload loads its own predictor and owns it
 (`OwningDLKitNeuralPreconditioner`). Checkpoint and data loading are
 excluded from benchmark cost metrics. The device is
 also warmed once per process before the first system (`shared.device.warm_up_device`),
-so no preconditioner's timing absorbs CUDA/cuSPARSE first-call costs. The warm-up
-covers dense matmul, triangular solve, CSR matvec and the CG loop only: first use of
-LU, Cholesky, SVD or eigensolvers is not
-pre-paid; the per-run `timing.warmup` (one discarded execution of every timed region by
-default) absorbs it instead, so it lands in no stored sample. The device cache is
+and the fit device too when a POD-fitting method runs on another device than the solver's
+(`assignments/comparison_execute.py::batch_fit_device` resolves it once per batch, before any
+method runs, and raises `FitDeviceUnavailable` for CUDA that is not visible), so no timing
+absorbs CUDA/cuSPARSE first-call costs. The warm-up covers dense matmul, triangular solve, CSR
+matvec, the CG loop and the dense QR, Cholesky, SVD, `eigh` and LU kernels: first use at the
+real operands' sizes and sparsity is not pre-paid; the per-run `timing.warmup` (one discarded
+execution of every timed region by default) absorbs it instead, so it lands in no stored sample. The device cache is
 released after each matrix and each preconditioner, never between timing repeats of
 one event.
 

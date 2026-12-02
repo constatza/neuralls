@@ -388,23 +388,57 @@ def resolve_device() -> torch.device:
     """CUDA when a GPU is visible, else CPU: the device neural models run on.
 
     Checkpoints load, models train and infer and comparison workload memory is observed on
-    it; a POD basis is fitted on the configured `FitDevice`, see `fit_torch_device`. Linear solves never use it: a solve's device is torchalg's
-    cost-based ``choose_device``, since a GPU kernel's fixed launch and sync latency loses to
-    the CPU on small problems and on sequential triangular sweeps.
+    it; a POD basis is fitted on the configured `FitDevice`, see `fit_torch_device`. Linear
+    solves never use it: a solve's device is torchalg's cost-based ``choose_device``, since a
+    GPU kernel's fixed launch and sync latency loses to the CPU on small problems and on
+    sequential triangular sweeps.
     """
     return torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 
 
+class FitDeviceUnavailable(RuntimeError):
+    """The configured fit device is not usable in this process.
+
+    Attributes:
+        requested: The `FitDevice` that was asked for.
+    """
+
+    def __init__(self, requested: FitDevice) -> None:
+        super().__init__(requested)
+        self.requested = requested
+
+    def __str__(self) -> str:
+        """Name the requested device and what is missing."""
+        return f"fit_device = {self.requested.value!r} is configured but not visible"
+
+
+CPU_ALLOCATION_FAILURE = "DefaultCPUAllocator: can't allocate memory"
+"""Start of the message torch raises, as a plain `RuntimeError`, when a CPU allocation fails."""
+
+
+def is_out_of_memory(error: BaseException) -> bool:
+    """Whether ``error`` is a failed allocation: CUDA's `OutOfMemoryError` or torch's CPU one.
+
+    torch raises `torch.OutOfMemoryError` only for accelerators; a failed CPU allocation is a
+    plain `RuntimeError`, told apart by its allocator's message.
+    """
+    match error:
+        case torch.OutOfMemoryError():
+            return True
+        case RuntimeError() if CPU_ALLOCATION_FAILURE in str(error):
+            return True
+        case _:
+            return False
+
+
 def fit_torch_device(fit_device: FitDevice) -> torch.device:
-    """The torch device for ``fit_device``; raises when CUDA is requested but not visible."""
+    """The torch device for ``fit_device``; raises `FitDeviceUnavailable` without visible CUDA."""
     match fit_device:
         case FitDevice.CPU:
             return torch.device("cpu")
         case FitDevice.CUDA:
             if not torch.cuda.is_available():
-                raise RuntimeError(
-                    "fit_device = 'cuda' is configured but no CUDA device is visible"
-                )
+                raise FitDeviceUnavailable(fit_device)
             return torch.device("cuda")
         case unreachable:
             assert_never(unreachable)
@@ -452,9 +486,9 @@ def warm_up_device(device: torch.device) -> None:
     configuration order. This runs a tiny throwaway workload covering the ops the
     preconditioners and CG use (dense matmul and triangular solve, CSR matvec, and
     the dot/axpy loop of CG) on a small SPD system, plus the dense factorizations a POD
-    fit and a coarse solve use (QR, Cholesky, SVD, symmetric eigendecomposition, LU), so the first measured fit or
-    setup does not absorb their library initialization. It does not pre-pay first use of
-    an iterative spectral-radius estimate; such costs fall in whichever
+    fit and a coarse solve use (QR, Cholesky, SVD, symmetric eigendecomposition, LU), so the
+    first measured fit or setup does not absorb their library initialization. It does not
+    pre-pay first use of an iterative spectral-radius estimate; such costs fall in whichever
     timed region first needs them, and the device cache is
     released after each matrix and each preconditioner, never between repeats.
 
@@ -463,7 +497,7 @@ def warm_up_device(device: torch.device) -> None:
     every (system, preconditioner) just to absorb costs that occur once.
 
     Args:
-        device: Solver device to warm.
+        device: Device to warm: the solver device, and the fit device when it differs.
     """
     n = WARMUP_SYSTEM_SIZE
     generator = torch.Generator().manual_seed(0)

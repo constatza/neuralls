@@ -139,6 +139,8 @@ def _encode_fit(fit: FitStage) -> StagePayload:
     match fit:
         case MeasuredFit(cost=cost, samples_seconds=samples, device=device):
             return {**_encode_stage(cost), "samples_seconds": list(samples), "device": device.value}
+        case Known(provenance=CostProvenance.MEASURED):
+            raise ValueError("a measured fit stage is a MeasuredFit; a Known fit is historical")
         case NotApplicable() | Known() | Unavailable():
             return _encode_stage(fit)
         case unreachable:

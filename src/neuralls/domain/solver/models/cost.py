@@ -57,7 +57,12 @@ class MeasuredFit:
 
 
 type FitStage = StageCost | MeasuredFit
-"""The offline fit stage: any stage cost, or a live measurement that keeps its samples."""
+"""The offline fit stage: a historical training-run cost (`Known`), `Unavailable` or
+`NotApplicable`, or a live measurement that keeps its samples (`MeasuredFit`)."""
+
+type InlineFitStage = NotApplicable | MeasuredFit | Unavailable
+"""The fit stage of a method fitted inside the comparison: nothing to fit, a measurement, or
+`Unavailable` when the fit failed before any timed run. Never a bare `Known`."""
 
 
 class FitFolds(StrEnum):
@@ -140,7 +145,7 @@ class NoFit:
 class InlineFit:
     """The method is fit from its dataset inside the comparison, once, before its timed setups.
 
-    The fit is measured as it runs, so its fit stage is `Known` with `MEASURED` provenance.
+    The fit is measured as it runs, so its fit stage is a `MeasuredFit`.
     """
 
 
@@ -154,16 +159,6 @@ class FitJob:
 
 
 type FitOrigin = NoFit | InlineFit | FitJob
-
-
-def _origin_of_known_fit(provenance: CostProvenance) -> InlineFit | FitJob:
-    match provenance:
-        case CostProvenance.MEASURED:
-            return InlineFit()
-        case CostProvenance.HISTORICAL:
-            return FitJob()
-        case unreachable:
-            assert_never(unreachable)
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,16 +200,14 @@ class OfflineStages:
     def fit_origin(self) -> FitOrigin:
         """Where the method's fit happened, read from the fit stage's provenance.
 
-        A fit measured live ran inside the comparison; one charged back from history, or one
-        whose job recorded no duration, was a fit job. A method with no fit stage has nothing
-        to fit.
+        A `MeasuredFit` ran inside the comparison; a `Known` fit stage is a training run's
+        historical cost and an `Unavailable` one is a fit job that recorded no duration. A method
+        with no fit stage has nothing to fit.
         """
         match self.fit:
             case MeasuredFit():
                 return InlineFit()
-            case Known(provenance=provenance):
-                return _origin_of_known_fit(provenance)
-            case Unavailable():
+            case Known() | Unavailable():
                 return FitJob()
             case NotApplicable():
                 return NoFit()

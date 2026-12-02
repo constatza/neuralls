@@ -10,6 +10,7 @@ from pathlib import Path
 from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.comparison_execute import (
     batch_dataset_presentations,
+    batch_fit_device,
     batch_notation_policy,
     batch_reference_selections,
     batch_solver_timing_contexts,
@@ -109,7 +110,10 @@ def _run_session(
         session.record_splits(batch.split_records)
         session.record_environment(environment)
         with _batch_phase(session.failures, case_config_path, ComparisonBatchPhase.WARMUP):
+            fit_device = batch_fit_device(batch, solver_device=device)
             warm_up_device(device)
+            if fit_device != device:
+                warm_up_device(fit_device)
         with _batch_phase(
             session.failures, case_config_path, ComparisonBatchPhase.METHOD_WORKLOADS
         ):
@@ -118,6 +122,7 @@ def _run_session(
                 session=session,
                 training_runs=tracking.client(topology.model_store_tracking_uri),
                 device=device,
+                fit_device=fit_device,
             )
         with _batch_phase(
             session.failures, case_config_path, ComparisonBatchPhase.RESULT_PROJECTION

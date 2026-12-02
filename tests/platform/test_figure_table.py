@@ -13,6 +13,7 @@ from neuralls.domain.solver.models.cost import (
     NO_OFFLINE_COST,
     FitFolds,
     Known,
+    MeasuredFit,
     OfflineStages,
     TrainShare,
     TrainShareOfGeneration,
@@ -37,7 +38,7 @@ from neuralls.platform.reporting.figure_table import (
     read_group_table,
     write_group_table,
 )
-from neuralls.shared.types import CostProvenance, PreconditionerName
+from neuralls.shared.types import CostProvenance, FitDevice, PreconditionerName
 
 
 def _summary(
@@ -197,7 +198,7 @@ def test_cost_breakdown_states_a_fit_measured_in_the_comparison_as_inline(
             generation=TrainShareOfGeneration(
                 Known(10.0, None, CostProvenance.HISTORICAL), TrainShare(1.0, FitFolds.TRAIN)
             ),
-            fit=Known(0.5, 64, CostProvenance.MEASURED),
+            fit=MeasuredFit(Known(0.5, 64, CostProvenance.MEASURED), (0.5,), FitDevice.CPU),
         ),
     }
 

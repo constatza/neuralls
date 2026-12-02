@@ -537,12 +537,14 @@ def execute_method_workload(
     settings: NeurallsSettings,
     training_runs: MlflowClient,
     device: torch.device,
+    fit_device: torch.device,
 ) -> CompletedMethodWorkload:
     """Execute one method over matrix bundles on ``device``, keeping matrix state RHS-local.
 
     Dataset/checkpoint reads, reference solves, and reporting are outside the
     setup/solve timers.  A POD method's basis is fitted once, first, and measured as
-    its offline fit (`_method_fit.fit_method`), so no timed setup pays for it.  Each
+    its offline fit (`_method_fit.fit_method`) on ``fit_device``, resolved once per batch, so no
+    timed setup pays for it.  Each
     matrix receives one fresh prepared method object; sibling RHS solves share that
     exact object.  The method-owned checkpoint store spans matrices and is released
     before this function returns.
@@ -560,7 +562,7 @@ def execute_method_workload(
         method.config,
         fit_data=FS_FIT_DATA,
         splits=FS_SPLIT_STORE,
-        fit_device=params.fit_device,
+        device=fit_device,
         policy=params.timing,
     )
     observer = WorkloadMemoryObserver.start(device)

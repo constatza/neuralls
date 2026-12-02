@@ -191,3 +191,10 @@ def test_a_stage_that_does_not_apply_stores_only_its_status() -> None:
 def test_a_malformed_or_missing_offline_block_is_rejected(payload: object) -> None:
     with pytest.raises((TypeError, ValueError)):
         decode_offline_cost(payload)
+
+
+def test_a_known_fit_stage_must_be_historical_not_a_measurement() -> None:
+    measured_known = OfflineStages(NotApplicable(), Known(0.5, None, CostProvenance.MEASURED))
+
+    with pytest.raises(ValueError):
+        encode_offline_cost(measured_known)

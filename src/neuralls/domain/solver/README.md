@@ -373,8 +373,8 @@ a `search` job the best trial's nested run, never the study run), so they span t
 (building the data and model, data loading, epochs, checkpointing), not pure fit time. A run's span
 never includes sibling or parent runs, and the checkpoint is uploaded after the run has ended, so upload
 time is outside it. `OfflineStages.fit_origin()` states where a method's fit happened without a stored
-field, from the fit stage's provenance: `InlineFit` for a `MEASURED` fit (inside the comparison),
-`FitJob` for a `HISTORICAL` or `Unavailable` one (a training job), `NoFit` when no fit stage applies.
+field, from the fit stage's provenance: `InlineFit` for a `MeasuredFit` (inside the comparison),
+`FitJob` for a `Known` (always `HISTORICAL`) or `Unavailable` one (a training job), `NoFit` when no fit stage applies.
 Two checkpoints trained in one run count that run once. Separating the fit from the rest of a training
 job needs instrumentation in the dlkit fit path and is not done.
 
@@ -630,7 +630,7 @@ artifacts.
 `NotApplicable` (the method has no such stage; reads as zero in sums and plots),
 `Known(wall_time_seconds, peak_memory_bytes, provenance)` (`MEASURED` or `HISTORICAL`), and
 `Unavailable(reason)` (the cost applies but was never recorded; it carries no number, so it is never
-read as zero). The fit stage is a `FitStage`: any `StageCost`, or a `MeasuredFit(cost, samples_seconds, device)` for a POD fit timed inside the comparison, whose `Known` `MEASURED` cost is the policy's statistic over the raw repeat `samples_seconds` on `device` (`OfflineStages.fit_stage()` reads it as that plain `Known`). The generation stage is a `GenerationCost`: `NotApplicable`, `Unavailable`, or a
+read as zero). The fit stage is a `FitStage`: any `StageCost`, or a `MeasuredFit(cost, samples_seconds, device)` for a POD fit timed inside the comparison, whose `Known` `MEASURED` cost is the policy's statistic over the raw repeat `samples_seconds` on `device` (`OfflineStages.fit_stage()` reads it as that plain `Known`). A measured fit is only ever a `MeasuredFit`: a bare `Known` in the fit stage is a training run's `HISTORICAL` cost, and the codec refuses to encode one that is `MEASURED`. A fit inside the comparison is typed `InlineFitStage` (`NotApplicable`, `MeasuredFit`, or `Unavailable` when it failed before any timed run). The generation stage is a `GenerationCost`: `NotApplicable`, `Unavailable`, or a
 `TrainShareOfGeneration(dataset, share)` that keeps the whole dataset's `Known` generation and the
 `TrainShare` charged to the artifact: a value in (0, 1], the share of the dataset's rows in the
 `FitFolds` of the pinned split the fit read (`train` for a POD fit inside the comparison;
@@ -651,7 +651,8 @@ generation cost.
 Every timed region, each matrix's setup and each pair's solve, runs per the case's
 `TimingRepeatPolicy`: by default one warm-up execution, discarded with its time and peak memory,
 then three timed repetitions whose median is the event's time. The warm-up absorbs first-call costs
-the once-per-process `warm_up_device` misses (the LU, SVD and eigensolver kernels). Every setup
+the once-per-process `warm_up_device` misses (kernels at the real operands' sizes and sparsity, and the
+spectral-radius estimate; the dense QR, Cholesky, SVD, `eigh` and LU kernels are already paid). Every setup
 execution, warm-up included, runs with torchalg's memos cleared (`fresh_memos`), so each repetition
 pays the per-matrix memoized work (the Jacobi omega estimate) a real setup pays; `setup_s` and
 `samples_s` are that fresh timing. The same build is then timed again with the memos left warm and
