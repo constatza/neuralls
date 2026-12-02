@@ -19,7 +19,14 @@ from neuralls.domain.solver.models.benchmark_events import (
     UnknownPeakMemory,
 )
 from neuralls.shared.device import SingleRun
-from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SetupEventId, SystemId
+from neuralls.shared.types import (
+    ComputeDevice,
+    DatasetId,
+    MatrixId,
+    PreconditionerName,
+    SetupEventId,
+    SystemId,
+)
 from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL
 from tests.recipe_support import GAUSSIAN, SINE
 
@@ -78,6 +85,7 @@ def setup_event(
         samples_s=(1.0, 1.25, 1.5),
         peak_memory=measured_memory,
         outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+        setup_device=ComputeDevice.CPU,
     )
 
 
@@ -106,6 +114,7 @@ def solve_attempt(
         residual=NO_RESIDUAL,
         exact_reference=NO_REFERENCE,
         repeats=SingleRun(),
+        solve_device=ComputeDevice.CPU,
     )
 
 

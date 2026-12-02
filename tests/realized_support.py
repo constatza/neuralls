@@ -22,7 +22,14 @@ from neuralls.platform.config.models.preconditioner import PreconditionerType
 from neuralls.shared.rhs_recipe import RhsRecipe
 from neuralls.shared.scientific_description.catalog import REALIZED_LEVELS, make_fact
 from neuralls.shared.scientific_description.models import ScientificFact
-from neuralls.shared.types import DatasetId, MatrixId, NoFitDataEvidence, SetupEventId, SystemId
+from neuralls.shared.types import (
+    ComputeDevice,
+    DatasetId,
+    MatrixId,
+    NoFitDataEvidence,
+    SetupEventId,
+    SystemId,
+)
 from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL, SINGLE_RUN
 from tests.recipe_support import GAUSSIAN
 
@@ -65,6 +72,7 @@ def completed_workload(
             (1.0,),
             MeasuredPeakMemory(1),
             SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+            setup_device=ComputeDevice.CPU,
         )
         for tag in tags
     )
@@ -84,6 +92,7 @@ def completed_workload(
             NO_RESIDUAL,
             NO_REFERENCE,
             SINGLE_RUN,
+            solve_device=ComputeDevice.CPU,
         )
         for tag, event in zip(tags, events, strict=True)
     )

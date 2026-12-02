@@ -22,6 +22,7 @@ from neuralls.domain.solver.reporting.report_levels import AllMatrixSetsLevel
 from neuralls.domain.solver.reporting.summary import Population, select
 from neuralls.shared.device import SingleRun
 from neuralls.shared.types import (
+    ComputeDevice,
     DatasetId,
     MatrixId,
     PreconditionerName,
@@ -47,6 +48,7 @@ def _setup(method: PreconditionerName) -> MatrixSetupEvent:
         (6.0,),
         UnknownPeakMemory(),
         SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+        setup_device=ComputeDevice.CPU,
     )
 
 
@@ -66,6 +68,7 @@ def _attempt(tag: SystemTag, method: PreconditionerName, solve_s: float) -> Solv
         NO_RESIDUAL,
         NO_REFERENCE,
         repeats=SingleRun(),
+        solve_device=ComputeDevice.CPU,
     )
 
 

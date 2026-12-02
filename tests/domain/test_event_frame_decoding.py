@@ -28,7 +28,14 @@ from neuralls.domain.solver.reporting.event_frames import (
     validate_decoded_solve_frame,
 )
 from neuralls.shared.device import Agreed, Diverged, RepeatAgreement, SingleRun, Unchecked
-from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SetupEventId, SystemId
+from neuralls.shared.types import (
+    ComputeDevice,
+    DatasetId,
+    MatrixId,
+    PreconditionerName,
+    SetupEventId,
+    SystemId,
+)
 from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL, SINGLE_RUN
 from tests.recipe_support import GAUSSIAN
 
@@ -46,6 +53,7 @@ def setup_events() -> tuple[MatrixSetupEvent, ...]:
             (0.4, 0.6),
             MeasuredPeakMemory(10),
             SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+            setup_device=ComputeDevice.CPU,
         ),
         MatrixSetupEvent(
             SetupEventId("e1"),
@@ -56,6 +64,7 @@ def setup_events() -> tuple[MatrixSetupEvent, ...]:
             (),
             UnknownPeakMemory(),
             SetupFailed("singular"),
+            setup_device=ComputeDevice.CPU,
         ),
     )
 
@@ -75,6 +84,7 @@ def solve_attempts() -> tuple[SolveAttempt, ...]:
             NO_RESIDUAL,
             NO_REFERENCE,
             SINGLE_RUN,
+            solve_device=ComputeDevice.CPU,
         ),
         SolveAttempt(
             SetupEventId("e0"),
@@ -87,6 +97,7 @@ def solve_attempts() -> tuple[SolveAttempt, ...]:
             MeasuredResidual(rhs_norm=1.0, true_residual_rel=0.5),
             NO_REFERENCE,
             SINGLE_RUN,
+            solve_device=ComputeDevice.CPU,
         ),
     )
 

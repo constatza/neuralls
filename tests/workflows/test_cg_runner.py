@@ -43,6 +43,7 @@ from neuralls.domain.solver.error_metrics import relative_exact_error
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy
+from neuralls.shared.types import ComputeDevice
 from tests.solver_support import solve_against_reference
 
 if TYPE_CHECKING:
@@ -180,6 +181,7 @@ def mock_comparison_results() -> dict[str, CGComparisonResult]:
             exact_error=1e-10,
             rhs_norm=1.0,
             breakdown=False,
+            solve_device=ComputeDevice.CPU,
         ),
         "identity": CGComparisonResult(
             x=x_sol,
@@ -194,6 +196,7 @@ def mock_comparison_results() -> dict[str, CGComparisonResult]:
             exact_error=5e-10,
             rhs_norm=1.0,
             breakdown=False,
+            solve_device=ComputeDevice.CPU,
         ),
         "failed": CGComparisonResult(
             x=x0,
@@ -209,6 +212,7 @@ def mock_comparison_results() -> dict[str, CGComparisonResult]:
             rhs_norm=1.0,
             breakdown=True,
             error="breakdown detected",
+            solve_device=ComputeDevice.CPU,
         ),
     }
 

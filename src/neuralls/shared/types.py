@@ -184,11 +184,15 @@ class ComparisonRhsSourceKind(StrEnum):
     DATASET = "dataset"
 
 
-class FitDevice(StrEnum):
-    """Device a POD basis was fitted and timed on; independent of the solver and checkpoint devices."""
+class ComputeDevice(StrEnum):
+    """Device type a phase (fit, setup, solve) ran on; `ComputeDevice(torch_device.type)` rejects unknown types."""
 
     CPU = "cpu"
     CUDA = "cuda"
+
+
+FitDevice = ComputeDevice
+"""Device a POD basis was fitted and timed on; independent of the solver and checkpoint devices."""
 
 
 class FitDeviceSetting(StrEnum):

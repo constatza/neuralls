@@ -75,6 +75,7 @@ from neuralls.platform.reporting.benchmark_events import (
 from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.types import (
+    ComputeDevice,
     CostProvenance,
     DatasetId,
     MatrixId,
@@ -153,6 +154,7 @@ def workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWorkload:
             (1.0, 1.5, 1.25),
             MeasuredPeakMemory(128),
             SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+            setup_device=ComputeDevice.CPU,
         ),
     )
     attempts = (
@@ -171,6 +173,7 @@ def workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWorkload:
             NO_RESIDUAL,
             NO_REFERENCE,
             SINGLE_RUN,
+            solve_device=ComputeDevice.CPU,
         ),
         SolveAttempt(
             SetupEventId("setup-0"),
@@ -187,6 +190,7 @@ def workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWorkload:
             MeasuredResidual(rhs_norm=1.0, true_residual_rel=0.5),
             NO_REFERENCE,
             SINGLE_RUN,
+            solve_device=ComputeDevice.CPU,
         ),
     )
     return CompletedMethodWorkload(
@@ -239,6 +243,7 @@ def test_event_artifacts_round_trip_preserves_schema_values_order_links_and_vari
             "method": pl.String,
             "setup_s": pl.Float64,
             "samples_s": pl.List(pl.Float64),
+            "setup_device": pl.String,
             "memo_warm_setup_s": pl.Float64,
             "memo_warm_samples_s": pl.List(pl.Float64),
             "peak_memory_bytes": pl.Int64,
@@ -259,6 +264,7 @@ def test_event_artifacts_round_trip_preserves_schema_values_order_links_and_vari
             "matrix_id": pl.Int64,
             "rhs_ordinal": pl.Int64,
             "method": pl.String,
+            "solve_device": pl.String,
             "solve_s": pl.Float64,
             "samples_s": pl.List(pl.Float64),
             "peak_memory_bytes": pl.Int64,
@@ -286,6 +292,7 @@ def test_event_artifacts_round_trip_preserves_schema_values_order_links_and_vari
             "method": "jacobi",
             "setup_s": 1.25,
             "samples_s": [1.0, 1.5, 1.25],
+            "setup_device": "cpu",
             "memo_warm_setup_s": 0.5,
             "memo_warm_samples_s": [0.5],
             "peak_memory_bytes": 128,
@@ -306,6 +313,7 @@ def test_event_artifacts_round_trip_preserves_schema_values_order_links_and_vari
             "matrix_id": 0,
             "rhs_ordinal": 0,
             "method": "jacobi",
+            "solve_device": "cpu",
             "solve_s": 2.5,
             "samples_s": [2.0, 2.5, 3.0],
             "peak_memory_bytes": None,
@@ -332,6 +340,7 @@ def test_event_artifacts_round_trip_preserves_schema_values_order_links_and_vari
             "matrix_id": 0,
             "rhs_ordinal": 1,
             "method": "jacobi",
+            "solve_device": "cpu",
             "solve_s": 0.75,
             "samples_s": [0.75],
             "peak_memory_bytes": 256,
@@ -534,6 +543,7 @@ def test_failed_setup_outcome_round_trips_without_inventing_attempts(
         (0.5, 0.75),
         UnknownPeakMemory(),
         SetupFailed("assembly failed"),
+        setup_device=ComputeDevice.CPU,
     )
     failed_workload = replace(
         workload,
@@ -567,6 +577,7 @@ def test_incomplete_summary_preserves_planned_membership_and_missing_ids(
         (0.5,),
         UnknownPeakMemory(),
         SetupFailed("assembly failed"),
+        setup_device=ComputeDevice.CPU,
     )
     incomplete_workload = replace(
         workload,

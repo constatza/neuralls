@@ -90,7 +90,13 @@ from neuralls.shared.device import (
 from neuralls.shared.digest import canonical_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.timing import TimingRepeatPolicy
-from neuralls.shared.types import DatasetId, PreconditionerName, SetupEventId, SystemId
+from neuralls.shared.types import (
+    ComputeDevice,
+    DatasetId,
+    PreconditionerName,
+    SetupEventId,
+    SystemId,
+)
 
 _CPU = torch.device("cpu")
 MIN_WARM_MEMO_WARMUP = 1
@@ -127,6 +133,7 @@ def _breakdown_result(name: str, *, rhs: torch.Tensor, error: str) -> CGComparis
         exact_error=None,
         rhs_norm=float(torch.linalg.vector_norm(rhs)),
         breakdown=True,
+        solve_device=ComputeDevice.CPU,
         error=f"Preconditioner failed: {error}",
         energy_error=EnergyErrorUnavailable("the preconditioner failed to build"),
     )
@@ -260,6 +267,7 @@ def _setup_failed(
             samples_s=timing.samples_seconds,
             peak_memory=MeasuredPeakMemory(timing.peak_memory_bytes),
             outcome=SetupFailed(f"{type(error).__name__}: {error}"),
+            setup_device=ComputeDevice(_operand_device(run).type),
             repeats=Unchecked(),
         ),
         attempts=(),
@@ -374,6 +382,7 @@ def _solve_bundle(
                 outcome=outcome,
                 residual=result.true_residual,
                 exact_reference=result.exact_reference,
+                solve_device=result.solve_device,
                 repeats=result.timing_agreement,
             )
         )
@@ -479,6 +488,7 @@ def _execute_on_device(
         samples_s=timed_setup.samples_seconds,
         peak_memory=MeasuredPeakMemory(timed_setup.peak_memory_bytes),
         outcome=outcome,
+        setup_device=ComputeDevice(matrix.device.type),
         repeats=timed_setup.agreement,
     )
     return _solve_bundle(run, bundle, matrix, timed_setup.value, setup_event, dataset_text)

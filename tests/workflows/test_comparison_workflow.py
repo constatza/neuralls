@@ -109,6 +109,7 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
+    ComputeDevice,
     CostProvenance,
     DatasetId,
     MatrixId,
@@ -263,6 +264,7 @@ def _identity_cg_result() -> CGComparisonResult:
         exact_error=None,
         rhs_norm=1.0,
         breakdown=False,
+        solve_device=ComputeDevice.CPU,
     )
 
 
@@ -1266,6 +1268,7 @@ def test_compatibility_projection_carries_canonical_setup_measurement(
                 samples_s=(1.0, 1.25, 1.5),
                 peak_memory=MeasuredPeakMemory(128),
                 outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+                setup_device=ComputeDevice.CPU,
             ),
         ),
         solve_attempts=(),

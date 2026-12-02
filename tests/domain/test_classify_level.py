@@ -42,6 +42,7 @@ from neuralls.domain.solver.reporting.report_levels import (
 from neuralls.shared.device import SingleRun
 from neuralls.shared.rhs_recipe import RhsRecipe, recipe_key
 from neuralls.shared.types import (
+    ComputeDevice,
     DatasetId,
     GroupId,
     MatrixId,
@@ -81,6 +82,7 @@ def _setup(method: PreconditionerName, matrix: int = 0) -> MatrixSetupEvent:
         samples_s=(2.0,),
         peak_memory=UnknownPeakMemory(),
         outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+        setup_device=ComputeDevice.CPU,
     )
 
 
@@ -110,6 +112,7 @@ def _attempt(
         residual=MeasuredResidual(rhs_norm=2.0, true_residual_rel=1e-3),
         exact_reference=NO_REFERENCE,
         repeats=SingleRun(),
+        solve_device=ComputeDevice.CPU,
     )
 
 

@@ -51,6 +51,7 @@ from neuralls.shared.rhs_recipe import RhsRecipe, recipe_key
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import (
+    ComputeDevice,
     DatasetId,
     MatrixId,
     NoFitDataEvidence,
@@ -97,6 +98,7 @@ def test_group_reporting_reduces_completed_workload_events(
                 (1.0,),
                 MeasuredPeakMemory(10),
                 SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+                setup_device=ComputeDevice.CPU,
             ),
         ),
         solve_attempts=(
@@ -115,6 +117,7 @@ def test_group_reporting_reduces_completed_workload_events(
                 NO_RESIDUAL,
                 NO_REFERENCE,
                 SINGLE_RUN,
+                solve_device=ComputeDevice.CPU,
             ),
         ),
         diagnostics=(),
@@ -163,6 +166,7 @@ def test_group_reporting_propagates_method_plot_styles(
                 (1.0,),
                 MeasuredPeakMemory(10),
                 SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+                setup_device=ComputeDevice.CPU,
             ),
         ),
         solve_attempts=(),
@@ -214,6 +218,7 @@ def identity_workload(
                 (0.0,),
                 MeasuredPeakMemory(1),
                 SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+                setup_device=ComputeDevice.CPU,
             )
             for tag in tags
         }
@@ -237,6 +242,7 @@ def identity_workload(
                     NO_RESIDUAL,
                     NO_REFERENCE,
                     SINGLE_RUN,
+                    solve_device=ComputeDevice.CPU,
                 )
                 for tag in tags
             ),

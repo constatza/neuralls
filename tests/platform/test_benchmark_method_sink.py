@@ -62,6 +62,7 @@ from neuralls.platform.tracking.method_sink import MLflowBenchmarkMethodSink
 from neuralls.shared.scientific_description.catalog import REALIZED_LEVELS, make_fact
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import (
+    ComputeDevice,
     CostProvenance,
     DatasetId,
     MatrixId,
@@ -106,6 +107,7 @@ def method_workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWo
         (1.0,),
         MeasuredPeakMemory(1),
         SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+        setup_device=ComputeDevice.CPU,
     )
     attempts = tuple(
         SolveAttempt(
@@ -123,6 +125,7 @@ def method_workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWo
             NO_RESIDUAL,
             NO_REFERENCE,
             SINGLE_RUN,
+            solve_device=ComputeDevice.CPU,
         )
         for tag in planned
     )

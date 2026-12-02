@@ -52,7 +52,7 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import DatasetId, MatrixId, SystemId
+from neuralls.shared.types import ComputeDevice, DatasetId, MatrixId, SystemId
 from tests.loaders_support import CPU
 from tests.measurement_support import NO_REFERENCE
 from tests.presentation_support import PreparedMethodFactory
@@ -134,6 +134,7 @@ def _solved_result(name: str, *, seconds: float = 2.0) -> CGComparisonResult:
         solve_time_seconds=seconds,
         solve_peak_memory_bytes=64,
         solve_time_samples=(1.0, 2.0, 3.0),
+        solve_device=ComputeDevice.CPU,
     )
 
 
@@ -254,6 +255,8 @@ def test_one_setup_per_matrix_reuses_exact_state_only_for_sibling_rhs(
     assert len(workload.setup_events) == 2
     assert all(isinstance(event.outcome, SetupCompleted) for event in workload.setup_events)
     assert len(workload.solve_attempts) == 4
+    assert {event.setup_device for event in workload.setup_events} == {ComputeDevice.CPU}
+    assert {attempt.solve_device for attempt in workload.solve_attempts} == {ComputeDevice.CPU}
     assert states[0] is states[1]
     assert states[2] is states[3]
     assert states[0] is not states[2]

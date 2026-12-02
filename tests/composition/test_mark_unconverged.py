@@ -9,6 +9,7 @@ import pytest
 
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.platform.reporting.figure_text import DID_NOT_CONVERGE_MARK, Legend
+from neuralls.shared.types import ComputeDevice
 
 
 @pytest.fixture
@@ -28,6 +29,7 @@ def converged_result() -> CGComparisonResult:
         breakdown=False,
         setup_cost=1.0,
         solve_time_seconds=0.5,
+        solve_device=ComputeDevice.CPU,
     )
 
 

@@ -17,6 +17,7 @@ from neuralls.platform.reporting.convergence_plots import (
 from neuralls.platform.reporting.figure_text import (
     Legend,
 )
+from neuralls.shared.types import ComputeDevice
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -47,6 +48,7 @@ def two_result_entries() -> dict[str, CGComparisonResult]:
             exact_error=None,
             rhs_norm=1.0,
             breakdown=False,
+            solve_device=ComputeDevice.CPU,
         )
 
     return {

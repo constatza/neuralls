@@ -8,6 +8,7 @@ import numpy as np
 
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.energy_error import EnergyErrorUnavailable, ExactEnergyError
+from neuralls.shared.types import ComputeDevice
 
 
 def cg_result(
@@ -35,4 +36,5 @@ def cg_result(
             if energy is not None
             else EnergyErrorUnavailable("no reference")
         ),
+        solve_device=ComputeDevice.CPU,
     )

@@ -26,6 +26,7 @@ from neuralls.domain.solver.models.energy_error import (
     ExactEnergyError,
 )
 from neuralls.shared.device import RepeatAgreement, SingleRun
+from neuralls.shared.types import ComputeDevice
 
 
 @dataclass(slots=True)
@@ -118,6 +119,8 @@ class CGComparisonResult:
     """Right-hand side norm ||b||."""
 
     breakdown: bool
+    solve_device: ComputeDevice
+    """Device type the solve ran on; a placeholder for a failed build reports the CPU."""
     """Whether numerical breakdown occurred."""
 
     error: str | None = None

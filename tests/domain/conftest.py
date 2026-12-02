@@ -24,7 +24,7 @@ from neuralls.domain.solver.models.cost import (
     TrainShareOfGeneration,
 )
 from neuralls.domain.solver.reporting.observations import MethodFrames, observations_of_methods
-from neuralls.shared.types import CostProvenance, PreconditionerName
+from neuralls.shared.types import ComputeDevice, CostProvenance, PreconditionerName
 from tests import observation_support
 from tests.observation_support import MethodEvents
 
@@ -130,6 +130,7 @@ def comparison_result_with_cost_data() -> CGComparisonResult:
         setup_peak_memory_bytes=1000,
         solve_time_seconds=1.0,
         solve_peak_memory_bytes=2000,
+        solve_device=ComputeDevice.CPU,
     )
 
 
@@ -165,6 +166,7 @@ def comparison_result_with_offline_cost() -> CGComparisonResult:
         setup_peak_memory_bytes=1000,
         solve_time_seconds=1.0,
         solve_peak_memory_bytes=2000,
+        solve_device=ComputeDevice.CPU,
     )
 
 
@@ -184,6 +186,7 @@ def comparison_result_without_cost_data() -> CGComparisonResult:
         exact_error=None,
         rhs_norm=1.0,
         breakdown=False,
+        solve_device=ComputeDevice.CPU,
     )
 
 
@@ -205,6 +208,7 @@ def comparison_result_with_zero_iterations() -> CGComparisonResult:
         breakdown=False,
         solve_time_seconds=0.0,
         solve_peak_memory_bytes=0,
+        solve_device=ComputeDevice.CPU,
     )
 
 

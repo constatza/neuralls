@@ -54,7 +54,7 @@ from neuralls.shared.scientific_description.models import (
     ScientificFact,
 )
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
+from neuralls.shared.types import ComputeDevice, DatasetId, MatrixId, PreconditionerName, SystemId
 from neuralls.shared.workflow_failures import ComparisonMatrixFailureContext, ComparisonMatrixPhase
 from tests.loaders_support import CPU
 from tests.measurement_support import NO_REFERENCE
@@ -161,6 +161,7 @@ def counters(monkeypatch: pytest.MonkeyPatch, method: ResolvedMethod) -> _Counte
             solve_time_seconds=1.0,
             solve_peak_memory_bytes=8,
             solve_time_samples=(1.0,),
+            solve_device=ComputeDevice.CPU,
         )
 
     monkeypatch.setattr(comparison_run, "_build_scheduled", build)

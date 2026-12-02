@@ -42,7 +42,14 @@ from neuralls.domain.solver.reporting.observations import (
 )
 from neuralls.shared.device import SingleRun
 from neuralls.shared.rhs_recipe import recipe_key
-from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SetupEventId, SystemId
+from neuralls.shared.types import (
+    ComputeDevice,
+    DatasetId,
+    MatrixId,
+    PreconditionerName,
+    SetupEventId,
+    SystemId,
+)
 from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL
 from tests.provenance_support import provenance_for
 from tests.recipe_support import GAUSSIAN, SINE
@@ -134,6 +141,7 @@ def _setup(
         samples_s=(setup_s,),
         peak_memory=MeasuredPeakMemory(bytes=100),
         outcome=outcome,
+        setup_device=ComputeDevice.CPU,
     )
 
 
@@ -161,6 +169,7 @@ def _attempt(
         residual=residual,
         exact_reference=NO_REFERENCE,
         repeats=SingleRun(),
+        solve_device=ComputeDevice.CPU,
     )
 
 

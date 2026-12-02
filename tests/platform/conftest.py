@@ -87,6 +87,7 @@ from neuralls.platform.reporting.figure_metadata import (
 from neuralls.shared.rhs_recipe import SinusoidalRecipe
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import (
+    ComputeDevice,
     DatasetId,
     MatrixId,
     NoFitDataEvidence,
@@ -128,6 +129,7 @@ def write_method(
             (1.0,),
             MeasuredPeakMemory(1),
             SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+            setup_device=ComputeDevice.CPU,
         )
         attempt = SolveAttempt(
             setup.event_id,
@@ -144,6 +146,7 @@ def write_method(
             NO_RESIDUAL,
             NO_REFERENCE,
             SINGLE_RUN,
+            solve_device=ComputeDevice.CPU,
         )
         workload = CompletedMethodWorkload(
             method=method,

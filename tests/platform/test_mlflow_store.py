@@ -52,6 +52,7 @@ from neuralls.shared.digest import Json, canonical_digest
 from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import (
+    ComputeDevice,
     DatasetId,
     MatrixId,
     NoFitDataEvidence,
@@ -201,6 +202,7 @@ def reuse_workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWor
         (1.0,),
         MeasuredPeakMemory(1),
         SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+        setup_device=ComputeDevice.CPU,
     )
     attempt = SolveAttempt(
         SetupEventId("setup-0"),
@@ -217,6 +219,7 @@ def reuse_workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWor
         NO_RESIDUAL,
         NO_REFERENCE,
         SINGLE_RUN,
+        solve_device=ComputeDevice.CPU,
     )
     return CompletedMethodWorkload(
         method=method,

@@ -30,7 +30,14 @@ from neuralls.domain.solver.reporting.aggregation import (
 )
 from neuralls.domain.solver.reporting.event_frames import build_setup_frame, build_solve_frame
 from neuralls.shared.device import SingleRun
-from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SetupEventId, SystemId
+from neuralls.shared.types import (
+    ComputeDevice,
+    DatasetId,
+    MatrixId,
+    PreconditionerName,
+    SetupEventId,
+    SystemId,
+)
 from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL
 from tests.recipe_support import GAUSSIAN, SINE
 
@@ -64,6 +71,7 @@ def setup_frame_schema() -> pl.Schema:
             "method": pl.String,
             "setup_s": pl.Float64,
             "samples_s": pl.List(pl.Float64),
+            "setup_device": pl.String,
             "memo_warm_setup_s": pl.Float64,
             "memo_warm_samples_s": pl.List(pl.Float64),
             "peak_memory_bytes": pl.Int64,
@@ -89,6 +97,7 @@ def solve_frame_schema() -> pl.Schema:
             "matrix_id": pl.Int64,
             "rhs_ordinal": pl.Int64,
             "method": pl.String,
+            "solve_device": pl.String,
             "solve_s": pl.Float64,
             "samples_s": pl.List(pl.Float64),
             "peak_memory_bytes": pl.Int64,
@@ -136,6 +145,7 @@ def setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, ...]:
             samples_s=(5.5, 6.0, 6.5),
             peak_memory=MeasuredPeakMemory(bytes=100),
             outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+            setup_device=ComputeDevice.CPU,
         ),
         MatrixSetupEvent(
             event_id=SetupEventId("setup-20"),
@@ -146,6 +156,7 @@ def setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, ...]:
             samples_s=(11.0, 12.0, 13.0),
             peak_memory=UnknownPeakMemory(),
             outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+            setup_device=ComputeDevice.CPU,
         ),
     )
 
@@ -172,6 +183,7 @@ def solve_attempts(
             residual=NO_RESIDUAL,
             exact_reference=NO_REFERENCE,
             repeats=SingleRun(),
+            solve_device=ComputeDevice.CPU,
         )
         for index, (tag, setup_id) in enumerate(
             zip(planned_systems, setup_ids, strict=True), start=1
@@ -219,6 +231,7 @@ def extreme_setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, 
             samples_s=(6.0,),
             peak_memory=UnknownPeakMemory(),
             outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+            setup_device=ComputeDevice.CPU,
         ),
         MatrixSetupEvent(
             event_id=SetupEventId("extreme-20"),
@@ -229,6 +242,7 @@ def extreme_setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, 
             samples_s=(12.0,),
             peak_memory=UnknownPeakMemory(),
             outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+            setup_device=ComputeDevice.CPU,
         ),
     )
 
@@ -261,6 +275,7 @@ def reordered_extreme_attempts(
             residual=NO_RESIDUAL,
             exact_reference=NO_REFERENCE,
             repeats=SingleRun(),
+            solve_device=ComputeDevice.CPU,
         )
         for index, solve_s in zip(event_order, solve_times, strict=True)
     )
@@ -331,6 +346,7 @@ def ten_matrix_setup_events(
             samples_s=(setup_s,),
             peak_memory=UnknownPeakMemory(),
             outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
+            setup_device=ComputeDevice.CPU,
         )
         for index, setup_s in enumerate(ten_matrix_setup_seconds)
     )
@@ -359,6 +375,7 @@ def ten_matrix_attempts(
             residual=NO_RESIDUAL,
             exact_reference=NO_REFERENCE,
             repeats=SingleRun(),
+            solve_device=ComputeDevice.CPU,
         )
         for index, (tag, solve_s) in enumerate(
             zip(ten_matrix_planned_systems, ten_matrix_solve_seconds, strict=True)

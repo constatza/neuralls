@@ -42,6 +42,7 @@ from neuralls.shared.device import (
     Unchecked,
     repeat_timed_outcome,
 )
+from neuralls.shared.types import ComputeDevice
 
 
 class CGAlgorithm(StrEnum):
@@ -115,6 +116,7 @@ def solve_system(
             peak_memory_bytes=timed.peak_memory_bytes,
             samples_seconds=timed.samples_seconds,
             timing_agreement=Unchecked(),
+            solve_device=ComputeDevice(device.type),
         )
     x_sol, info = timed.value
     match measure_residual(A, b, x_sol):
@@ -129,6 +131,7 @@ def solve_system(
                 peak_memory_bytes=timed.peak_memory_bytes,
                 samples_seconds=timed.samples_seconds,
                 timing_agreement=timed.agreement,
+                solve_device=ComputeDevice(device.type),
                 breakdown=info.breakdown,
             )
         case MeasuredResidual() | UnmeasuredResidual() as true_residual:
@@ -158,6 +161,7 @@ def solve_system(
         exact_error=exact_error,
         rhs_norm=info.rhs_norm,
         breakdown=info.breakdown,
+        solve_device=ComputeDevice(device.type),
         energy_error=energy_error,
         true_residual=true_residual,
         exact_reference=exact_reference,
@@ -263,6 +267,7 @@ def _unsolved_result(
     peak_memory_bytes: int,
     samples_seconds: tuple[float, ...],
     timing_agreement: RepeatAgreement,
+    solve_device: ComputeDevice,
     breakdown: bool = False,
 ) -> CGComparisonResult:
     """A solve that produced no usable iterate: the initial guess, 0 iterations, no residual.
@@ -284,6 +289,7 @@ def _unsolved_result(
         exact_error=None,
         rhs_norm=float(torch.linalg.vector_norm(b)),
         breakdown=breakdown,
+        solve_device=solve_device,
         error=error,
         energy_error=EnergyErrorUnavailable("the solve produced no usable iterate"),
         true_residual=UnmeasuredResidual(),

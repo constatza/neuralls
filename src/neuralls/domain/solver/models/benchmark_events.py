@@ -7,7 +7,14 @@ from math import isfinite
 
 from neuralls.shared.device import RepeatAgreement, SingleRun
 from neuralls.shared.rhs_recipe import RhsRecipe
-from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SetupEventId, SystemId
+from neuralls.shared.types import (
+    ComputeDevice,
+    DatasetId,
+    MatrixId,
+    PreconditionerName,
+    SetupEventId,
+    SystemId,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +176,8 @@ class MatrixSetupEvent:
     samples_s: tuple[float, ...]
     peak_memory: PeakMemory
     outcome: SetupOutcome
+    setup_device: ComputeDevice
+    """Device type the preconditioner was built on (the matrix's device at build time)."""
     repeats: RepeatAgreement = field(default_factory=SingleRun)
     """Whether the timed repeats of this setup reproduced the first one's built-operator
     fingerprint; a setup that raised is ``Unchecked``."""
@@ -198,6 +207,8 @@ class SolveAttempt:
     exact_reference: ExactReference
     repeats: RepeatAgreement
     """Whether the timed repeats of this solve reproduced the first one's iteration count."""
+    solve_device: ComputeDevice
+    """Device type the solve's operands lived on (torchalg's placement for `A`)."""
 
     def __post_init__(self) -> None:
         """Reject impossible solve timings and RHS ordinals before aggregation."""

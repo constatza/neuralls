@@ -43,6 +43,7 @@ from neuralls.shared.device import Agreed, Diverged, RepeatAgreement, SingleRun,
 from neuralls.shared.rhs_recipe import parse_recipe_key, recipe_key
 from neuralls.shared.system_scaling import RhsScaling, parse_system_scaling
 from neuralls.shared.types import (
+    ComputeDevice,
     DatasetId,
     MatrixId,
     PreconditionerName,
@@ -60,6 +61,7 @@ SETUP_EVENT_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "method": pl.String,
     "setup_s": pl.Float64,
     "samples_s": pl.List(pl.Float64),
+    "setup_device": pl.String,
     "memo_warm_setup_s": pl.Float64,
     "memo_warm_samples_s": pl.List(pl.Float64),
     "peak_memory_bytes": pl.Int64,
@@ -79,6 +81,7 @@ SOLVE_ATTEMPT_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "matrix_id": pl.Int64,
     "rhs_ordinal": pl.Int64,
     "method": pl.String,
+    "solve_device": pl.String,
     "solve_s": pl.Float64,
     "samples_s": pl.List(pl.Float64),
     "peak_memory_bytes": pl.Int64,
@@ -178,6 +181,7 @@ def build_setup_frame(events: Collection[MatrixSetupEvent]) -> pl.DataFrame:
                 "method": event.method,
                 "setup_s": event.setup_s,
                 "samples_s": event.samples_s,
+                "setup_device": event.setup_device.value,
                 "memo_warm_setup_s": memo_warm_s,
                 "memo_warm_samples_s": memo_warm_samples_s,
                 "peak_memory_bytes": peak_memory_bytes,
@@ -214,6 +218,7 @@ def build_solve_frame(attempts: Collection[SolveAttempt]) -> pl.DataFrame:
                 "matrix_id": attempt.matrix_id,
                 "rhs_ordinal": attempt.rhs_ordinal,
                 "method": attempt.method,
+                "solve_device": attempt.solve_device.value,
                 "solve_s": attempt.solve_s,
                 "samples_s": attempt.samples_s,
                 "peak_memory_bytes": peak_memory_bytes,
@@ -248,6 +253,7 @@ def decode_setup_frame(frame: pl.DataFrame) -> tuple[MatrixSetupEvent, ...]:
             setup_s=row["setup_s"],
             samples_s=tuple(row["samples_s"]),
             peak_memory=_decode_memory(row["memory_status"], row["peak_memory_bytes"]),
+            setup_device=ComputeDevice(row["setup_device"]),
             outcome=(
                 SetupCompleted(
                     memo_warm_s=row["memo_warm_setup_s"],
@@ -287,6 +293,7 @@ def decode_solve_frame(frame: pl.DataFrame) -> tuple[SolveAttempt, ...]:
             ),
             residual=_decode_residual(row),
             exact_reference=_decode_reference_outcome(row),
+            solve_device=ComputeDevice(row["solve_device"]),
             repeats=_decode_repeats(row, _SOLVE_REPEAT_COLUMNS),
         )
         for row in frame.iter_rows(named=True)
