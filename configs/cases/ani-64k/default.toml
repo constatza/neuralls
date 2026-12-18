@@ -13,6 +13,8 @@ atol = 1.0e-14
 max_iterations = 2000
 stopping_criterion = "residual_norm"
 m_max = 20
+# POD and POD-SA fits run on the CPU; the CUDA fit path is not exercised here.
+fit_device = "cpu"
 
 [[comparison_baseline.preconditioners]]
 name = "jacobi"
