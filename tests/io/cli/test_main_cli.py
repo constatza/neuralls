@@ -47,6 +47,7 @@ def test_root_help_lists_only_public_commands() -> None:
         "config",
         "eval",
         "generate",
+        "generate-family",
         "generate-single",
         "report",
         "run",

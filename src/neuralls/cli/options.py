@@ -40,6 +40,14 @@ CaseConfigsArgument = Annotated[
     ),
 ]
 
+FamilyConfigsArgument = Annotated[
+    list[str],
+    typer.Argument(
+        help="Family config TOMLs or glob patterns (expanded here, also on Windows); run in order.",
+        show_default=False,
+    ),
+]
+
 ForceOption = Annotated[
     bool,
     typer.Option(

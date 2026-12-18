@@ -15,6 +15,7 @@ from neuralls.platform.config.models.comparison import (
 )
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.experiments import CaseConfig, SharedTrackingSettings
+from neuralls.platform.config.models.family import FamilyConfigFile
 from neuralls.platform.config.settings import NeurallsSettings, load_case_settings
 from neuralls.platform.config.sweep_expansion import ensure_generated_dataset_config
 from neuralls.shared.constants import DEFAULT_PROJECT_ROOT, SWEEP_GENERATED_SUBDIR_NAME
@@ -59,6 +60,12 @@ def load_data_config(path: Path, settings: NeurallsSettings) -> DataConfigFile:
     """Read a data config TOML and validate it."""
     ctx = ConfigContext.for_file(path, settings)
     return parse_data_config(load_raw_toml(path), ctx)
+
+
+def load_family_config(path: Path, settings: NeurallsSettings) -> FamilyConfigFile:
+    """Read a family config TOML and validate it, expanding its output directory."""
+    ctx = ConfigContext.for_file(path, settings)
+    return FamilyConfigFile.model_validate(load_raw_toml(path), context=ctx.as_pydantic_context())
 
 
 def load_comparison_config(path: Path, settings: NeurallsSettings) -> ComparisonConfig:
