@@ -223,9 +223,9 @@ class CostProvenance(StrEnum):
 class PreconditionerFamily(StrEnum):
     """Plot-style grouping for preconditioner variants that share a config `type`.
 
-    ``PreconditionerType.AMG`` covers both classical AMG and POD coarsening,
-    and ``NEURAL``/``NEURAL_AMG`` are both "neural" for comparison-plot
-    purposes — these three names give those merged groups a real, checkable
+    ``PreconditionerType.AMG`` covers classical AMG, POD coarsening and the learned
+    local prolongator (POD-SA), and ``NEURAL``/``NEURAL_AMG`` are both "neural" for
+    comparison-plot purposes — these names give those merged groups a real, checkable
     identity instead of ad hoc strings. Every other preconditioner type is
     already its own distinct group, so it uses its own `PreconditionerType`
     member directly rather than duplicating it here (see
@@ -234,6 +234,7 @@ class PreconditionerFamily(StrEnum):
 
     AMG = "amg"
     POD = "pod"
+    POD_SA = "pod_sa"
     NEURAL = "neural"
 
     def abbreviation(self) -> str:
@@ -245,12 +246,17 @@ class PreconditionerFamily(StrEnum):
         Returns:
             str: e.g. ``"POD"``; a dataset-qualified POD method is renamed by its
                 snapshot source (``domain/presentation/methods.py::qualify_method``).
+                ``"POD-SA"`` is the learned local prolongator: pooled POD modes of each
+                aggregate inside a smoothed-aggregation hierarchy, a different coarse
+                space from a global POD basis, so it never shares the POD name.
         """
         match self:
             case PreconditionerFamily.AMG:
                 return "AMG"
             case PreconditionerFamily.POD:
                 return "POD"
+            case PreconditionerFamily.POD_SA:
+                return "POD-SA"
             case PreconditionerFamily.NEURAL:
                 return "Neural"
 

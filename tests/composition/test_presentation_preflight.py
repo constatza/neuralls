@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
 import pytest
 from dlkit.infrastructure.types.split import IndexSplit
 
@@ -36,6 +37,7 @@ from neuralls.domain.solver.models.figure_scope import DatasetScope
 from neuralls.platform.config.models.checkpoint_refs import NeuralCheckpointRef
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
+    LocalPODSACoarseningConfig,
     PODCoarseningConfig,
 )
 from neuralls.platform.config.models.experiments import AssignmentEntry
@@ -48,6 +50,7 @@ from neuralls.platform.storage.manifest import MissingDatasetProvenanceError
 from neuralls.platform.tracking.run_names import run_name_text
 from neuralls.shared.scientific_description.models import ValidatedLabel
 from neuralls.shared.scientific_description.policy import LEGEND_PROFILE, NotationPolicy
+from tests.fakes.fit_data import FakeFitData
 from tests.fakes.split_store import InMemorySplitStore
 from tests.presentation_support import (
     NO_DATASET_READS,
@@ -70,6 +73,7 @@ def test_pod_method_is_qualified_by_its_fit_dataset_exactly_once(
         INLINE_FIT,
         datasets_by_dir({FIT_DIR: pod_fit_presentation}),
         train_splits(FIT_DIR),
+        fit_data=FakeFitData(),
     )
 
     assert isinstance(presentation, DatasetQualifiedMethodPresentation)
@@ -112,16 +116,42 @@ def test_a_fit_is_qualified_by_the_rows_of_the_folds_it_read(
         origin_of(pod),
         datasets_by_dir({FIT_DIR: pod_fit_presentation}),
         InMemorySplitStore({FIT_DIR: FIT_SPLIT}),
+        fit_data=FakeFitData(),
     )
 
     assert isinstance(presentation, DatasetQualifiedMethodPresentation)
     assert presentation.fit_rows == fit_rows
 
 
+def test_a_local_prolongator_is_qualified_by_its_distinct_train_matrices(
+    pod_fit_presentation: DatasetPresentation,
+) -> None:
+    """Its construction members are the train fold's matrices, not the dataset's snapshots."""
+    local = LocalPODSACoarseningConfig(dataset_dir=FIT_DIR, ritz_per_member=2, eta=0.3, theta=0.08)
+    # FIT_SPLIT's train rows 0-4 bind matrices 0, 1 and 2; matrix 3 is bound only to held-out rows.
+    rows_bind = np.array([0, 0, 1, 1, 2, 2, 3, 3])
+
+    presentation = describe_method(
+        AMGPreconditionerConfig(n_levels=3, coarsening=local),
+        InlineFit(local),
+        datasets_by_dir({FIT_DIR: pod_fit_presentation}),
+        InMemorySplitStore({FIT_DIR: FIT_SPLIT}),
+        fit_data=FakeFitData(matrix_index=rows_bind),
+    )
+
+    assert isinstance(presentation, DatasetQualifiedMethodPresentation)
+    assert presentation.fit_rows == 3
+    assert render_method(presentation, LEGEND_PROFILE, PLAIN).text == (
+        "POD-SA (L=3, r=2, η=0.3, θ=0.08, s=0) | Gaussian Solutions (μ=0, σ=1, N=8)"
+    )
+
+
 def test_ordinary_methods_are_standalone() -> None:
     cfg = AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig())
     assert isinstance(
-        describe_method(cfg, NoFitData(), NO_DATASET_READS, InMemorySplitStore()),
+        describe_method(
+            cfg, NoFitData(), NO_DATASET_READS, InMemorySplitStore(), fit_data=FakeFitData()
+        ),
         StandaloneMethodPresentation,
     )
 
@@ -169,6 +199,7 @@ def test_neural_method_label_follows_checkpoint_provenance(
         ComparisonScopePresentation(dataset_presentation),
         datasets_by_dir({FIT_DIR: pod_fit_presentation}) if verified else NO_DATASET_READS,
         InMemorySplitStore(),
+        fit_data=FakeFitData(),
     )
     method = prepared.methods[0].compact
     label = method_legend({neural_checkpoint.name: method}, PLAIN).label(neural_checkpoint.name)
@@ -190,6 +221,7 @@ def test_pod_ranks_over_one_dataset_are_distinguished_by_rank(
         ComparisonScopePresentation(dataset_presentation),
         datasets_by_dir({FIT_DIR: pod_fit_presentation}),
         train_splits(FIT_DIR),
+        fit_data=FakeFitData(),
     )
     labels = [render_method(m.compact, LEGEND_PROFILE, PLAIN).text for m in prepared.methods]
     assert labels == [
@@ -208,6 +240,7 @@ def test_a_dataset_that_cannot_be_described_is_rejected() -> None:
             INLINE_FIT,
             unprovenanced,
             train_splits(FIT_DIR),
+            fit_data=FakeFitData(),
         )
     assert error.value.dataset_dir == FIT_DIR
 
@@ -226,6 +259,7 @@ def test_indistinguishable_methods_are_rejected_before_execution(
             ComparisonScopePresentation(dataset_presentation),
             datasets_by_dir({copy_a: pod_fit_presentation, copy_b: pod_fit_presentation}),
             train_splits(copy_a, copy_b),
+            fit_data=FakeFitData(),
         )
 
     assert len(caught.value.method_ids) == 2

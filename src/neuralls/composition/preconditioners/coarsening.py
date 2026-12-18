@@ -2,7 +2,9 @@
 
 Builds the `CoarseningStrategy` an AMG preconditioner's hierarchy is built from:
 target-dimension search, POD (from the basis its method fitted before the timed
-setups), neural POD (fit on a neural model's predictions), or aggregation.
+setups), neural POD (fit on a neural model's predictions), or aggregation. The learned
+local prolongator is built whole by torchalg's `local_prolongator_amg` preset on CSR
+(`builders._build_sparse_amg`); it has no dense counterpart.
 """
 
 from __future__ import annotations
@@ -26,9 +28,15 @@ from neuralls.composition.preconditioners.checkpoint_store import (
     preloaded_inference_factory,
     require_loaders,
 )
+from neuralls.composition.preconditioners.fitted_coarse_space import (
+    NO_FITTED_COARSE_SPACE,
+    FittedCoarseSpace,
+    require_pod_basis,
+)
 from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
+    LocalPODSACoarseningConfig,
     NeuralPODCoarseningConfig,
     PODCoarseningConfig,
     TargetDimCoarseningConfig,
@@ -43,14 +51,17 @@ PREDICTION_BATCH_SIZE = 256
 """Rows per predictor call when collecting POD snapshots from a neural model."""
 
 
-class MissingPODBasisError(ValueError):
-    """A POD build was asked for without the basis its method fits before the timed setups."""
+class CsrOnlyCoarseningError(TypeError):
+    """A coarsening whose operator exists only for CSR matrices was asked for on a dense one.
 
-    def __init__(self, cfg: PODCoarseningConfig) -> None:
-        self.dataset_dir = cfg.dataset_dir
+    ``method`` names the coarsening (its config's ``method``).
+    """
+
+    def __init__(self, method: str) -> None:
+        self.method = method
         super().__init__(
-            f"No fitted POD basis for dataset_dir={cfg.dataset_dir!r}; the comparison fits it "
-            "once per method (composition/comparison/_method_fit.py) before the timed setups"
+            f"{method} coarsening builds on sparse CSR matrices only; pass the matrix as CSR "
+            "(MatrixFormat.CSR)"
         )
 
 
@@ -67,18 +78,18 @@ def _target_dim_coarsening(cfg: TargetDimCoarseningConfig) -> CoarseningStrategy
 
 
 def _pod_coarsening(
-    cfg: PODCoarseningConfig, matrix: torch.Tensor, pod_basis: torch.Tensor | None
+    cfg: PODCoarseningConfig, matrix: torch.Tensor, coarse_space: FittedCoarseSpace
 ) -> PODCoarseningStrategy:
     """POD coarsening from the basis its method fitted once, before the timed setups.
 
     Only the transfer and coarse matrix are built here, so the timed setup never pays for
     the fit. The basis is dense; `build_transfer(A)` never densifies a CSR A.
+
+    Raises:
+        FittedCoarseSpaceMismatchError: If ``coarse_space`` is not the method's POD basis.
     """
-    if pod_basis is None:
-        raise MissingPODBasisError(cfg)
-    return PODCoarseningStrategy(
-        CoarseBasis(pod_basis.to(dtype=matrix.dtype, device=matrix.device))
-    )
+    basis = require_pod_basis(cfg, coarse_space)
+    return PODCoarseningStrategy(CoarseBasis(basis.to(dtype=matrix.dtype, device=matrix.device)))
 
 
 def _neural_pod_coarsening(
@@ -132,7 +143,7 @@ def _build_amg_coarsening(
     sparse: bool = False,
     preloaded: PreloadedCheckpoints = NO_PRELOADED,
     staged_fit_data: tuple[np.ndarray, ...] | None = None,
-    pod_basis: torch.Tensor | None = None,
+    coarse_space: FittedCoarseSpace = NO_FITTED_COARSE_SPACE,
 ) -> CoarseningStrategy:
     """Build the coarsening strategy selected by an AMG config's ``coarsening`` field.
 
@@ -146,14 +157,18 @@ def _build_amg_coarsening(
         preloaded: Checkpoints loaded ahead of the build (see `checkpoint_store`);
             the default loads inside the build.
         staged_fit_data: Parameter arrays a neural POD predicts its snapshots from.
-        pod_basis: The basis a POD method fitted before its timed setups.
+        coarse_space: What the method fitted before its timed setups; a POD build needs its
+            `PODBasis`.
 
     Returns:
         A ready-to-use coarsening strategy (already fit, if applicable).
 
     Raises:
         TypeError: For a coarsening with no counterpart on the requested storage:
-            target-dimension and aggregation coarsening are dense-only here.
+            target-dimension and aggregation coarsening are dense-only here, and the learned
+            local prolongator is built whole by `local_prolongator_amg` on CSR.
+        CsrOnlyCoarseningError: For the learned local prolongator on a dense matrix.
+        FittedCoarseSpaceMismatchError: For a POD build without its fitted basis.
     """
     match config.coarsening:
         case TargetDimCoarseningConfig() as target_dim:
@@ -161,7 +176,11 @@ def _build_amg_coarsening(
                 raise TypeError("Sparse AMG has no target-dimension coarsening.")
             return _target_dim_coarsening(target_dim)
         case PODCoarseningConfig() as pod:
-            return _pod_coarsening(pod, matrix, pod_basis)
+            return _pod_coarsening(pod, matrix, coarse_space)
+        case LocalPODSACoarseningConfig() as local:
+            if sparse:
+                raise TypeError("Sparse local POD-SA AMG is built by local_prolongator_amg.")
+            raise CsrOnlyCoarseningError(local.method)
         case NeuralPODCoarseningConfig() as neural_pod:
             return _neural_pod_coarsening(
                 neural_pod,

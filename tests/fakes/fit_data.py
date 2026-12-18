@@ -20,6 +20,7 @@ class FakeFitData:
     matrices: dict[int, csr_array] = field(default_factory=dict)
     dense_reads: list[Path] = field(default_factory=list)
     parameter_reads: list[Path] = field(default_factory=list)
+    matrix_reads: list[int] = field(default_factory=list)
 
     def dense(self, dataset_dir: Path) -> tuple[np.ndarray, np.ndarray]:
         self.dense_reads.append(dataset_dir)
@@ -35,4 +36,5 @@ class FakeFitData:
 
     def scaled_matrix(self, dataset_dir: Path, row: int, matrix_id: int) -> csr_array:
         del dataset_dir, row
+        self.matrix_reads.append(matrix_id)
         return self.matrices[matrix_id]

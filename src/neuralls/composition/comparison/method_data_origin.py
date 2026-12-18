@@ -18,7 +18,11 @@ from neuralls.platform.config.models.checkpoint_refs import (
     CheckpointRefBearing,
     NeuralCheckpointRef,
 )
-from neuralls.platform.config.models.coarsening import PODCoarseningConfig
+from neuralls.platform.config.models.coarsening import (
+    InlineFitCoarseningConfig,
+    LocalPODSACoarseningConfig,
+    PODCoarseningConfig,
+)
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     PreconditionerConfig,
@@ -40,17 +44,18 @@ class NoFitData:
 
 @dataclass(frozen=True, slots=True)
 class InlineFit:
-    """A POD basis fitted from snapshots once inside the comparison, before the timed setups.
+    """A coarse space fitted once inside the comparison, before the timed setups.
 
-    Carries the coarsening it fits, so the dataset and the snapshot cut that decide the
-    rows it reads are never re-derived from the method config.
+    A POD basis from the train-fold snapshots, or a learned local prolongator from the
+    train-fold matrices. Carries the coarsening it fits, so the dataset and what of it the fit
+    reads are never re-derived from the method config.
     """
 
-    coarsening: PODCoarseningConfig
+    coarsening: InlineFitCoarseningConfig
 
     @property
     def fit_dataset(self) -> Path:
-        """The dataset whose snapshots the fit reads."""
+        """The dataset whose train fold the fit reads."""
         return Path(self.coarsening.dataset_dir)
 
 
@@ -164,15 +169,18 @@ def resolve_method_data_origin(
 ) -> MethodDataOrigin:
     """Resolve method fit data from checkpoint identity and current dataset content.
 
-    A POD method has no checkpoint: it is fitted inside the comparison from its dataset.
+    A POD or learned-local-prolongator method has no checkpoint: it is fitted inside the
+    comparison from its dataset.
     For a checkpoint, the training data config locates the dataset; a nearby runtime
     parameter directory is never evidence. A checkpoint is verified only while its
     dataset's pinned split is the one its run recorded, since the split decides which
     rows it was fit on: a neural training job reads the train and validation folds.
     """
     match cfg:
-        case AMGPreconditionerConfig(coarsening=PODCoarseningConfig() as pod):
-            return InlineFit(pod)
+        case AMGPreconditionerConfig(
+            coarsening=(PODCoarseningConfig() | LocalPODSACoarseningConfig()) as fitted
+        ):
+            return InlineFit(fitted)
         case _:
             pass
     refs = (

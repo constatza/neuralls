@@ -1,7 +1,8 @@
 """What each case assignment trains, and the typed subject that names its runs.
 
-An assignment's job kind decides the method it produces: a ``pod`` recipe is a POD basis the
-comparison fits, a train or search job a neural preconditioner. The neural stub feeds both
+An assignment's job kind decides the method it produces: a ``pod`` recipe is a POD coarse
+space (a global basis or a learned local prolongator) the comparison fits, a train or search
+job a neural preconditioner. The neural stub feeds both
 the comparison's auto-generated preconditioners and the training and evaluation run names,
 so a model is described one way everywhere; a POD recipe has no training run to name.
 """
@@ -11,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import assert_never
 
 from neuralls.composition.assignments._job_types import AnyJobConfig
 from neuralls.composition.assignments.job_loader import load_experiment_job
@@ -33,11 +35,18 @@ from neuralls.domain.presentation.titles import EditorialPresentation
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.checkpoint_refs import TrainedAssignmentRefConfig
-from neuralls.platform.config.models.coarsening import PODCoarseningConfig
+from neuralls.platform.config.models.coarsening import (
+    LocalPODSACoarseningConfig,
+    PODCoarseningConfig,
+)
 from neuralls.platform.config.models.dataset_identity import resolve_dataset_identity
 from neuralls.platform.config.models.experiments import AssignmentEntry, CaseConfig
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
-from neuralls.platform.config.models.pod_job import PODJobConfig
+from neuralls.platform.config.models.pod_job import (
+    GlobalPODSection,
+    LocalSAPODSection,
+    PODJobConfig,
+)
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     NeuralPreconditionerConfig,
@@ -109,21 +118,38 @@ def neural_spec_from_assignment(
 
 
 def pod_spec_from_assignment(job: PODJobConfig, *, dataset_dir: Path) -> AMGPreconditionerConfig:
-    """Build the AMG/POD method a ``pod`` recipe assignment declares.
+    """Build the AMG method a ``pod`` recipe assignment declares.
 
-    The recipe's rank, inner product and snapshot cut, paired with the assignment's
-    dataset: the comparison fits the basis from that dataset's train fold, once per
-    method, so the spec references no checkpoint and needs no resolution.
+    The recipe's ``[pod]`` fields, paired with the assignment's dataset: a global section is
+    a POD basis of the train-fold snapshots, a ``local_sa`` section a learned local
+    prolongator on the train-fold matrices. The comparison fits either once per method, so
+    the spec references no checkpoint and needs no resolution.
     """
-    return AMGPreconditionerConfig(
-        type=PreconditionerType.AMG,
-        coarsening=PODCoarseningConfig(
-            dataset_dir=dataset_dir,
-            rank=job.pod.rank,
-            inner_product=job.pod.inner_product,
-            n_snapshots=job.pod.n_snapshots,
-        ),
-    )
+    match job.pod:
+        case GlobalPODSection(rank=rank, inner_product=inner_product, n_snapshots=n_snapshots):
+            coarsening = PODCoarseningConfig(
+                dataset_dir=dataset_dir,
+                rank=rank,
+                inner_product=inner_product,
+                n_snapshots=n_snapshots,
+            )
+            return AMGPreconditionerConfig(type=PreconditionerType.AMG, coarsening=coarsening)
+        case LocalSAPODSection() as local:
+            return AMGPreconditionerConfig(
+                type=PreconditionerType.AMG,
+                n_levels=local.n_levels,
+                coarsening=LocalPODSACoarseningConfig(
+                    dataset_dir=dataset_dir,
+                    ritz_per_member=local.ritz_per_member,
+                    eta=local.eta,
+                    theta=local.theta,
+                    snapshots_per_member=local.snapshots_per_member,
+                    cg_steps=local.cg_steps,
+                    seed=local.seed,
+                ),
+            )
+        case unreachable:
+            assert_never(unreachable)
 
 
 def training_subject(

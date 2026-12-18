@@ -18,6 +18,7 @@ from neuralls.platform.config.models.checkpoint_refs import (
 )
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
+    LocalPODSACoarseningConfig,
     NeuralPODCoarseningConfig,
     PODCoarseningConfig,
     TargetDimCoarseningConfig,
@@ -116,6 +117,40 @@ def test_two_pod_methods_differing_only_in_their_fit_dataset_have_distinct_names
     assert cg.name != probes.name
 
 
+def _local_pod_sa(dataset: str = "data/family", **fields: object) -> AMGPreconditionerConfig:
+    local = {"ritz_per_member": 2, "eta": 0.3, "theta": 0.08, **fields}
+    return AMGPreconditionerConfig(
+        n_levels=3,
+        coarsening=LocalPODSACoarseningConfig.model_validate({"dataset_dir": dataset, **local}),
+    )
+
+
+def test_local_pod_sa_slug_names_every_fit_parameter_and_its_dataset() -> None:
+    assert _local_pod_sa().name == (
+        "amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10"
+        "_seed0_data_family"
+    )
+
+
+@pytest.mark.parametrize(
+    "variant",
+    [
+        {"dataset": "data/other-family"},
+        {"ritz_per_member": 3},
+        {"eta": 0.9},
+        {"theta": 0.1},
+        {"snapshots_per_member": 32},
+        {"cg_steps": 5},
+        {"seed": 1},
+    ],
+    ids=lambda variant: next(iter(variant)),
+)
+def test_local_pod_sa_methods_differing_in_one_fit_input_have_distinct_names(
+    variant: dict[str, object],
+) -> None:
+    assert _local_pod_sa(**variant).name != _local_pod_sa().name
+
+
 def test_neural_pod_slug_always_includes_checkpoint_identity() -> None:
     """Neural POD is always checkpoint-backed, so its slug always carries a checkpoint ref."""
     cfg = AMGPreconditionerConfig(
@@ -136,6 +171,19 @@ def test_adaptive_sa_slug_includes_num_candidates_theta_max_coarse() -> None:
     """alpha-SA's slug reflects its real coarse-space-size knobs."""
     cfg = AdaptiveSAPreconditionerConfig(num_candidates=3, theta=0.05, max_coarse=10)
     assert cfg.name == "asa_levels2_k3_iters5_maxcoarse10_theta0p05_omega1p33333_seed0"
+
+
+@pytest.mark.parametrize(
+    ("sweeps", "suffix"),
+    [({}, ""), ({"n_pre": 1, "n_post": 1}, ""), ({"n_pre": 2, "n_post": 2}, "_pre2_post2")],
+    ids=["omitted", "explicit-v11", "v22"],
+)
+def test_adaptive_sa_slug_names_its_smoothing_sweeps_only_away_from_v11(
+    sweeps: dict[str, int], suffix: str
+) -> None:
+    """Every aSA method stored before the sweeps were configurable keeps its name."""
+    cfg = AdaptiveSAPreconditionerConfig.model_validate(sweeps)
+    assert cfg.name == f"asa_levels2_k3_iters5_maxcoarse10_theta0_omega1p33333_seed0{suffix}"
 
 
 def test_adaptive_sa_slug_includes_previously_omitted_fields() -> None:

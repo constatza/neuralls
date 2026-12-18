@@ -31,7 +31,10 @@ from torchalg.preconditioners.implementations.amg import (
     TargetDimensionCoarsening,
 )
 from torchalg.preconditioners.implementations.amg.protocols import CoarseningStrategy
-from torchalg.preconditioners.implementations.pod import PODCoarseningStrategy
+from torchalg.preconditioners.implementations.pod import (
+    LocalProlongatorCoarsening,
+    PODCoarseningStrategy,
+)
 from torchalg.sparse.preconditioners.amg.adaptive import (
     AdaptiveSAPreconditioner as SparseAdaptiveSAPreconditioner,
 )
@@ -128,9 +131,13 @@ def _(coarsening: PODCoarseningStrategy, precond: AMGPreconditioner) -> Facts:
 
 @_coarsening_facts.register(AggregationCoarsening)
 @_coarsening_facts.register(SparseAggregationCoarsening)
+@_coarsening_facts.register(LocalProlongatorCoarsening)
 def _(
-    coarsening: AggregationCoarsening | SparseAggregationCoarsening, precond: AMGPreconditioner
+    coarsening: AggregationCoarsening | SparseAggregationCoarsening | LocalProlongatorCoarsening,
+    precond: AMGPreconditioner,
 ) -> Facts:
+    # A learned local prolongator keeps a variable number of columns per aggregate, so its
+    # coarse dimension is realized per matrix, as aggregation's is.
     return (make_fact(COARSE_DIMENSION, _first_coarse_dimension(precond)),)
 
 

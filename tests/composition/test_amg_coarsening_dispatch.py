@@ -9,9 +9,9 @@ from typing import cast
 import pytest
 import torch
 
-from neuralls.composition.preconditioners.coarsening import (
-    MissingPODBasisError,
-    _build_amg_coarsening,
+from neuralls.composition.preconditioners.coarsening import _build_amg_coarsening
+from neuralls.composition.preconditioners.fitted_coarse_space import (
+    FittedCoarseSpaceMismatchError,
 )
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.preconditioner import AMGPreconditionerConfig
@@ -42,7 +42,7 @@ def test_a_pod_build_without_its_fitted_basis_is_rejected(
     )
     matrix = identity_matrix.to_sparse_csr() if sparse else identity_matrix
 
-    with pytest.raises(MissingPODBasisError) as caught:
+    with pytest.raises(FittedCoarseSpaceMismatchError) as caught:
         _build_amg_coarsening(matrix, config, sparse=sparse)
 
     assert caught.value.dataset_dir == Path("pod-fit")

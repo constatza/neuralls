@@ -28,7 +28,10 @@ from neuralls.domain.presentation.run_names import (
     TrainingRunName,
     Untimed,
 )
-from neuralls.platform.config.models.coarsening import PODCoarseningConfig
+from neuralls.platform.config.models.coarsening import (
+    LocalPODSACoarseningConfig,
+    PODCoarseningConfig,
+)
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
@@ -38,7 +41,6 @@ from neuralls.platform.config.models.experiments import (
 from neuralls.platform.config.models.pod_job import PODJobConfig
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
-    PreconditionerType,
 )
 from neuralls.platform.config.registry import ResolvedAssignmentBinding
 from neuralls.platform.tracking.run_names import render_run_name, render_training_label
@@ -203,25 +205,43 @@ def test_assignments_with_different_models_are_distinct(
 
 
 @pytest.mark.parametrize(
-    ("pod", "fit"),
+    ("pod", "spec"),
     [
-        ({}, {}),
         (
-            {"inner_product": "energy", "n_snapshots": 4},
-            {"inner_product": InnerProductKind.ENERGY, "n_snapshots": 4},
+            {"rank": 10},
+            AMGPreconditionerConfig(
+                coarsening=PODCoarseningConfig(dataset_dir=FIT_DIR, rank=10),
+            ),
+        ),
+        (
+            {"rank": 10, "inner_product": "energy", "n_snapshots": 4},
+            AMGPreconditionerConfig(
+                coarsening=PODCoarseningConfig(
+                    dataset_dir=FIT_DIR,
+                    rank=10,
+                    inner_product=InnerProductKind.ENERGY,
+                    n_snapshots=4,
+                ),
+            ),
+        ),
+        (
+            {"kind": "local_sa", "n_levels": 3, "ritz_per_member": 2, "eta": 0.3, "theta": 0.08},
+            AMGPreconditionerConfig(
+                n_levels=3,
+                coarsening=LocalPODSACoarseningConfig(
+                    dataset_dir=FIT_DIR, ritz_per_member=2, eta=0.3, theta=0.08
+                ),
+            ),
         ),
     ],
-    ids=["defaults", "energy-cut"],
+    ids=["no-kind-is-global", "global-energy-cut", "local-sa"],
 )
-def test_a_pod_recipe_is_a_pod_method_fitted_on_its_dataset(
-    pod: dict[str, object], fit: dict[str, object]
+def test_a_pod_recipe_is_a_method_fitted_on_its_dataset(
+    pod: dict[str, object], spec: AMGPreconditionerConfig
 ) -> None:
-    spec = pod_spec_from_assignment(_pod_recipe(**pod), dataset_dir=FIT_DIR)
+    recipe = PODJobConfig.model_validate({"run": {"type": "pod"}, "pod": pod})
 
-    assert spec == AMGPreconditionerConfig(
-        type=PreconditionerType.AMG,
-        coarsening=PODCoarseningConfig(dataset_dir=FIT_DIR, rank=10, **fit),  # type: ignore[arg-type]
-    )
+    assert pod_spec_from_assignment(recipe, dataset_dir=FIT_DIR) == spec
 
 
 @pytest.mark.parametrize(

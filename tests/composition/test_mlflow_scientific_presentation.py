@@ -57,6 +57,7 @@ from neuralls.shared.scientific_description.policy import (
     RenderTarget,
 )
 from tests.fakes.comparison_runs import RecordingTrackingServices
+from tests.fakes.fit_data import FakeFitData
 from tests.fakes.mlflow_client import FakeMlflowClient
 from tests.fakes.split_store import InMemorySplitStore
 from tests.presentation_support import datasets_by_dir, pod_spec, train_splits
@@ -268,6 +269,7 @@ def test_a_method_run_and_a_plot_legend_render_the_same_presentation(
         ComparisonScopePresentation(dataset_presentation),
         datasets_by_dir({FIT_DIR: pod_fit_presentation}),
         train_splits(FIT_DIR),
+        fit_data=FakeFitData(),
     ).methods[0]
     method = prepared.compact
     name = MethodRunName(method)
@@ -297,6 +299,7 @@ def test_bare_method_legend_and_run_name_keep_comparison_scope_separate(
         ComparisonScopePresentation(dataset_presentation),
         lambda path: pytest.fail("unexpected fit dataset read"),
         InMemorySplitStore(),
+        fit_data=FakeFitData(),
     )
     method = prepared.methods[0].compact
     assert method_legend({cfg.name: method}, PLAIN).label(cfg.name) == expected
@@ -313,6 +316,7 @@ def test_configured_facts_become_stable_parameters_without_rendered_text(
         ComparisonScopePresentation(dataset_presentation),
         datasets_by_dir({FIT_DIR: pod_fit_presentation}),
         train_splits(FIT_DIR),
+        fit_data=FakeFitData(),
     ).methods[0]
 
     parameters = encode_method_parameters(prepared)

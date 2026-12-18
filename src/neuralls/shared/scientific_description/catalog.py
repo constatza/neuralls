@@ -308,6 +308,11 @@ CALIBER = _key("caliber")
 CALIBER_GROWTH_PENALTY = _key("caliber_growth_penalty")
 USE_LSR = _key("use_lsr")
 RANK = _key("rank")
+RITZ_PER_MEMBER = _key("ritz_per_member")
+"""``r``: Ritz vectors a learned local prolongator keeps per construction member."""
+SINGULAR_VALUE_FLOOR = _key("singular_value_floor")
+"""``η``: share of the level's largest singular value below which a learned local direction is
+dropped from its aggregate."""
 SNAPSHOT_COUNT = _key("snapshot_count")
 INNER_PRODUCT = _key("inner_product")
 METRIC = _key("metric")
@@ -595,6 +600,10 @@ FACT_DEFINITIONS: tuple[FactDefinition, ...] = (
         categories=_categories(("off", "off", "\\mathrm{off}"), ("on", "on", "\\mathrm{on}")),
     ),
     _definition(RANK, _A, _C, 300, None, "c", "c", frozenset({FactValueKind.INTEGER})),
+    _definition(RITZ_PER_MEMBER, _A, _C, 302, None, "r", "r", frozenset({FactValueKind.INTEGER})),
+    _definition(
+        SINGULAR_VALUE_FLOOR, _A, _C, 304, 3, "η", "\\eta", frozenset({FactValueKind.DECIMAL})
+    ),
     _definition(SNAPSHOT_COUNT, _A, _C, 310, None, "Nₛ", "N_s", frozenset({FactValueKind.INTEGER})),
     _definition(
         INNER_PRODUCT,
@@ -696,12 +705,15 @@ SHARED_SYMBOL_GROUPS: frozenset[frozenset[FieldKey]] = frozenset(
         frozenset({KRYLOV_DIMENSION, CANDIDATE_COUNT}),
         frozenset({DAMPING, FREQUENCY}),
         frozenset({ITERATION_COUNT, STEPS}),
+        frozenset({RELAXATION_SWEEPS, SINGULAR_VALUE_FLOOR}),
     }
 )
 """Keys that deliberately share one plain symbol because they never describe the same object
 (for example a POD method's configured coarse dimension, its rank, and the realized coarse
 dimension of an aggregation hierarchy). CG iterations and Jacobi sweeps are both iteration counts, written k;
-a snapshot dataset has one strategy, so the two never describe the same object. Any other repeated symbol is a catalog error. The
+a snapshot dataset has one strategy, so the two never describe the same object. Bootstrap AMG's
+relaxation sweeps and a learned local prolongator's singular-value floor are both ``η`` after
+their sources, and no method has both. Any other repeated symbol is a catalog error. The
 candidate count shares only its plain symbol with the Krylov dimension; its MathText is
 ``m_c``."""
 

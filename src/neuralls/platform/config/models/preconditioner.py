@@ -14,6 +14,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PositiveInt,
     TypeAdapter,
     computed_field,
     field_validator,
@@ -26,6 +27,7 @@ from neuralls.platform.config.models.checkpoint_refs import (
 )
 from neuralls.platform.config.models.coarsening import (
     CoarseningConfig,
+    LocalPODSACoarseningConfig,
     NeuralPODCoarseningConfig,
     PODCoarseningConfig,
 )
@@ -337,9 +339,15 @@ class AMGPreconditionerConfig(BasePreconditionerConfig):
     generic over any ``CoarseningStrategy``.
 
     Comparison uses torchalg's CSR multigrid hierarchy for aggregation and
-    POD coarsening; target-dimension coarsening has no CSR builder. The
-    coarsest solve can still be dense because that matrix is small. Dense
-    callers retain the dense hierarchy and its O(n^2) fine-level matvecs.
+    POD coarsening; target-dimension coarsening has no CSR builder, and the
+    learned local prolongator (``LocalPODSACoarseningConfig``) has no dense
+    one. The coarsest solve can still be dense because that matrix is small.
+    Dense callers retain the dense hierarchy and its O(n^2) fine-level
+    matvecs.
+
+    A learned local prolongator is built by torchalg's ``local_prolongator_amg``
+    preset, whose smoother is the spectral weighted Jacobi with no damping
+    override, so it requires ``smoother_omega`` unset.
     """
 
     type: Annotated[Literal[PreconditionerType.AMG], IDENTITY_ROLE] = PreconditionerType.AMG
@@ -380,6 +388,22 @@ class AMGPreconditionerConfig(BasePreconditionerConfig):
         "spectral-radius rule when unset.",
     )
 
+    @model_validator(mode="after")
+    def _local_prolongator_takes_the_preset_smoother(self) -> AMGPreconditionerConfig:
+        """Refuse a smoother damping the learned-local-prolongator preset cannot apply.
+
+        Raises:
+            ValueError: If a ``LocalPODSACoarseningConfig`` is given a ``smoother_omega``.
+        """
+        if isinstance(self.coarsening, LocalPODSACoarseningConfig) and (
+            self.smoother_omega is not None
+        ):
+            raise ValueError(
+                "local_pod_sa coarsening is built by torchalg's local_prolongator_amg preset, "
+                "whose Jacobi damping is spectral; leave smoother_omega unset"
+            )
+        return self
+
     def slug(self) -> str:
         """Deterministic slug for this config."""
         smoother_omega = (
@@ -392,6 +416,10 @@ class AMGPreconditionerConfig(BasePreconditionerConfig):
         )
 
 
+ASA_DEFAULT_SMOOTHING_STEPS = 1
+"""torchalg's adaptive-SA cycle default: one pre- and one post-smoothing sweep, V(1,1)."""
+
+
 class AdaptiveSAPreconditionerConfig(BasePreconditionerConfig):
     """Adaptive smoothed-aggregation AMG preconditioner (alpha-SA, PyAMG-faithful).
 
@@ -399,8 +427,8 @@ class AdaptiveSAPreconditionerConfig(BasePreconditionerConfig):
     variant of the shared ``AMGPreconditioner(cycle=VCycle(JacobiSmoother))``
     path: ``torchalg.preconditioners.implementations.amg.AdaptiveSAPreconditioner``
     builds its whole multilevel hierarchy eagerly at construction (learned
-    near-null-space candidates, symmetric Gauss-Seidel V(1,1) cycle, a
-    pseudo-inverse coarse solve) and cannot be composed with
+    near-null-space candidates, a symmetric Gauss-Seidel V(``n_pre``, ``n_post``)
+    cycle, V(1,1) by default, a pseudo-inverse coarse solve) and cannot be composed with
     ``AggregationCoarsening``/``TargetDimensionCoarsening`` the way POD or
     classical SA-AMG can — hence its own ``PreconditionerType`` rather than
     another ``CoarseningConfig`` union member.
@@ -479,14 +507,29 @@ class AdaptiveSAPreconditionerConfig(BasePreconditionerConfig):
     seed: Annotated[int, Fact(SEED)] = Field(
         default=0, description="Seed for the candidate/spectral-radius random source."
     )
+    n_pre: Annotated[PositiveInt, Fact(PRE_SMOOTHING_STEPS, show=Show.NON_DEFAULT)] = Field(
+        default=ASA_DEFAULT_SMOOTHING_STEPS,
+        description="Symmetric Gauss-Seidel pre-smoothing sweeps of the solve cycle.",
+    )
+    n_post: Annotated[PositiveInt, Fact(POST_SMOOTHING_STEPS, show=Show.NON_DEFAULT)] = Field(
+        default=ASA_DEFAULT_SMOOTHING_STEPS,
+        description="Symmetric Gauss-Seidel post-smoothing sweeps of the solve cycle.",
+    )
 
     def slug(self) -> str:
-        """Deterministic slug for this config."""
-        return (
+        """Deterministic slug for this config.
+
+        The smoothing sweeps enter only away from torchalg's V(1,1) default, so every method
+        stored before they were configurable keeps its name.
+        """
+        base = (
             f"asa_levels{self.n_levels}_k{self.num_candidates}_iters{self.candidate_iters}"
             f"_maxcoarse{self.max_coarse}_theta{slug_number(self.theta)}"
             f"_omega{slug_number(self.omega)}_seed{self.seed}"
         )
+        if (self.n_pre, self.n_post) == (ASA_DEFAULT_SMOOTHING_STEPS, ASA_DEFAULT_SMOOTHING_STEPS):
+            return base
+        return f"{base}_pre{self.n_pre}_post{self.n_post}"
 
 
 class BootstrapAMGPreconditionerConfig(BasePreconditionerConfig):

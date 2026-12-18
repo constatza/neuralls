@@ -21,7 +21,7 @@ from neuralls.composition.assignments.comparison_schedule import (
     method_major_schedule,
 )
 from neuralls.composition.assignments.comparison_topology import failure_boundary
-from neuralls.composition.comparison._method_fit import fits_pod_basis
+from neuralls.composition.comparison._method_fit import needs_fit_device
 from neuralls.composition.comparison.comparison_run import (
     execute_method_workload,
 )
@@ -250,9 +250,10 @@ def _execute_method_run(
 def batch_fit_device(
     batch: PreparedComparisonBatch, *, solver_device: torch.device
 ) -> torch.device:
-    """The device the batch's POD bases are fitted on, resolved once before any method runs.
+    """The device the batch's coarse spaces are fitted on, resolved once before any method runs.
 
-    A batch without a POD-fitting method has no use for one and gets ``solver_device``, so a
+    The coarse spaces are POD bases and learned local prolongators. A batch without a fitting
+    method has no use for one and gets ``solver_device``, so a
     configured CUDA fit device that is missing never blocks it. Methods that disagree on the
     device are ambiguous, as for the notation policy. Raises `FitDeviceUnavailable` when CUDA is
     requested but not visible, before the first method has run.
@@ -260,12 +261,12 @@ def batch_fit_device(
     requested = {
         item.cfg.general.params.fit_device
         for item in partition_pending(batch.items).executions
-        if any(fits_pod_basis(config) for config in item.resolved.specs)
+        if any(needs_fit_device(config) for config in item.resolved.specs)
     }
     if not requested:
         return solver_device
     if len(requested) > 1:
-        raise ValueError("every POD-fitting method of a batch must share one fit device")
+        raise ValueError("every fitting method of a batch must share one fit device")
     (fit_device,) = requested
     return fit_torch_device(fit_device)
 

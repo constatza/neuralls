@@ -35,6 +35,7 @@ from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     CoarseningConfig,
+    LocalPODSACoarseningConfig,
     NeuralPODCoarseningConfig,
     PODCoarseningConfig,
     TargetDimCoarseningConfig,
@@ -104,6 +105,36 @@ POD_DATASET_DIR = Path("pod-fit-dataset")
             ),
             "POD (c=10)",
             id="pod-rank-without-dataset",
+        ),
+        pytest.param(
+            AdaptiveSAPreconditionerConfig(theta=0.05, n_pre=2, n_post=2),
+            "aSA (L=2, m=3, θ=0.05, s=0, ν₁=2, ν₂=2)",
+            id="asa-smoothing-sweeps-shown-away-from-v11",
+        ),
+        pytest.param(
+            AMGPreconditionerConfig(
+                n_levels=3,
+                coarsening=LocalPODSACoarseningConfig(
+                    dataset_dir=POD_DATASET_DIR, ritz_per_member=2, eta=0.3, theta=0.08
+                ),
+            ),
+            "POD-SA (L=3, r=2, η=0.3, θ=0.08, s=0)",
+            id="local-pod-sa-is-not-named-pod",
+        ),
+        pytest.param(
+            AMGPreconditionerConfig(
+                n_levels=3,
+                coarsening=LocalPODSACoarseningConfig(
+                    dataset_dir=POD_DATASET_DIR,
+                    ritz_per_member=2,
+                    eta=0.3,
+                    theta=0.08,
+                    snapshots_per_member=32,
+                    cg_steps=5,
+                ),
+            ),
+            "POD-SA (L=3, r=2, η=0.3, θ=0.08, Nₛ=32, k=5, s=0)",
+            id="local-pod-sa-snapshot-controls-shown-when-non-default",
         ),
         pytest.param(
             StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),

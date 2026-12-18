@@ -24,6 +24,7 @@ from torchalg.sparse.preconditioners.jacobi import JacobiPreconditioner as Spars
 
 from neuralls.composition.preconditioners.builders import _lookup_builder
 from neuralls.composition.preconditioners.factory import create_preconditioner
+from neuralls.composition.preconditioners.fitted_coarse_space import PODBasis
 from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.composition.solvers.torchalg_runner import _to_torch_operator
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
@@ -126,7 +127,7 @@ def test_sparse_pod_amg_is_built_from_the_fitted_basis(
     )
 
     precond = create_preconditioner(
-        matrix, config, matrix_format=MatrixFormat.CSR, pod_basis=pod_basis
+        matrix, config, matrix_format=MatrixFormat.CSR, coarse_space=PODBasis(pod_basis)
     )
 
     assert precond.apply(pod_residual).shape == pod_residual.shape

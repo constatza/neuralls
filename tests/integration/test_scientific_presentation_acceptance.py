@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 from mlflow.tracking import MlflowClient
 from tests.dataset_support import build_test_dataset
+from tests.fakes.fit_data import FakeFitData
 from tests.presentation_support import fixture_origins, pod_spec, train_splits
 
 from neuralls.composition.assignments.presentation_preflight import prepare_comparison_presentation
@@ -137,6 +138,7 @@ def cohort(
         ComparisonScopePresentation(spectral_dataset),
         load_dataset_presentation,
         train_splits(*fit_dirs),
+        fit_data=FakeFitData(),
     )
 
 

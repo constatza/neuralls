@@ -64,6 +64,7 @@ from neuralls.composition.identity.comparison import (
     preconditioner_identities,
 )
 from neuralls.composition.identity.training import assignment_dataset_dir
+from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.composition.tracking.run_specs import (
     comparison_run,
 )
@@ -234,7 +235,12 @@ def prepare_comparison_entry(
 
         scope = matrix_scope(planned, context)
         presentation = prepare_comparison_presentation(
-            resolved.specs, origins_by_method, scope, context.load_dataset, FS_SPLIT_STORE
+            resolved.specs,
+            origins_by_method,
+            scope,
+            context.load_dataset,
+            FS_SPLIT_STORE,
+            fit_data=FS_FIT_DATA,
         )
         title = compose_comparison_title(entry.display_name, scope.dataset)
         run = comparison_run(planned, title, scope.dataset, cfg.notation_policy, Untimed())

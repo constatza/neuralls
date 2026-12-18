@@ -10,7 +10,11 @@ import tomli_w
 from pydantic import ValidationError
 
 from neuralls.platform.config.dlkit_bridge import load_job_config
-from neuralls.platform.config.models.pod_job import PODJobConfig, PODRunSection, PODSection
+from neuralls.platform.config.models.pod_job import (
+    GlobalPODSection,
+    PODJobConfig,
+    PODRunSection,
+)
 from neuralls.shared.types import InnerProductKind
 
 
@@ -267,7 +271,7 @@ def test_a_pod_recipe_loads_as_a_pod_job(tmp_path: Path, neuralls_settings) -> N
 
     assert load_job_config(job_path, neuralls_settings) == PODJobConfig(
         run=PODRunSection(type="pod"),
-        pod=PODSection(rank=8, inner_product=InnerProductKind.ENERGY),
+        pod=GlobalPODSection(rank=8, inner_product=InnerProductKind.ENERGY),
     )
 
 

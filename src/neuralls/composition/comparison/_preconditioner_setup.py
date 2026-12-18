@@ -21,6 +21,10 @@ from neuralls.composition.preconditioners.descriptions import (
     describe_realized_preconditioner,
 )
 from neuralls.composition.preconditioners.factory import create_preconditioner
+from neuralls.composition.preconditioners.fitted_coarse_space import (
+    NO_FITTED_COARSE_SPACE,
+    FittedCoarseSpace,
+)
 from neuralls.composition.preconditioners.ports import FitDataLoader
 from neuralls.composition.preconditioners.preloading import preload_checkpoints
 from neuralls.composition.preconditioners.schedule import (
@@ -61,8 +65,8 @@ class PreconditionerService:
         checkpoints: Where checkpoints are loaded ahead of a build (see `preload`).
             ``None`` means nothing is preloaded: every checkpoint is then read
             inside the build, and so inside its timed region.
-        pod_basis: The basis a POD method fitted once before its timed setups
-            (`_method_fit.fit_method`); every build of the method borrows it.
+        coarse_space: What a POD or learned-local-prolongator method fitted once before its
+            timed setups (`_method_fit.fit_method`); every build of the method borrows it.
     """
 
     def __init__(
@@ -70,12 +74,12 @@ class PreconditionerService:
         fit_data: FitDataLoader,
         loaders: CheckpointLoaders | None = None,
         checkpoints: CheckpointStore | None = None,
-        pod_basis: torch.Tensor | None = None,
+        coarse_space: FittedCoarseSpace = NO_FITTED_COARSE_SPACE,
     ) -> None:
         self._fit_data = fit_data
         self._loaders = loaders
         self._checkpoints = checkpoints
-        self._pod_basis = pod_basis
+        self._coarse_space = coarse_space
         self._staged_fit_data: dict[str, tuple[np.ndarray, ...]] = {}
 
     def preload(self, matrix: torch.Tensor, config: PreconditionerConfig) -> None:
@@ -132,7 +136,7 @@ class PreconditionerService:
             ),
             preloaded=preloaded,
             staged_fit_data=self._staged_fit_data.get(config.name),
-            pod_basis=self._pod_basis,
+            coarse_space=self._coarse_space,
         )
 
 

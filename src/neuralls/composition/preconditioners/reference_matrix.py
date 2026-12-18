@@ -1,13 +1,15 @@
-"""The reference matrix of an energy-norm POD fit: the mean of a dataset's train-fold matrices.
+"""The distinct matrices a dataset's train fold binds, and their mean.
 
 A pooled snapshot family has no single energy norm, so the energy POD weighs every snapshot
-with ``Ā = mean_i A_i'``, the mean of the distinct scaled matrices the train fold binds. Only
-train-fold matrices count, so a held-out matrix never shapes the basis it is tested with.
+with ``Ā = mean_i A_i'``, the mean of the distinct scaled matrices the train fold binds. A
+learned local prolongator uses those same matrices as its construction members. Only
+train-fold matrices count, so a held-out matrix never shapes the coarse space it is tested
+with.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +36,38 @@ def train_matrix_rows(matrix_sample_index: np.ndarray, train_rows: Sequence[int]
     return dict(sorted(first_rows.items()))
 
 
+def _train_bindings(
+    dataset_dir: Path, split_store: SplitStore, fit_data: FitDataLoader
+) -> dict[int, int]:
+    return train_matrix_rows(
+        fit_data.matrix_sample_index(dataset_dir), pinned_train_rows(dataset_dir, split_store)
+    )
+
+
+def train_matrix_count(dataset_dir: Path, split_store: SplitStore, fit_data: FitDataLoader) -> int:
+    """How many distinct matrices the dataset's train fold binds.
+
+    Raises:
+        StageInputsStale: If the dataset has no pinned split.
+    """
+    return len(_train_bindings(dataset_dir, split_store, fit_data))
+
+
+def train_matrices(
+    dataset_dir: Path, split_store: SplitStore, fit_data: FitDataLoader
+) -> Iterator[csr_array]:
+    """The distinct scaled matrices the dataset's train fold binds, in ascending id order.
+
+    Read lazily, one at a time; each is float64 CSR in the scaled space the comparison
+    solves in (the stored matrices are already divided by their scale factors).
+
+    Raises:
+        StageInputsStale: If the dataset has no pinned split.
+    """
+    for matrix_id, row in _train_bindings(dataset_dir, split_store, fit_data).items():
+        yield csr_array(fit_data.scaled_matrix(dataset_dir, row, matrix_id), dtype=np.float64)
+
+
 def mean_train_matrix(
     dataset_dir: Path, split_store: SplitStore, fit_data: FitDataLoader
 ) -> csr_array:
@@ -56,13 +90,10 @@ def mean_train_matrix(
         StageInputsStale: If the dataset has no pinned split.
         ValueError: If the train fold is empty.
     """
-    rows = train_matrix_rows(
-        fit_data.matrix_sample_index(dataset_dir), pinned_train_rows(dataset_dir, split_store)
-    )
     # Running sum: one matrix in memory at a time, however many the train fold binds.
-    bindings = iter(rows.items())
-    matrix_id, row = next(bindings)
-    total = csr_array(fit_data.scaled_matrix(dataset_dir, row, matrix_id), dtype=np.float64)
-    for matrix_id, row in bindings:
-        total = total + fit_data.scaled_matrix(dataset_dir, row, matrix_id)
-    return csr_array(total / len(rows))
+    # A pinned train fold is never empty (`pinned_train_rows`), so it binds a first matrix.
+    matrices = train_matrices(dataset_dir, split_store, fit_data)
+    total, count = next(matrices), 1
+    for matrix in matrices:
+        total, count = total + matrix, count + 1
+    return csr_array(total / count)

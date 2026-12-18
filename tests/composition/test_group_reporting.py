@@ -59,6 +59,7 @@ from neuralls.shared.types import (
     SetupEventId,
     SystemId,
 )
+from tests.fakes.fit_data import FakeFitData
 from tests.fakes.split_store import InMemorySplitStore
 from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL, SINGLE_RUN
 from tests.observation_support import observations_of_workloads
@@ -431,6 +432,7 @@ def test_group_reporting_keeps_aggregation_configuration_in_method_labels(
         ComparisonScopePresentation(dataset_presentation),
         NO_DATASET_READS,
         InMemorySplitStore(),
+        fit_data=FakeFitData(),
     )
 
     def workload(config: AMGPreconditionerConfig) -> CompletedMethodWorkload:

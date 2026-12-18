@@ -1,4 +1,4 @@
-"""AMG coarsening configuration models (algebraic and POD-based)."""
+"""AMG coarsening configuration models (algebraic, POD-based and learned local)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pydantic import (
     PositiveInt,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
 
 from neuralls.platform.config.context import expand_path_field
@@ -31,7 +32,11 @@ from neuralls.shared.fact_binding import (
 from neuralls.shared.scientific_description.catalog import (
     DAMPING,
     INNER_PRODUCT,
+    ITERATION_COUNT,
     RANK,
+    RITZ_PER_MEMBER,
+    SEED,
+    SINGULAR_VALUE_FLOOR,
     SNAPSHOT_COUNT,
     TARGET_COARSE_DIMENSION,
     THRESHOLD,
@@ -237,6 +242,133 @@ class PODCoarseningConfig(BaseModel):
         return f"{base}_data_{slug_text(self.dataset_dir.name)}"
 
 
+DEFAULT_SNAPSHOTS_PER_MEMBER = 64
+"""PCG error snapshots a local-prolongator fit draws per construction member."""
+
+DEFAULT_CG_STEPS = 10
+"""PCG iterations of each local-prolongator error snapshot."""
+
+DEFAULT_FIT_SEED = 0
+"""Base seed of the local-prolongator snapshot generator; member ``i`` draws with ``seed + i``."""
+
+
+def require_ritz_within_snapshots(ritz_per_member: int, snapshots_per_member: int) -> None:
+    """Refuse more Ritz vectors per member than error snapshots span.
+
+    The fit's per-member trial span has at most ``snapshots_per_member`` columns, so a larger
+    ``ritz_per_member`` can never be fitted; refusing it at load keeps the comparison from
+    reading the train fold and timing a fit that must fail.
+
+    Raises:
+        ValueError: If ``ritz_per_member`` exceeds ``snapshots_per_member``.
+    """
+    if ritz_per_member > snapshots_per_member:
+        raise ValueError(
+            f"ritz_per_member ({ritz_per_member}) must not exceed "
+            f"snapshots_per_member ({snapshots_per_member})"
+        )
+
+
+class LocalPODSACoarseningConfig(BaseModel):
+    """Smoothed aggregation whose tentative columns come from a learned local span.
+
+    torchalg's learned local prolongator (``torchalg.preconditioners.implementations.pod``,
+    ``fit_local_prolongator`` and ``local_prolongator_amg``): each distinct train-fold matrix
+    of ``dataset_dir`` is a construction member, set up with an SA V-cycle at ``theta``; per
+    member, ``snapshots_per_member`` PCG error vectors of ``cg_steps`` iterations give
+    ``ritz_per_member`` smoother-aware Ritz vectors, and the members' vectors are pooled into
+    one orthonormal span. On a held-out matrix every aggregate's tentative columns are the
+    constant plus the leading local singular vectors of that span above ``eta`` times the
+    level's largest, so the coarse dimension varies per aggregate and per matrix.
+
+    Like ``PODCoarseningConfig`` it is fitted once per comparison method, before the method's
+    per-matrix timed setups, and the fit (the members' SA setups included) is measured as the
+    method's offline ``fit`` cost (``composition/comparison/_method_fit.py``). Unlike POD it
+    is multilevel and builds on CSR matrices only.
+
+    Complexity: per member, an SA setup, ``snapshots_per_member`` PCG solves of ``cg_steps``
+    iterations and the SVD of the snapshots; the pooled orthonormalisation adds
+    ``O(n (p r)^2)`` for ``p`` members. The per-matrix setup is an SA build plus a batched SVD of
+    ``O(n m^2)`` per level for ``m`` pooled candidates; see torchalg's ``local_prolongator``
+    module for the derivation.
+    """
+
+    method: Annotated[Literal["local_pod_sa"], IDENTITY_ROLE] = "local_pod_sa"
+    dataset_dir: Annotated[Path, InputData(), PROVENANCE_ROLE] = Field(
+        ...,
+        description="Generated dataset directory whose train-fold matrices are the construction "
+        "members of the fit.",
+    )
+    ritz_per_member: Annotated[PositiveInt, Fact(RITZ_PER_MEMBER)] = Field(
+        description="Ritz vectors kept per construction member, at most `snapshots_per_member`."
+    )
+    eta: Annotated[float, Fact(SINGULAR_VALUE_FLOOR)] = Field(
+        gt=0.0,
+        le=1.0,
+        description="Share of the level's largest singular value below which a learned local "
+        "direction is dropped; 1 keeps only the dominant direction.",
+    )
+    theta: Annotated[float, Fact(THRESHOLD)] = Field(
+        gt=0.0,
+        lt=1.0,
+        description="Strength-of-connection threshold of the members' SA setups and of every "
+        "level of the learned hierarchy.",
+    )
+    snapshots_per_member: Annotated[PositiveInt, Fact(SNAPSHOT_COUNT, show=Show.NON_DEFAULT)] = (
+        Field(
+            default=DEFAULT_SNAPSHOTS_PER_MEMBER,
+            description="PCG error snapshots drawn per construction member.",
+        )
+    )
+    cg_steps: Annotated[PositiveInt, Fact(ITERATION_COUNT, show=Show.NON_DEFAULT)] = Field(
+        default=DEFAULT_CG_STEPS, description="PCG iterations of each error snapshot."
+    )
+    seed: Annotated[int, Fact(SEED)] = Field(
+        default=DEFAULT_FIT_SEED, description="Base seed of the snapshot generator."
+    )
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @field_validator("dataset_dir", mode="before")
+    @classmethod
+    def _expand_dataset_dir(cls, v: object, info: ValidationInfo) -> object:
+        """Expand ``${NEURALLS_*}`` placeholders and anchor the dataset directory.
+
+        Args:
+            v: Raw field value.
+            info: Pydantic validation context.
+
+        Returns:
+            Anchored path string, or original value if not a string.
+        """
+        return expand_path_field(v, info)
+
+    @model_validator(mode="after")
+    def _ritz_within_snapshots(self) -> LocalPODSACoarseningConfig:
+        """Refuse a Ritz count the snapshots cannot span."""
+        require_ritz_within_snapshots(self.ritz_per_member, self.snapshots_per_member)
+        return self
+
+    def exposed_checkpoint_ref(self) -> NeuralCheckpointRef | None:
+        """Fitted inside the comparison — never checkpoint-backed."""
+        return None
+
+    def slug(self) -> str:
+        """Deterministic slug over every fit parameter, naming the dataset it is fitted on.
+
+        As for POD, only the fit dataset's directory name enters, so a moved workspace keeps
+        its keys while two fit datasets stay two methods.
+        """
+        return (
+            f"localpodsa_r{self.ritz_per_member}_eta{slug_number(self.eta)}"
+            f"_theta{slug_number(self.theta)}_snap{self.snapshots_per_member}"
+            f"_cg{self.cg_steps}_seed{self.seed}_data_{slug_text(self.dataset_dir.name)}"
+        )
+
+
+type InlineFitCoarseningConfig = PODCoarseningConfig | LocalPODSACoarseningConfig
+"""A coarsening the comparison fits from its dataset's train fold, once per method."""
+
+
 class NeuralPODCoarseningConfig(NeuralCheckpointRef):
     """POD coarsening whose snapshot ensemble is predicted by a checkpoint.
 
@@ -332,6 +464,7 @@ class NeuralPODCoarseningConfig(NeuralCheckpointRef):
 CoarseningConfig = Annotated[
     AggregationCoarseningConfig
     | PODCoarseningConfig
+    | LocalPODSACoarseningConfig
     | NeuralPODCoarseningConfig
     | TargetDimCoarseningConfig,
     Field(discriminator="method"),

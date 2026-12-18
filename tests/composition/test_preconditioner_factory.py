@@ -38,6 +38,7 @@ from torchalg.preconditioners.implementations.pod import PODCoarseningStrategy
 from torchalg.preconditioners.ports import ExtraInputPredictorPort, PredictorAdapter
 
 from neuralls.composition.preconditioners.factory import create_preconditioner
+from neuralls.composition.preconditioners.fitted_coarse_space import PODBasis
 from neuralls.composition.preconditioners.schedule import (
     PreconditionerScheduleConfig,
     create_scheduled_preconditioner,
@@ -415,7 +416,9 @@ def test_factory_creates_amg_preconditioner_with_pod_coarsening(
     """The build only forms the transfer from the basis its method fitted beforehand."""
     config = AMGPreconditionerConfig(coarsening=PODCoarseningConfig(dataset_dir=FIT_DIR, rank=2))
 
-    precond = create_preconditioner(well_conditioned_matrix, config, pod_basis=pod_basis)
+    precond = create_preconditioner(
+        well_conditioned_matrix, config, coarse_space=PODBasis(pod_basis)
+    )
 
     assert isinstance(precond, AMGPreconditioner)
     assert isinstance(precond._coarsening, PODCoarseningStrategy)

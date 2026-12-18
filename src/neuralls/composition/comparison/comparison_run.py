@@ -13,12 +13,14 @@ from torchalg.preconditioners.base import Preconditioner
 from torchalg.utils.weak_cache import fresh_memos
 
 from neuralls.composition.comparison._method_fit import (
+    FittedLocalSA,
     FittedPOD,
     MethodFit,
     MethodFitFailed,
     NoMethodFit,
     fit_cost,
     fit_method,
+    fitted_coarse_space,
 )
 from neuralls.composition.comparison._offline_cost import resolve_offline_cost
 from neuralls.composition.comparison._preconditioner_setup import (
@@ -527,7 +529,7 @@ def _execute_matrix_bundle(
                 dataset_text=dataset_text,
                 timing=_SetupTiming(),
             )
-        case NoMethodFit() | FittedPOD():
+        case NoMethodFit() | FittedPOD() | FittedLocalSA():
             pass
     try:
         matrix = bundle.matrix.to(_operand_device(run))
@@ -564,10 +566,9 @@ def execute_method_workload(
     """Execute one method over matrix bundles on ``device``, keeping matrix state RHS-local.
 
     Dataset/checkpoint reads, reference solves, and reporting are outside the
-    setup/solve timers.  A POD method's basis is fitted once, first, and measured as
-    its offline fit (`_method_fit.fit_method`) on ``fit_device``, resolved once per batch, so no
-    timed setup pays for it.  Each
-    matrix receives one fresh prepared method object; sibling RHS solves share that
+    setup/solve timers.  A POD basis or learned local prolongator is fitted once, first,
+    and measured as its offline fit (`_method_fit.fit_method`) on ``fit_device``, resolved
+    once per batch, so no timed setup pays for it.  Each matrix receives one fresh prepared method object; sibling RHS solves share that
     exact object.  The method-owned checkpoint store spans matrices and is released
     before this function returns.
 
@@ -619,7 +620,7 @@ def execute_method_workload(
                 FS_FIT_DATA,
                 CheckpointLoaders.dlkit(device),
                 checkpoints=checkpoints,
-                pod_basis=method_fit.basis if isinstance(method_fit, FittedPOD) else None,
+                coarse_space=fitted_coarse_space(method_fit),
             ),
             fit=method_fit,
             params=params,

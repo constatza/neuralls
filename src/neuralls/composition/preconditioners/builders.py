@@ -33,6 +33,7 @@ from torchalg.preconditioners.implementations.amg import (
     NeuralCoarseningStrategy,
     VCycle,
 )
+from torchalg.preconditioners.implementations.pod import local_prolongator_amg
 from torchalg.sparse.preconditioners.amg.adaptive import (
     AdaptiveSAPreconditioner as SparseAdaptiveSAPreconditioner,
 )
@@ -48,7 +49,10 @@ from torchalg.sparse.preconditioners.jacobi import (
     JacobiPreconditioner as SparseJacobiPreconditioner,
 )
 
-from neuralls.platform.config.models.coarsening import AggregationCoarseningConfig
+from neuralls.platform.config.models.coarsening import (
+    AggregationCoarseningConfig,
+    LocalPODSACoarseningConfig,
+)
 from neuralls.platform.config.models.preconditioner import (
     AdaptiveSAPreconditionerConfig,
     AMGPreconditionerConfig,
@@ -72,6 +76,11 @@ from .checkpoint_store import (
     require_loaders,
 )
 from .coarsening import _build_amg_coarsening
+from .fitted_coarse_space import (
+    NO_FITTED_COARSE_SPACE,
+    FittedCoarseSpace,
+    require_local_prolongator_fit,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -88,13 +97,14 @@ class _BuildDeps:
     """Injected collaborators shared by every preconditioner builder.
 
     ``staged_fit_data`` holds the parameter arrays a neural POD predicts its snapshots from;
-    ``pod_basis`` is the basis a POD method fitted once, before its timed setups.
+    ``coarse_space`` is what a POD or learned-local-prolongator method fitted once, before
+    its timed setups.
     """
 
     loaders: CheckpointLoaders | None
     preloaded: PreloadedCheckpoints = NO_PRELOADED
     staged_fit_data: tuple[np.ndarray, ...] | None = None
-    pod_basis: torch.Tensor | None = None
+    coarse_space: FittedCoarseSpace = NO_FITTED_COARSE_SPACE
 
 
 type PreconditionerBuilder = Callable[
@@ -173,27 +183,42 @@ def _build_sparse_amg(
 ) -> tuple[Preconditioner, CoarseningStrategy | None]:
     """Sparse CSR AMG: A stays CSR in every level and in the transfer operators.
 
-    Aggregation coarsening uses torchalg's sparse V-cycle preset. POD and neural
-    POD use the same multigrid engine with torchalg's POD strategy, which forms the
-    coarse operator as Φᵀ(AΦ) without densifying A. Target-dimension
-    coarsening has no sparse counterpart and is rejected. The sparse AMG preset builds
-    its aggregation internally and does not expose a coarsening object, so this always
-    returns `None` for the coarsening, even on the POD/neural-POD path.
+    Aggregation coarsening uses torchalg's sparse V-cycle preset, and the learned local
+    prolongator its `local_prolongator_amg` preset on the method's fitted candidates
+    (spectral weighted Jacobi, dense LU coarse solve; the config refuses a
+    ``smoother_omega`` for it). POD and neural POD use the same multigrid engine with
+    torchalg's POD strategy, which forms the coarse operator as Φᵀ(AΦ) without densifying
+    A. Target-dimension coarsening has no sparse counterpart and is rejected. This always
+    returns `None` for the coarsening: the presets build theirs internally.
     """
     if not isinstance(config, AMGPreconditionerConfig):
         raise TypeError(f"AMG type requires AMGPreconditionerConfig, got {type(config)}")
-    if isinstance(config.coarsening, AggregationCoarseningConfig):
-        return (
-            sparse_vcycle_amg(
-                theta=config.coarsening.theta,
-                omega=config.coarsening.omega,
-                n_levels=config.n_levels,
-                smoother_omega=config.smoother_omega,
-                n_pre=config.pre_smoothing_steps,
-                n_post=config.post_smoothing_steps,
-            ).setup(matrix),
-            None,
-        )
+    match config.coarsening:
+        case AggregationCoarseningConfig(theta=theta, omega=omega):
+            return (
+                sparse_vcycle_amg(
+                    theta=theta,
+                    omega=omega,
+                    n_levels=config.n_levels,
+                    smoother_omega=config.smoother_omega,
+                    n_pre=config.pre_smoothing_steps,
+                    n_post=config.post_smoothing_steps,
+                ).setup(matrix),
+                None,
+            )
+        case LocalPODSACoarseningConfig() as local:
+            fit = require_local_prolongator_fit(local, deps.coarse_space)
+            return (
+                local_prolongator_amg(
+                    fit,
+                    config.n_levels,
+                    n_pre=config.pre_smoothing_steps,
+                    n_post=config.post_smoothing_steps,
+                ).setup(matrix),
+                None,
+            )
+        case _:
+            pass
     coarsening = _build_amg_coarsening(
         matrix,
         config,
@@ -201,7 +226,7 @@ def _build_sparse_amg(
         sparse=True,
         preloaded=deps.preloaded,
         staged_fit_data=deps.staged_fit_data,
-        pod_basis=deps.pod_basis,
+        coarse_space=deps.coarse_space,
     )
     cycle = MultigridVCycle(
         resolve_jacobi_default(None, config.smoother_omega),
@@ -221,7 +246,7 @@ def _build_amg(
     loaders: CheckpointLoaders | None = None,
     preloaded: PreloadedCheckpoints = NO_PRELOADED,
     staged_fit_data: tuple[np.ndarray, ...] | None = None,
-    pod_basis: torch.Tensor | None = None,
+    coarse_space: FittedCoarseSpace = NO_FITTED_COARSE_SPACE,
 ) -> tuple[Preconditioner, CoarseningStrategy]:
     """Assemble an `AMGPreconditioner` and return it alongside its coarsening strategy.
 
@@ -240,10 +265,13 @@ def _build_amg(
         loaders: Checkpoint loaders, needed only by neural POD coarsening.
         preloaded: Checkpoints loaded ahead of the build; the default loads inside it.
         staged_fit_data: Parameter arrays a neural POD predicts its snapshots from.
-        pod_basis: The basis a POD method fitted before its timed setups.
+        coarse_space: What the method fitted before its timed setups (a POD basis).
 
     Returns:
         The assembled preconditioner and the coarsening strategy used to build it.
+
+    Raises:
+        CsrOnlyCoarseningError: For the learned local prolongator, which is CSR-only.
     """
     coarsening = _build_amg_coarsening(
         matrix,
@@ -251,7 +279,7 @@ def _build_amg(
         loaders,
         preloaded=preloaded,
         staged_fit_data=staged_fit_data,
-        pod_basis=pod_basis,
+        coarse_space=coarse_space,
     )
     smoother = JacobiSmoother(omega=config.smoother_omega)
     cycle = VCycle(
@@ -277,7 +305,7 @@ def _build_dense_amg(
         deps.loaders,
         deps.preloaded,
         deps.staged_fit_data,
-        deps.pod_basis,
+        deps.coarse_space,
     )
 
 
@@ -309,6 +337,8 @@ def _build_adaptive_sa(
         theta=config.theta,
         omega=config.omega,
         seed=config.seed,
+        n_pre=config.n_pre,
+        n_post=config.n_post,
     ).setup(matrix)
 
 
@@ -374,6 +404,8 @@ def _build_sparse_adaptive_sa(
             theta=config.theta,
             omega=config.omega,
             seed=config.seed,
+            n_pre=config.n_pre,
+            n_post=config.n_post,
         ).setup(matrix),
         None,
     )
