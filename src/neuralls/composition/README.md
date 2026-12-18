@@ -6,7 +6,7 @@ The composition package owns wiring and config-driven assembly.
 
 - `assignments/`: registry loading, assignment wiring, training, eval, comparison, inference. Training is `training_batch.py` (reuse check and the dlkit multirun sweep) plus `training_metric_report.py` (`write_metric_report`, the sweep's aggregate bar chart and label map uploaded to MLflow). Evaluation is three modules: `evaluation_prepare.py` (`prepare_eval_run_specs` and the `PreparedEvaluation` family: case and assignments to dlkit run specs), `evaluation.py` (`EvaluationRunResult`, `EvaluationBatchResult`, the sweep, child finalization and `eval_batch`) and `evaluation_metric_report.py` (`write_eval_metric_report`). Comparison is a pipeline of modules: `comparison_topology.py` (`ComparisonTopology`, `resolve_comparison_topology`, which takes the loaded `CaseConfig` and so never reads the case file itself, `failure_boundary`, shared with the report workflow), `comparison_resolution.py` (assignment-derived specs, checkpoint resolution and digests), `comparison_prepared.py` (`PreparedComparisonExecution`, `PreparedComparisonBatch`, `partition_pending`), `comparison_prepare.py` (per-entry validation, resolution and presentation), `comparison_schedule.py` (method -> matrix -> RHS schedule, input loading, session reuse check), `comparison_execute.py` (method runs, outcome projection, batch-level sink inputs), and `comparison_batch.py`, whose `run_comparison_batch(path, ...)` loads the case config from disk and delegates to `run_loaded_comparison_batch(case_cfg, path, ...)`, the thin orchestrator that opens the session run; `case_pipeline` and tests that hold an in-memory `CaseConfig` call the loaded variant directly, so the case file is read once per command
 - `comparison/`: single-run comparison assembly around application/domain logic
-- `generation/`: config-driven dataset orchestration, dataset persistence wiring, and default services (`default_services.py` holds the final-iterate CG solver and `FS_ARCHIVE_SOURCE`, the production `ArchiveSource` that `domain/generation` reads archive files through; each streamed generation run wraps it in its own `CachingArchiveSource`)
+- `generation/`: config-driven dataset orchestration, dataset persistence wiring, and default services (`default_services.py` holds the final-iterate CG solver and `FS_ARCHIVE_SOURCE`, the production `ArchiveSource` that `domain/generation` reads archive files through; each streamed generation run wraps it in its own `CachingArchiveSource`). `family_generation.py::generate_family(config, *, force)` builds and writes each member of a family config whose file is missing (every one when forced) and returns the written and kept paths as a `FamilyGenerationResult`
 - `inference/`: inference data-loading composition helpers
 - `preconditioners/`: config-to-`torchalg` preconditioner factory wiring; one `(PreconditionerType, MatrixFormat)` table selects the dense or sparse CSR builder (Identity, Jacobi, ILU, IC0, AMG, ADAPTIVE_SA_AMG, BOOTSTRAP_AMG, NeuralAMG, Neural)
 - `solvers/`: config/workflow-to-`torchalg` solver runner adapters; `solve_pcg_block` accepts a dense ndarray or a `csr_array`, converts CSR once per block of right-hand sides into a sparse CSR tensor and solves the block in one torchalg `BatchedPCGSolver().solve` call, in the generating process, keeping only the final iterate
@@ -367,7 +367,7 @@ policy. `composition.preconditioners.descriptions` builds each display name as a
 algorithmic parameter with defaults included, seeds for aSA/BAMG, scheduling
 controls only when non-default, a neural model's validated `architecture` name, taken only from the job registry entry's `architecture`, never its `display_name` title) and
 *realized* facts read from the constructed `torchalg` object (the realized coarse
-dimension of aggregation and target-dimension AMG and, for aSA/BAMG, the realized level
+dimension of aggregation, target-dimension and POD-SA AMG and, for aSA/BAMG, the realized level
 count; POD realizes nothing, since its configured rank is its coarse dimension). No fact is dropped for
 length. Figures render the structured objects under the case's
 `notation_policy` (`[comparison_baseline.presentation]`, carried to the sinks as
@@ -622,7 +622,7 @@ its reason and no number. `execute_method_workload` resolves it once per method 
 `composition/comparison/_offline_cost.py::resolve_offline_cost` from the already validated method
 origin and the method's measured fit (`_method_fit.fit_cost`): no-fit methods have no generation
 cost, and every fit is charged its dataset's generation times the share of the pinned split's rows in
-the folds it read (`TrainShare` with its `FitFolds`): a POD fit inside the comparison reads the train
+the folds it read (`TrainShare` with its `FitFolds`): a POD or POD-SA fit inside the comparison reads the train
 fold, a neural training or search job the train and validation folds (validation drives early
 stopping and checkpoint selection). A POD fit takes the split pinned now (`SplitStore`,
 `FS_SPLIT_STORE`), which is also the only split it fits on, and its fit stage is a `MeasuredFit`: a
@@ -692,7 +692,9 @@ checkpoint-backed preconditioner built without loaders raises `MissingCheckpoint
 and a build that loads no checkpoint needs none. A POD basis does not depend on the
 matrix (only the coarse operator `Phi^T (A Phi)` does), so `comparison/_method_fit.py` fits it
 once per method, on only the train fold of its dataset's pinned split, before the first timed
-setup; every matrix's setup forms only the transfer and coarse LU from it. The store owns the loaded
+setup; every matrix's setup forms only the transfer and coarse LU from it. A POD-SA method's
+learned local prolongator is fitted the same way, once per method, on the distinct train-fold
+matrices, and every matrix's setup builds its hierarchy from that fit. The store owns the loaded
 predictors and builds only borrow them: torchalg's `NeuralPreconditioner` takes an
 already-loaded predictor and never releases it, so a discarded timing repeat cannot
 unload a model the kept build still uses. A neural preconditioner built without a

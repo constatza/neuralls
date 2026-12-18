@@ -7,6 +7,7 @@ The CLI package defines one public executable: `neuralls`.
 - `neuralls config ...`: manage machine-specific profiles
 - `neuralls generate <case.toml|glob>... [--force]`: build every dataset declared in one case (skips a dataset that already exists unless `--force`; `--force` also recreates sweep-generated dataset configs, which are otherwise created only when missing)
 - `neuralls generate-single <dataset.toml> --case-config <case.toml> [--force]`: build one dataset config
+- `neuralls generate-family <family.toml|glob>... [--force]`: write one matrix file per member seed of each family config, `<output.dir>/construction/member-<seed:03d>.npz` and `<output.dir>/held-out/member-<seed:03d>.npz`. An existing member file is kept unless `--force`: `save_npz` archives carry zip timestamps, so rewriting an unchanged member would change the identity of every dataset generated from it. Family configs take the same path and glob arguments as case configs
 - `neuralls train <case.toml|glob>... [--force]`: train every assignment declared in one case (assumes datasets were already generated — run `generate` first; skips an assignment whose dataset/checkpoint already matches unless `--force`), and log the aggregate metric plot/label map
 - `neuralls eval <case.toml|glob>...`: evaluate completed assignment checkpoints on their logged test splits
 - `neuralls run <case.toml|glob>... [--force] [--force-expand] [--force-generate] [--force-train] [--force-compare]`: the full per-case pipeline — generate every dataset, train every assignment, then run every comparison and its report, each stage independently skippable/forceable
@@ -28,6 +29,7 @@ config file lists other configs.
 - `config.py`: profile management subcommands
 - `generate.py`: case-wide dataset generation
 - `generate_single.py`: explicit single-dataset generation
+- `generate_family.py`: parametric family member files from family configs
 - `train.py`: case-wide training and aggregate reporting
 - `eval.py`: case-wide checkpoint evaluation and aggregate reporting
 - `run.py`: end-to-end case execution (generate → train → compare → report via `composition.assignments.case_pipeline.run_case_pipeline`)
@@ -35,7 +37,7 @@ config file lists other configs.
 - `report.py`: report generation from a stored compare session
 - `errors.py`: the shared top-level failure renderer; blocking workflow exceptions retain
   their concrete type, message, contextual exception notes, and logged traceback
-- `options.py`: shared option aliases (profile, env file, case configs, `--force`)
+- `options.py`: shared option aliases (profile, env file, case configs, family configs, `--force`)
 - `batch.py`: case config expansion (paths and globs) and the in-order, continue-on-failure loop every case command runs
 
 ## Printed text

@@ -152,6 +152,34 @@ example: train datasets `exclude_indices` a held-back subset, and
 its exact size (one row per matrix) and `[split] test_ratio = 1.0`, so each of
 its matrices is one held-out matrix a `[[comparison_sweeps]]` entry can select.
 
+## Parametric Matrix Families
+
+`families/` builds the members of a parametric matrix family from a seed, so a family
+with known construction and held-out members can be written to disk once and read by
+ordinary dataset configs. `families/models.py` holds the family types, each checked at
+construction:
+
+- `RotatedAnisotropy(side, eps, angle_deg)`: Q1 diffusion `-div(K grad u)` on the unit
+  square with `K = R diag(1, eps) R^T`, `side` cells per side, interior vertices only
+  (`n = (side - 1)^2`). A member seed draws the angle in degrees from `angle_deg`.
+- `PlaneStrainDiscs(side, discs, modulus_log10, poisson_ratio, layout_seed, radius_frac)`:
+  Q1 plane-strain elasticity on a `side x side` grid of unit cells, clamped at `x = 0`,
+  node-interleaved `(u_x, u_y)` dofs (`n = 2 side (side + 1)`). `layout_seed` fixes where
+  the `discs` disjoint discs sit, shared by every member; a member seed draws each disc's
+  modulus as `10**U(modulus_log10)` over a unit background. A layout that does not fit
+  raises `DiscPlacementError` (fields `side`, `discs`).
+
+`UniformRange(low, high)` is the closed interval a member draws from. `type MatrixFamily
+= RotatedAnisotropy | PlaneStrainDiscs`, and `families/members.py::build_member(family,
+seed)` returns the member's canonical `csr_array` (duplicates summed, indices sorted), the
+same matrix for the same seed entry by entry. The anisotropy angle is the first draw of
+`default_rng(seed)`; the disc moduli are the first `discs` draws of `default_rng(seed)`.
+These are the arithmetic and draws of torchalg's baseline audit
+(`benchmarks/baseline_audit.py`), so a member seed names the same matrix in both repos.
+
+`neuralls generate-family` writes the members (see `cli/README.md`), and
+`configs/README.md` lists the checked-in families and their datasets.
+
 ## User Path
 
 ### Basic
@@ -334,6 +362,10 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
 
 ## Package Map
 
+- `families/`: parametric matrix families and `build_member` (see Parametric Matrix
+  Families above). `models.py` the family types, `anisotropy.py` the rotated Q1
+  diffusion, `elasticity.py` the disc layout, moduli and plane-strain assembly,
+  `members.py` the seeded member builder.
 - `orchestration.py`: the streamed batch pipeline. `open_batch_stream()` opens the run's
   streams (`_open_streams`), resolves the per-binding allocation (`binding_allocation.py`) and
   plan, then drives `generate_batches()` (see `batch_generator.py`) batch by batch.

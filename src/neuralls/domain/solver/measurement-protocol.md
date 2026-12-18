@@ -49,10 +49,11 @@ is logged once. The stored agreement is one of:
 - `Agreed`: every repeat reproduced the first fingerprint.
 - `Diverged(first, other)`.
 
-The fingerprints are, per region: the hash of the basis bytes for a fit; the CRC-32 of the built
-preconditioner's class and realized facts for a setup (`setup_fingerprint`: level count and
-coarse dimension of a hierarchy; `None` for Identity, Jacobi, ILU, IC(0), neural and POD-coarsened
-AMG, which therefore store `Unchecked`); the iteration count for a solve.
+The fingerprints are, per region: the hash of the fitted bytes for a fit (a POD basis, or a
+learned local prolongator's pooled candidates); the CRC-32 of the built preconditioner's class and
+realized facts for a setup (`setup_fingerprint`: level count and coarse dimension of a hierarchy,
+which for POD-SA is realized per matrix and so checked; `None` for Identity, Jacobi, ILU, IC(0),
+neural and POD-coarsened AMG, which therefore store `Unchecked`); the iteration count for a solve.
 
 ## Per-process warm-up
 
@@ -68,37 +69,50 @@ differs, the fit device. It does not warm an iterative spectral-radius estimate,
 operands' sizes and sparsity, or a CPU solve on a machine whose solver device is CUDA; the per-run
 warm-up above absorbs those.
 
-## Offline fit (POD inside the comparison)
+## Offline fit (POD and POD-SA inside the comparison)
 
-A POD basis depends on its fit dataset, never on the matrix, so `composition/comparison/_method_fit.py`
-fits it once per method, before the method's timed setups and before the workload memory observer
-starts. No setup pays for it. Every other method has nothing to fit here: neural POD's snapshots
-come from its checkpoint's predictions, so it fits inside its setup.
+A POD basis and a learned local prolongator (POD-SA, `local_pod_sa` coarsening) depend on their fit
+dataset, never on the matrix they precondition, so `composition/comparison/_method_fit.py` fits
+each once per method, before the method's timed setups and before the workload memory observer
+starts. No setup pays for it; every build borrows the fitted coarse space
+(`composition/preconditioners/fitted_coarse_space.py`). Every other method has nothing to fit
+here: neural POD's snapshots come from its checkpoint's predictions, so it fits inside its setup.
 
-**Outside the timer.** The train-fold rows of the fit dataset's pinned split are read (only train
-rows, so no held-out system shapes the basis it is solved with; `n_snapshots` cuts the row count),
-cast to float64, the energy weight is formed (the train-fold mean matrix as torch CSR) and both
-are copied to the fit device. Float64 because the SVD of nearly dependent snapshots loses accuracy
-in float32. A dataset that cannot be read is a broken input and stops the comparison.
+**Outside the timer.** For POD, the train-fold rows of the fit dataset's pinned split are read
+(only train rows, so no held-out system shapes the basis it is solved with; `n_snapshots` cuts the
+row count), cast to float64, the energy weight is formed (the train-fold mean matrix as torch CSR)
+and both are copied to the fit device. Float64 because the SVD of nearly dependent snapshots loses
+accuracy in float32. For POD-SA, the distinct scaled matrices the train fold binds (its
+construction members) are read as float64 CSR and copied to the fit device; it reads no snapshot
+row, since it draws its own. A dataset that cannot be read is a broken input and stops the
+comparison.
 
 **Fit device.** `[comparison_baseline] fit_device` is `auto` (default: CUDA when visible, else CPU),
 `cpu` or `cuda`. Measured on an RTX 4090 (synthetic n=2940, N=1010, c=100) the Euclidean fit takes
 51 ms on CUDA vs 140 ms on CPU and the energy fit 0.72 vs 0.82 s; the device actually used is stored
 in `[offline.fit]`. It is
 independent of the solver and checkpoint device. It is resolved once per batch, before any method
-runs (`assignments/comparison_execute.py::batch_fit_device`): a batch with no POD-fitting method
-takes the solver device, so a CUDA fit device that is not visible never blocks it; POD-fitting
-methods that disagree on the device are an error; an explicit `cuda` that is not visible raises
+runs (`assignments/comparison_execute.py::batch_fit_device`): a batch with no method that fits
+here (`_method_fit.needs_fit_device`: POD and POD-SA) takes the solver device, so a CUDA fit device
+that is not visible never blocks it; fitting methods that disagree on the device are an error; an explicit `cuda` that is not visible raises
 `FitDeviceUnavailable`, never falling back to the CPU.
 
-**Timed region.** Only `compute_pod_basis` (`composition/preconditioners/pod_fit.py`) runs under the timer, with the policy's discarded
-warm-up, repeats and statistic, on the fit device, fingerprinted by the basis bytes. The fit is
-deterministic on one device, so a `Diverged` fit signals a nondeterministic kernel; it is logged
-and not stored. The captured-energy check that warns below 95% of the snapshot energy runs after
-timing.
+**Timed region.** For POD only `compute_pod_basis` (`composition/preconditioners/pod_fit.py`)
+runs under the timer, fingerprinted by the basis bytes. For POD-SA one execution is every
+construction member's SA V-cycle setup (`vcycle_amg` at the coarsening's `theta` and the method's
+depth and sweeps: the snapshots are drawn under it, so it is part of the fit) followed by
+torchalg's `fit_local_prolongator` (the members' PCG error snapshots, their Ritz vectors and the
+pooled orthonormal span), fingerprinted by the pooled candidates' bytes. Each POD-SA execution
+runs inside torchalg's `fresh_memos()`: the members are the same matrix objects in every repeat,
+so without it only the warm-up would pay for their memoized Jacobi damping estimates. Both run
+with the policy's discarded warm-up, repeats and statistic, on the fit device. The fit is
+deterministic on one device (POD-SA's snapshots are seeded per member), so a `Diverged` fit
+signals a nondeterministic kernel; it is logged and not stored. POD's captured-energy check that
+warns below 95% of the snapshot energy runs after timing.
 
 **Caught failures.** `ValueError` and `torch.linalg.LinAlgError` (a rank the snapshots cannot
-reach, a weight that is not positive definite) and out-of-memory errors (CUDA's `OutOfMemoryError`,
+reach, a weight that is not positive definite, more POD-SA Ritz vectors per member than its
+snapshots span) and out-of-memory errors (CUDA's `OutOfMemoryError`,
 or torch's plain `RuntimeError` for a failed CPU allocation, told apart by its allocator message in
 `is_out_of_memory`) make the fit a failure of the method: every matrix then records that error as
 its setup failure and nothing is built. Any other exception is a bug and propagates. A failure in
@@ -123,7 +137,7 @@ timer, and the report reads the stored number back without querying MLflow.
 
 **Generation.** The dataset generation time comes from the dataset manifest (`HISTORICAL`). A
 method is charged only the share of the dataset's rows in the folds its fit read: the train fold
-for a POD fit, the train and validation folds for a network (validation selects its checkpoint).
+for a POD or POD-SA fit, the train and validation folds for a network (validation selects its checkpoint).
 No fit reads the test fold, so a recorded generation is never charged whole. A dataset without a
 pinned split, or with an empty train fold, leaves generation `Unavailable`. The stored stage keeps
 the whole dataset's seconds, the share and the folds.
@@ -246,7 +260,7 @@ Failures are logged as warnings with the method, matrix set, matrix and RHS they
 
 ```mermaid
 flowchart TD
-  F["Fit (POD only): torch eigh/SVD<br/>on fit device (auto: CUDA if visible, else CPU)"] --> S
+  F["Fit (POD, POD-SA only): torch eigh/SVD; POD-SA adds member SA setups and PCG snapshots<br/>on fit device (auto: CUDA if visible, else CPU)"] --> S
   S["Setup: create_preconditioner with A on the CPU<br/>Rust *_BY_DEVICE['cpu'] kernels + torch (LU, pinv, eig, dense B^T A B)"] --> P
   P{"Placement: choose_device(placement_problem(A, P))"}
   P -->|"SEQUENTIAL_SWEEP: ic0, ilu"| CPU
@@ -266,6 +280,7 @@ flowchart TD
 | ic0, ilu | Rust factor and triangular solver | Rust PCG (`PcgTriangularPair`) |
 | aggregation AMG | Rust strength, aggregation, prolongation, Galerkin, Arnoldi; one torch Krylov pass; torch LU | torch PCG, torch cycle, `lu_solve` |
 | POD AMG | torch `BᵀAB` and LU; Rust diagonal and Arnoldi; one torch Krylov pass | torch PCG, dense transfers, `lu_solve` |
+| POD-SA AMG | per level: SA aggregation, a batched torch SVD of the fitted candidates, Galerkin product; Jacobi damping; torch LU | torch PCG, torch cycle, `lu_solve` |
 | adaptive SA | Rust kernels per level and stage; four torch Krylov passes; Rust Gauss-Seidel relaxation | torch PCG, `pinv` product |
 | bootstrap AMG | Rust Gauss-Seidel, triangular, Galerkin, LS kernels; one torch Krylov pass; torch `pinv` | torch PCG, `pinv` product |
 | neural | — | A on the model's device (CUDA when visible), torch PCG |

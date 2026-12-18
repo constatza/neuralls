@@ -42,6 +42,44 @@ the rows as generated). `{ kind = "norm", norm = "l2" }` or `norm = "energy"` sc
 with the energy norm taken in the scaled matrix the rows were generated with. Both
 `r_k` and `e_k` get the same factor, so every stored pair still satisfies `A e = r`.
 
+### `configs/families/*.toml`
+
+Family configs are the input of `neuralls generate-family`, which writes one
+matrix file per member seed under `[output] dir`:
+`construction/member-<seed:03d>.npz` and `held-out/member-<seed:03d>.npz`.
+`[family]` picks the parametric family by `kind` (`rotated_anisotropy` or
+`plane_strain_discs`, see `src/neuralls/domain/generation/README.md`),
+and `[members]` lists `construction_seeds` and `held_out_seeds`, which never
+share a seed. A member file that exists is kept unless `--force`, because a
+rewritten archive has new zip timestamps and so a new dataset identity.
+
+| Family config | kind | side | n |
+|---|---|---|---|
+| `ani-16k.toml` | `rotated_anisotropy`, eps 1e-3, angle U(20, 40) deg | 129 | 16384 |
+| `ani-32k.toml` | same | 182 | 32761 |
+| `ani-64k.toml` | same | 257 | 65536 |
+| `elasticity-16k.toml` | `plane_strain_discs`, 12 discs, log10 E U(2, 3), nu 0.3, layout seed 7, radius 0.05 side | 90 | 16380 |
+| `elasticity-32k.toml` | same | 127 | 32512 |
+| `elasticity-64k.toml` | same | 180 | 65160 |
+
+Every family has construction seeds 0-7 and held-out seeds 100-104, written
+under `${NEURALLS_RAW_DIR}/families/<name>`. Each `<name>` has two datasets,
+read through an ordinary `matrix_path` glob whose default `sample_id_regex`
+makes every matrix id equal to its member seed:
+
+- `datasets/train/<name>/cg10.toml` (`cg10-<name>`): the construction members,
+  `cg_errors` with `stop = 10` and 512 probes (64 per member), and
+  `[split] test_ratio = 0.0, val_ratio = 0.0`, so every construction member is
+  in the train fold. The held-out members are a separate dataset, so a test
+  fold here would only take fit data away.
+- `datasets/test/<name>/gaussian-eval.toml` (`gaussian-eval-<name>`): the
+  held-out members, `gaussian_forward` with `samples = 5` (one row per member)
+  and `[split] test_ratio = 1.0`, the pinned test fold comparisons select from.
+
+The separation is by directory, not by an id list: no `include_indices` or
+`exclude_indices` is needed, and no construction seed can reach an evaluation
+dataset.
+
 ### `configs/profiles/model/**/*.toml`
 
 Model profiles are reusable lower-case DLKit model fragments.
@@ -524,6 +562,12 @@ artifacts are not evaluable until the training run is rerun or repaired.
   energy fit's comparison label carries `W=Ā`
 - a POD recipe's `[pod] n_snapshots` is `-1` (default, all train-fold rows) or a
   positive count of the first train-fold rows the fit reads
+- a `[pod]` table without `kind` (or `kind = "global"`) fits one global POD
+  basis; `kind = "local_sa"` fits a learned local prolongator (POD-SA) on the
+  distinct train-fold matrices instead, and takes a required `n_levels` (at
+  least 2), `ritz_per_member`, `eta` in (0, 1] and `theta` in (0, 1), plus
+  optional `snapshots_per_member` (64), `cg_steps` (10) and `seed` (0); it has
+  no `rank`, `inner_product` or `n_snapshots`
 - only special model families should define custom `data.features` / `data.targets`
 - keep case configs as registries and bindings, not payload containers
 
