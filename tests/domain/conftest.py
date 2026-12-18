@@ -27,6 +27,7 @@ from neuralls.domain.solver.reporting.observations import MethodFrames, observat
 from neuralls.shared.types import ComputeDevice, CostProvenance, PreconditionerName
 from tests import observation_support
 from tests.observation_support import MethodEvents
+from tests.solver_support import FAKE_EXECUTION
 
 
 @pytest.fixture
@@ -84,6 +85,7 @@ def zero_first_error_history() -> list[float]:
 def solver_result_with_exact_energy_history() -> SolverResult:
     """A SolverResult carrying the exact ``error_history_a_norm`` (x_exact was supplied)."""
     return SolverResult(
+        execution=FAKE_EXECUTION,
         converged=True,
         iterations=3,
         residual=1e-9,
@@ -99,6 +101,7 @@ def solver_result_with_exact_energy_history() -> SolverResult:
 def solver_result_with_decrements_only() -> SolverResult:
     """A SolverResult with no exact history (no x_exact) but nonempty energy_decrements."""
     return SolverResult(
+        execution=FAKE_EXECUTION,
         converged=True,
         iterations=3,
         residual=1e-9,
@@ -216,6 +219,7 @@ def comparison_result_with_zero_iterations() -> CGComparisonResult:
 def solver_result_with_no_energy_data() -> SolverResult:
     """A SolverResult with neither the exact history nor energy_decrements populated."""
     return SolverResult(
+        execution=FAKE_EXECUTION,
         converged=True,
         iterations=3,
         residual=1e-9,

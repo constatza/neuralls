@@ -91,7 +91,7 @@ takes the solver device, so a CUDA fit device that is not visible never blocks i
 methods that disagree on the device are an error; an explicit `cuda` that is not visible raises
 `FitDeviceUnavailable`, never falling back to the CPU.
 
-**Timed region.** Only `compute_pod_basis` runs under the timer, with the policy's discarded
+**Timed region.** Only `compute_pod_basis` (`composition/preconditioners/pod_fit.py`) runs under the timer, with the policy's discarded
 warm-up, repeats and statistic, on the fit device, fingerprinted by the basis bytes. The fit is
 deterministic on one device, so a `Diverged` fit signals a nondeterministic kernel; it is logged
 and not stored. The captured-energy check that warns below 95% of the snapshot energy runs after

@@ -10,7 +10,6 @@ import pytest
 import torch
 from dlkit.infrastructure.types.split import IndexSplit
 from scipy.sparse import csr_array
-from torchalg.utils.pod_basis import compute_pod_basis
 
 from neuralls.composition.comparison._method_fit import (
     UNMEASURED_FAILURE_REASON,
@@ -20,6 +19,7 @@ from neuralls.composition.comparison._method_fit import (
     fit_cost,
     fit_method,
 )
+from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.domain.solver.models.cost import MeasuredFit, Unavailable
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.preconditioner import (

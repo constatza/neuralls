@@ -21,10 +21,10 @@ from torchalg.preconditioners.implementations import (
 )
 from torchalg.preconditioners.ports import ExtraInputPredictorPort, PredictorAdapter
 from torchalg.sparse.preconditioners.jacobi import JacobiPreconditioner as SparseJacobi
-from torchalg.utils.pod_basis import compute_pod_basis
 
 from neuralls.composition.preconditioners.builders import _lookup_builder
 from neuralls.composition.preconditioners.factory import create_preconditioner
+from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.composition.solvers.torchalg_runner import _to_torch_operator
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.preconditioner import (

@@ -44,7 +44,7 @@ from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import ComputeDevice
-from tests.solver_support import solve_against_reference
+from tests.solver_support import FAKE_EXECUTION, solve_against_reference
 
 if TYPE_CHECKING:
     from torch import Tensor
@@ -259,6 +259,7 @@ def test_solve_system_dispatches_by_preconditioner_compatibility(
         def fake_solver(*args: object, **kwargs: object) -> tuple[torch.Tensor, SolverResult]:
             calls.append(label)
             return torch.zeros_like(rhs_vector), SolverResult(
+                execution=FAKE_EXECUTION,
                 converged=True,
                 iterations=3,
                 residual=1e-8,

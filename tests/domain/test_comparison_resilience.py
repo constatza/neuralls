@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 import torch
-from torchalg.preconditioners.base import Preconditioner
+from torchalg.preconditioners.base import Linearity, Preconditioner
 from torchalg.preconditioners.implementations import CallablePreconditioner
 
 from neuralls.domain.solver import comparison
@@ -38,7 +38,7 @@ def _poisoned_after(healthy: int, value: float) -> CallablePreconditioner:
             return torch.full_like(residual, value)
         return residual * 0.1
 
-    return CallablePreconditioner(apply)
+    return CallablePreconditioner(apply, Linearity.LINEAR)
 
 
 def test_reference_failure_drops_exact_metrics_but_falls_back_to_gm_bound(

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 import torch
-from torchalg.utils.pod_basis import compute_pod_basis
 
+from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.domain.linalg import captured_energy_fraction
 
 RANK = 2
@@ -49,7 +49,7 @@ def test_euclidean_fraction_is_the_kept_share_of_squared_singular_values(
 def test_row_scaled_fraction_is_that_of_the_scaled_snapshots(
     snapshots: torch.Tensor, row_scales: torch.Tensor
 ) -> None:
-    basis = compute_pod_basis(snapshots, RANK, row_scales=row_scales)
+    basis = compute_pod_basis(snapshots * row_scales.unsqueeze(-1), RANK)
 
     expected = _kept_share(torch.linalg.svdvals(snapshots * row_scales.unsqueeze(-1)))
     assert captured_energy_fraction(snapshots, basis, row_scales) == pytest.approx(expected)

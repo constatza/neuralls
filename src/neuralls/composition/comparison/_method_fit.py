@@ -14,10 +14,10 @@ from typing import assert_never
 
 import torch
 from loguru import logger
-from torchalg.utils.pod_basis import compute_pod_basis
 
 from neuralls.composition.generation.ports import SplitStore
 from neuralls.composition.generation.split_pinning import pinned_train_rows
+from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.composition.preconditioners.ports import FitDataLoader
 from neuralls.composition.preconditioners.reference_matrix import mean_train_matrix
 from neuralls.domain.linalg import captured_energy_fraction

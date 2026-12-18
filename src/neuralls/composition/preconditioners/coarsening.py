@@ -16,7 +16,7 @@ from torchalg.preconditioners.implementations.amg import (
     TargetDimensionCoarsening,
 )
 from torchalg.preconditioners.implementations.pod import PODCoarseningStrategy
-from torchalg.utils.pod_basis import compute_pod_basis
+from torchalg.utils.spans import CoarseBasis
 
 from neuralls.application.inference.prediction import collect_predictions, stack_predictions
 from neuralls.composition.preconditioners.checkpoint_store import (
@@ -26,6 +26,7 @@ from neuralls.composition.preconditioners.checkpoint_store import (
     preloaded_inference_factory,
     require_loaders,
 )
+from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     NeuralPODCoarseningConfig,
@@ -75,7 +76,9 @@ def _pod_coarsening(
     """
     if pod_basis is None:
         raise MissingPODBasisError(cfg)
-    return PODCoarseningStrategy(pod_basis.to(dtype=matrix.dtype, device=matrix.device))
+    return PODCoarseningStrategy(
+        CoarseBasis(pod_basis.to(dtype=matrix.dtype, device=matrix.device))
+    )
 
 
 def _neural_pod_coarsening(
@@ -118,7 +121,7 @@ def _neural_pod_coarsening(
     if cfg.n_snapshots != -1:
         predicted = predicted[: cfg.n_snapshots]
     snapshots = torch.as_tensor(predicted, dtype=matrix.dtype, device=matrix.device)
-    return PODCoarseningStrategy(compute_pod_basis(snapshots, cfg.rank))
+    return PODCoarseningStrategy(CoarseBasis(compute_pod_basis(snapshots, cfg.rank)))
 
 
 def _build_amg_coarsening(

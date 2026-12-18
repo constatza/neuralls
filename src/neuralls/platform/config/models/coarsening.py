@@ -155,8 +155,9 @@ class PODCoarseningConfig(BaseModel):
     (``composition/comparison/_method_fit.py``). It is never checkpointed:
     the fit is cheap next to a comparison and its cost belongs to the method.
 
-    Complexity: the fit is torchalg's ``compute_pod_basis`` over the ``m``
-    snapshot rows of ``n`` DOFs, a thin SVD of ``O(min(m, n) * m * n)``, plus,
+    Complexity: the fit is torchalg's ``fit_pod`` (via ``compute_pod_basis`` in
+    ``composition/preconditioners/pod_fit.py``) over the ``m`` snapshot rows of ``n`` DOFs, a
+    Gram eigenproblem of ``O(max(m, n) * min(m, n)^2)``, plus,
     for the energy inner product, the products with the sparse train-fold mean
     matrix ``W`` (``O(m * nnz(W))``). The per-matrix timed setup holds only
     the Galerkin coarse matrix ``Φᵀ(AΦ)`` in ``build_transfer``,

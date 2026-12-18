@@ -23,7 +23,7 @@ from torchalg.preconditioners.implementations.amg import (
     VCycle,
 )
 from torchalg.preconditioners.implementations.pod import PODCoarseningStrategy
-from torchalg.utils.pod_basis import compute_pod_basis
+from torchalg.utils.spans import CoarseBasis
 
 from neuralls.composition.comparison._preconditioner_setup import setup_fingerprint
 from neuralls.composition.preconditioners.descriptions import (
@@ -31,6 +31,7 @@ from neuralls.composition.preconditioners.descriptions import (
     describe_configured_preconditioner,
     describe_realized_preconditioner,
 )
+from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     CoarseningConfig,
@@ -283,7 +284,7 @@ def pod_amg(tridiag_spd_matrix: torch.Tensor) -> AMGPreconditioner:
     generator = torch.Generator().manual_seed(0)
     ensemble = torch.randn(2, 5, generator=generator, dtype=torch.float64)
     coeffs = torch.randn(6, 2, generator=generator, dtype=torch.float64)
-    coarsening = PODCoarseningStrategy(compute_pod_basis(coeffs @ ensemble, 2))
+    coarsening = PODCoarseningStrategy(CoarseBasis(compute_pod_basis(coeffs @ ensemble, 2)))
     cycle = VCycle(smoother=JacobiSmoother(omega=0.67), n_pre=2, n_post=2)
     return AMGPreconditioner(coarsening=coarsening, cycle=cycle, n_levels=2)
 

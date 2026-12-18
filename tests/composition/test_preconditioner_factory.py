@@ -136,9 +136,12 @@ class MockInferencePredictor(InferencePredictorPort):
         self.cleaned_up = False
 
     def predict_batch(self, feature_batch: dict[str, np.ndarray]) -> np.ndarray:
-        """Mock prediction: one zero row per input sample."""
+        """Mock prediction: one row of ones per input sample (torchalg refuses all-zero snapshots)."""
         n_samples = next(iter(feature_batch.values())).shape[0]
-        return np.zeros((n_samples, self._output_dim))
+        rows = np.arange(1, n_samples + 1, dtype=float)[:, None]
+        return rows * np.arange(1, self._output_dim + 1, dtype=float)[None, :] ** 2 + np.eye(
+            n_samples, self._output_dim
+        )
 
     def cleanup(self) -> None:
         """Mark as cleaned up."""
@@ -591,7 +594,9 @@ def test_factory_creates_bootstrap_amg_preconditioner(
     precond = create_preconditioner(dense_spd_matrix_20, config)
 
     assert isinstance(precond, BootstrapAMGPreconditioner)
-    expected = BootstrapAMGPreconditioner(max_coarse=5, seed=0).setup(dense_spd_matrix_20)
+    expected = BootstrapAMGPreconditioner(
+        max_coarse=5, seed=0, n_bootstrap_cycles=config.n_bootstrap_cycles
+    ).setup(dense_spd_matrix_20)
     assert precond.result.matrices[-1].shape[0] == expected.result.matrices[-1].shape[0]
     # n_levels=10 default is a ceiling on torchalg's coarsening loop, not an
     # exact count — real depth here is governed by max_coarse and settles

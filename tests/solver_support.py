@@ -3,6 +3,13 @@
 from __future__ import annotations
 
 import torch
+from torchalg.models.execution import (
+    DesignatedReason,
+    ExecutionReport,
+    PlacementDecision,
+    PlacementSource,
+    TorchLoop,
+)
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.domain.solver.comparison import (
@@ -31,6 +38,13 @@ def solver_params(rtol: float = 1e-8, maxiter: int = DEFAULT_TEST_MAXITER) -> So
         m_max=DEFAULT_M_MAX,
         timing=SINGLE_TIMED_RUN,
     )
+
+
+FAKE_EXECUTION = ExecutionReport(
+    placement=PlacementDecision(torch.device("cpu"), PlacementSource.CALLER),
+    loop=TorchLoop(DesignatedReason.FORCED),
+)
+"""The execution report of a hand-built `SolverResult` in a test."""
 
 
 def solve_against_reference(
