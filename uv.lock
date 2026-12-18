@@ -1442,7 +1442,7 @@ requires-dist = [
     { name = "tcl", specifier = ">=0.2" },
     { name = "tomli-w", specifier = ">=1.0.0" },
     { name = "torch", specifier = ">=2.8.0,<3.0", index = "https://download.pytorch.org/whl/cu132" },
-    { name = "torchalg", specifier = ">=0.4,<0.5", index = "https://test.pypi.org/simple/" },
+    { name = "torchalg", specifier = ">=0.5,<0.6", index = "https://test.pypi.org/simple/" },
     { name = "typer", specifier = ">=0.19.2" },
     { name = "zarr", specifier = ">=3.2.0" },
 ]
@@ -2714,16 +2714,16 @@ wheels = [
 
 [[package]]
 name = "torchalg"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://test.pypi.org/simple/" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
 ]
-sdist = { url = "https://test-files.pythonhosted.org/packages/99/fa/6fad424671a1e83e52255ad4d7f84f6056194f6e149caf80bea1e6032db7/torchalg-0.4.0.tar.gz", hash = "sha256:d2e497accdb23c5071720d164420fa7ff92e2ea5f475a477b986ad03c6555562", size = 679767, upload-time = "2026-12-18T08:30:13.178Z" }
+sdist = { url = "https://test-files.pythonhosted.org/packages/60/26/82137a2c014b3dce62ebebbf36bf8f89518fbbb489f66495c48a1524a64e/torchalg-0.5.0.tar.gz", hash = "sha256:33c0757c93919f280a8121bfa081040e4d56910036c1a481656b2ca58f72f3d8", size = 688535, upload-time = "2026-12-18T12:35:58.171Z" }
 wheels = [
-    { url = "https://test-files.pythonhosted.org/packages/72/21/fe820e11e872c5ed73ae44e2f3b0e0b0a75ad062df3da1dc3d003cfb3357/torchalg-0.4.0-cp314-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:0e5b1aefc825dfaf7a838b978d2518a6d3f58b59d4b28c1828cab9fa51523a3c", size = 1962141, upload-time = "2026-12-18T08:30:10.165Z" },
-    { url = "https://test-files.pythonhosted.org/packages/fb/e4/66503db7cf0854fe28c533e72d8cb58335ae2fad89d4112d04c25eb3c948/torchalg-0.4.0-cp314-abi3-win_amd64.whl", hash = "sha256:7ab995fcfce036e44d1e3894e405903ad2385622d854fab790b0f57ad08bd4ad", size = 1929062, upload-time = "2026-12-18T08:30:11.678Z" },
+    { url = "https://test-files.pythonhosted.org/packages/b5/4e/47afadac776f2905f19e52f1dc0c20fde4e3a03b2dfcedf3e1be4847f71c/torchalg-0.5.0-cp314-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:87c0f334f3a1f58a45468282aa714e3efd1cd44fc5f101cf0d3ed69b02dac5fa", size = 1972059, upload-time = "2026-12-18T12:35:54.447Z" },
+    { url = "https://test-files.pythonhosted.org/packages/75/cd/34143e89642323c2cc417b47696e20540578d25fdaa6749c0d2818da9f25/torchalg-0.5.0-cp314-abi3-win_amd64.whl", hash = "sha256:1bbf175d41e41fc855d7ac71703d5205df979a08622e4b32be7cbc8362aa8790", size = 1939023, upload-time = "2026-12-18T12:35:56.274Z" },
 ]
 
 [[package]]
