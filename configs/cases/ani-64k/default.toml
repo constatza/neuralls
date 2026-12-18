@@ -1,0 +1,107 @@
+# Rotated anisotropy family, held-out members only. The learned local prolongator and
+# the global POD basis are fitted once per method on the 8 construction members
+# (cg10-ani-64k); every method is solved on the 5 held-out members (gaussian-eval-ani-64k),
+# never on a member a fit has seen. Levels follow the depth rule "fewest levels whose
+# coarsest has at most 800 rows", measured on a held-out member: SA 4, learned
+# eta 0.9 4, eta 0.3 4.
+[mlflow]
+tracking_uri = "http://localhost:5000"
+
+[comparison_baseline]
+rtol = 1.0e-8
+atol = 1.0e-14
+max_iterations = 2000
+stopping_criterion = "residual_norm"
+m_max = 20
+
+[[comparison_baseline.preconditioners]]
+name = "jacobi"
+type = "jacobi"
+
+[[comparison_baseline.preconditioners]]
+name = "ic0"
+type = "ic0"
+
+# SA with the strength threshold tuned for the family (theta 0.08, V(2,2)).
+[[comparison_baseline.preconditioners]]
+name = "sa"
+type = "amg"
+n_levels = 4
+coarsening = { method = "aggregation", theta = 0.08 }
+
+# Adaptive SA in its audited configuration (theta 0.08, V(2,2), 5 candidate sweeps,
+# coarsest at most 800 rows), at 1, 2 and 4 candidates.
+
+[[comparison_baseline.preconditioners]]
+name = "asa-k1"
+type = "adaptive_sa_amg"
+num_candidates = 1
+candidate_iters = 5
+n_levels = 10
+max_coarse = 800
+theta = 0.08
+n_pre = 2
+n_post = 2
+
+[[comparison_baseline.preconditioners]]
+name = "asa-k2"
+type = "adaptive_sa_amg"
+num_candidates = 2
+candidate_iters = 5
+n_levels = 10
+max_coarse = 800
+theta = 0.08
+n_pre = 2
+n_post = 2
+
+[[comparison_baseline.preconditioners]]
+name = "asa-k4"
+type = "adaptive_sa_amg"
+num_candidates = 4
+candidate_iters = 5
+n_levels = 10
+max_coarse = 800
+theta = 0.08
+n_pre = 2
+n_post = 2
+
+[[datasets]]
+path = "../../datasets/train/ani-64k/cg10.toml"
+
+[[datasets]]
+path = "../../datasets/test/ani-64k/gaussian-eval.toml"
+
+[[jobs]]
+id = "pod_rank100"
+path = "../../jobs/pod/pod-rank100.toml"
+display_name = "POD-CG (rank 100)"
+
+[[jobs]]
+id = "local_sa_eta09"
+path = "../../jobs/pod/local-sa-r2-eta0.9-levels4.toml"
+display_name = "Learned local SA (eta 0.9)"
+
+[[jobs]]
+id = "local_sa_eta03"
+path = "../../jobs/pod/local-sa-r2-eta0.3-levels4.toml"
+display_name = "Learned local SA (eta 0.3)"
+
+[[comparison_sweeps]]
+id_prefix = "gaussian"
+display_name = "Gaussian RHS"
+matrix_dataset = "gaussian-eval-ani-64k"
+selector = { kind = "first_n", n = 5 }
+rhs_source = { kind = "gaussian" }
+seed = 424242
+
+[[assignments]]
+dataset = "cg10-ani-64k"
+job = "pod_rank100"
+
+[[assignments]]
+dataset = "cg10-ani-64k"
+job = "local_sa_eta09"
+
+[[assignments]]
+dataset = "cg10-ani-64k"
+job = "local_sa_eta03"

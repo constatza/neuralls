@@ -1,0 +1,13 @@
+# Learned local prolongator (torchalg local_prolongator_amg): 2 Ritz vectors per
+# construction member of PCG error snapshots under SA (theta 0.08), pooled; per aggregate
+# the constant plus the learned directions above eta times the level's largest singular
+# value. Fitted once per method on the assignment dataset's train-fold matrices.
+[run]
+type = "pod"
+
+[pod]
+kind = "local_sa"
+n_levels = 4
+ritz_per_member = 2
+eta = 0.9
+theta = 0.08

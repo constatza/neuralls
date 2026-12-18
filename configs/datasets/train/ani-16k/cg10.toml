@@ -1,0 +1,29 @@
+id = "cg10-ani-16k"
+
+# Construction members of configs/families/ani-16k.toml (`neuralls generate-family`);
+# the matrix id of each file is its member seed. The held-out members are in
+# configs/datasets/test/ani-16k/gaussian-eval.toml.
+[source]
+problem = "Rotated anisotropy 16k"
+matrix_path = "${NEURALLS_RAW_DIR}/families/ani-16k/construction/*.npz"
+
+[generation]
+scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
+shuffle = true
+seed = 42
+
+# 64 probes per construction member over the 8 members.
+[[generation.strategy]]
+name = "cg_errors"
+samples = 512
+stop = 10
+
+# Every construction member is in the train fold: the held-out members are a separate
+# family slice in their own dataset, so a test fold here would only drop fit data, and
+# a POD fit runs no training loop that a validation fold could serve.
+[split]
+test_ratio = 0.0
+val_ratio = 0.0
+
+[output]
+data_dir = "${NEURALLS_PROCESSED_DIR}"

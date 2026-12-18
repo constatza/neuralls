@@ -1,0 +1,17 @@
+# Rotated anisotropic diffusion, Q1 on the unit square: K = R diag(1, eps) R^T.
+# Each member seed draws the rotation angle; n = (side - 1)^2 = 65536 interior dofs.
+[family]
+kind = "rotated_anisotropy"
+side = 257
+eps = 1e-3
+angle_deg = [20.0, 40.0]
+
+# Construction members back training and POD fits
+# (configs/datasets/train/ani-64k/cg10.toml); held-out members are only evaluated on
+# (configs/datasets/test/ani-64k/gaussian-eval.toml). The two lists never share a seed.
+[members]
+construction_seeds = [0, 1, 2, 3, 4, 5, 6, 7]
+held_out_seeds = [100, 101, 102, 103, 104]
+
+[output]
+dir = "${NEURALLS_RAW_DIR}/families/ani-64k"

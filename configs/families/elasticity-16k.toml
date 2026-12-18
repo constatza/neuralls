@@ -1,0 +1,20 @@
+# Plane-strain elasticity clamped at x = 0 with 12 stiff discs at a layout fixed by
+# layout_seed. Each member seed draws the disc moduli; n = 2 side (side + 1) = 16380 dofs.
+[family]
+kind = "plane_strain_discs"
+side = 90
+discs = 12
+modulus_log10 = [2.0, 3.0]
+poisson_ratio = 0.3
+layout_seed = 7
+radius_frac = 0.05
+
+# Construction members back training and POD fits
+# (configs/datasets/train/elasticity-16k/cg10.toml); held-out members are only evaluated on
+# (configs/datasets/test/elasticity-16k/gaussian-eval.toml). The two lists never share a seed.
+[members]
+construction_seeds = [0, 1, 2, 3, 4, 5, 6, 7]
+held_out_seeds = [100, 101, 102, 103, 104]
+
+[output]
+dir = "${NEURALLS_RAW_DIR}/families/elasticity-16k"
