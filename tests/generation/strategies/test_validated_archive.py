@@ -17,12 +17,6 @@ RHS_DIR = Path("archive/rhs")
 
 
 @pytest.fixture
-def archive_source() -> InMemoryArchiveSource:
-    """An empty in-memory archive."""
-    return InMemoryArchiveSource()
-
-
-@pytest.fixture
 def valid_pairs(
     archive_source: InMemoryArchiveSource, sample_matrix: np.ndarray
 ) -> tuple[Path, Path]:

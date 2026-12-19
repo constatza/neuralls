@@ -40,7 +40,6 @@ from neuralls.domain.solver.reporting.observations import (
     Outcome,
     observations_of_methods,
 )
-from neuralls.shared.device import SingleRun
 from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.types import (
     ComputeDevice,
@@ -50,7 +49,7 @@ from neuralls.shared.types import (
     SetupEventId,
     SystemId,
 )
-from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL
+from tests.measurement_support import NO_RESIDUAL, attempt_for
 from tests.provenance_support import provenance_for
 from tests.recipe_support import GAUSSIAN, SINE
 
@@ -154,22 +153,15 @@ def _attempt(
     samples_s: tuple[float, ...] | None = None,
 ) -> SolveAttempt:
     tag = next(tag for tag in PLANNED if tag.system_id == system)
-    return SolveAttempt(
-        setup_event_id=SetupEventId(f"{method}-setup-{tag.matrix_id}"),
-        system_id=tag.system_id,
-        dataset=tag.dataset,
-        recipe=tag.recipe,
-        matrix_id=tag.matrix_id,
-        rhs_ordinal=tag.rhs_ordinal,
-        method=method,
+    return attempt_for(
+        tag,
+        method,
+        SetupEventId(f"{method}-setup-{tag.matrix_id}"),
         solve_s=solve_s,
-        samples_s=samples_s or (solve_s,),
-        peak_memory=MeasuredPeakMemory(bytes=10),
+        samples_s=samples_s,
         outcome=outcome,
+        peak_memory=MeasuredPeakMemory(bytes=10),
         residual=residual,
-        exact_reference=NO_REFERENCE,
-        repeats=SingleRun(),
-        solve_device=ComputeDevice.CPU,
     )
 
 

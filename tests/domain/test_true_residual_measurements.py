@@ -46,15 +46,14 @@ from neuralls.domain.solver.true_residual import (
     stopping_threshold_rel,
 )
 from neuralls.platform.reporting.method_figures import residual_threshold
-from neuralls.shared.device import SingleRun
 from neuralls.shared.types import (
-    ComputeDevice,
     DatasetId,
     MatrixId,
     PreconditionerName,
     SetupEventId,
     SystemId,
 )
+from tests.measurement_support import attempt_for
 from tests.provenance_support import provenance_for
 from tests.recipe_support import GAUSSIAN
 
@@ -66,22 +65,15 @@ def _attempt(
     residual: ResidualMeasurement,
     exact_reference: ExactReference,
 ) -> SolveAttempt:
-    return SolveAttempt(
-        setup_event_id=SetupEventId("e0"),
-        system_id=SystemId(system),
-        dataset=DatasetId("ds"),
-        recipe=GAUSSIAN,
-        matrix_id=MatrixId(0),
-        rhs_ordinal=0,
-        method=PreconditionerName("jacobi"),
+    return attempt_for(
+        SystemTag(DatasetId("ds"), GAUSSIAN, MatrixId(0), 0, SystemId(system)),
+        PreconditionerName("jacobi"),
+        SetupEventId("e0"),
         solve_s=0.1,
-        samples_s=(0.1,),
-        peak_memory=MeasuredPeakMemory(5),
         outcome=outcome,
+        peak_memory=MeasuredPeakMemory(5),
         residual=residual,
         exact_reference=exact_reference,
-        repeats=SingleRun(),
-        solve_device=ComputeDevice.CPU,
     )
 
 

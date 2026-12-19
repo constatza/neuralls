@@ -7,11 +7,11 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from tests.environment_support import SESSION_ENVIRONMENT
+from tests.figure_support import figure_card
 
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.figure_scope import FigureScope, RecipeScope
-from neuralls.platform.reporting.figure_card import FigureCard, build_figure_card
+from neuralls.platform.reporting.figure_card import FigureCard
 from neuralls.platform.reporting.figure_formats import FIGURE_FORMATS, FigureFormat, figure_file
 from neuralls.platform.reporting.figure_index import (
     ArtifactLocation,
@@ -33,7 +33,6 @@ from neuralls.platform.reporting.figure_index import (
 from neuralls.platform.reporting.figure_metadata import GroupFigureMetadata, MethodFigureMetadata
 from neuralls.shared.rhs_recipe import SinusoidalRecipe
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import SessionRunId
 
 DIRECTORY = "group_reports"
 SPLITS = "splits.toml"
@@ -51,14 +50,7 @@ def card_of(
     notation: NotationPolicy,
 ) -> Callable[[str], FigureCard]:
     def build(stem: str) -> FigureCard:
-        return build_figure_card(
-            stem,
-            "Title",
-            metadata_of(scope),
-            session_run_id="session",
-            environment=SESSION_ENVIRONMENT,
-            notation=notation,
-        )
+        return figure_card(stem, "Title", metadata_of(scope), notation)
 
     return build
 
@@ -202,13 +194,8 @@ def test_a_table_beside_a_history_figure_is_rejected(
     notation: NotationPolicy,
 ) -> None:
     uploaded, cards = complete
-    cards[_card("root", "residual")] = build_figure_card(
-        "residual",
-        "Title",
-        method_metadata_of(scope),
-        session_run_id=SessionRunId("session"),
-        environment=SESSION_ENVIRONMENT,
-        notation=notation,
+    cards[_card("root", "residual")] = figure_card(
+        "residual", "Title", method_metadata_of(scope), notation
     )
 
     with pytest.raises(IncompleteFigureRecordsError) as error:

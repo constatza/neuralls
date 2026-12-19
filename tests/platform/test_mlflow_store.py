@@ -15,7 +15,7 @@ import pytest
 import tomli_w
 from loguru import logger
 from mlflow.tracking import MlflowClient
-from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL, SINGLE_RUN
+from tests.measurement_support import attempt_for
 from tests.presentation_support import PreparedMethodFactory
 from tests.provenance_support import provenance_for
 from tests.recipe_support import GAUSSIAN
@@ -32,7 +32,6 @@ from neuralls.domain.solver.models import (
     MatrixSetupEvent,
     MeasuredPeakMemory,
     SetupCompleted,
-    SolveAttempt,
     SolveConverged,
     SystemTag,
 )
@@ -202,22 +201,13 @@ def reuse_workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWor
         SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         setup_device=ComputeDevice.CPU,
     )
-    attempt = SolveAttempt(
-        SetupEventId("setup-0"),
-        SystemId("s0"),
-        DatasetId("ds"),
-        GAUSSIAN,
-        MatrixId(0),
-        0,
+    attempt = attempt_for(
+        planned[0],
         method,
-        2.0,
-        (2.0,),
-        MeasuredPeakMemory(1),
-        SolveConverged(2, 1e-8),
-        NO_RESIDUAL,
-        NO_REFERENCE,
-        SINGLE_RUN,
-        solve_device=ComputeDevice.CPU,
+        SetupEventId("setup-0"),
+        solve_s=2.0,
+        outcome=SolveConverged(2, 1e-8),
+        peak_memory=MeasuredPeakMemory(1),
     )
     return CompletedMethodWorkload(
         method=method,

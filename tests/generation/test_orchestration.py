@@ -42,12 +42,6 @@ def _stack_strategies(
 
 
 @pytest.fixture
-def archive_source() -> InMemoryArchiveSource:
-    """An empty in-memory archive."""
-    return InMemoryArchiveSource()
-
-
-@pytest.fixture
 def write_solution_files(archive_source: InMemoryArchiveSource) -> Callable[[int], str]:
     """Register ``n`` sorted solution files and return their glob pattern.
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
-from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL, SINGLE_RUN
+from tests.measurement_support import attempt_for
 from tests.observation_support import (
     PLANNED,
     RHS_PER_MATRIX,
@@ -31,7 +31,6 @@ from neuralls.domain.solver.models import (
     MatrixSetupEvent,
     MeasuredPeakMemory,
     SetupCompleted,
-    SolveAttempt,
     SolveConverged,
     SystemTag,
 )
@@ -131,22 +130,13 @@ def write_method(
             SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             setup_device=ComputeDevice.CPU,
         )
-        attempt = SolveAttempt(
-            setup.event_id,
-            tag.system_id,
-            tag.dataset,
-            GAUSSIAN,
-            tag.matrix_id,
-            0,
+        attempt = attempt_for(
+            tag,
             method,
-            2.0,
-            (2.0,),
-            MeasuredPeakMemory(1),
-            SolveConverged(2, 1e-8),
-            NO_RESIDUAL,
-            NO_REFERENCE,
-            SINGLE_RUN,
-            solve_device=ComputeDevice.CPU,
+            setup.event_id,
+            solve_s=2.0,
+            outcome=SolveConverged(2, 1e-8),
+            peak_memory=MeasuredPeakMemory(1),
         )
         workload = CompletedMethodWorkload(
             method=method,

@@ -7,7 +7,6 @@ for the same values, and never densifies the CSR input.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
 from typing import Any
 
 import numpy as np
@@ -35,20 +34,6 @@ def dense_spd() -> np.ndarray:
 def csr_spd(dense_spd: np.ndarray) -> csr_array:
     """CSR view of ``dense_spd`` with the same values (zeros dropped by scipy)."""
     return csr_array(dense_spd)
-
-
-@pytest.fixture
-def toarray_calls(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int]]:
-    """Count calls to ``csr_array.toarray``; the sparse path must make none."""
-    calls: list[int] = []
-    original: Callable[..., Any] = csr_array.toarray
-
-    def counting_toarray(self: csr_array, *args: Any, **kwargs: Any) -> Any:
-        calls.append(1)
-        return original(self, *args, **kwargs)
-
-    monkeypatch.setattr(csr_array, "toarray", counting_toarray)
-    yield calls
 
 
 def _cfg(omega: float | None, distribution: str = "gaussian") -> dict[str, Any]:

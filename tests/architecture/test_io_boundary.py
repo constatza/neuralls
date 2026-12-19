@@ -17,13 +17,13 @@ import re
 from pathlib import Path
 
 import pytest
-from tests.architecture_support import parsed
+from tests.architecture_support import REPO_ROOT, parsed
 from tests.io_guard import BOUNDARY_DIRS
 
-_TESTS = Path(__file__).resolve().parents[1]
+_TESTS = REPO_ROOT / "tests"
 _REASONS = frozenset({"dataset-fixture-io"})
 _PURE_LAYERS = ("domain", "application")
-_SRC = _TESTS.parent / "src" / "neuralls"
+_SRC = REPO_ROOT / "src" / "neuralls"
 _FILESYSTEM_METHODS = frozenset(
     {
         "exists", "is_file", "is_dir", "glob", "rglob", "iterdir", "stat", "mkdir", "open",

@@ -6,7 +6,6 @@ import gc
 import weakref
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -23,7 +22,6 @@ from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.comparison.models import (
     CompletedMethodWorkload,
     MatrixWorkload,
-    MatrixWorkloadMember,
     ResolvedMethod,
 )
 from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
@@ -35,9 +33,6 @@ from neuralls.domain.presentation.methods import (
     SystemRealization,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.solver.models import (
-    SystemTag,
-)
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.config import SolverParams
 from neuralls.domain.solver.models.figure_scope import DatasetScope, RecipeScope
@@ -55,14 +50,14 @@ from neuralls.shared.scientific_description.models import (
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import ComputeDevice, DatasetId, MatrixId, PreconditionerName, SystemId
 from neuralls.shared.workflow_failures import ComparisonMatrixFailureContext, ComparisonMatrixPhase
+from tests.composition.workload_support import matrix_bundle
 from tests.fakes.report_sink import RecordingReportSink
 from tests.loaders_support import CPU
 from tests.measurement_support import NO_REFERENCE
 from tests.observation_support import observations_of_workloads
 from tests.presentation_support import PreparedMethodFactory
 from tests.realized_support import completed_workload, levels
-from tests.recipe_support import ALPHA, BETA, GAUSSIAN
-from tests.solver_support import SINGLE_TIMED_RUN
+from tests.recipe_support import ALPHA, BETA
 
 BUILDS_PER_MATRIX = 3
 """With one repeat and no warm-up, a matrix is built once for its fresh-memo timing and twice for
@@ -81,45 +76,8 @@ class _Counters:
 
 
 @pytest.fixture
-def solver_params() -> SolverParams:
-    return SolverParams(
-        rtol=1e-6,
-        atol=1e-10,
-        max_iterations=20,
-        stopping_criterion="residual_norm",
-        m_max=5,
-        timing=SINGLE_TIMED_RUN,
-    )
-
-
-@pytest.fixture
 def matrix_bundles() -> tuple[MatrixWorkload, MatrixWorkload]:
-    bundles = []
-    for matrix_id in (1, 2):
-        members = tuple(
-            MatrixWorkloadMember(
-                tag=SystemTag(
-                    DatasetId("ds"),
-                    GAUSSIAN,
-                    MatrixId(matrix_id),
-                    ordinal,
-                    SystemId(f"ds-{matrix_id}-{ordinal}"),
-                ),
-                rhs=np.array([1.0, float(ordinal + 1)]),
-            )
-            for ordinal in (0, 1)
-        )
-        bundles.append(
-            MatrixWorkload(
-                dataset=DatasetId("ds"),
-                matrix_id=MatrixId(matrix_id),
-                matrix=torch.diag(torch.tensor([2.0, 3.0], dtype=torch.float64)) * matrix_id,
-                matrix_path=Path("workspace") / f"matrix-{matrix_id}",
-                matrix_index=matrix_id,
-                members=members,
-            )
-        )
-    return bundles[0], bundles[1]
+    return matrix_bundle(1, n_rhs=2), matrix_bundle(2, n_rhs=2)
 
 
 @pytest.fixture

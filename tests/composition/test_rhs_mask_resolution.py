@@ -9,11 +9,9 @@ import pytest
 
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
 from neuralls.composition.comparison.models import ResolvedComparisonInput
-from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
-from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import ComparisonRhsSourceKind, RowKind
-from tests.dataset_support import build_test_dataset
+from tests.composition.conftest import Hdf5DatasetBuilder
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
 
@@ -39,20 +37,8 @@ def solution_file(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def dataset_dir(tmp_path: Path) -> Path:
-    matrix_path = tmp_path / "small.npy"
-    np.save(matrix_path, np.array([[4.0, -1.0], [-1.0, 3.0]]))
-    out = tmp_path / "dataset"
-    build_test_dataset(
-        SourceSpec(matrix_path=str(matrix_path)),
-        DatasetSpec(
-            mixture=MixtureSpec(counts={"neutral_ones": 3}, seed=42, shuffle=False),
-            scaling=NoScaling(),
-        ),
-        str(out),
-        dataset_format="hdf5",
-    )
-    return out
+def dataset_dir(build_hdf5_dataset: Hdf5DatasetBuilder) -> Path:
+    return build_hdf5_dataset(np.array([[4.0, -1.0], [-1.0, 3.0]]), {"neutral_ones": 3})
 
 
 def _resolve(

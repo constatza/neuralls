@@ -19,6 +19,7 @@ from neuralls.domain.solver.reporting.summary import (
     timing_noise,
 )
 from neuralls.shared.constants import RESIDUAL_MISMATCH_FACTOR
+from tests import observation_support
 from tests.observation_support import AMG, BROKEN, JACOBI
 
 SYSTEM_METRICS = (
@@ -43,6 +44,18 @@ STATISTICS = [
     "min",
     "max",
 ]
+
+
+@pytest.fixture
+def drifted_observations(two_method_observations: pl.DataFrame) -> pl.DataFrame:
+    """Observations where one converged ``amg`` system's true residual is 20 times its threshold."""
+    return two_method_observations.with_columns(
+        true_residual_rel=pl.when(
+            (pl.col("system_id") == "m1-0") & (pl.col("method") == observation_support.AMG)
+        )
+        .then(20 * observation_support.STOPPING_THRESHOLD_REL)
+        .otherwise(pl.col("true_residual_rel"))
+    )
 
 
 def _row(summary: pl.DataFrame, method: str) -> dict[str, object]:

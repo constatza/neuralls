@@ -12,7 +12,7 @@ from dataclasses import replace
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
-from tests.figure_support import no_offline_cost
+from tests.figure_support import GROUP_VARIANTS, no_offline_cost
 from tests.recipe_support import GAUSSIAN
 
 from neuralls.domain.benchmarking.cost_curves import break_even_curves
@@ -49,9 +49,7 @@ from neuralls.platform.reporting.figure_metadata import (
     TableKind,
 )
 from neuralls.platform.reporting.figure_recipes import (
-    FIGURE_RECIPES,
     FigureVariant,
-    GroupFigureRecipe,
     group_recipe,
     history_variant,
 )
@@ -79,12 +77,7 @@ def _recipe_summaries(
 type SummaryOf = Callable[[RecipeProfileReport], pl.DataFrame]
 
 
-_PROFILE_VARIANTS = [
-    (recipe.kind, variant)
-    for recipe in FIGURE_RECIPES.values()
-    if isinstance(recipe, GroupFigureRecipe)
-    for variant in recipe.variants
-]
+_PROFILE_VARIANTS = [(recipe.kind, variant) for recipe, variant in GROUP_VARIANTS]
 _MIXTURE_VARIANTS = [
     (kind, variant)
     for kind, variant in _PROFILE_VARIANTS

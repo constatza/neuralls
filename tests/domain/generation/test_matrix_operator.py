@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import numpy as np
 import pytest
 from scipy.linalg import eigh
@@ -27,16 +29,6 @@ EIGEN_TOLERANCE = 1e-8
 RHS_COUNT = 4
 
 
-class _NoDensifyCsr(csr_array):
-    """CSR array whose densifying methods fail, to prove a path never densifies."""
-
-    def toarray(self, order: str | None = None, out: np.ndarray | None = None) -> np.ndarray:
-        raise AssertionError("toarray called on the CSR path")
-
-    def todense(self, order: str | None = None, out: np.ndarray | None = None) -> np.ndarray:
-        raise AssertionError("todense called on the CSR path")
-
-
 def _spd_source(seed: int, n: int) -> np.ndarray:
     """Seeded sparse-pattern symmetric matrix shifted to be SPD."""
     rng = np.random.default_rng(seed)
@@ -59,10 +51,17 @@ def spd_dense() -> np.ndarray:
     return _spd_source(FIXTURE_SEED, MATRIX_SIZE)
 
 
+@pytest.fixture(autouse=True)
+def no_densify(toarray_calls: list[int]) -> Iterator[None]:
+    """Fail any test in this module that densifies a CSR matrix."""
+    yield
+    assert toarray_calls == []
+
+
 @pytest.fixture
-def spd_csr(spd_dense: np.ndarray) -> _NoDensifyCsr:
-    """CSR form of the same SPD matrix, guarded against densification."""
-    return _NoDensifyCsr(csr_array(spd_dense))
+def spd_csr(spd_dense: np.ndarray) -> csr_array:
+    """CSR form of the same SPD matrix."""
+    return csr_array(spd_dense)
 
 
 @pytest.fixture
@@ -71,7 +70,10 @@ def rhs_rows() -> np.ndarray:
     return _rhs_rows(FIXTURE_SEED + 1, MATRIX_SIZE)
 
 
-def test_format_is_derived_from_matrix_type(spd_dense: np.ndarray, spd_csr: _NoDensifyCsr) -> None:
+def test_format_is_derived_from_matrix_type(
+    spd_dense: np.ndarray,
+    spd_csr: csr_array,
+) -> None:
     """The operator reports the format of the matrix it wraps."""
     assert MatrixOperator(spd_dense).format is MatrixFormat.DENSE
     assert MatrixOperator(spd_csr).format is MatrixFormat.CSR
@@ -103,7 +105,9 @@ def test_factor_is_built_once_and_reused(spd_dense: np.ndarray, rhs_rows: np.nda
 
 @pytest.mark.parametrize("which", [EigenvectorSelection.SMALLEST, EigenvectorSelection.LARGEST])
 def test_csr_eigensystem_matches_dense_eigh(
-    which: EigenWhich, spd_dense: np.ndarray, spd_csr: _NoDensifyCsr
+    which: EigenWhich,
+    spd_dense: np.ndarray,
+    spd_csr: csr_array,
 ) -> None:
     """Sparse eigensolve returns the same eigenvalues as dense eigh at each end."""
     all_values = eigh(spd_dense, eigvals_only=True)
@@ -119,7 +123,9 @@ def test_csr_eigensystem_matches_dense_eigh(
     assert vectors.shape == (MATRIX_SIZE, EIGEN_COUNT)
 
 
-def test_csr_eigensystem_rejects_full_spectrum(spd_csr: _NoDensifyCsr) -> None:
+def test_csr_eigensystem_rejects_full_spectrum(
+    spd_csr: csr_array,
+) -> None:
     """ARPACK cannot return the full spectrum; the error points at dense."""
     with pytest.raises(ValueError):
         MatrixOperator(spd_csr).eigensystem(MATRIX_SIZE, "smallest")
@@ -136,7 +142,7 @@ def test_eigensystem_rejects_asymmetric_matrix() -> None:
 def test_registry_solvers_agree_across_formats(
     method: str,
     spd_dense: np.ndarray,
-    spd_csr: _NoDensifyCsr,
+    spd_csr: csr_array,
     rhs_rows: np.ndarray,
 ) -> None:
     """DIRECT and CG give the same solutions for dense and CSR operators."""
@@ -151,7 +157,9 @@ def test_registry_solvers_agree_across_formats(
     np.testing.assert_allclose(csr_solutions, expected, atol=tolerance)
 
 
-def test_csr_eigen_random_selection_is_rejected(spd_csr: _NoDensifyCsr) -> None:
+def test_csr_eigen_random_selection_is_rejected(
+    spd_csr: csr_array,
+) -> None:
     """Random selection needs the full spectrum, so CSR must refuse it."""
     with pytest.raises(ValueError):
         _compute_eigendecomposition(MatrixOperator(spd_csr), EIGEN_COUNT, "random")

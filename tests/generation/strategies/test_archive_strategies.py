@@ -50,12 +50,6 @@ def kind(request: pytest.FixtureRequest) -> ArchiveKind:
 
 
 @pytest.fixture
-def archive_source() -> InMemoryArchiveSource:
-    """An empty in-memory archive."""
-    return InMemoryArchiveSource()
-
-
-@pytest.fixture
 def register_archive(
     archive_source: InMemoryArchiveSource, spd_matrix: np.ndarray
 ) -> Callable[[ArchiveKind], tuple[list[Path], str]]:

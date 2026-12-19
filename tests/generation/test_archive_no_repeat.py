@@ -31,12 +31,6 @@ def strategy(request: pytest.FixtureRequest) -> str:
 
 
 @pytest.fixture
-def archive_source() -> InMemoryArchiveSource:
-    """An empty in-memory archive."""
-    return InMemoryArchiveSource()
-
-
-@pytest.fixture
 def register_files(archive_source: InMemoryArchiveSource) -> Callable[[str, int], str]:
     """Register ``n`` sorted files for a strategy and return their glob pattern.
 

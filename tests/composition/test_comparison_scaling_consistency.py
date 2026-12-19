@@ -16,53 +16,36 @@ from neuralls.composition.comparison._input_resolution import resolve_comparison
 from neuralls.composition.comparison._linear_system import (
     prepare_resolved_linear_system,
 )
-from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.domain.normalization import scale_factor
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import ComparisonRhsSourceKind, RowKind
-from tests.dataset_support import build_test_dataset
+from tests.composition.conftest import Hdf5DatasetBuilder
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
 
 
-def _build_normalized_dataset(root: Path) -> Path:
-    """Build a `scaling=GershgorinScaling()` dataset with a spectral radius far from 1.
+@pytest.fixture
+def normalized_dataset(build_hdf5_dataset: Hdf5DatasetBuilder) -> Path:
+    """A `scaling=GershgorinScaling()` dataset with a spectral radius far from 1.
 
     A large, non-trivial scale ensures a real double-normalization bug would
     fail loudly (not be masked by a near-1.0 coincidence).
     """
-    rng = np.random.default_rng(0)
-    raw = rng.standard_normal((6, 6))
-    matrix = raw.T @ raw + np.eye(6) * 80.0
-    matrix_path = root / "matrix.npy"
-    np.save(matrix_path, matrix)
-    dataset_dir = root / "dataset"
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(matrix_path),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"neutral_ones": 3},
-                seed=42,
-                shuffle=False,
-            ),
-            scaling=GershgorinScaling(),
-        ),
-        str(dataset_dir),
-        dataset_format="hdf5",
+    raw = np.random.default_rng(0).standard_normal((6, 6))
+    return build_hdf5_dataset(
+        raw.T @ raw + np.eye(6) * 80.0,
+        {"neutral_ones": 3},
+        scaling=GershgorinScaling(),
     )
-    return dataset_dir
 
 
-def test_dataset_sourced_comparison_recovers_true_solution(tmp_path: Path) -> None:
+def test_dataset_sourced_comparison_recovers_true_solution(normalized_dataset: Path) -> None:
     """DATASET-sourced comparison must not double-normalize RHS."""
-    dataset_dir = _build_normalized_dataset(tmp_path)
     resolved = resolve_comparison_input(
         matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
+        matrix_path=normalized_dataset,
         matrix_dataset_id="norm-dataset",
         matrix_index=0,
         require_non_residual_rhs=True,
@@ -80,29 +63,22 @@ def test_dataset_sourced_comparison_recovers_true_solution(tmp_path: Path) -> No
 
 
 @pytest.fixture
-def two_matrix_dataset(tmp_path: Path) -> tuple[Path, tuple[np.ndarray, np.ndarray]]:
+def two_matrix_dataset(
+    build_hdf5_dataset: Hdf5DatasetBuilder,
+) -> tuple[Path, tuple[np.ndarray, np.ndarray]]:
     """Two matrices, ids 3 and 7 (stored rows 0 and 1), with far apart Gershgorin scales.
 
     The ids differ from the stored rows, so a lookup by row instead of by id would fail.
     """
     rng = np.random.default_rng(3)
-    matrices = []
+    matrices: dict[int, np.ndarray] = {}
     for matrix_id, shift in ((3, 10.0), (7, 1000.0)):
         raw = rng.standard_normal((6, 6))
-        matrix = raw.T @ raw + np.eye(6) * shift
-        np.save(tmp_path / f"A_{matrix_id}.npy", matrix)
-        matrices.append(matrix)
-    dataset_dir = tmp_path / "two_matrices"
-    build_test_dataset(
-        SourceSpec(matrix_path=str(tmp_path / "A_*.npy")),
-        DatasetSpec(
-            mixture=MixtureSpec(counts={"neutral_ones": 2}, seed=42, shuffle=False),
-            scaling=GershgorinScaling(),
-        ),
-        str(dataset_dir),
-        dataset_format="hdf5",
+        matrices[matrix_id] = raw.T @ raw + np.eye(6) * shift
+    dataset_dir = build_hdf5_dataset(
+        matrices, {"neutral_ones": 2}, name="two_matrices", scaling=GershgorinScaling()
     )
-    return dataset_dir, (matrices[0], matrices[1])
+    return dataset_dir, (matrices[3], matrices[7])
 
 
 def test_raw_rhs_is_divided_by_the_alpha_of_its_own_stored_matrix(
@@ -135,7 +111,7 @@ def test_raw_rhs_is_divided_by_the_alpha_of_its_own_stored_matrix(
     np.testing.assert_allclose(scaled[1], raw_rhs / alphas[1], rtol=1e-14)
 
 
-def test_raw_lhs_source_satisfies_ax_equals_b(tmp_path: Path) -> None:
+def test_raw_lhs_source_satisfies_ax_equals_b(tmp_path: Path, normalized_dataset: Path) -> None:
     """RAW_LHS-derived RHS stays consistent with the final matrix, raw or dataset-sourced."""
     solution_path = tmp_path / "solution.txt"
     lhs = np.array([1.0, -2.0, 0.5, 3.0, -1.0, 2.0])
@@ -166,10 +142,9 @@ def test_raw_lhs_source_satisfies_ax_equals_b(tmp_path: Path) -> None:
     )
 
     # Case 2: dataset-sourced matrix (already scaled) — matrix/rhs untouched.
-    dataset_dir = _build_normalized_dataset(tmp_path)
     resolved_dataset = resolve_comparison_input(
         matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
+        matrix_path=normalized_dataset,
         matrix_dataset_id="norm-dataset",
         matrix_index=0,
         require_non_residual_rhs=True,

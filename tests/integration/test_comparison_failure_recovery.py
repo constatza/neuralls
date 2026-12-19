@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import torch
 from mlflow.tracking import MlflowClient
-from tests.workflows.comparison_support import make_settings, write_dataset_config
+from tests.workflows.comparison_support import write_dataset_config
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.composition.assignments import comparison_schedule
@@ -25,6 +25,7 @@ from neuralls.composition.comparison.models import (
 )
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
+from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.tracking.report_sink import (
     GROUP_REPORT_ARTIFACT_DIR,
     MLflowReportSink,
@@ -78,14 +79,14 @@ def _write_case(
 @pytest.mark.figure_placeholders
 def test_failed_report_finalization_is_retried_on_the_next_call(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
     mlflow_tracking_uri: str,
     sparse_id_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A report failure leaves the finished compute session reusable and the report retryable."""
-    settings = make_settings(tmp_path)
-    dataset_dir = settings.processed_dir / "solutions"
+    dataset_dir = neuralls_settings.processed_dir / "solutions"
     dataset_dir.parent.mkdir(parents=True, exist_ok=True)
     sparse_id_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1, 2, 3))
@@ -106,11 +107,15 @@ def test_failed_report_finalization_is_retried_on_the_next_call(
 
     monkeypatch.setattr(MLflowReportSink, "finalize", fail_once)
 
-    computed = run_comparison_batch(CaseConfigPath.resolve(case_path), ComparisonParams(), settings)
+    computed = run_comparison_batch(
+        CaseConfigPath.resolve(case_path), ComparisonParams(), neuralls_settings
+    )
     with pytest.raises(RuntimeError):
-        run_comparison_report(CaseConfigPath.resolve(case_path), settings=settings)
-    recovered = run_comparison_report(CaseConfigPath.resolve(case_path), settings=settings)
-    reused = run_comparison_batch(CaseConfigPath.resolve(case_path), ComparisonParams(), settings)
+        run_comparison_report(CaseConfigPath.resolve(case_path), settings=neuralls_settings)
+    recovered = run_comparison_report(CaseConfigPath.resolve(case_path), settings=neuralls_settings)
+    reused = run_comparison_batch(
+        CaseConfigPath.resolve(case_path), ComparisonParams(), neuralls_settings
+    )
 
     assert all(isinstance(outcome, ComparisonCompleted) for outcome in computed)
     assert all(isinstance(outcome, ComparisonReused) for outcome in reused)
@@ -136,13 +141,13 @@ def test_failed_report_finalization_is_retried_on_the_next_call(
 @pytest.mark.usefixtures("stub_input_gate")
 def test_blocking_matrix_load_failure_marks_child_and_parent_with_exact_diagnostics(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
     mlflow_tracking_uri: str,
     sparse_id_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    settings = make_settings(tmp_path)
-    dataset_dir = settings.processed_dir / "solutions"
+    dataset_dir = neuralls_settings.processed_dir / "solutions"
     dataset_dir.parent.mkdir(parents=True, exist_ok=True)
     sparse_id_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1, 2, 3))
@@ -160,7 +165,9 @@ def test_blocking_matrix_load_failure_marks_child_and_parent_with_exact_diagnost
     monkeypatch.setattr(comparison_schedule, "_load_one_matrix_workload", fail_matrix_load)
 
     with pytest.raises(RuntimeError) as raised:
-        run_comparison_batch(CaseConfigPath.resolve(case_path), ComparisonParams(), settings)
+        run_comparison_batch(
+            CaseConfigPath.resolve(case_path), ComparisonParams(), neuralls_settings
+        )
 
     assert raised.value is original
     client = MlflowClient(tracking_uri=mlflow_tracking_uri)
@@ -195,13 +202,13 @@ def test_blocking_matrix_load_failure_marks_child_and_parent_with_exact_diagnost
 @pytest.mark.figure_placeholders
 def test_recoverable_setup_failure_warns_persists_and_allows_later_method(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
     mlflow_tracking_uri: str,
     sparse_id_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    settings = make_settings(tmp_path)
-    dataset_dir = settings.processed_dir / "solutions"
+    dataset_dir = neuralls_settings.processed_dir / "solutions"
     dataset_dir.parent.mkdir(parents=True, exist_ok=True)
     sparse_id_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1, 2, 3))
@@ -222,7 +229,9 @@ def test_recoverable_setup_failure_warns_persists_and_allows_later_method(
         return original_build(service, matrix, config)
 
     monkeypatch.setattr(comparison_run, "_build_scheduled", fail_identity)
-    outcomes = run_comparison_batch(CaseConfigPath.resolve(case_path), ComparisonParams(), settings)
+    outcomes = run_comparison_batch(
+        CaseConfigPath.resolve(case_path), ComparisonParams(), neuralls_settings
+    )
 
     assert outcomes and all(isinstance(outcome, ComparisonCompleted) for outcome in outcomes)
     client = MlflowClient(tracking_uri=mlflow_tracking_uri)

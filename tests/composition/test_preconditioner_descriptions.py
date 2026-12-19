@@ -66,6 +66,7 @@ from neuralls.shared.scientific_description.policy import (
 from neuralls.shared.scientific_description.render import render
 from neuralls.shared.types import PreconditionerName
 from tests.composition.workload_support import matrix_bundle
+from tests.solver_support import tridiagonal_spd
 
 PLAIN = NotationPolicy.default(RenderTarget.PLAIN)
 PROFILE = RenderProfile(name="description", include_context=True)
@@ -282,38 +283,27 @@ def test_identity_and_provenance_fields_are_never_facts(model: type[BaseModel]) 
 
 
 @pytest.fixture
-def tridiag_spd_matrix() -> torch.Tensor:
-    """Dense 5x5 SPD tridiagonal matrix."""
-    n = 5
-    return (
-        2 * torch.eye(n, dtype=torch.float64)
-        + torch.diag(-torch.ones(n - 1, dtype=torch.float64), 1)
-        + torch.diag(-torch.ones(n - 1, dtype=torch.float64), -1)
-    )
-
-
-@pytest.fixture
 def identity() -> Identity:
     return Identity()
 
 
 @pytest.fixture
-def jacobi(tridiag_spd_matrix: torch.Tensor) -> JacobiPreconditioner:
-    return JacobiPreconditioner().setup(tridiag_spd_matrix)
+def jacobi(tridiagonal: torch.Tensor) -> JacobiPreconditioner:
+    return JacobiPreconditioner().setup(tridiagonal)
 
 
 @pytest.fixture
-def aggregation_amg(tridiag_spd_matrix: torch.Tensor) -> AMGPreconditioner:
+def aggregation_amg(tridiagonal: torch.Tensor) -> AMGPreconditioner:
     cycle = VCycle(smoother=JacobiSmoother(omega=0.67), n_pre=2, n_post=2)
     return AMGPreconditioner(
         coarsening=AggregationCoarsening(omega=0.67), cycle=cycle, n_levels=2
-    ).setup(tridiag_spd_matrix)
+    ).setup(tridiagonal)
 
 
 @pytest.fixture
-def pod_amg(tridiag_spd_matrix: torch.Tensor) -> AMGPreconditioner:
+def pod_amg(tridiagonal: torch.Tensor) -> AMGPreconditioner:
     generator = torch.Generator().manual_seed(0)
-    ensemble = torch.randn(2, 5, generator=generator, dtype=torch.float64)
+    ensemble = torch.randn(2, tridiagonal.shape[0], generator=generator, dtype=torch.float64)
     coeffs = torch.randn(6, 2, generator=generator, dtype=torch.float64)
     coarsening = PODCoarseningStrategy(CoarseBasis(compute_pod_basis(coeffs @ ensemble, 2)))
     cycle = VCycle(smoother=JacobiSmoother(omega=0.67), n_pre=2, n_post=2)
@@ -328,21 +318,19 @@ def test_realized_pod_adds_no_fact_to_its_configured_rank(
 
 
 def test_realized_hierarchy_of_adaptive_sa_reports_levels_and_coarsest_size(
-    tridiag_spd_matrix: torch.Tensor,
+    tridiagonal: torch.Tensor,
 ) -> None:
-    precond = AdaptiveSAPreconditioner(max_levels=2, max_coarse=1, theta=0.0).setup(
-        tridiag_spd_matrix
-    )
+    precond = AdaptiveSAPreconditioner(max_levels=2, max_coarse=1, theta=0.0).setup(tridiagonal)
     facts = {fact.key: fact.value for fact in describe_realized_preconditioner(precond)}
     assert facts[REALIZED_LEVELS] == len(precond.result.matrices)
     assert facts[COARSE_DIMENSION] == int(precond.result.matrices[-1].shape[0])
 
 
 def test_parameterless_and_scheduled_preconditioners_unwrap_correctly(
-    tridiag_spd_matrix: torch.Tensor, aggregation_amg: AMGPreconditioner
+    tridiagonal: torch.Tensor, aggregation_amg: AMGPreconditioner
 ) -> None:
     assert describe_realized_preconditioner(Identity()) == ()
-    assert describe_realized_preconditioner(JacobiPreconditioner().setup(tridiag_spd_matrix)) == ()
+    assert describe_realized_preconditioner(JacobiPreconditioner().setup(tridiagonal)) == ()
     scheduled: Preconditioner = ScheduledPreconditioner(aggregation_amg, start_iter=1)
     assert describe_realized_preconditioner(scheduled) == describe_realized_preconditioner(
         aggregation_amg
@@ -365,12 +353,7 @@ def test_only_a_setup_with_realized_facts_gets_a_fingerprint(
 
 
 def test_realized_bootstrap_matches_its_hierarchy() -> None:
-    n = 20
-    matrix = (
-        2 * torch.eye(n, dtype=torch.float64)
-        + torch.diag(-torch.ones(n - 1, dtype=torch.float64), 1)
-        + torch.diag(-torch.ones(n - 1, dtype=torch.float64), -1)
-    )
+    matrix = tridiagonal_spd(20)
     precond = BootstrapAMGPreconditioner(max_coarse=5, seed=0).setup(matrix)
     facts = {fact.key: fact.value for fact in describe_realized_preconditioner(precond)}
     assert facts[REALIZED_LEVELS] == len(precond.result.matrices)

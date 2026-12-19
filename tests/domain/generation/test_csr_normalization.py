@@ -35,20 +35,6 @@ def spd_csr(spd_dense: np.ndarray) -> csr_array:
 
 
 @pytest.fixture
-def toarray_calls(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    """Count every densification request made through scipy's sparse API."""
-    calls: list[int] = []
-    original = csr_array.toarray
-
-    def counting_toarray(self: csr_array) -> np.ndarray:
-        calls.append(1)
-        return original(self)
-
-    monkeypatch.setattr(csr_array, "toarray", counting_toarray)
-    return calls
-
-
-@pytest.fixture
 def mtx_source(archive_source: InMemoryArchiveSource, spd_csr: csr_array) -> Path:
     """The sparse system registered under a ``.mtx`` path."""
     return archive_source.add(Path("archive/system.mtx"), spd_csr)

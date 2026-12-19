@@ -5,6 +5,7 @@ from typing import Any, cast
 
 import pytest
 from tests.environment_support import SESSION_ENVIRONMENT
+from tests.figure_support import SESSION_RUN_ID, figure_card
 
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
@@ -28,7 +29,6 @@ from neuralls.platform.reporting.figure_card import (
     FigureCardFieldsMissingError,
     InvalidFigureCardError,
     InvalidFigureCardReason,
-    build_figure_card,
     card_name,
     card_payload,
     decode_figure_card,
@@ -55,7 +55,6 @@ from neuralls.shared.scientific_description.policy import NotationPolicy, Render
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import MatrixId, PreconditionerName
 
-SESSION_RUN_ID = "session-run"
 FIGURE = "performance_profile_fine_x_online"
 CONTEXT = SolverTimingContext(
     rtol=1e-6,
@@ -78,14 +77,7 @@ def scope(dataset_presentation: DatasetPresentation) -> RecipeScope:
 
 
 def _card(metadata: FigureMetadata, notation: NotationPolicy) -> FigureCard:
-    return build_figure_card(
-        FIGURE,
-        "Amortized Online Time per Pair",
-        metadata,
-        session_run_id=SESSION_RUN_ID,
-        environment=SESSION_ENVIRONMENT,
-        notation=notation,
-    )
+    return figure_card(FIGURE, "Amortized Online Time per Pair", metadata, notation)
 
 
 def test_figure_scopes_name_matrix_sets_separately_from_methods(

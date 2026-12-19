@@ -18,7 +18,6 @@ from neuralls.domain.solver.models import (
     MatrixSetupEvent,
     MeasuredPeakMemory,
     SetupCompleted,
-    SolveAttempt,
     SolveConverged,
     SystemTag,
 )
@@ -61,7 +60,7 @@ from neuralls.shared.types import (
 from tests.fakes.fit_data import FakeFitData
 from tests.fakes.report_sink import RecordingReportSink
 from tests.fakes.split_store import InMemorySplitStore
-from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL, SINGLE_RUN
+from tests.measurement_support import attempt_for
 from tests.observation_support import observations_of_workloads
 from tests.presentation_support import NO_DATASET_READS, PreparedMethodFactory
 from tests.recipe_support import GAUSSIAN, SINE
@@ -93,22 +92,13 @@ def test_group_reporting_reduces_completed_workload_events(
             ),
         ),
         solve_attempts=(
-            SolveAttempt(
-                event_id,
-                tag.system_id,
-                tag.dataset,
-                tag.recipe,
-                tag.matrix_id,
-                tag.rhs_ordinal,
+            attempt_for(
+                tag,
                 method,
-                2.0,
-                (2.0,),
-                MeasuredPeakMemory(20),
-                SolveConverged(3, 1e-8),
-                NO_RESIDUAL,
-                NO_REFERENCE,
-                SINGLE_RUN,
-                solve_device=ComputeDevice.CPU,
+                event_id,
+                solve_s=2.0,
+                outcome=SolveConverged(3, 1e-8),
+                peak_memory=MeasuredPeakMemory(20),
             ),
         ),
         diagnostics=(),
@@ -210,22 +200,11 @@ def identity_workload(
             planned=tuple(tags),
             setup_events=tuple(events.values()),
             solve_attempts=tuple(
-                SolveAttempt(
-                    events[(tag.dataset, tag.matrix_id)].event_id,
-                    tag.system_id,
-                    tag.dataset,
-                    tag.recipe,
-                    tag.matrix_id,
-                    tag.rhs_ordinal,
+                attempt_for(
+                    tag,
                     method,
-                    1.0,
-                    (1.0,),
-                    MeasuredPeakMemory(1),
-                    SolveConverged(1, 1e-8),
-                    NO_RESIDUAL,
-                    NO_REFERENCE,
-                    SINGLE_RUN,
-                    solve_device=ComputeDevice.CPU,
+                    events[(tag.dataset, tag.matrix_id)].event_id,
+                    peak_memory=MeasuredPeakMemory(1),
                 )
                 for tag in tags
             ),

@@ -1,18 +1,38 @@
-"""Fixtures for identity derivation tests: on-disk job and data-profile TOML files."""
+"""Composition fixtures: on-disk job and data-profile files, small matrices and hdf5 datasets."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Protocol
 
 import numpy as np
 import pytest
+import torch
+from scipy.sparse import csr_array, diags, identity, kron
 
-from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
+from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
+from neuralls.shared.system_scaling import NoScaling, SystemScaling
 from tests import atomic_support
 from tests.dataset_support import build_test_dataset, strip_provenance
+from tests.solver_support import tridiagonal_spd
 
 type JobWriter = Callable[..., Path]
+
+
+class Hdf5DatasetBuilder(Protocol):
+    """Build an unshuffled hdf5 dataset over one matrix file or matrices keyed by matrix id."""
+
+    def __call__(
+        self,
+        matrices: np.ndarray | Mapping[int, np.ndarray],
+        counts: Mapping[str, int],
+        *,
+        name: str = ...,
+        seed: int = ...,
+        scaling: SystemScaling = ...,
+    ) -> Path: ...
+
 
 # Re-exported so these tests share the seeded dense-generation fixtures with the other conftest.
 atomic_matrix_dir = atomic_support.atomic_matrix_dir
@@ -100,3 +120,60 @@ def stale_dataset_dir(tmp_path: Path, atomic_source: SourceSpec, atomic_spec: Da
     build_test_dataset(atomic_source, atomic_spec, str(target))
     strip_provenance(target)
     return target
+
+
+LAPLACIAN_GRID_SIDE = 8
+"""Side of the 2D Laplacian; the system has LAPLACIAN_GRID_SIDE**2 = 64 unknowns."""
+TRIDIAGONAL_SIZE = 6
+NO_SCALING = NoScaling()
+
+
+@pytest.fixture
+def laplacian_csr() -> csr_array:
+    """Symmetric positive-definite 2D 5-point Laplacian as CSR."""
+    one_d = diags([-1.0, 2.0, -1.0], [-1, 0, 1], shape=(LAPLACIAN_GRID_SIDE, LAPLACIAN_GRID_SIDE))
+    eye = identity(LAPLACIAN_GRID_SIDE, format="csr")
+    return csr_array(kron(eye, one_d) + kron(one_d, eye))
+
+
+@pytest.fixture
+def tridiagonal() -> torch.Tensor:
+    """A small dense SPD tridiagonal matrix every preconditioner kind can set up on."""
+    return tridiagonal_spd(TRIDIAGONAL_SIZE)
+
+
+@pytest.fixture
+def build_hdf5_dataset(tmp_path: Path) -> Hdf5DatasetBuilder:
+    """Build a dataset named ``name`` over one matrix file or over ``A_<id>.npy`` files."""
+
+    def build(
+        matrices: np.ndarray | Mapping[int, np.ndarray],
+        counts: Mapping[str, int],
+        *,
+        name: str = "dataset",
+        seed: int = 42,
+        scaling: SystemScaling = NO_SCALING,
+    ) -> Path:
+        matrix_dir = tmp_path / f"{name}-matrices"
+        matrix_dir.mkdir(parents=True)
+        match matrices:
+            case np.ndarray():
+                matrix_path = matrix_dir / "matrix.npy"
+                np.save(matrix_path, matrices)
+            case Mapping():
+                for matrix_id, matrix in matrices.items():
+                    np.save(matrix_dir / f"A_{matrix_id}.npy", matrix)
+                matrix_path = matrix_dir / "A_*.npy"
+        dataset_dir = tmp_path / name
+        build_test_dataset(
+            SourceSpec(matrix_path=str(matrix_path)),
+            DatasetSpec(
+                mixture=MixtureSpec(counts=dict(counts), seed=seed, shuffle=False),
+                scaling=scaling,
+            ),
+            str(dataset_dir),
+            dataset_format="hdf5",
+        )
+        return dataset_dir
+
+    return build

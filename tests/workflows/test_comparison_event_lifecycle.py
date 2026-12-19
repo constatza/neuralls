@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -14,7 +13,6 @@ from mlflow.tracking import MlflowClient
 from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.comparison.models import (
     MatrixWorkload,
-    MatrixWorkloadMember,
     ResolvedMethod,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
@@ -23,7 +21,6 @@ from neuralls.domain.solver.models import (
     SetupCompleted,
     SetupFailed,
     SolveFailed,
-    SystemTag,
 )
 from neuralls.domain.solver.models.benchmark_events import (
     ExactSolutionUnavailable,
@@ -51,69 +48,23 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import ComputeDevice, DatasetId, MatrixId, SystemId
+from neuralls.shared.types import ComputeDevice, DatasetId
+from tests.composition.workload_support import matrix_bundle
 from tests.loaders_support import CPU
 from tests.measurement_support import NO_REFERENCE
 from tests.presentation_support import PreparedMethodFactory
-from tests.recipe_support import GAUSSIAN
-from tests.solver_support import SINGLE_TIMED_RUN
 
 type CapturedLog = Callable[[str], list[str]]
 
 
 @pytest.fixture
-def solver_params() -> SolverParams:
-    return SolverParams(
-        rtol=1e-6,
-        atol=1e-10,
-        max_iterations=20,
-        stopping_criterion="residual_norm",
-        m_max=5,
-        timing=SINGLE_TIMED_RUN,
-    )
-
-
-@pytest.fixture
 def one_system_bundle() -> MatrixWorkload:
-    tag = SystemTag(DatasetId("ds"), GAUSSIAN, MatrixId(1), 0, SystemId("ds-1-0"))
-    return MatrixWorkload(
-        dataset=DatasetId("ds"),
-        matrix_id=MatrixId(1),
-        matrix=torch.diag(torch.tensor([2.0, 3.0], dtype=torch.float64)),
-        matrix_path=Path("workspace/not-a-dataset"),
-        matrix_index=0,
-        members=(MatrixWorkloadMember(tag=tag, rhs=np.ones(2)),),
-    )
+    return matrix_bundle(1)
 
 
 @pytest.fixture
 def two_matrix_bundles() -> tuple[MatrixWorkload, MatrixWorkload]:
-    bundles: list[MatrixWorkload] = []
-    for matrix_id in (1, 2):
-        members = tuple(
-            MatrixWorkloadMember(
-                tag=SystemTag(
-                    DatasetId("ds"),
-                    GAUSSIAN,
-                    MatrixId(matrix_id),
-                    ordinal,
-                    SystemId(f"ds-{matrix_id}-{ordinal}"),
-                ),
-                rhs=np.array([1.0, float(ordinal + 1)]),
-            )
-            for ordinal in (0, 1)
-        )
-        bundles.append(
-            MatrixWorkload(
-                dataset=DatasetId("ds"),
-                matrix_id=MatrixId(matrix_id),
-                matrix=torch.diag(torch.tensor([2.0, 3.0], dtype=torch.float64)) * matrix_id,
-                matrix_path=Path("workspace") / f"matrix-{matrix_id}",
-                matrix_index=matrix_id,
-                members=members,
-            )
-        )
-    return bundles[0], bundles[1]
+    return matrix_bundle(1, n_rhs=2), matrix_bundle(2, n_rhs=2)
 
 
 def _solved_result(name: str, *, seconds: float = 2.0) -> CGComparisonResult:

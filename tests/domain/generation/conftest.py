@@ -8,7 +8,8 @@ import pytest
 
 from neuralls.domain.generation.bindings import SystemBinding
 from neuralls.domain.generation.specs import MixtureSpec
-from tests.fakes.archive_source import InMemoryArchiveSource
+from tests import densify_support
+from tests.fakes import archive_source as in_memory_archive
 
 
 @pytest.fixture
@@ -40,7 +41,7 @@ def make_mixture() -> Callable[..., MixtureSpec]:
     return _build
 
 
-@pytest.fixture
-def archive_source() -> InMemoryArchiveSource:
-    """Empty in-memory archive."""
-    return InMemoryArchiveSource()
+# Re-exported so these tests share the empty in-memory archive with tests/generation.
+archive_source = in_memory_archive.archive_source
+# Re-exported so these tests share the densify counter with tests/io/generation.
+toarray_calls = densify_support.toarray_calls

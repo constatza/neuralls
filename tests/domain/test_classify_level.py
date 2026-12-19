@@ -39,7 +39,6 @@ from neuralls.domain.solver.reporting.report_levels import (
     MatrixSetRhsTypeLevel,
     ReportLevel,
 )
-from neuralls.shared.device import SingleRun
 from neuralls.shared.rhs_recipe import RhsRecipe, recipe_key
 from neuralls.shared.types import (
     ComputeDevice,
@@ -50,7 +49,7 @@ from neuralls.shared.types import (
     SetupEventId,
     SystemId,
 )
-from tests.measurement_support import NO_REFERENCE
+from tests.measurement_support import attempt_for
 from tests.observation_support import observations_of_events
 from tests.recipe_support import ALPHA, BETA, GAUSSIAN, SINE
 
@@ -97,22 +96,13 @@ def _attempt(
         if converged
         else SolveFailed(iterations=100, reason="iteration limit")
     )
-    return SolveAttempt(
-        setup_event_id=SetupEventId(f"{method}:ds:{tag.matrix_id}"),
-        system_id=tag.system_id,
-        dataset=tag.dataset,
-        recipe=tag.recipe,
-        matrix_id=tag.matrix_id,
-        rhs_ordinal=tag.rhs_ordinal,
-        method=method,
+    return attempt_for(
+        tag,
+        method,
+        SetupEventId(f"{method}:ds:{tag.matrix_id}"),
         solve_s=0.5,
-        samples_s=(0.5,),
-        peak_memory=UnknownPeakMemory(),
         outcome=outcome,
         residual=MeasuredResidual(rhs_norm=2.0, true_residual_rel=1e-3),
-        exact_reference=NO_REFERENCE,
-        repeats=SingleRun(),
-        solve_device=ComputeDevice.CPU,
     )
 
 

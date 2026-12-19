@@ -5,7 +5,6 @@ from __future__ import annotations
 import sys
 import tempfile
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 from pathlib import Path
 from shutil import copy2
 from unittest.mock import MagicMock
@@ -17,6 +16,7 @@ import numpy as np
 import pytest
 from loguru import logger
 from mlflow.tracking import MlflowClient
+from scipy.sparse import csr_array
 
 from neuralls.domain.presentation.methods import (
     DatasetQualifiedMethodPresentation,
@@ -43,6 +43,7 @@ from neuralls.domain.presentation.run_names import (
     Untimed,
 )
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, EditorialPresentation
+from neuralls.domain.solver.models.config import SolverParams
 from neuralls.domain.solver.models.figure_scope import AllDatasetsScope
 from neuralls.domain.solver.reporting.cohorts import WholeGroup
 from neuralls.platform.config.settings import NeurallsSettings
@@ -72,9 +73,8 @@ from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
 from neuralls.shared.types import DatasetId, GenerationStrategyKind, PreconditionerName, RowKind
 from tests.fakes.comparison_runs import RecordingTrackingServices
 from tests.fakes.mlflow_client import FakeMlflowClient
+from tests.solver_support import comparison_solver_params
 from tests.workflows.comparison_support import SETUP_TRACKING
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
 
 pytest_plugins = ("tests.io_guard", "tests.mlflow_store_fixtures")
 
@@ -247,6 +247,12 @@ def neuralls_settings(
 
 
 @pytest.fixture
+def solver_params() -> SolverParams:
+    """The solver parameters of a comparison run, for tests whose subject is not the solver."""
+    return comparison_solver_params()
+
+
+@pytest.fixture
 def training_runs(tmp_path: Path) -> MlflowClient:
     """An empty in-memory MLflow store: the training runs a method without checkpoints never reads."""
     fake = FakeMlflowClient(artifact_root=tmp_path / "training-artifacts")
@@ -341,44 +347,6 @@ def warning_messages() -> Iterator[list[str]]:
     logger.remove(sink_id)
 
 
-ARRAY_STORE_SEED: int = 7
-ARRAY_STORE_TOTAL_ROWS: int = 6
-ARRAY_STORE_FIRST_BATCH_ROWS: int = 2
-ARRAY_STORE_N: int = 3
-ARRAY_STORE_M: int = 4
-
-
-@dataclass(frozen=True)
-class DenseRowsFixture:
-    """Seeded dense rows split into two offset batches, shaped like a generated dataset."""
-
-    total_rows: int
-    first_batch_rows: int
-    matrices: np.ndarray
-    vectors: np.ndarray
-
-
-@pytest.fixture
-def dense_rows_fixture() -> DenseRowsFixture:
-    rng = np.random.default_rng(ARRAY_STORE_SEED)
-    return DenseRowsFixture(
-        total_rows=ARRAY_STORE_TOTAL_ROWS,
-        first_batch_rows=ARRAY_STORE_FIRST_BATCH_ROWS,
-        matrices=rng.standard_normal((ARRAY_STORE_TOTAL_ROWS, ARRAY_STORE_N, ARRAY_STORE_M)),
-        vectors=rng.standard_normal((ARRAY_STORE_TOTAL_ROWS, ARRAY_STORE_N)),
-    )
-
-
-@pytest.fixture
-def zarr_store_root(tmp_path: Path) -> Path:
-    return tmp_path / "store.zarr"
-
-
-@pytest.fixture
-def hdf5_store_path(tmp_path: Path) -> Path:
-    return tmp_path / "store.h5"
-
-
 @pytest.fixture
 def overwrite_row_kind() -> Callable[[Path, list[RowKind]], None]:
     """Replace a hdf5 dataset's stored row-kind array in place, through the artifact's key."""
@@ -410,7 +378,6 @@ def _build_diag_matrix_dataset(
 ) -> Path:
     """Build an hdf5 dataset of `rows` rows over one diagonal SPD matrix per id in `matrix_ids`."""
     from scipy.io import mmwrite
-    from scipy.sparse import csr_array
 
     from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
     from tests.dataset_support import build_test_dataset

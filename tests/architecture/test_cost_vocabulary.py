@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import fields
-from pathlib import Path
 
 import pytest
+from tests.architecture_support import REPO_ROOT
+from tests.figure_support import VARIANT_BY_STEM
 
 from neuralls.domain.benchmarking.breakeven_full import BREAKEVEN_FULL_SCHEMA
 from neuralls.domain.benchmarking.cost_curves import COST_CURVE_SCHEMA
@@ -26,10 +27,9 @@ from neuralls.platform.reporting.figure_metadata import (
     FULL_COST_BREAKDOWN_SCHEMA,
     WORKLOAD_SCHEMA,
 )
-from neuralls.platform.reporting.figure_recipes import group_recipes
 from neuralls.platform.tracking.method_sink import OFFLINE_COST_KEYS, WORKLOAD_COST_KEYS
 
-VOCABULARY_DOC = Path(__file__).parents[2] / "src" / "neuralls" / "domain" / "solver" / "README.md"
+VOCABULARY_DOC = REPO_ROOT / "src" / "neuralls" / "domain" / "solver" / "README.md"
 _SECTION = "### Cost vocabulary"
 _ROW = re.compile(r"^\| `(?P<keyword>[a-z_<>]+)` \| (?P<kind>[a-z]+) \|")
 _SECONDS_SUFFIX = "_s"
@@ -110,9 +110,8 @@ COST_NAMES = sorted(
 )
 COST_STEMS = sorted(
     {
-        variant.stem
-        for recipe in group_recipes()
-        for variant in recipe.variants
+        stem
+        for stem, variant in VARIANT_BY_STEM.items()
         if METRICS[variant.metric].unit is Unit.SECONDS
     }
 )

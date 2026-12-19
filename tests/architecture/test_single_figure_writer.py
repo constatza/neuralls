@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 
-from tests.architecture_support import parsed
+from tests.architecture_support import REPO_ROOT, parsed
 
-_REPO = Path(__file__).resolve().parents[2]
 _WRITER = "finish_group_figure"
-_WRITER_MODULE = _REPO / "src/neuralls/platform/reporting/figure_writer.py"
+_WRITER_MODULE = REPO_ROOT / "src/neuralls/platform/reporting/figure_writer.py"
 
 
 def _savefig_lines(tree: ast.AST, *, is_writer_module: bool) -> list[int]:
@@ -31,8 +29,8 @@ def _savefig_lines(tree: ast.AST, *, is_writer_module: bool) -> list[int]:
 
 def test_savefig_appears_only_inside_the_figure_writer() -> None:
     offenders = [
-        f"{source.relative_to(_REPO)}:{line}"
-        for source in sorted((_REPO / "src").rglob("*.py"))
+        f"{source.relative_to(REPO_ROOT)}:{line}"
+        for source in sorted((REPO_ROOT / "src").rglob("*.py"))
         for line in _savefig_lines(parsed(source), is_writer_module=source == _WRITER_MODULE)
     ]
     assert offenders == []

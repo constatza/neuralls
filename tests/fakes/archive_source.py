@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+import pytest
 from numpy.typing import NDArray
 from scipy.sparse import csr_array
 
@@ -102,3 +103,15 @@ class InMemoryArchiveSource:
 
     def load_vector(self, path: Path) -> NDArray:
         return np.asarray(self._read_dense(path))
+
+
+@pytest.fixture
+def archive_source() -> InMemoryArchiveSource:
+    """An empty in-memory archive; a test module whose strategy reads files overrides it."""
+    return InMemoryArchiveSource()
+
+
+@pytest.fixture
+def matrix_readers(archive_source: InMemoryArchiveSource) -> MatrixReaders:
+    """Readers over ``archive_source``'s in-memory files."""
+    return archive_source.readers()

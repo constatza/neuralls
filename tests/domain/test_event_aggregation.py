@@ -29,7 +29,6 @@ from neuralls.domain.solver.reporting.aggregation import (
     summarize_method_workload,
 )
 from neuralls.domain.solver.reporting.event_frames import build_setup_frame, build_solve_frame
-from neuralls.shared.device import SingleRun
 from neuralls.shared.types import (
     ComputeDevice,
     DatasetId,
@@ -38,7 +37,7 @@ from neuralls.shared.types import (
     SetupEventId,
     SystemId,
 )
-from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL
+from tests.measurement_support import attempt_for
 from tests.recipe_support import GAUSSIAN, SINE
 
 
@@ -168,22 +167,13 @@ def solve_attempts(
     """Six converged attempts costing one through six seconds."""
     setup_ids = (SetupEventId("setup-10"),) * 3 + (SetupEventId("setup-20"),) * 3
     return tuple(
-        SolveAttempt(
-            setup_event_id=setup_id,
-            system_id=tag.system_id,
-            dataset=tag.dataset,
-            recipe=tag.recipe,
-            matrix_id=tag.matrix_id,
-            rhs_ordinal=tag.rhs_ordinal,
-            method=method,
+        attempt_for(
+            tag,
+            method,
+            setup_id,
             solve_s=float(index),
-            samples_s=(float(index),),
-            peak_memory=MeasuredPeakMemory(bytes=index * 10),
             outcome=SolveConverged(iterations=index, final_relative_residual=1e-9),
-            residual=NO_RESIDUAL,
-            exact_reference=NO_REFERENCE,
-            repeats=SingleRun(),
-            solve_device=ComputeDevice.CPU,
+            peak_memory=MeasuredPeakMemory(bytes=index * 10),
         )
         for index, (tag, setup_id) in enumerate(
             zip(planned_systems, setup_ids, strict=True), start=1
@@ -256,26 +246,16 @@ def reordered_extreme_attempts(
     event_order = (0, 1, 2, 4, 5, 3)
     solve_times = (1e16, 1.0, 1.0, 1.0, 1.0, 1e16)
     return tuple(
-        SolveAttempt(
-            setup_event_id=(
+        attempt_for(
+            extreme_planned_systems[index],
+            method,
+            (
                 SetupEventId("extreme-10")
                 if extreme_planned_systems[index].matrix_id == MatrixId(10)
                 else SetupEventId("extreme-20")
             ),
-            system_id=extreme_planned_systems[index].system_id,
-            dataset=extreme_planned_systems[index].dataset,
-            recipe=extreme_planned_systems[index].recipe,
-            matrix_id=extreme_planned_systems[index].matrix_id,
-            rhs_ordinal=extreme_planned_systems[index].rhs_ordinal,
-            method=method,
             solve_s=solve_s,
-            samples_s=(solve_s,),
-            peak_memory=UnknownPeakMemory(),
             outcome=SolveConverged(iterations=1, final_relative_residual=0.0),
-            residual=NO_RESIDUAL,
-            exact_reference=NO_REFERENCE,
-            repeats=SingleRun(),
-            solve_device=ComputeDevice.CPU,
         )
         for index, solve_s in zip(event_order, solve_times, strict=True)
     )
@@ -360,22 +340,12 @@ def ten_matrix_attempts(
 ) -> tuple[SolveAttempt, ...]:
     """One converged solve for each stable-reduction matrix."""
     return tuple(
-        SolveAttempt(
-            setup_event_id=SetupEventId(f"ten-setup-{index}"),
-            system_id=tag.system_id,
-            dataset=tag.dataset,
-            recipe=tag.recipe,
-            matrix_id=tag.matrix_id,
-            rhs_ordinal=tag.rhs_ordinal,
-            method=method,
+        attempt_for(
+            tag,
+            method,
+            SetupEventId(f"ten-setup-{index}"),
             solve_s=solve_s,
-            samples_s=(solve_s,),
-            peak_memory=UnknownPeakMemory(),
             outcome=SolveConverged(iterations=1, final_relative_residual=0.0),
-            residual=NO_RESIDUAL,
-            exact_reference=NO_REFERENCE,
-            repeats=SingleRun(),
-            solve_device=ComputeDevice.CPU,
         )
         for index, (tag, solve_s) in enumerate(
             zip(ten_matrix_planned_systems, ten_matrix_solve_seconds, strict=True)

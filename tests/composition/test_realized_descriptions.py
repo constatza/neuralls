@@ -29,16 +29,6 @@ from neuralls.shared.scientific_description.catalog import COARSE_DIMENSION
 
 
 @pytest.fixture
-def tridiagonal() -> torch.Tensor:
-    n = 6
-    return (
-        2 * torch.eye(n, dtype=torch.float64)
-        + torch.diag(-torch.ones(n - 1, dtype=torch.float64), 1)
-        + torch.diag(-torch.ones(n - 1, dtype=torch.float64), -1)
-    )
-
-
-@pytest.fixture
 def built_aggregation_amg(tridiagonal: torch.Tensor) -> AMGPreconditioner:
     cycle = VCycle(smoother=JacobiSmoother(omega=0.67), n_pre=1, n_post=1)
     return AMGPreconditioner(

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from scipy.sparse import csr_array, diags, identity, kron
+from scipy.sparse import csr_array
 from torchalg.preconditioners.base import Preconditioner
 from torchalg.preconditioners.implementations import (
     Identity,
@@ -36,18 +36,6 @@ from neuralls.platform.dlkit.predictor_adapter import _prepare_model_input
 from neuralls.shared.types import MatrixFormat
 from tests.fakes.predictor import RecordingAdapter
 from tests.loaders_support import cpu_loaders
-
-GRID_SIDE = 8
-"""Side of the 2D Laplacian fixture; the system has GRID_SIDE**2 = 64 unknowns."""
-
-
-@pytest.fixture
-def laplacian_csr() -> csr_array:
-    """Symmetric positive-definite 2D 5-point Laplacian on a GRID_SIDE x GRID_SIDE grid."""
-    one_d = diags([-1.0, 2.0, -1.0], [-1, 0, 1], shape=(GRID_SIDE, GRID_SIDE))
-    eye = identity(GRID_SIDE, format="csr")
-    laplacian = kron(eye, one_d) + kron(one_d, eye)
-    return csr_array(laplacian)
 
 
 @pytest.fixture

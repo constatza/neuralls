@@ -32,12 +32,6 @@ def single_rhs(spd_matrix: np.ndarray) -> np.ndarray:
 
 
 @pytest.fixture
-def archive_source() -> InMemoryArchiveSource:
-    """An empty in-memory archive."""
-    return InMemoryArchiveSource()
-
-
-@pytest.fixture
 def solution_files(
     archive_source: InMemoryArchiveSource, spd_matrix: np.ndarray
 ) -> tuple[list[Path], str]:

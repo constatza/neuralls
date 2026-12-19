@@ -30,12 +30,6 @@ def _marker_matrix(value: float) -> csr_array:
 
 
 @pytest.fixture
-def archive_source() -> InMemoryArchiveSource:
-    """An empty in-memory archive."""
-    return InMemoryArchiveSource()
-
-
-@pytest.fixture
 def one_level_case_dirs(archive_source: InMemoryArchiveSource) -> Path:
     """<root>/{0,1,2}/K_ff.mtx, each a distinct sparse matrix."""
     for i in (0, 1, 2):

@@ -9,8 +9,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
-from tests.environment_support import SESSION_ENVIRONMENT
-from tests.figure_support import no_offline_cost
+from tests.figure_support import figure_card, no_offline_cost
 from tests.recipe_support import GAUSSIAN, SINE
 
 from neuralls.domain.solver.models.figure_scope import AllDatasetsScope
@@ -25,7 +24,6 @@ from neuralls.domain.solver.reporting.cohorts import MixtureCohort
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.reporting import group_plots
 from neuralls.platform.reporting.figure_card import (
-    build_figure_card,
     card_payload,
     decode_figure_card,
 )
@@ -230,14 +228,7 @@ def test_a_pooled_figures_card_names_the_equal_weight_mixture_and_round_trips(
         if plan.stem == f"ecdf_iterations_{KEY}__mixture"
     )
 
-    card = build_figure_card(
-        plan.stem,
-        plan.title,
-        plan.metadata,
-        session_run_id="session",
-        environment=SESSION_ENVIRONMENT,
-        notation=notation,
-    )
+    card = figure_card(plan.stem, plan.title, plan.metadata, notation)
     payload = card_payload(card)
     decoded = decode_figure_card(payload)
 

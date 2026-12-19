@@ -28,7 +28,9 @@ SINGLE_TIMED_RUN = TimingRepeatPolicy(repeats=1, warmup=0)
 """One timed execution and no warm-up, for tests whose subject is not the timing protocol."""
 
 
-def solver_params(rtol: float = 1e-8, maxiter: int = DEFAULT_TEST_MAXITER) -> SolverParams:
+def comparison_solver_params(
+    rtol: float = 1e-8, maxiter: int = DEFAULT_TEST_MAXITER
+) -> SolverParams:
     """Comparison solver parameters with the defaults a run uses."""
     return SolverParams(
         rtol=rtol,
@@ -64,5 +66,15 @@ def solve_against_reference(
         preconditioner,
         name="method",
         reference=reference,
-        params=solver_params(rtol, maxiter),
+        params=comparison_solver_params(rtol, maxiter),
+    )
+
+
+def tridiagonal_spd(n: int) -> torch.Tensor:
+    """The dense ``n``-by-``n`` SPD tridiagonal matrix ``tridiag(-1, 2, -1)``."""
+    off_diagonal = -torch.ones(n - 1, dtype=torch.float64)
+    return (
+        2 * torch.eye(n, dtype=torch.float64)
+        + torch.diag(off_diagonal, 1)
+        + torch.diag(off_diagonal, -1)
     )

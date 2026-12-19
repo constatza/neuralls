@@ -14,9 +14,8 @@ import pytest
 
 from neuralls.domain.generation.batch_plan import ALL_SAMPLES
 from neuralls.domain.generation.notices import RowCapSource, RowsCapped
-from neuralls.domain.generation.orchestration import BatchStream, open_batch_stream
-from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.shared.types import MatrixFormat
+from neuralls.domain.generation.orchestration import BatchStream
+from neuralls.domain.generation.specs import SourceSpec
 from tests import generation_support
 from tests.fakes.archive_source import InMemoryArchiveSource
 
@@ -44,28 +43,6 @@ def explicit_solution_source() -> SourceSpec:
         solution_path=str(SOLUTION_PATH),
         sample_id_regex=generation_support.BINDING_SOURCE_REGEX,
     )
-
-
-@pytest.fixture
-def open_binding_stream(
-    archive_source: InMemoryArchiveSource,
-) -> Callable[[SourceSpec, dict[str, int]], BatchStream]:
-    """Open a batch stream over the in-memory archive from a source and per-strategy counts."""
-
-    def _open(source: SourceSpec, counts: dict[str, int]) -> BatchStream:
-        spec = DatasetSpec(
-            mixture=MixtureSpec(counts=counts, seed=generation_support.BINDING_SEED, shuffle=False)
-        )
-        return open_batch_stream(
-            source,
-            spec,
-            batch_size=1 << 20,
-            matrix_format=MatrixFormat.DENSE,
-            readers=archive_source.readers(),
-            archive_source=archive_source,
-        )
-
-    return _open
 
 
 def _binding_solutions(stream: BatchStream, n_bindings: int) -> list[np.ndarray]:

@@ -21,15 +21,6 @@ from neuralls.shared.types import ComparisonRhsSourceKind, RowKind
 SETUP_TRACKING = "neuralls.composition.assignments.comparison_batch.ensure_experiment"
 
 
-def make_settings(tmp_path: Path) -> NeurallsSettings:
-    """Build a NeurallsSettings backed by tmp_path."""
-    return NeurallsSettings(
-        _env_file=[],
-        processed_dir=tmp_path / "processed",
-        output_dir=tmp_path / "output",
-    )
-
-
 def write_dataset_config(path: Path, dataset_id: str) -> None:
     """Write a minimal dataset config stub for registry resolution."""
     path.write_text(f'id = "{dataset_id}"\n\n[output]\n', encoding="utf-8")

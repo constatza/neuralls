@@ -12,8 +12,6 @@ from neuralls.domain.solver.models import (
     MatrixSetupEvent,
     MeasuredPeakMemory,
     SetupCompleted,
-    SolveAttempt,
-    SolveConverged,
     SystemTag,
 )
 from neuralls.domain.solver.models.cost import NO_OFFLINE_COST
@@ -30,7 +28,7 @@ from neuralls.shared.types import (
     SetupEventId,
     SystemId,
 )
-from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL, SINGLE_RUN
+from tests.measurement_support import attempt_for
 from tests.recipe_support import GAUSSIAN
 
 
@@ -77,23 +75,7 @@ def completed_workload(
         for tag in tags
     )
     attempts = tuple(
-        SolveAttempt(
-            event.event_id,
-            tag.system_id,
-            tag.dataset,
-            tag.recipe,
-            tag.matrix_id,
-            tag.rhs_ordinal,
-            name,
-            1.0,
-            (1.0,),
-            MeasuredPeakMemory(1),
-            SolveConverged(1, 1e-8),
-            NO_RESIDUAL,
-            NO_REFERENCE,
-            SINGLE_RUN,
-            solve_device=ComputeDevice.CPU,
-        )
+        attempt_for(tag, name, event.event_id, peak_memory=MeasuredPeakMemory(1))
         for tag, event in zip(tags, events, strict=True)
     )
     realized = ExecutedMethod(

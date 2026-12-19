@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import pytest
-from tests import atomic_support, generation_support
+from tests import atomic_support, densify_support, generation_support
 from tests.dataset_support import build_test_dataset
 
 from neuralls.composition.generation import dense_streaming
 from neuralls.domain.generation.batch import SampleBatch
+from neuralls.domain.generation.file_sources import MatrixReaders
+from neuralls.domain.generation.ports import ArchiveSource
 from neuralls.domain.generation.sample_writer import SampleWriter
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.platform.config.models.data_models import (
@@ -22,6 +25,8 @@ from neuralls.platform.config.models.data_models import (
     SourceConfig,
     StrategyConfig,
 )
+from neuralls.platform.storage.archive_source import FsArchiveSource
+from neuralls.platform.storage.matrix_readers import read_dense_npy, read_matrix
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import DatasetFormat
@@ -39,6 +44,24 @@ three_spd_matrix_dir = generation_support.three_spd_matrix_dir
 solution_block = generation_support.solution_block
 open_binding_stream = generation_support.open_binding_stream
 subdomain_matrices = generation_support.subdomain_matrices
+toarray_calls = densify_support.toarray_calls
+
+ARCHIVE_SOURCE = FsArchiveSource()
+LAZY_READERS = MatrixReaders(
+    generic=partial(read_matrix, lazy=True), dense=partial(read_dense_npy, lazy=True)
+)
+
+
+@pytest.fixture
+def archive_source() -> ArchiveSource:
+    """The real filesystem: these IO tests build from files on disk."""
+    return ARCHIVE_SOURCE
+
+
+@pytest.fixture
+def matrix_readers() -> MatrixReaders:
+    """Lazy readers of matrix files on disk."""
+    return LAZY_READERS
 
 
 @pytest.fixture(params=["zarr", "hdf5"])

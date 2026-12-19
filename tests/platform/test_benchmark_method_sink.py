@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from tests.fakes.run_writer import RecordingRunWriter
-from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL, SINGLE_RUN
+from tests.measurement_support import attempt_for
 from tests.presentation_support import PreparedMethodFactory
 from tests.provenance_support import SOLVER_CONTEXT
 from tests.recipe_support import GAUSSIAN
@@ -29,7 +29,6 @@ from neuralls.domain.solver.models import (
     MeasuredPeakMemory,
     SetupCompleted,
     SetupFailed,
-    SolveAttempt,
     SolveConverged,
     SolveFailed,
     SystemTag,
@@ -109,22 +108,13 @@ def method_workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWo
         setup_device=ComputeDevice.CPU,
     )
     attempts = tuple(
-        SolveAttempt(
-            SetupEventId("setup-0"),
-            tag.system_id,
-            tag.dataset,
-            tag.recipe,
-            tag.matrix_id,
-            tag.rhs_ordinal,
+        attempt_for(
+            tag,
             method,
-            2.0 + tag.rhs_ordinal,
-            (2.0 + tag.rhs_ordinal,),
-            MeasuredPeakMemory(1),
-            SolveConverged(CONVERGED_ITERATIONS, 1e-8),
-            NO_RESIDUAL,
-            NO_REFERENCE,
-            SINGLE_RUN,
-            solve_device=ComputeDevice.CPU,
+            SetupEventId("setup-0"),
+            solve_s=2.0 + tag.rhs_ordinal,
+            outcome=SolveConverged(CONVERGED_ITERATIONS, 1e-8),
+            peak_memory=MeasuredPeakMemory(1),
         )
         for tag in planned
     )

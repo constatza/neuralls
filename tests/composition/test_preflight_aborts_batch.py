@@ -52,7 +52,6 @@ from tests.dataset_support import build_test_dataset, strip_provenance
 from tests.fakes.comparison_runs import RecordingTrackingServices
 from tests.presentation_support import pod_spec
 from tests.workflows.comparison_support import (
-    make_settings,
     write_experiments_config,
 )
 
@@ -216,11 +215,13 @@ def _planned() -> MagicMock:
     return planned
 
 
-def _scope_of(tmp_path: Path, cfg: CaseConfig, case_path: Path) -> ComparisonScopePresentation:
+def _scope_of(
+    settings: NeurallsSettings, cfg: CaseConfig, case_path: Path
+) -> ComparisonScopePresentation:
     context = ComparisonResolutionContext(
         topology=MagicMock(),
         case_config_path=case_path,
-        settings=make_settings(tmp_path),
+        settings=settings,
         load_dataset=load_dataset_presentation,
         tracking=MagicMock(),
         master_cfg=cfg,
@@ -230,6 +231,7 @@ def _scope_of(tmp_path: Path, cfg: CaseConfig, case_path: Path) -> ComparisonSco
 
 def test_the_matrix_scope_is_read_from_the_dataset_the_registry_resolves(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
     case_cfg_and_path: tuple[CaseConfig, Path],
     atomic_source: SourceSpec,
     atomic_spec: DatasetSpec,
@@ -243,13 +245,14 @@ def test_the_matrix_scope_is_read_from_the_dataset_the_registry_resolves(
         source_provenance=DatasetSourceProvenance(ScientificDescription("Atomic test")),
     )
 
-    scope = _scope_of(tmp_path, cfg, case_path)
+    scope = _scope_of(neuralls_settings, cfg, case_path)
 
     assert scope.dataset == load_dataset_presentation(dataset_dir)
 
 
 def test_a_matrix_dataset_without_provenance_aborts_scope_resolution(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
     case_cfg_and_path: tuple[CaseConfig, Path],
     atomic_source: SourceSpec,
     atomic_spec: DatasetSpec,
@@ -260,4 +263,4 @@ def test_a_matrix_dataset_without_provenance_aborts_scope_resolution(
     strip_provenance(dataset_dir)
 
     with pytest.raises(MissingDatasetProvenanceError):
-        _scope_of(tmp_path, cfg, case_path)
+        _scope_of(neuralls_settings, cfg, case_path)

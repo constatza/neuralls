@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 
-from tests.architecture_support import parsed
+from tests.architecture_support import REPO_ROOT, parsed
 
-_REPO = Path(__file__).resolve().parents[2]
 _ROOTS = ("src", "tests", "scripts")
 _PATH_TEXT_METHODS = {"read_text", "write_text"}
 _BINARY_MODE_FLAG = "b"
@@ -37,9 +35,9 @@ def _is_unencoded_text_io(call: ast.Call) -> bool:
 
 def test_text_io_always_names_its_encoding() -> None:
     offenders = [
-        f"{source.relative_to(_REPO)}:{node.lineno}"
+        f"{source.relative_to(REPO_ROOT)}:{node.lineno}"
         for root in _ROOTS
-        for source in sorted((_REPO / root).rglob("*.py"))
+        for source in sorted((REPO_ROOT / root).rglob("*.py"))
         for node in ast.walk(parsed(source))
         if isinstance(node, ast.Call) and _is_unencoded_text_io(node)
     ]

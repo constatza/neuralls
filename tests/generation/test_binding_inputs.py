@@ -9,9 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from neuralls.domain.generation.orchestration import BatchStream, open_batch_stream
+from neuralls.domain.generation.orchestration import BatchStream
 from neuralls.domain.generation.source_streams import _MatrixStream
-from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
+from neuralls.domain.generation.specs import SourceSpec
 from neuralls.shared.types import MatrixFormat, SystemMatrix
 from tests.fakes.archive_source import InMemoryArchiveSource
 
@@ -35,26 +35,6 @@ def archive_source() -> InMemoryArchiveSource:
     for i in range(2):
         source.add(PARAMETER_DIR / f"p_{i}.npy", np.arange(PARAMETER_LENGTH, dtype=np.int64) + i)
     return source
-
-
-@pytest.fixture
-def open_binding_stream(
-    archive_source: InMemoryArchiveSource,
-) -> Callable[[SourceSpec, dict[str, int]], BatchStream]:
-    """Open a batch stream over the in-memory archive from a source and per-strategy counts."""
-
-    def _open(source: SourceSpec, counts: dict[str, int]) -> BatchStream:
-        spec = DatasetSpec(mixture=MixtureSpec(counts=counts, seed=SEED, shuffle=False))
-        return open_batch_stream(
-            source,
-            spec,
-            batch_size=1 << 20,
-            matrix_format=MatrixFormat.DENSE,
-            readers=archive_source.readers(),
-            archive_source=archive_source,
-        )
-
-    return _open
 
 
 def test_parameter_vectors_are_float64_for_integer_files(

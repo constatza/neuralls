@@ -28,12 +28,6 @@ def sample_matrix() -> np.ndarray:
 
 
 @pytest.fixture
-def archive_source() -> InMemoryArchiveSource:
-    """An empty in-memory archive."""
-    return InMemoryArchiveSource()
-
-
-@pytest.fixture
 def sample_rng() -> np.random.Generator:
     """Sample RNG for testing."""
     return np.random.default_rng(42)

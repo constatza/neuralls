@@ -1,10 +1,14 @@
-"""One parse per source file for the source lints that walk the same trees."""
+"""The repository root and one parse per source file, for the source lints."""
 
 from __future__ import annotations
 
 import ast
 from functools import cache
 from pathlib import Path
+
+from tests.io_guard import REPO_ROOT
+
+__all__ = ["REPO_ROOT", "parsed"]
 
 
 @cache

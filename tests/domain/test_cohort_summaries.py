@@ -21,11 +21,18 @@ from neuralls.domain.solver.reporting.summary import (
     time_per_iteration_summary,
 )
 from neuralls.shared.rhs_recipe import recipe_key
+from tests import observation_support
 from tests.observation_support import AMG, BROKEN, JACOBI
 from tests.recipe_support import GAUSSIAN, SINE
 
 GAUSSIAN_KEY = recipe_key(GAUSSIAN)
 SINE_KEY = recipe_key(SINE)
+
+
+@pytest.fixture
+def two_recipe_observations(unbalanced_observations: pl.DataFrame) -> pl.DataFrame:
+    """The observation view of all three methods, matrices 3 and 4 drawn from a second recipe."""
+    return observation_support.with_second_recipe(unbalanced_observations)
 
 
 def _row(frame: pl.DataFrame, method: str) -> dict[str, object]:

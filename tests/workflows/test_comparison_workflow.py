@@ -121,7 +121,6 @@ from tests.presentation_support import NO_DATASET_READS, PreparedMethodFactory
 from tests.recipe_support import GAUSSIAN
 from tests.solver_support import SINGLE_TIMED_RUN
 from tests.workflows.comparison_support import (
-    make_settings,
     mock_cfg,
     write_dataset_config,
     write_experiments_config,
@@ -187,10 +186,10 @@ def _case_config_with_assignment(
     assignment_id: str = "ffnn_solutions",
     dataset_id: str = "solutions",
     job_id: str = "ffnn",
-) -> tuple[CaseConfig, Path, NeurallsSettings]:
+) -> tuple[CaseConfig, Path]:
     """Build a minimal case config with one dataset/job/assignment registered.
 
-    Returns the ``(cfg, config_dir, settings)`` triple `neural_specs_from_assignments`
+    Returns the ``(cfg, config_dir)`` pair `neural_specs_from_assignments`
     needs to resolve an assignment's declared job and dataset directory.
     """
     datasets_dir = tmp_path / "datasets"
@@ -201,7 +200,6 @@ def _case_config_with_assignment(
     jobs_dir.mkdir(exist_ok=True)
     job_writer(jobs_dir / f"{job_id}.toml")
 
-    settings = make_settings(tmp_path)
     cfg = CaseConfig.model_validate(
         {
             "datasets": [{"id": dataset_id, "path": f"datasets/{dataset_id}.toml"}],
@@ -209,7 +207,7 @@ def _case_config_with_assignment(
             "assignments": [{"id": assignment_id, "dataset": dataset_id, "job": job_id}],
         }
     )
-    return cfg, tmp_path, settings
+    return cfg, tmp_path
 
 
 def _solver_params(tmp_path: Path) -> ComparisonGeneral:
@@ -339,6 +337,7 @@ def _planned(
 )
 def test_resolve_comparison_config_binds_the_planned_rows_and_rhs_source(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
     rhs_source: dict[str, object],
     seed: int | None,
     expected_kind: ComparisonRhsSourceKind,
@@ -348,7 +347,6 @@ def test_resolve_comparison_config_binds_the_planned_rows_and_rhs_source(
     datasets_dir = tmp_path / "datasets"
     datasets_dir.mkdir()
     write_dataset_config(datasets_dir / "matrix.toml", "matrix")
-    settings = make_settings(tmp_path)
     case_cfg = CaseConfig.model_validate(
         {
             "datasets": [{"id": "matrix", "path": "datasets/matrix.toml"}],
@@ -360,7 +358,7 @@ def test_resolve_comparison_config_binds_the_planned_rows_and_rhs_source(
     )
 
     cfg = resolve_comparison_config(
-        case_cfg, tmp_path, _planned(entry, matrix_row=4, rhs_row=2), settings
+        case_cfg, tmp_path, _planned(entry, matrix_row=4, rhs_row=2), neuralls_settings
     )
 
     data = cfg.general.data
@@ -371,7 +369,7 @@ def test_resolve_comparison_config_binds_the_planned_rows_and_rhs_source(
         data.rhs_source_kind,
         data.rhs_source_params,
         data.selection_seed,
-    ) == (settings.processed_dir / "matrix", 4, None, expected_kind, expected_params, seed)
+    ) == (neuralls_settings.processed_dir / "matrix", 4, None, expected_kind, expected_params, seed)
 
 
 @pytest.mark.parametrize(
@@ -383,7 +381,10 @@ def test_resolve_comparison_config_binds_the_planned_rows_and_rhs_source(
     ids=["no-presentation-keeps-case-default", "presentation-replaces-case-default"],
 )
 def test_resolve_comparison_config_presentation_comes_from_the_method_file_or_case(
-    tmp_path: Path, method_override: dict[str, object], expected_target: RenderTarget
+    tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
+    method_override: dict[str, object],
+    expected_target: RenderTarget,
 ) -> None:
     """A method file's `[presentation]` fully replaces the case default; without one it applies.
 
@@ -393,7 +394,6 @@ def test_resolve_comparison_config_presentation_comes_from_the_method_file_or_ca
     datasets_dir = tmp_path / "datasets"
     datasets_dir.mkdir()
     write_dataset_config(datasets_dir / "matrix.toml", "matrix")
-    settings = make_settings(tmp_path)
     case_cfg = CaseConfig.model_validate(
         {
             "datasets": [{"id": "matrix", "path": "datasets/matrix.toml"}],
@@ -412,13 +412,14 @@ def test_resolve_comparison_config_presentation_comes_from_the_method_file_or_ca
         rhs_source={"kind": "dataset"},
     )
 
-    resolved = resolve_comparison_config(case_cfg, tmp_path, _planned(entry), settings)
+    resolved = resolve_comparison_config(case_cfg, tmp_path, _planned(entry), neuralls_settings)
 
     assert resolved.notation_policy.target is expected_target
 
 
 def test_reference_validation_waits_for_assignment_methods(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
 ) -> None:
     """A reference supplied by later assignment expansion is not rejected early."""
     datasets_dir = tmp_path / "datasets"
@@ -434,7 +435,6 @@ def test_reference_validation_waits_for_assignment_methods(
         ),
         encoding="utf-8",
     )
-    settings = make_settings(tmp_path)
     case_cfg = CaseConfig.model_validate(
         {
             "datasets": [{"id": "matrix", "path": "datasets/matrix.toml"}],
@@ -448,7 +448,7 @@ def test_reference_validation_waits_for_assignment_methods(
         rhs_source={"kind": "gaussian"},
     )
 
-    resolved = resolve_comparison_config(case_cfg, tmp_path, _planned(entry), settings)
+    resolved = resolve_comparison_config(case_cfg, tmp_path, _planned(entry), neuralls_settings)
 
     assert resolved.general.reference_preconditioner == "assignment-model"
 
@@ -483,11 +483,10 @@ def test_validate_neural_preconditioner_rejects_an_unresolvable_spec(
 
 def test_neural_specs_from_assignments_uses_strict_assignment_ref(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
 ) -> None:
     """A train-kind assignment yields an unresolved neural preconditioner stub."""
-    cfg, config_dir, settings = _case_config_with_assignment(
-        tmp_path, job_writer=_write_train_job_config
-    )
+    cfg, config_dir = _case_config_with_assignment(tmp_path, job_writer=_write_train_job_config)
     entry = AssignmentEntry(
         id="ffnn_solutions",
         dataset="solutions",
@@ -502,7 +501,7 @@ def test_neural_specs_from_assignments_uses_strict_assignment_ref(
         experiment_name="case/config",
         cfg=cfg,
         config_dir=config_dir,
-        settings=settings,
+        settings=neuralls_settings,
     )
 
     assert len(specs) == 1
@@ -513,11 +512,11 @@ def test_neural_specs_from_assignments_uses_strict_assignment_ref(
     assert spec.model_ref == TrainedAssignmentRefConfig(assignment_id="ffnn_solutions")
 
 
-def test_neural_specs_from_assignments_skips_claimed_ids(tmp_path: Path) -> None:
+def test_neural_specs_from_assignments_skips_claimed_ids(
+    tmp_path: Path, neuralls_settings: NeurallsSettings
+) -> None:
     """Assignments already covered by an explicit preconditioner are skipped."""
-    cfg, config_dir, settings = _case_config_with_assignment(
-        tmp_path, job_writer=_write_train_job_config
-    )
+    cfg, config_dir = _case_config_with_assignment(tmp_path, job_writer=_write_train_job_config)
     entry = AssignmentEntry(id="ffnn_solutions", dataset="solutions", job="ffnn")
 
     specs = neural_specs_from_assignments(
@@ -528,7 +527,7 @@ def test_neural_specs_from_assignments_skips_claimed_ids(tmp_path: Path) -> None
         experiment_name="case/config",
         cfg=cfg,
         config_dir=config_dir,
-        settings=settings,
+        settings=neuralls_settings,
     )
 
     assert specs == []
@@ -536,9 +535,10 @@ def test_neural_specs_from_assignments_skips_claimed_ids(tmp_path: Path) -> None
 
 def test_neural_specs_from_assignments_dispatches_a_pod_recipe_to_a_pod_method(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
 ) -> None:
     """A `run.type = "pod"` assignment yields a POD method on its dataset, with no checkpoint."""
-    cfg, config_dir, settings = _case_config_with_assignment(
+    cfg, config_dir = _case_config_with_assignment(
         tmp_path,
         job_writer=lambda path: _write_pod_recipe(path, rank=25),
         assignment_id="pod_cg1",
@@ -561,14 +561,14 @@ def test_neural_specs_from_assignments_dispatches_a_pod_recipe_to_a_pod_method(
         experiment_name="case/config",
         cfg=cfg,
         config_dir=config_dir,
-        settings=settings,
+        settings=neuralls_settings,
     )
 
     assert specs == [
         AMGPreconditionerConfig(
             type=PreconditionerType.AMG,
             coarsening=PODCoarseningConfig(
-                dataset_dir=settings.processed_dir / "solutions-cg1", rank=25
+                dataset_dir=neuralls_settings.processed_dir / "solutions-cg1", rank=25
             ),
         )
     ]
@@ -629,12 +629,6 @@ def _resolved_input_of(prepared: PreparedComparisonExecution) -> ResolvedCompari
 
 
 @pytest.fixture
-def settings(tmp_path: Path) -> NeurallsSettings:
-    """Runtime settings rooted in the test's tmp_path."""
-    return make_settings(tmp_path)
-
-
-@pytest.fixture
 def experiments_config(tmp_path: Path) -> Path:
     """A case config whose comparison baseline is a lone identity preconditioner."""
     path = tmp_path / "experiments.toml"
@@ -667,7 +661,7 @@ def split_pinned_dataset(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def prepare_entry(
-    experiments_config: Path, settings: NeurallsSettings
+    experiments_config: Path, neuralls_settings: NeurallsSettings
 ) -> Iterator[Callable[[ComparisonConfig, PlannedSystem], PendingComparison]]:
     """Prepare one entry through `prepare_comparison_entry`, releasing its leases afterwards.
 
@@ -678,12 +672,12 @@ def prepare_entry(
         def prepare(cfg: ComparisonConfig, planned: PlannedSystem) -> PendingComparison:
             context = ComparisonResolutionContext(
                 topology=resolve_comparison_topology(
-                    load_validated_case_config(experiments_config, settings)[0],
+                    load_validated_case_config(experiments_config, neuralls_settings)[0],
                     CaseConfigPath(experiments_config),
-                    settings,
+                    neuralls_settings,
                 ),
                 case_config_path=experiments_config,
-                settings=settings,
+                settings=neuralls_settings,
                 load_dataset=NO_DATASET_READS,
                 tracking=MagicMock(),
             )
@@ -697,19 +691,19 @@ def prepare_entry(
 
 @pytest.fixture
 def legacy_hit_context(
-    experiments_config: Path, settings: NeurallsSettings
+    experiments_config: Path, neuralls_settings: NeurallsSettings
 ) -> tuple[ComparisonResolutionContext, MagicMock]:
     """A legacy identity store claiming a per-system comparison hit."""
     tracking = MagicMock()
     tracking.identity_store.return_value.find.return_value = Reused(run_id="legacy-comparison")
     context = ComparisonResolutionContext(
         topology=resolve_comparison_topology(
-            load_validated_case_config(experiments_config, settings)[0],
+            load_validated_case_config(experiments_config, neuralls_settings)[0],
             CaseConfigPath(experiments_config),
-            settings,
+            neuralls_settings,
         ),
         case_config_path=experiments_config,
-        settings=settings,
+        settings=neuralls_settings,
         load_dataset=NO_DATASET_READS,
         tracking=tracking,
     )
@@ -836,7 +830,7 @@ def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
     unavailable_training_config: Path,
     system_inputs: tuple[Path, Path],
     experiments_config: Path,
-    settings: NeurallsSettings,
+    neuralls_settings: NeurallsSettings,
 ) -> None:
     matrix_path, rhs_path = system_inputs
     method = NeuralPreconditionerConfig(
@@ -855,12 +849,12 @@ def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
     tracking.client.return_value.get_run.return_value = run
     context = ComparisonResolutionContext(
         topology=resolve_comparison_topology(
-            load_validated_case_config(experiments_config, settings)[0],
+            load_validated_case_config(experiments_config, neuralls_settings)[0],
             CaseConfigPath(experiments_config),
-            settings,
+            neuralls_settings,
         ),
         case_config_path=experiments_config,
-        settings=settings,
+        settings=neuralls_settings,
         load_dataset=NO_DATASET_READS,
         tracking=tracking,
     )
@@ -1097,6 +1091,7 @@ def test_compatibility_projection_carries_canonical_setup_measurement(
 @pytest.mark.usefixtures("stub_input_gate", "stub_setup_tracking")
 def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
     sparse_id_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
     fake_tracking: RecordingTrackingServices,
@@ -1107,8 +1102,7 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
     runner loads each matrix by its planned row and tags it with the planner's
     held-out provenance.
     """
-    settings = make_settings(tmp_path)
-    dataset_dir = settings.processed_dir / "solutions"
+    dataset_dir = neuralls_settings.processed_dir / "solutions"
     dataset_dir.parent.mkdir(parents=True)
     sparse_id_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1, 2, 3))
@@ -1214,7 +1208,7 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
         outcomes = run_comparison_batch(
             CaseConfigPath.resolve(experiments_config),
             ComparisonParams(),
-            settings,
+            neuralls_settings,
             tracking=fake_tracking,
         )
 
@@ -1245,13 +1239,13 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
 @pytest.mark.usefixtures("stub_input_gate", "stub_setup_tracking")
 def test_an_external_rhs_of_the_wrong_length_fails_only_its_own_system(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
     single_matrix_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
     fake_tracking: RecordingTrackingServices,
 ) -> None:
     """A raw RHS that does not fit the native 2x2 matrix fails its system; the batch goes on."""
-    settings = make_settings(tmp_path)
-    dataset_dir = settings.processed_dir / "solutions"
+    dataset_dir = neuralls_settings.processed_dir / "solutions"
     dataset_dir.parent.mkdir(parents=True)
     single_matrix_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1))
@@ -1292,7 +1286,7 @@ def test_an_external_rhs_of_the_wrong_length_fails_only_its_own_system(
     outcomes = run_comparison_batch(
         CaseConfigPath.resolve(experiments_config),
         ComparisonParams(),
-        settings,
+        neuralls_settings,
         tracking=fake_tracking,
     )
 
@@ -1304,6 +1298,7 @@ def test_an_external_rhs_of_the_wrong_length_fails_only_its_own_system(
 @pytest.mark.usefixtures("stub_input_gate", "stub_setup_tracking")
 def test_the_session_run_logs_the_runtime_environment_once(
     tmp_path: Path,
+    neuralls_settings: NeurallsSettings,
     single_matrix_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
     fake_tracking: RecordingTrackingServices,
@@ -1313,8 +1308,7 @@ def test_the_session_run_logs_the_runtime_environment_once(
     monkeypatch.setattr(
         comparison_batch, "collect_runtime_environment", lambda device: SESSION_ENVIRONMENT
     )
-    settings = make_settings(tmp_path)
-    dataset_dir = settings.processed_dir / "solutions"
+    dataset_dir = neuralls_settings.processed_dir / "solutions"
     dataset_dir.parent.mkdir(parents=True)
     single_matrix_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1))
@@ -1324,7 +1318,7 @@ def test_the_session_run_logs_the_runtime_environment_once(
     run_comparison_batch(
         CaseConfigPath.resolve(experiments_config),
         ComparisonParams(),
-        settings,
+        neuralls_settings,
         tracking=fake_tracking,
     )
 

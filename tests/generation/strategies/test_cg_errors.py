@@ -33,12 +33,6 @@ type RunCgErrors = Callable[[dict[str, Any], np.ndarray | None], ResidualTraceSa
 
 
 @pytest.fixture
-def archive_source() -> InMemoryArchiveSource:
-    """An empty in-memory archive; cg_errors never reads it."""
-    return InMemoryArchiveSource()
-
-
-@pytest.fixture
 def cg_errors(
     spd_matrix: np.ndarray,
     residual_solver: FinalIterateSolverCallable,

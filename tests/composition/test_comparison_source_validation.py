@@ -19,24 +19,10 @@ from neuralls.composition.assignments.comparison_prepare import (
 from neuralls.domain.solver.models.config import ComparisonData, ComparisonGeneral, SolverParams
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.shared.types import ComparisonRhsSourceKind, RowKind
-from tests.solver_support import SINGLE_TIMED_RUN
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
 
 type ConfigFactory = Callable[..., ComparisonConfig]
-
-
-@pytest.fixture
-def solver_params() -> SolverParams:
-    """Minimal solver params; irrelevant to source validation but structurally required."""
-    return SolverParams(
-        rtol=1.0e-6,
-        atol=1.0e-14,
-        max_iterations=10,
-        stopping_criterion="residual_norm",
-        m_max=20,
-        timing=SINGLE_TIMED_RUN,
-    )
 
 
 @pytest.fixture

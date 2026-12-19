@@ -13,9 +13,9 @@ import ast
 from pathlib import Path
 
 import pytest
-from tests.architecture_support import parsed
+from tests.architecture_support import REPO_ROOT, parsed
 
-_TESTS = Path(__file__).resolve().parents[1]
+_TESTS = REPO_ROOT / "tests"
 _TEXT_CALLS = frozenset({"str", "repr", "format", "read_text", "getvalue"})
 _TEXT_NAMES = frozenset(
     {

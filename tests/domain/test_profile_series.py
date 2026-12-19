@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import replace
+
 import polars as pl
 import pytest
 
@@ -12,12 +15,16 @@ from neuralls.domain.benchmarking.profiles import (
     ecdf_series,
     performance_series,
 )
+from neuralls.domain.solver.models.benchmark_events import SolveConverged
 from neuralls.domain.solver.reporting.metrics import MetricId
+from neuralls.domain.solver.reporting.observations import observations_of_methods
 from neuralls.shared.types import PreconditionerName
+from tests import observation_support
 from tests.observation_support import (
     AMG,
     BROKEN,
     JACOBI,
+    MethodEvents,
     solved_row,
     synthetic_observations,
     unconverged_row,
@@ -79,6 +86,35 @@ PROFILE_RATIOS: tuple[tuple[MetricId, CurveValues], ...] = (
 
 N_SOLVED = {AMG: 4, JACOBI: 9, BROKEN: 0}
 N_PLANNED = 9
+
+
+@pytest.fixture
+def zero_iteration_events(
+    unbalanced_events: Mapping[PreconditionerName, MethodEvents],
+) -> Mapping[PreconditionerName, MethodEvents]:
+    """The unbalanced events where ``amg`` converges system ``m1-0`` at the initial guess.
+
+    ``amg`` needs 0 iterations there and ``jacobi`` 10, so the best iteration count of ``m1-0``
+    is 0 and a ratio to it is undefined.
+    """
+    amg = unbalanced_events[observation_support.AMG]
+    attempts = tuple(
+        replace(attempt, outcome=SolveConverged(0, 1e-9))
+        if attempt.system_id == "m1-0"
+        else attempt
+        for attempt in amg.solve_attempts
+    )
+    return {**unbalanced_events, amg.method: replace(amg, solve_attempts=attempts)}
+
+
+@pytest.fixture
+def zero_iteration_observations(
+    zero_iteration_events: Mapping[PreconditionerName, MethodEvents],
+) -> pl.DataFrame:
+    """The observation view of ``zero_iteration_events``."""
+    return observations_of_methods(
+        {method: events.frames() for method, events in zero_iteration_events.items()}
+    )
 
 
 def _x(series: ProfileSeries, method: str) -> list[float]:

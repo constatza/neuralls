@@ -21,8 +21,7 @@ from collections.abc import Mapping
 
 import polars as pl
 import pytest
-from tests.environment_support import SESSION_ENVIRONMENT
-from tests.figure_support import VARIANT_METRIC
+from tests.figure_support import GROUP_VARIANTS, VARIANT_BY_STEM, VARIANT_METRIC, figure_card
 
 from neuralls.domain.benchmarking.paired import (
     REFERENCE_METRIC,
@@ -45,7 +44,6 @@ from neuralls.platform.reporting.figure_card import (
     InvalidFigureCardError,
     InvalidFigureCardReason,
     _setup_seed,
-    build_figure_card,
     card_payload,
     decode_figure_card,
 )
@@ -55,7 +53,6 @@ from neuralls.platform.reporting.figure_evidence import (
 )
 from neuralls.platform.reporting.figure_metadata import GroupFigureMetadata, Statistic
 from neuralls.platform.reporting.figure_planning import figure_plans
-from neuralls.platform.reporting.figure_recipes import FIGURE_RECIPES, GroupFigureRecipe
 from neuralls.shared.constants import BOOTSTRAP_RESAMPLES, CONFIDENCE_LEVEL
 from neuralls.shared.digest import Json
 from neuralls.shared.scientific_description.catalog import SEED, make_fact
@@ -66,14 +63,8 @@ from neuralls.shared.types import PreconditionerName
 type Payload = Mapping[str, Json]
 
 FILE_KEY = "key"
-SESSION_RUN_ID = "session-run"
-
-_GROUP_RECIPES = [
-    recipe for recipe in FIGURE_RECIPES.values() if isinstance(recipe, GroupFigureRecipe)
-]
-_PROFILE_VARIANTS = [variant for recipe in _GROUP_RECIPES for variant in recipe.variants]
-_BY_STEM = {variant.stem: variant for variant in _PROFILE_VARIANTS}
-_RECIPE_OF_STEM = {variant.stem: recipe for recipe in _GROUP_RECIPES for variant in recipe.variants}
+_PROFILE_VARIANTS = list(VARIANT_BY_STEM.values())
+_RECIPE_OF_STEM = {variant.stem: recipe for recipe, variant in GROUP_VARIANTS}
 _ONLINE_STEMS = sorted(
     variant.stem for variant in _PROFILE_VARIANTS if variant.metric is MetricId.ONLINE_AMORTIZED_S
 )
@@ -87,10 +78,12 @@ _MEAN_STEMS = sorted(
     for variant in _PROFILE_VARIANTS
     if variant.statistic in {Statistic.MEAN_OVER_SYSTEMS, Statistic.MEAN_OVER_MATRICES}
 )
-_OWN_MEAN_STEMS = [stem for stem in _MEAN_STEMS if _BY_STEM[stem].population is Population.OWN]
+_OWN_MEAN_STEMS = [
+    stem for stem in _MEAN_STEMS if VARIANT_BY_STEM[stem].population is Population.OWN
+]
 _COMMON_MEAN_STEMS = [stem for stem in _MEAN_STEMS if stem not in _OWN_MEAN_STEMS]
 _NO_INTERVAL_STEMS = sorted(
-    set(_BY_STEM)
+    set(VARIANT_BY_STEM)
     - {
         "speed_ratio_online_cdf",
         "speed_ratio_online_amortized_cdf",
@@ -104,7 +97,7 @@ _TIME_UNITS = frozenset({Unit.SECONDS, Unit.SECONDS_PER_ITERATION})
 _TIME_STEMS = sorted(
     variant.stem for variant in _PROFILE_VARIANTS if METRICS[variant.metric].unit in _TIME_UNITS
 )
-_UNTIMED_STEMS = sorted(set(_BY_STEM) - set(_TIME_STEMS))
+_UNTIMED_STEMS = sorted(set(VARIANT_BY_STEM) - set(_TIME_STEMS))
 
 
 def _payloads(
@@ -113,16 +106,7 @@ def _payloads(
     """The card payload of every figure planned for ``report``, by variant stem."""
     stems = {variant.figure_stem(FILE_KEY): variant.stem for variant in _PROFILE_VARIANTS}
     return {
-        stems[plan.stem]: card_payload(
-            build_figure_card(
-                plan.stem,
-                plan.title,
-                plan.metadata,
-                session_run_id=SESSION_RUN_ID,
-                environment=SESSION_ENVIRONMENT,
-                notation=notation,
-            )
-        )
+        stems[plan.stem]: card_payload(figure_card(plan.stem, plan.title, plan.metadata, notation))
         for plan in figure_plans(report, presentation, FILE_KEY, {})
     }
 
@@ -166,7 +150,7 @@ def _table(payload: Payload, key: str) -> Mapping[str, object]:
             raise AssertionError(f"the card has no {key} table, it has {other!r}")
 
 
-@pytest.mark.parametrize("stem", sorted(_BY_STEM))
+@pytest.mark.parametrize("stem", sorted(VARIANT_BY_STEM))
 def test_a_card_records_the_failure_treatment_of_its_recipe_as_a_typed_value(
     payloads: dict[str, Payload], stem: str
 ) -> None:
@@ -318,7 +302,7 @@ def test_a_distribution_card_states_its_whiskers_are_no_confidence_interval(
 def test_a_mean_card_states_each_methods_interval_as_its_table_counts_it(
     profile_report: RecipeProfileReport, payloads: dict[str, Payload], stem: str
 ) -> None:
-    variant = _BY_STEM[stem]
+    variant = VARIANT_BY_STEM[stem]
     summary = summarize(profile_report.observations, variant.metric, variant.population)
 
     assert _method_matrices(payloads[stem]) == _expected_matrices(summary, variant.metric)
@@ -347,7 +331,7 @@ def test_an_online_card_lists_the_planned_rhs_counts_per_matrix(
     assert _leaf_types(r_m) == {int}
 
 
-@pytest.mark.parametrize("stem", sorted(_BY_STEM))
+@pytest.mark.parametrize("stem", sorted(VARIANT_BY_STEM))
 def test_a_card_counts_the_systems_of_each_method_by_outcome(
     profile_report: RecipeProfileReport, payloads: dict[str, Payload], stem: str
 ) -> None:
@@ -368,7 +352,7 @@ def test_a_card_counts_the_systems_of_each_method_by_outcome(
     assert _leaf_types(counts) == {int}
 
 
-@pytest.mark.parametrize("stem", sorted(_BY_STEM))
+@pytest.mark.parametrize("stem", sorted(VARIANT_BY_STEM))
 def test_a_card_records_the_systems_a_performance_profile_left_out(
     profile_report: RecipeProfileReport, payloads: dict[str, Payload], stem: str
 ) -> None:
@@ -413,7 +397,7 @@ def test_a_card_of_a_metric_that_is_not_a_time_records_no_timing_evidence(
     assert ("timing_spread" in payload, "timing_warning" in payload) == (False, False)
 
 
-@pytest.mark.parametrize("stem", _BY_STEM)
+@pytest.mark.parametrize("stem", VARIANT_BY_STEM)
 def test_a_card_decodes_to_the_metadata_it_was_built_from(
     profile_report: RecipeProfileReport,
     single_timing_presentation: GroupPresentation,
@@ -424,15 +408,8 @@ def test_a_card_decodes_to_the_metadata_it_was_built_from(
         plan.stem: plan
         for plan in figure_plans(profile_report, single_timing_presentation, FILE_KEY, {})
     }
-    plan = plans[_BY_STEM[stem].figure_stem(FILE_KEY)]
-    card = build_figure_card(
-        plan.stem,
-        plan.title,
-        plan.metadata,
-        session_run_id=SESSION_RUN_ID,
-        environment=SESSION_ENVIRONMENT,
-        notation=notation,
-    )
+    plan = plans[VARIANT_BY_STEM[stem].figure_stem(FILE_KEY)]
+    card = figure_card(plan.stem, plan.title, plan.metadata, notation)
 
     assert decode_figure_card(card_payload(card)) == card
 

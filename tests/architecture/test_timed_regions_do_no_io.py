@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 
-from tests.architecture_support import parsed
+from tests.architecture_support import REPO_ROOT, parsed
 
-_SOURCE = Path(__file__).resolve().parents[2] / "src" / "neuralls"
+_SOURCE = REPO_ROOT / "src" / "neuralls"
 _TIMERS = {
     "repeat_timed_outcome",
     "track_resource_usage",

@@ -21,22 +21,15 @@ from neuralls.composition.generation.default_services import make_solver
 from neuralls.domain.generation.file_sources import MatrixReaders
 from neuralls.domain.generation.orchestration import open_batch_stream
 from neuralls.domain.generation.plan import canonicalize_strategy_kind
+from neuralls.domain.generation.ports import ArchiveSource
 from neuralls.domain.generation.seeds import derive_seed, derive_strategy_seed
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DerivedSeed, ExplicitSeed
-from neuralls.platform.storage.archive_source import FsArchiveSource
 from neuralls.platform.storage.datasets import load_dense_training_arrays
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
-from neuralls.platform.storage.matrix_readers import read_dense_npy, read_matrix
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import GenerationStrategyKind
 
-ARCHIVE_SOURCE = FsArchiveSource()
-
-
-_READERS = MatrixReaders(
-    generic=partial(read_matrix, lazy=True), dense=partial(read_dense_npy, lazy=True)
-)
 _DIMENSION = 4
 _BUDGET = 6
 _ARCHIVE_FILES = _BUDGET
@@ -106,37 +99,44 @@ def _spec(case: Case, *, seed: int = 11) -> DatasetSpec:
     )
 
 
-def _produced_rows(source: SourceSpec, spec: DatasetSpec) -> Counter[str]:
+type ProducedRows = Callable[[SourceSpec, DatasetSpec], Counter[str]]
+
+
+@pytest.fixture
+def produced_rows(archive_source: ArchiveSource, matrix_readers: MatrixReaders) -> ProducedRows:
     """Rows per strategy name from a separate run of the batch stream."""
-    mixture = spec.mixture
-    solver = make_solver()
-    with_solvers = DatasetSpec(
-        mixture=MixtureSpec(
-            counts=mixture.counts,
-            mix=mixture.mix,
-            total=mixture.total,
-            seed=mixture.seed,
-            strategy_overrides=mixture.strategy_overrides,
-            solver_overrides={"residuals": solver, "cg_errors": solver},
-        ),
-        scaling=spec.scaling,
-    )
-    stream = open_batch_stream(
-        source, with_solvers, batch_size=2, readers=_READERS, archive_source=ARCHIVE_SOURCE
-    )
-    produced: Counter[str] = Counter()
-    for batch in stream.batches:
-        produced[batch.strategy_name] += len(batch)
-    return produced
+
+    def _produced(source: SourceSpec, spec: DatasetSpec) -> Counter[str]:
+        mixture = spec.mixture
+        solver = make_solver()
+        with_solvers = DatasetSpec(
+            mixture=MixtureSpec(
+                counts=mixture.counts,
+                mix=mixture.mix,
+                total=mixture.total,
+                seed=mixture.seed,
+                strategy_overrides=mixture.strategy_overrides,
+                solver_overrides={"residuals": solver, "cg_errors": solver},
+            ),
+            scaling=spec.scaling,
+        )
+        stream = open_batch_stream(
+            source,
+            with_solvers,
+            batch_size=2,
+            readers=matrix_readers,
+            archive_source=archive_source,
+        )
+        produced: Counter[str] = Counter()
+        for batch in stream.batches:
+            produced[batch.strategy_name] += len(batch)
+        return produced
+
+    return _produced
 
 
-def _assert_recorded_rows_match_reality(
-    source: SourceSpec, spec: DatasetSpec, dataset_dir: Path
-) -> None:
-    expected = {
-        canonicalize_strategy_kind(name): rows
-        for name, rows in _produced_rows(source, spec).items()
-    }
+def _assert_recorded_rows_match_reality(produced: Counter[str], dataset_dir: Path) -> None:
+    expected = {canonicalize_strategy_kind(name): rows for name, rows in produced.items()}
     generation = load_dataset_presentation(dataset_dir).generation
     recorded = {strategy.kind: strategy.rows for strategy in generation.strategies}
     persisted = load_dense_training_arrays(str(dataset_dir))[0].shape[0]
@@ -150,13 +150,14 @@ def test_every_strategy_records_the_rows_it_produced(
     kind: GenerationStrategyKind,
     case_for: Callable[[GenerationStrategyKind], Case],
     source_spec: SourceSpec,
+    produced_rows: ProducedRows,
     tmp_path: Path,
 ) -> None:
     """Kills: recomputing rows from the spec (x K again, dropped -1), dropping a strategy."""
     spec = _spec(case_for(kind))
     dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds"))
 
-    _assert_recorded_rows_match_reality(source_spec, spec, Path(dataset_dir))
+    _assert_recorded_rows_match_reality(produced_rows(source_spec, spec), Path(dataset_dir))
 
 
 @pytest.mark.parametrize("name", ["residuals", "cg_errors", "jacobi_probes"])
@@ -175,7 +176,10 @@ def test_trace_budget_is_a_row_budget_not_a_base_system_count(
 
 
 def test_mixture_of_counts_records_each_strategy(
-    case_for: Callable[[GenerationStrategyKind], Case], source_spec: SourceSpec, tmp_path: Path
+    case_for: Callable[[GenerationStrategyKind], Case],
+    source_spec: SourceSpec,
+    produced_rows: ProducedRows,
+    tmp_path: Path,
 ) -> None:
     """Kills: dropping per-strategy rows for multi-strategy mixtures."""
     residuals = case_for(GenerationStrategyKind.RESIDUALS)
@@ -183,11 +187,11 @@ def test_mixture_of_counts_records_each_strategy(
     spec = _spec(Case({**residuals.counts, **forward.counts}, residuals.overrides))
     dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds"))
 
-    _assert_recorded_rows_match_reality(source_spec, spec, Path(dataset_dir))
+    _assert_recorded_rows_match_reality(produced_rows(source_spec, spec), Path(dataset_dir))
 
 
 def test_mixture_of_mix_and_total_records_each_strategy(
-    source_spec: SourceSpec, tmp_path: Path
+    source_spec: SourceSpec, produced_rows: ProducedRows, tmp_path: Path
 ) -> None:
     """Kills: resolving ``mix``/``total`` differently from generation."""
     spec = DatasetSpec(
@@ -201,7 +205,7 @@ def test_mixture_of_mix_and_total_records_each_strategy(
     )
     dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds"))
 
-    _assert_recorded_rows_match_reality(source_spec, spec, Path(dataset_dir))
+    _assert_recorded_rows_match_reality(produced_rows(source_spec, spec), Path(dataset_dir))
     generation = load_dataset_presentation(dataset_dir).generation
     assert generation.generated_rows == 9
 

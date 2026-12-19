@@ -7,7 +7,6 @@ directories (the same pattern as ``tests/atomic_support.py``).
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -24,16 +23,9 @@ from neuralls.domain.generation.interfaces import (
     SolvedRows,
 )
 from neuralls.domain.generation.orchestration import BatchStream, open_batch_stream
+from neuralls.domain.generation.ports import ArchiveSource
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.storage.archive_source import FsArchiveSource
-from neuralls.platform.storage.matrix_readers import read_dense_npy, read_matrix
 from neuralls.shared.types import MatrixFormat
-
-ARCHIVE_SOURCE = FsArchiveSource()
-
-_READERS = MatrixReaders(
-    generic=partial(read_matrix, lazy=True), dense=partial(read_dense_npy, lazy=True)
-)
 
 BINDING_SEED = 7
 BINDING_N_UNKNOWNS = 4
@@ -119,8 +111,10 @@ def solution_block() -> np.ndarray:
 
 
 @pytest.fixture
-def open_binding_stream() -> Callable[..., BatchStream]:
-    """Open a batch stream from a source and per-strategy counts, with a fixed seed."""
+def open_binding_stream(
+    archive_source: ArchiveSource, matrix_readers: MatrixReaders
+) -> Callable[..., BatchStream]:
+    """Open a batch stream over ``archive_source`` from a source and per-strategy counts."""
 
     def _open(
         source: SourceSpec,
@@ -143,8 +137,8 @@ def open_binding_stream() -> Callable[..., BatchStream]:
             spec,
             batch_size=batch_size,
             matrix_format=matrix_format,
-            readers=_READERS,
-            archive_source=ARCHIVE_SOURCE,
+            readers=matrix_readers,
+            archive_source=archive_source,
         )
 
     return _open

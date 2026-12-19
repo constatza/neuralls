@@ -13,40 +13,28 @@ from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpe
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import ComparisonRhsSourceKind, RowKind
+from tests.composition.conftest import Hdf5DatasetBuilder
 from tests.dataset_support import build_test_dataset
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
 
 
-def _build_safe_dataset(root: Path, *, residual: bool = False) -> Path:
-    root.mkdir(parents=True, exist_ok=True)
-    matrix = np.array([[4.0, -1.0], [-1.0, 3.0]], dtype=np.float64)
-    matrix_path = root / "matrix.npy"
-    np.save(matrix_path, matrix)
-    dataset_dir = root / ("residual_dataset" if residual else "safe_dataset")
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(matrix_path),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"neutral_ones": 2 if residual else 3},
-                seed=7 if residual else 42,
-                shuffle=False,
-            ),
-            scaling=NoScaling(),
-        ),
-        str(dataset_dir),
-        dataset_format="hdf5",
-    )
-    return dataset_dir
+SMALL_SPD = np.array([[4.0, -1.0], [-1.0, 3.0]], dtype=np.float64)
+
+
+@pytest.fixture
+def safe_dataset(build_hdf5_dataset: Hdf5DatasetBuilder) -> Path:
+    """Three standard rows over one small SPD matrix."""
+    return build_hdf5_dataset(SMALL_SPD, {"neutral_ones": 3}, name="safe_dataset")
 
 
 def test_resolve_comparison_input_rejects_unsafe_dataset_triplet(
-    tmp_path: Path,
+    build_hdf5_dataset: Hdf5DatasetBuilder,
     overwrite_row_kind: Callable[[Path, list[RowKind]], None],
 ) -> None:
-    dataset_dir = _build_safe_dataset(tmp_path, residual=True)
+    dataset_dir = build_hdf5_dataset(
+        SMALL_SPD, {"neutral_ones": 2}, name="residual_dataset", seed=7
+    )
     overwrite_row_kind(dataset_dir, [RowKind.CG_INTERNAL, RowKind.CG_INTERNAL])
 
     with pytest.raises(ValueError):
@@ -71,17 +59,16 @@ def test_resolve_comparison_input_rejects_unsafe_dataset_triplet(
     ids=["gaussian", "sinusoidal"],
 )
 def test_resolve_comparison_input_generates_a_synthetic_rhs(
-    tmp_path: Path,
+    safe_dataset: Path,
     kind: ComparisonRhsSourceKind,
     params: dict[str, float],
     magnitude_bound: float,
 ) -> None:
     """A generated RHS has no dataset row or known solution and is never a constant vector."""
-    dataset_dir = _build_safe_dataset(tmp_path)
 
     resolved = resolve_comparison_input(
         matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
+        matrix_path=safe_dataset,
         matrix_dataset_id="safe-dataset",
         matrix_index=0,
         require_non_residual_rhs=True,
@@ -99,14 +86,15 @@ def test_resolve_comparison_input_generates_a_synthetic_rhs(
     assert not np.allclose(resolved.rhs, resolved.rhs[0])
 
 
-def test_resolve_comparison_input_loads_raw_rhs_with_explicit_row_kind(tmp_path: Path) -> None:
-    dataset_dir = _build_safe_dataset(tmp_path)
+def test_resolve_comparison_input_loads_raw_rhs_with_explicit_row_kind(
+    tmp_path: Path, safe_dataset: Path
+) -> None:
     rhs_path = tmp_path / "rhs.npy"
     np.save(rhs_path, np.array([[9.0, 8.0], [3.0, -2.0]], dtype=np.float64))
 
     resolved = resolve_comparison_input(
         matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
+        matrix_path=safe_dataset,
         matrix_dataset_id="safe-dataset",
         matrix_index=0,
         require_non_residual_rhs=True,
@@ -127,14 +115,15 @@ def test_resolve_comparison_input_loads_raw_rhs_with_explicit_row_kind(tmp_path:
     assert resolved.lhs is None
 
 
-def test_resolve_comparison_input_scales_raw_lhs_into_rhs(tmp_path: Path) -> None:
-    dataset_dir = _build_safe_dataset(tmp_path)
+def test_resolve_comparison_input_scales_raw_lhs_into_rhs(
+    tmp_path: Path, safe_dataset: Path
+) -> None:
     solution_path = tmp_path / "solution.txt"
     np.savetxt(solution_path, np.array([2.0, -1.0], dtype=np.float64))
 
     resolved = resolve_comparison_input(
         matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
+        matrix_path=safe_dataset,
         matrix_dataset_id="safe-dataset",
         matrix_index=0,
         require_non_residual_rhs=True,
@@ -156,15 +145,16 @@ def test_resolve_comparison_input_scales_raw_lhs_into_rhs(tmp_path: Path) -> Non
     assert resolved.rhs_source_kind is ComparisonRhsSourceKind.RAW_LHS
 
 
-def test_resolve_comparison_input_rejects_raw_rhs_without_row_kind(tmp_path: Path) -> None:
-    dataset_dir = _build_safe_dataset(tmp_path)
+def test_resolve_comparison_input_rejects_raw_rhs_without_row_kind(
+    tmp_path: Path, safe_dataset: Path
+) -> None:
     rhs_path = tmp_path / "rhs.txt"
     np.savetxt(rhs_path, np.array([1.0, 2.0], dtype=np.float64))
 
     with pytest.raises(ValueError):
         resolve_comparison_input(
             matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-            matrix_path=dataset_dir,
+            matrix_path=safe_dataset,
             matrix_dataset_id="safe-dataset",
             matrix_index=0,
             require_non_residual_rhs=True,
@@ -231,13 +221,12 @@ def test_resolve_comparison_input_matrix_index_selects_distinct_matrix_with_one_
 
 
 def test_resolve_comparison_input_loads_the_requested_row_of_the_entrys_own_dataset(
-    tmp_path: Path,
+    safe_dataset: Path,
 ) -> None:
-    dataset_dir = _build_safe_dataset(tmp_path)
 
     resolved = resolve_comparison_input(
         matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
+        matrix_path=safe_dataset,
         matrix_dataset_id="matrix-dataset",
         matrix_index=0,
         require_non_residual_rhs=True,
@@ -247,7 +236,7 @@ def test_resolve_comparison_input_loads_the_requested_row_of_the_entrys_own_data
     )
 
     assert resolved.rhs_source_type == "dataset"
-    assert resolved.rhs_dataset_id == str(dataset_dir)
+    assert resolved.rhs_dataset_id == str(safe_dataset)
     assert resolved.rhs_sample_index == 1
     assert resolved.row_kind is RowKind.STANDARD
     assert resolved.rhs_source_kind is ComparisonRhsSourceKind.DATASET
