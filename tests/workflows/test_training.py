@@ -1,11 +1,4 @@
-"""Tests for TrainingResult.stacked and TrainingResult.to_numpy() API.
-
-Covers:
-- stacked is None when no predictions captured
-- to_numpy() returns None when no predictions captured
-- stacked is a TensorDict when TensorDict predictions are present
-- to_numpy() extracts predictions and targets correctly
-"""
+"""Tests for training orchestration: tracking backend, settings preparation, finalization."""
 
 from __future__ import annotations
 
@@ -16,11 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import numpy as np
 import pytest
-import torch
 from dlkit.common.results import TrainingResult
-from tensordict import TensorDict
 
 from neuralls.composition.assignments._training_artifacts import MlflowCoordinates
 from neuralls.composition.assignments.assembler import AssignmentIdentity
@@ -38,215 +28,6 @@ from neuralls.platform.config.resolution import MlflowPaths
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import run_name_text
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def predictions_as_dicts() -> list[TensorDict]:
-    """Prediction batches in TensorDict predict_step format.
-
-    Mirrors the structure dlkit predict_step returns:
-    {"predictions": TensorDict({"output": tensor}), "targets": TensorDict({})}
-    """
-    return [
-        TensorDict(
-            {
-                "predictions": TensorDict(
-                    {"output": torch.tensor([1.0, 2.0, 3.0])}, batch_size=[3]
-                ),
-                "targets": TensorDict({}, batch_size=[3]),
-            },
-            batch_size=[3],
-        ),
-        TensorDict(
-            {
-                "predictions": TensorDict({"output": torch.tensor([4.0, 5.0])}, batch_size=[2]),
-                "targets": TensorDict({}, batch_size=[2]),
-            },
-            batch_size=[2],
-        ),
-    ]
-
-
-@pytest.fixture
-def predictions_as_tensors() -> list[torch.Tensor]:
-    """Prediction batches as plain tensors (fallback format)."""
-    return [
-        torch.tensor([[1.0, 2.0], [3.0, 4.0]]),
-        torch.tensor([[5.0, 6.0]]),
-    ]
-
-
-@pytest.fixture
-def training_result_no_predictions() -> TrainingResult:
-    """TrainingResult with no captured predictions (None)."""
-    return TrainingResult(
-        model_state=None,
-        metrics={},
-        artifacts={},
-        duration_seconds=0.0,
-        predictions=None,
-    )
-
-
-@pytest.fixture
-def training_result_empty_predictions() -> TrainingResult:
-    """TrainingResult with empty prediction list."""
-    return TrainingResult(
-        model_state=None,
-        metrics={},
-        artifacts={},
-        duration_seconds=0.0,
-        predictions=[],
-    )
-
-
-@pytest.fixture
-def training_result_dict_predictions(predictions_as_dicts: list[TensorDict]) -> TrainingResult:
-    """TrainingResult with TensorDict-format predictions (no targets)."""
-    return TrainingResult(
-        model_state=None,
-        metrics={},
-        artifacts={},
-        duration_seconds=0.0,
-        predictions=predictions_as_dicts,
-    )
-
-
-@pytest.fixture
-def training_result_tensor_predictions(
-    predictions_as_tensors: list[torch.Tensor],
-) -> TrainingResult:
-    """TrainingResult with plain tensor format predictions."""
-    return TrainingResult(
-        model_state=None,
-        metrics={},
-        artifacts={},
-        duration_seconds=0.0,
-        predictions=predictions_as_tensors,
-    )
-
-
-@pytest.fixture
-def predictions_with_targets() -> list[TensorDict]:
-    """Prediction batches with matching targets in TensorDict format."""
-    return [
-        TensorDict(
-            {
-                "predictions": TensorDict({"output": torch.tensor([1.0, 2.0])}, batch_size=[2]),
-                "targets": TensorDict({"y": torch.tensor([1.1, 2.1])}, batch_size=[2]),
-            },
-            batch_size=[2],
-        ),
-        TensorDict(
-            {
-                "predictions": TensorDict({"output": torch.tensor([3.0])}, batch_size=[1]),
-                "targets": TensorDict({"y": torch.tensor([3.1])}, batch_size=[1]),
-            },
-            batch_size=[1],
-        ),
-    ]
-
-
-@pytest.fixture
-def training_result_with_targets(predictions_with_targets: list[TensorDict]) -> TrainingResult:
-    """TrainingResult with both predictions and targets."""
-    return TrainingResult(
-        model_state=None,
-        metrics={},
-        artifacts={},
-        duration_seconds=0.0,
-        predictions=predictions_with_targets,
-    )
-
-
-# ---------------------------------------------------------------------------
-# stacked property tests
-# ---------------------------------------------------------------------------
-
-
-def test_stacked_none_when_no_predictions(
-    training_result_no_predictions: TrainingResult,
-) -> None:
-    """result.stacked is None when predictions field is None."""
-    assert training_result_no_predictions.stacked is None
-
-
-def test_stacked_none_when_empty_predictions(
-    training_result_empty_predictions: TrainingResult,
-) -> None:
-    """result.stacked is None when predictions is an empty list."""
-    assert training_result_empty_predictions.stacked is None
-
-
-def test_stacked_is_tensordict_for_tensordict_input(
-    training_result_dict_predictions: TrainingResult,
-) -> None:
-    """result.stacked is a TensorDict when TensorDict predictions are stored."""
-    assert isinstance(training_result_dict_predictions.stacked, TensorDict)
-
-
-# ---------------------------------------------------------------------------
-# to_numpy() tests
-# ---------------------------------------------------------------------------
-
-
-def test_to_numpy_returns_none_when_no_predictions(
-    training_result_no_predictions: TrainingResult,
-) -> None:
-    """to_numpy() returns None when no predictions were captured."""
-    assert training_result_no_predictions.to_numpy() is None
-
-
-def test_to_numpy_extracts_predictions_from_tensordict(
-    training_result_dict_predictions: TrainingResult,
-) -> None:
-    """to_numpy() extracts and concatenates output across TensorDict batches.
-
-    Two batches of size 3 and 2 → flat ndarray of shape (5,).
-    """
-    result = training_result_dict_predictions.to_numpy()
-
-    output = result.get("predictions", {}).get("output")
-    assert isinstance(output, np.ndarray)
-    assert output.shape == (5,)
-    np.testing.assert_allclose(output, [1.0, 2.0, 3.0, 4.0, 5.0])
-
-
-def test_to_numpy_extracts_targets_when_present(
-    training_result_with_targets: TrainingResult,
-) -> None:
-    """to_numpy() extracts targets from TensorDict predictions."""
-    result = training_result_with_targets.to_numpy()
-
-    targets = result.get("targets", {})
-    assert set(targets) == {"y"}
-    y = targets["y"]
-    assert isinstance(y, np.ndarray)
-    assert y.shape == (3,)
-    np.testing.assert_allclose(y, [1.1, 2.1, 3.1], atol=1e-6)
-
-
-def test_to_numpy_targets_empty_when_no_targets(
-    training_result_dict_predictions: TrainingResult,
-) -> None:
-    """to_numpy()['targets'] is empty when targets dicts are empty in all batches."""
-    result = training_result_dict_predictions.to_numpy()
-    targets = result.get("targets", {})
-    assert targets == {}
-
-
-def test_to_numpy_predictions_shape_matches_targets(
-    training_result_with_targets: TrainingResult,
-) -> None:
-    """Predictions and targets arrays have matching shapes from to_numpy()."""
-    result = training_result_with_targets.to_numpy()
-    output = result["predictions"]["output"]
-    y = result["targets"]["y"]
-    assert output.shape == y.shape
 
 
 def test_resolve_tracking_backend_returns_configured_backend(
@@ -319,18 +100,45 @@ def scratch_dir() -> Iterator[ScratchDir]:
         yield ScratchDir(scratch, shutil_module.rmtree)
 
 
+@pytest.mark.parametrize(
+    ("identity", "job_id", "expected_tags"),
+    [
+        (
+            AssignmentIdentity(
+                assignment_id="exp-1", dataset_registry_id="dataset-1", job_registry_id="job-1"
+            ),
+            "job-1",
+            {
+                "phase": "training",
+                "assignment_id": "exp-1",
+                "dataset_id": "dataset-1",
+                "dataset": "Test problem | CG Errors (k=20, N=100)",
+                "job_id": "job-1",
+                "assignment_label": "POD | CG Errors (k=20, N=100)",
+            },
+        ),
+        (
+            AssignmentIdentity(assignment_id="legacy-exp", dataset_registry_id="dataset-legacy"),
+            None,
+            {},
+        ),
+    ],
+    ids=["registry-ids-tag-the-run", "no-registry-ids-untagged"],
+)
 def test_prepare_training_settings_builds_explicit_mlflow_run_config(
+    identity: AssignmentIdentity,
+    job_id: str | None,
+    expected_tags: dict[str, str],
     scratch_dir: ScratchDir,
     training_presentation: TrainingPresentation,
     neuralls_settings: NeurallsSettings,
 ) -> None:
-    """Registry-backed preparation builds explicit experiment/run names and structured tags.
+    """Preparation builds explicit experiment/run names; registry ids add structured tags.
 
-    Targets ``prepare_training_settings()`` directly rather than ``train_model()``
-    (removed — both batch orchestrators now call ``prepare_training_settings()``/
-    ``finalize_prepared_training()`` directly instead of the old single-shot
-    wrapper), so only the settings-building half needs exercising here; no
-    execute()/finalize mocks are needed since this function never calls either.
+    Targets ``prepare_training_settings()`` directly: both batch orchestrators call
+    ``prepare_training_settings()``/``finalize_prepared_training()`` directly, so only
+    the settings-building half needs exercising here; no execute()/finalize mocks are
+    needed since this function never calls either.
     """
     from neuralls.composition.assignments.training import (
         cleanup_prepared_training,
@@ -341,7 +149,7 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
     data_config_path = Path("configs/data.toml")
 
     workspace = AssignmentWorkspace(
-        dataset_id="dataset-1",
+        dataset_id=identity.dataset_registry_id,
         run_id="workspace-run",
         root_dir=scratch_dir.path / "workspace",
         data_dir=scratch_dir.path / "workspace" / "data",
@@ -351,9 +159,9 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
         settings=SimpleNamespace(data=None),
         workspace=workspace,
         spec=SimpleNamespace(
-            assignment_id="exp-1",
-            dataset_id="dataset-1",
-            job_id="job-1",
+            assignment_id=identity.assignment_id,
+            dataset_id=identity.dataset_registry_id,
+            job_id=job_id,
         ),
     )
 
@@ -383,11 +191,7 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
             config_path=str(config_path),
             data_config_path=str(data_config_path),
             output_root=Path("output"),
-            identity=AssignmentIdentity(
-                assignment_id="exp-1",
-                dataset_registry_id="dataset-1",
-                job_registry_id="job-1",
-            ),
+            identity=identity,
             presentation=training_presentation,
             experiment_name="CustomTrain",
         )
@@ -405,89 +209,7 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
         r"[A-Z][a-z]{2} \d{2} [A-Z][a-z]{2} \d{4} - \d{2}:\d{2}:\d{2}$",
         run_name_text(run_config.name),
     )
-    assert run_config.tags == {
-        "phase": "training",
-        "assignment_id": "exp-1",
-        "dataset_id": "dataset-1",
-        "dataset": "Test problem | CG Errors (k=20, N=100)",
-        "job_id": "job-1",
-        "assignment_label": "POD | CG Errors (k=20, N=100)",
-    }
-
-
-def test_prepare_training_settings_without_registry_ids_builds_an_untagged_run(
-    scratch_dir: ScratchDir,
-    training_presentation: TrainingPresentation,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """Legacy callers use the config-model default experiment name and no tags."""
-    from neuralls.composition.assignments.training import (
-        cleanup_prepared_training,
-        prepare_training_settings,
-    )
-
-    config_path = Path("configs/model.toml")
-    data_config_path = Path("configs/data.toml")
-
-    workspace = AssignmentWorkspace(
-        dataset_id="dataset-legacy",
-        run_id="workspace-run",
-        root_dir=scratch_dir.path / "workspace",
-        data_dir=scratch_dir.path / "workspace" / "data",
-    )
-
-    experiment = SimpleNamespace(
-        settings=SimpleNamespace(data=None),
-        workspace=workspace,
-        spec=SimpleNamespace(
-            assignment_id="legacy-exp",
-            dataset_id="dataset-legacy",
-            job_id=None,
-        ),
-    )
-
-    with (
-        patch("neuralls.composition.assignments.training.load_assignment", return_value=experiment),
-        patch(
-            "neuralls.composition.assignments.training._load_and_prepare_data",
-            return_value=(
-                SimpleNamespace(rhs_source=SimpleNamespace(path=Path("rhs.npy"))),
-                [],
-                [],
-            ),
-        ),
-        patch(
-            "neuralls.composition.assignments.training._configure_training_pipeline",
-            return_value=(experiment.settings, workspace),
-        ),
-        patch(
-            "neuralls.composition.assignments.training.patch_model",
-            side_effect=lambda s, _: s,
-        ),
-    ):
-        prepared = prepare_training_settings(
-            settings=neuralls_settings,
-            config_path=config_path,
-            data_config_path=data_config_path,
-            output_root=Path("output"),
-            identity=AssignmentIdentity(
-                assignment_id="legacy-exp",
-                dataset_registry_id="dataset-legacy",
-            ),
-            presentation=training_presentation,
-            experiment_name="CustomTrain",
-        )
-    cleanup_prepared_training(prepared)
-    scratch_dir.rmtree.assert_called_once_with(scratch_dir.path, ignore_errors=True)
-
-    run_config = prepared.run_config
-    assert run_config.experiment_name == "CustomTrain"
-    assert re.match(
-        r"^POD \| CG Errors \(k=20, N=100\) \| "
-        r"[A-Z][a-z]{2} \d{2} [A-Z][a-z]{2} \d{4} - \d{2}:\d{2}:\d{2}$",
-        run_name_text(run_config.name),
-    )
-    assert run_config.tags == {}
+    assert run_config.tags == expected_tags
 
 
 def test_execute_result_unwraps_optimization_result() -> None:

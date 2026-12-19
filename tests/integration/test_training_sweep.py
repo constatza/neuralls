@@ -17,7 +17,6 @@ from neuralls.composition.generation.process_data import process_data_from_confi
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.config.resolution import build_sqlite_tracking_uri
 
 
 def _fake_prepared_training(
@@ -124,6 +123,7 @@ def test_run_assignments_full_flow(
     neuralls_settings,
     monkeypatch: pytest.MonkeyPatch,
     training_presentation: TrainingPresentation,
+    mlflow_tracking_uri: str,
 ) -> None:
     """Test workflow orchestration without expensive training.
 
@@ -144,8 +144,6 @@ def test_run_assignments_full_flow(
     datasets_dir.mkdir()
     jobs_dir = configs_dir / "jobs"
     jobs_dir.mkdir()
-    solvers_dir = configs_dir / "solvers"
-    solvers_dir.mkdir()
 
     # 1. Create Dummy Data
     matrix_path = raw_dir / "matrix.txt"
@@ -187,28 +185,14 @@ def test_run_assignments_full_flow(
     # never generates a dataset itself, so generate it here first.
     process_data_from_config(data_config_path, neuralls_settings)
 
-    # 3. Create Solver Config in shared solvers directory (NEW FORMAT)
-    solver_config_path = solvers_dir / "default.toml"
-    solver_config = {
-        "solvers": [{"name": "CG", "type": "none"}],
-        "general": {
-            "rtol": 1e-6,
-            "max_iterations": 10,
-            "matrix_path": str(matrix_path),  # Required for synthetic benchmarks
-            "output_root": str(data_dir / "output"),
-        },
-    }
-    with open(solver_config_path, "wb") as f:
-        tomli_w.dump(solver_config, f)
-
-    # 4. Create Job Config in shared jobs directory (NEW FORMAT)
+    # 3. Create Job Config in shared jobs directory (NEW FORMAT)
     exp_name = "test_experiment"
     job_config_path = jobs_dir / f"{exp_name}_job.toml"
     _write_training_job_config(job_config_path, experiment_name="test_job")
 
-    # 5. Create master config using [[assignments]] registry entries.
+    # 4. Create master config using [[assignments]] registry entries.
     master_config_path = configs_dir / "experiments.toml"
-    tracking_uri = build_sqlite_tracking_uri(tmp_path / "mlruns" / "mlflow.db")
+    tracking_uri = mlflow_tracking_uri
     with open(master_config_path, "w", encoding="utf-8") as f:
         f.write("[mlflow]\n")
         f.write(f'tracking_uri = "{tracking_uri}"\n\n')
@@ -264,7 +248,7 @@ def test_run_assignments_full_flow(
             return_value=True,
         ),
     ):
-        # 6. Run the flow
+        # 5. Run the flow
         sweep = run_assignment_sweep(
             case_config_path=CaseConfigPath.resolve(master_config_path),
             settings=neuralls_settings,
@@ -275,5 +259,13 @@ def test_run_assignments_full_flow(
     assert len(sweep.results) == 1
     assert sweep.results[0].assignment_id == exp_name
     assert sweep.results[0].status == "Success"
-    assert mock_prepare.called
-    assert mock_sweep.called
+    case_path = CaseConfigPath.resolve(master_config_path)
+    prepare_kwargs = mock_prepare.call_args.kwargs
+    assert (
+        prepare_kwargs["config_path"],
+        prepare_kwargs["data_config_path"],
+        prepare_kwargs["identity"].assignment_id,
+        prepare_kwargs["experiment_name"],
+    ) == (job_config_path, data_config_path, exp_name, case_path.experiment_name)
+    (multirun,) = mock_sweep.call_args.args
+    assert (multirun.experiment_name, len(multirun.children)) == (case_path.experiment_name, 1)

@@ -45,7 +45,6 @@ from neuralls.domain.presentation.run_names import (
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, EditorialPresentation
 from neuralls.domain.solver.models.figure_scope import AllDatasetsScope
 from neuralls.domain.solver.reporting.cohorts import WholeGroup
-from neuralls.platform.config.context import ConfigContext
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.distribution_mode import RowLimits
 from neuralls.platform.reporting.figure_evidence import NoSharedSetup, SetupSharing
@@ -265,16 +264,6 @@ def fake_tracking(tmp_path: Path) -> RecordingTrackingServices:
 
 
 @pytest.fixture
-def config_context(neuralls_settings: NeurallsSettings, tmp_path: Path) -> ConfigContext:
-    """Config context fixture anchored to a temporary config path."""
-    return ConfigContext(
-        config_path=tmp_path / "config.toml",
-        settings=neuralls_settings,
-        home_dir=tmp_path / "home",
-    )
-
-
-@pytest.fixture
 def minimal_data_config_toml(
     tmp_path: Path,
     runtime_root: Path,
@@ -323,16 +312,6 @@ def small_spd_matrix() -> np.ndarray:
         2x2 SPD matrix with known properties
     """
     return np.array([[4.0, 1.0], [1.0, 3.0]], dtype=np.float64)
-
-
-@pytest.fixture
-def small_rhs() -> np.ndarray:
-    """Small 2D RHS vector for testing.
-
-    Returns:
-        2D RHS vector
-    """
-    return np.array([1.0, 0.0], dtype=np.float64)
 
 
 @pytest.fixture

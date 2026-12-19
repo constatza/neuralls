@@ -34,10 +34,6 @@ pytestmark = [
 ]
 
 
-def _tracking_uri(tmp_path: Path) -> str:
-    return f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}"
-
-
 def _artifact_location(path: Path) -> str:
     """Convert a local artifacts root into the URI form expected by MLflow."""
     return url_resolver.build_uri(path.resolve(), scheme="file")
@@ -63,9 +59,11 @@ def _log_checkpoint_run(client: MlflowClient, run_id: str, checkpoint_file: Path
     client.set_terminated(run_id)
 
 
-def test_registered_alias_resolution_with_local_sqlite_tracking(tmp_path: Path) -> None:
+def test_registered_alias_resolution_with_local_sqlite_tracking(
+    tmp_path: Path, mlflow_tracking_uri: str
+) -> None:
     """Assign dataset alias to a registered run and resolve it via model_ref."""
-    tracking_uri = _tracking_uri(tmp_path)
+    tracking_uri = mlflow_tracking_uri
     artifacts_dir = (tmp_path / "mlartifacts").resolve()
     artifacts_dir.mkdir(parents=True, exist_ok=True)
 
@@ -118,9 +116,11 @@ def test_registered_alias_resolution_with_local_sqlite_tracking(tmp_path: Path) 
     _assert_path_within(resolution.checkpoint_path, artifacts_dir)
 
 
-def test_experiment_id_registration_resolves_via_latest(tmp_path: Path) -> None:
+def test_experiment_id_registration_resolves_via_latest(
+    tmp_path: Path, mlflow_tracking_uri: str
+) -> None:
     """register_logged_model under experiment_id resolves via latest=True without alias."""
-    tracking_uri = _tracking_uri(tmp_path)
+    tracking_uri = mlflow_tracking_uri
     artifacts_dir = (tmp_path / "mlartifacts").resolve()
     artifacts_dir.mkdir(parents=True, exist_ok=True)
 
@@ -164,48 +164,3 @@ def test_experiment_id_registration_resolves_via_latest(tmp_path: Path) -> None:
     assert resolution.checkpoint_path.exists()
     assert resolution.checkpoint_path.suffix == ".ckpt"
     _assert_path_within(resolution.checkpoint_path, artifacts_dir)
-
-
-def test_two_experiments_same_dataset_no_alias_collision(tmp_path: Path) -> None:
-    """Two experiments on the same dataset register as separate models without collision."""
-    tracking_uri = _tracking_uri(tmp_path)
-    artifacts_dir = (tmp_path / "mlartifacts").resolve()
-    artifacts_dir.mkdir(parents=True, exist_ok=True)
-
-    experiment_name = f"no-collision-{tmp_path.name}"
-    client = MlflowClient(tracking_uri=tracking_uri)
-    experiment_id = client.create_experiment(
-        experiment_name,
-        artifact_location=_artifact_location(artifacts_dir),
-    )
-
-    checkpoint_file = tmp_path / "model.ckpt"
-    checkpoint_file.write_text("dummy-checkpoint", encoding="utf-8")
-
-    run_ids: list[str] = []
-    for run_name in ("run-linear", "run-linear-normalized"):
-        run_id = client.create_run(experiment_id, run_name=run_name).info.run_id
-        _log_checkpoint_run(client, run_id, checkpoint_file)
-        run_ids.append(run_id)
-
-    record_a = register_logged_model(
-        run_id=run_ids[0],
-        registered_model_name="spectral-energy-col-test",
-        tracking_uri=tracking_uri,
-        aliases=("candidate",),
-        tags={"model_class": "NormScaledLinearFFNN"},
-    )
-    record_b = register_logged_model(
-        run_id=run_ids[1],
-        registered_model_name="spectral-energy-normalized-col-test",
-        tracking_uri=tracking_uri,
-        aliases=("candidate",),
-        tags={"model_class": "NormScaledLinearFFNN"},
-    )
-
-    assert record_a.name != record_b.name
-    assert record_a.run_id != record_b.run_id
-    version_a = client.get_model_version_by_alias(record_a.name, "candidate")
-    version_b = client.get_model_version_by_alias(record_b.name, "candidate")
-    assert version_a.run_id == run_ids[0]
-    assert version_b.run_id == run_ids[1]

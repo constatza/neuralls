@@ -57,21 +57,6 @@ def two_result_entries() -> dict[str, CGComparisonResult]:
     }
 
 
-# ---------------------------------------------------------------------------
-# plot_metric_comparison — horizontal mode
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# plot_time_breakdown_barplot
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# plot_convergence_comparison — new parameters
-# ---------------------------------------------------------------------------
-
-
 def test_plot_convergence_comparison_without_a_legend_entry_raises(
     two_result_entries: dict[str, CGComparisonResult], legend_of: Callable[..., Legend]
 ) -> None:

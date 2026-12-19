@@ -65,6 +65,14 @@ def neural_spec(ref: TrainedAssignmentRefConfig) -> NeuralPreconditionerConfig:
     )
 
 
+@pytest.fixture
+def path_spec() -> NeuralPreconditionerConfig:
+    """Neural preconditioner with a direct checkpoint path, resolved without tracking."""
+    return NeuralPreconditionerConfig(
+        type=PreconditionerType.NEURAL, checkpoint_path=Path("kept.ckpt")
+    )
+
+
 def _resolve(ref: TrainedAssignmentRefConfig, lookup: TrainingLookup | None, tracking: MagicMock):
     return resolve_model_ref(
         spec=NeuralPreconditionerConfig(
@@ -126,19 +134,21 @@ def test_missing_training_context_is_an_error(
 
 
 def test_tracking_errors_skip_one_model_instead_of_aborting(
-    neural_spec: NeuralPreconditionerConfig, lookup: TrainingLookup, tracking
+    neural_spec: NeuralPreconditionerConfig,
+    path_spec: NeuralPreconditionerConfig,
+    lookup: TrainingLookup,
+    tracking: MagicMock,
 ) -> None:
-    """An MLflow failure for one model is reported as a warning when skipping is allowed."""
+    """A transport MLflow failure for one model is one warning; the next model still resolves."""
     tracking.identity_store.return_value.find.side_effect = MlflowException("server down")
-    if True:
-        result = resolve_preconditioner_models_with_warnings(
-            specs=[neural_spec],
-            tracking_uri="sqlite:///unused",
-            artifact_leases=NoopArtifactLeaseManager(),
-            assignment_contexts={ASSIGNMENT_ID: AssignmentModelContext(training=lookup)},
-            skip_unresolved=True,
-            tracking=tracking,
-        )
+    result = resolve_preconditioner_models_with_warnings(
+        specs=[neural_spec, path_spec],
+        tracking_uri="sqlite:///unused",
+        artifact_leases=NoopArtifactLeaseManager(),
+        assignment_contexts={ASSIGNMENT_ID: AssignmentModelContext(training=lookup)},
+        skip_unresolved=True,
+        tracking=tracking,
+    )
 
-    assert result.specs == []
-    assert len(result.warnings) == 1
+    assert [spec.name for spec in result.specs] == [path_spec.name]
+    assert result.warnings == (f"Skipping {neural_spec.name}: server down",)

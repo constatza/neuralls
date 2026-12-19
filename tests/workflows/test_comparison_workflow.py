@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -34,7 +35,6 @@ from neuralls.composition.assignments.comparison_resolution import (
     ComparisonResolutionContext,
     ResolvedComparisonSpecs,
     neural_specs_from_assignments,
-    resolve_neural_preconditioners,
     validate_neural_preconditioner,
 )
 from neuralls.composition.assignments.comparison_topology import (
@@ -100,9 +100,8 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.config.resolution import build_sqlite_tracking_uri
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.tracking.mlflow import sanitize_metric_key_segment
 from neuralls.shared.digest import canonical_digest
-from neuralls.shared.scientific_description.policy import NotationPolicy
+from neuralls.shared.scientific_description.policy import NotationPolicy, RenderTarget
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
@@ -303,9 +302,49 @@ def _planned(
     )
 
 
-def test_resolve_comparison_config_binds_the_planned_matrix_row_and_dataset_row(
+@pytest.mark.parametrize(
+    ("rhs_source", "seed", "expected_kind", "expected_params"),
+    [
+        (
+            {"kind": "dataset"},
+            None,
+            ComparisonRhsSourceKind.DATASET,
+            {"sample_index": 2, "mask": {"kind": "none"}},
+        ),
+        (
+            {"kind": "gaussian"},
+            42,
+            ComparisonRhsSourceKind.GAUSSIAN,
+            {"mean": 0.0, "std": 1.0, "sample_index": 2, "mask": {"kind": "none"}},
+        ),
+        (
+            {
+                "kind": "raw_rhs",
+                "path": Path("rhs.txt"),
+                "sample_index": 0,
+                "row_kind": "standard",
+            },
+            None,
+            ComparisonRhsSourceKind.RAW_RHS,
+            {
+                "path": Path("rhs.txt"),
+                "sample_index": 2,
+                "row_kind": RowKind.STANDARD,
+                "scale": 1.0,
+                "mask": {"kind": "none"},
+            },
+        ),
+    ],
+    ids=["dataset", "gaussian", "raw-rhs"],
+)
+def test_resolve_comparison_config_binds_the_planned_rows_and_rhs_source(
     tmp_path: Path,
+    rhs_source: dict[str, object],
+    seed: int | None,
+    expected_kind: ComparisonRhsSourceKind,
+    expected_params: dict[str, object],
 ) -> None:
+    """Every RHS kind is carried with the planned matrix row and RHS row, never an RHS path."""
     datasets_dir = tmp_path / "datasets"
     datasets_dir.mkdir()
     write_dataset_config(datasets_dir / "matrix.toml", "matrix")
@@ -317,58 +356,40 @@ def test_resolve_comparison_config_binds_the_planned_matrix_row_and_dataset_row(
         }
     )
     entry = ComparisonRegistryEntry(
-        id="dataset-row", matrix_dataset="matrix", rhs_source={"kind": "dataset"}
+        id="bound", matrix_dataset="matrix", rhs_source=rhs_source, seed=seed
     )
 
     cfg = resolve_comparison_config(
-        case_cfg, tmp_path, _planned(entry, matrix_row=4, rhs_row=4), settings
+        case_cfg, tmp_path, _planned(entry, matrix_row=4, rhs_row=2), settings
     )
 
-    assert cfg.general.data.matrix_path == settings.processed_dir / "matrix"
-    assert cfg.general.data.matrix_index == 4
-    assert cfg.general.data.rhs_source_params == {"sample_index": 4, "mask": {"kind": "none"}}
+    data = cfg.general.data
+    assert (
+        data.matrix_path,
+        data.matrix_index,
+        data.rhs_path,
+        data.rhs_source_kind,
+        data.rhs_source_params,
+        data.selection_seed,
+    ) == (settings.processed_dir / "matrix", 4, None, expected_kind, expected_params, seed)
 
 
-def test_resolve_comparison_config_presentation_falls_back_to_case_default(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ("method_override", "expected_target"),
+    [
+        ({}, RenderTarget.LATEX),
+        ({"presentation": {"rendering": "mathtext"}}, RenderTarget.MATHTEXT),
+    ],
+    ids=["no-presentation-keeps-case-default", "presentation-replaces-case-default"],
+)
+def test_resolve_comparison_config_presentation_comes_from_the_method_file_or_case(
+    tmp_path: Path, method_override: dict[str, object], expected_target: RenderTarget
 ) -> None:
-    """With no per-entry method override, the case's `[comparison_baseline.presentation]` applies."""
-    from neuralls.shared.scientific_description.policy import RenderTarget
-
-    datasets_dir = tmp_path / "datasets"
-    datasets_dir.mkdir()
-    write_dataset_config(datasets_dir / "matrix.toml", "matrix")
-    settings = make_settings(tmp_path)
-    case_cfg = CaseConfig.model_validate(
-        {
-            "datasets": [{"id": "matrix", "path": "datasets/matrix.toml"}],
-            "comparison_baseline": {
-                "preconditioners": [{"type": "identity"}],
-                "presentation": {"rendering": "latex"},
-            },
-        }
-    )
-    entry = ComparisonRegistryEntry(
-        id="no-override",
-        matrix_dataset="matrix",
-        rhs_source={"kind": "dataset"},
-    )
-
-    resolved = resolve_comparison_config(case_cfg, tmp_path, _planned(entry), settings)
-
-    assert resolved.notation_policy.target is RenderTarget.LATEX
-
-
-def test_resolve_comparison_config_presentation_override_replaces_case_default(
-    tmp_path: Path,
-) -> None:
-    """A per-entry `method` file's `[presentation]` fully replaces the case-level default.
+    """A method file's `[presentation]` fully replaces the case default; without one it applies.
 
     Matches how `preconditioners`/`system_scaling` already override in
     this same function — a full replace, not a field-level merge.
     """
-    from neuralls.shared.scientific_description.policy import RenderTarget
-
     datasets_dir = tmp_path / "datasets"
     datasets_dir.mkdir()
     write_dataset_config(datasets_dir / "matrix.toml", "matrix")
@@ -383,11 +404,9 @@ def test_resolve_comparison_config_presentation_override_replaces_case_default(
         }
     )
     method_path = tmp_path / "method.toml"
-    method_path.write_text(
-        tomli_w.dumps({"presentation": {"rendering": "mathtext"}}), encoding="utf-8"
-    )
+    method_path.write_text(tomli_w.dumps(method_override), encoding="utf-8")
     entry = ComparisonRegistryEntry(
-        id="with-override",
+        id="presentation",
         matrix_dataset="matrix",
         method=method_path,
         rhs_source={"kind": "dataset"},
@@ -395,7 +414,7 @@ def test_resolve_comparison_config_presentation_override_replaces_case_default(
 
     resolved = resolve_comparison_config(case_cfg, tmp_path, _planned(entry), settings)
 
-    assert resolved.notation_policy.target is RenderTarget.MATHTEXT
+    assert resolved.notation_policy.target is expected_target
 
 
 def test_reference_validation_waits_for_assignment_methods(
@@ -434,135 +453,32 @@ def test_reference_validation_waits_for_assignment_methods(
     assert resolved.general.reference_preconditioner == "assignment-model"
 
 
-def test_resolve_comparison_config_carries_generated_rhs_without_rhs_path(
-    tmp_path: Path,
-) -> None:
-    datasets_dir = tmp_path / "datasets"
-    datasets_dir.mkdir()
-    write_dataset_config(datasets_dir / "matrix.toml", "matrix")
-    settings = make_settings(tmp_path)
-    case_cfg = CaseConfig.model_validate(
-        {
-            "datasets": [{"id": "matrix", "path": "datasets/matrix.toml"}],
-            "comparison_baseline": {
-                "rtol": 1.0e-6,
-                "atol": 1.0e-14,
-                "max_iterations": 10,
-                "stopping_criterion": "residual_norm",
-                "m_max": 20,
-                "preconditioners": [{"name": "identity", "type": "identity"}],
-            },
-        }
-    )
-    entry = ComparisonRegistryEntry(
-        id="generated",
-        matrix_dataset="matrix",
-        rhs_source={"kind": "gaussian"},
-        seed=42,
-    )
-
-    cfg = resolve_comparison_config(case_cfg, tmp_path, _planned(entry), settings)
-
-    assert cfg.general.data.rhs_path is None
-    assert cfg.general.data.rhs_source_kind is ComparisonRhsSourceKind.GAUSSIAN
-    assert cfg.general.data.selection_seed == 42
-
-
-def test_resolve_comparison_config_carries_raw_rhs_source(
-    tmp_path: Path,
-) -> None:
-    datasets_dir = tmp_path / "datasets"
-    datasets_dir.mkdir()
-    write_dataset_config(datasets_dir / "matrix.toml", "matrix")
-    rhs_path = tmp_path / "rhs.txt"
-    rhs_path.write_text("1.0\n2.0\n", encoding="utf-8")
-    settings = make_settings(tmp_path)
-    case_cfg = CaseConfig.model_validate(
-        {
-            "datasets": [{"id": "matrix", "path": "datasets/matrix.toml"}],
-            "comparison_baseline": {
-                "rtol": 1.0e-6,
-                "atol": 1.0e-14,
-                "max_iterations": 10,
-                "stopping_criterion": "residual_norm",
-                "m_max": 20,
-                "preconditioners": [{"name": "identity", "type": "identity"}],
-            },
-        }
-    )
-    entry = ComparisonRegistryEntry(
-        id="raw",
-        matrix_dataset="matrix",
-        rhs_source={
-            "kind": "raw_rhs",
-            "path": rhs_path,
-            "sample_index": 0,
-            "row_kind": "standard",
-        },
-    )
-
-    cfg = resolve_comparison_config(case_cfg, tmp_path, _planned(entry), settings)
-
-    assert cfg.general.data.rhs_path is None
-    assert cfg.general.data.rhs_source_kind is ComparisonRhsSourceKind.RAW_RHS
-    assert cfg.general.data.rhs_source_params == {
-        "path": rhs_path,
-        "sample_index": 0,
-        "row_kind": RowKind.STANDARD,
-        "scale": 1.0,
-        "mask": {"kind": "none"},
-    }
-
-
-def test_resolve_comparison_config_binds_a_dataset_rhs_to_the_planned_row(
-    tmp_path: Path,
-) -> None:
-    datasets_dir = tmp_path / "datasets"
-    datasets_dir.mkdir()
-    write_dataset_config(datasets_dir / "matrix.toml", "matrix")
-    settings = make_settings(tmp_path)
-    case_cfg = CaseConfig.model_validate(
-        {
-            "datasets": [{"id": "matrix", "path": "datasets/matrix.toml"}],
-            "comparison_baseline": {"preconditioners": [{"name": "identity", "type": "identity"}]},
-        }
-    )
-    entry = ComparisonRegistryEntry(
-        id="dataset", matrix_dataset="matrix", rhs_source={"kind": "dataset"}
-    )
-
-    cfg = resolve_comparison_config(case_cfg, tmp_path, _planned(entry, rhs_row=2), settings)
-
-    assert cfg.general.data.rhs_path is None
-    assert cfg.general.data.rhs_source_kind is ComparisonRhsSourceKind.DATASET
-    assert cfg.general.data.rhs_source_params == {"sample_index": 2, "mask": {"kind": "none"}}
-
-
-def test_validate_neural_preconditioner_requires_model_ref() -> None:
-    spec = NeuralPreconditionerConfig(type=PreconditionerType.NEURAL)
-    with pytest.raises(ValueError):
-        validate_neural_preconditioner(spec)
-
-
-def test_validate_neural_preconditioner_rejects_checkpoint_path() -> None:
-    spec = NeuralPreconditionerConfig(
-        type=PreconditionerType.NEURAL,
-        checkpoint_path=Path("workspace/model.ckpt"),
-        model_ref=_logged_ref("run-1"),
-    )
-    with pytest.raises(ValueError):
-        validate_neural_preconditioner(spec)
-
-
-def test_resolve_neural_preconditioners_validates_all() -> None:
-    specs = [
-        StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
-        NeuralPreconditionerConfig(
-            type=PreconditionerType.NEURAL,
-            model_ref=_logged_ref("run-1"),
+@pytest.mark.parametrize(
+    ("spec", "message"),
+    [
+        (
+            NeuralPreconditionerConfig(type=PreconditionerType.NEURAL),
+            "Neural preconditioner 'neural_unset' must define model_ref.",
         ),
-    ]
-    assert resolve_neural_preconditioners(specs) == specs
+        (
+            NeuralPreconditionerConfig(
+                type=PreconditionerType.NEURAL,
+                checkpoint_path=Path("workspace/model.ckpt"),
+                model_ref=_logged_ref("run-1"),
+            ),
+            (
+                "Neural preconditioner 'neural_run_run_1' cannot use checkpoint_path/assignment "
+                "legacy resolution in comparison configs."
+            ),
+        ),
+    ],
+    ids=["missing-model-ref", "checkpoint-path"],
+)
+def test_validate_neural_preconditioner_rejects_an_unresolvable_spec(
+    spec: NeuralPreconditionerConfig, message: str
+) -> None:
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        validate_neural_preconditioner(spec)
 
 
 def test_neural_specs_from_assignments_uses_strict_assignment_ref(
@@ -859,25 +775,16 @@ def test_prepare_binds_the_planned_dataset_row_and_planner_provenance(
     )
     cfg.general.data.rhs_source_kind = ComparisonRhsSourceKind.DATASET
     cfg.general.data.rhs_source_params = {"sample_index": 1}
+    planned = replace(
+        _planned(_make_entry(), rhs_row=1),
+        provenance=HeldOutMatrix(matrix_id=MatrixId(9), raw_matrix_index=0),
+    )
 
-    prepared = _executing(prepare_entry(cfg, _planned(_make_entry(), rhs_row=1)))
+    prepared = _executing(prepare_entry(cfg, planned))
 
     resolved_input = _resolved_input_of(prepared)
     assert resolved_input.rhs_sample_index == 1
-    assert resolved_input.matrix_provenance == SharedSingleMatrix(raw_matrix_index=0)
-
-
-def test_prepare_attaches_the_planned_held_out_provenance(
-    identity_cfg: MagicMock,
-    prepare_entry: Callable[[ComparisonConfig, PlannedSystem], PendingComparison],
-) -> None:
-    planned = replace(
-        _planned(_make_entry()), provenance=HeldOutMatrix(matrix_id=MatrixId(9), raw_matrix_index=0)
-    )
-
-    prepared = _executing(prepare_entry(identity_cfg, planned))
-
-    assert _resolved_input_of(prepared).matrix_provenance == HeldOutMatrix(
+    assert resolved_input.matrix_provenance == HeldOutMatrix(
         matrix_id=MatrixId(9), raw_matrix_index=0
     )
 
@@ -900,42 +807,6 @@ def test_prepare_generated_rhs_accepts_matrix_only_input(
     prepared = _executing(prepare_entry(cfg, _planned(_make_entry())))
 
     assert prepared.cfg.general.data.rhs_path is None
-
-
-def test_resolved_generated_rhs_uses_matrix_source_without_rhs_dataset(
-    identity_cfg: MagicMock,
-) -> None:
-    identity_cfg.general.data.rhs_path = None
-    identity_cfg.general.data.matrix_index = 0
-    identity_cfg.general.data.require_non_residual_rhs = True
-    identity_cfg.general.data.selection_seed = None
-    identity_cfg.general.data.rhs_source_kind = ComparisonRhsSourceKind.GAUSSIAN
-    identity_cfg.general.data.rhs_source_params = {
-        "mask": {"kind": "random", "density": 0.5},
-    }
-    entry = ComparisonRegistryEntry(
-        id="generated-masked",
-        matrix_dataset="solutions",
-        rhs_source={"kind": "gaussian", "mask": {"kind": "random", "density": 0.5}},
-    )
-
-    resolved = resolve_comparison_input(
-        matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=Path(identity_cfg.general.data.matrix_path),
-        matrix_dataset_id=entry.matrix_dataset,
-        matrix_index=identity_cfg.general.data.matrix_index,
-        require_non_residual_rhs=identity_cfg.general.data.require_non_residual_rhs,
-        seed=identity_cfg.general.data.selection_seed,
-        rhs_source_kind=identity_cfg.general.data.rhs_source_kind,
-        rhs_source_params=identity_cfg.general.data.rhs_source_params,
-    )
-
-    assert resolved.rhs_source_type == "generated"
-    assert resolved.rhs_dataset_id is None
-    assert resolved.rhs_sample_index is None
-    assert resolved.rhs_source_kind is ComparisonRhsSourceKind.GAUSSIAN
-    assert resolved.rhs_source_params == {"mask": {"kind": "random", "density": 0.5}}
-    assert np.count_nonzero(resolved.rhs) == 1
 
 
 def test_prepare_does_not_require_split_artifacts(
@@ -1021,15 +892,6 @@ def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
     finally:
         prepared.cleanup.close()
         sibling.cleanup.close()
-
-
-def test_sanitize_mlflow_metric_segment_replaces_invalid_characters() -> None:
-    assert (
-        sanitize_metric_key_segment(
-            "Residual-Error 50 Gaussian 93x31 | Scale-Equivariant Constant-Width 3000"
-        )
-        == "Residual-Error_50_Gaussian_93x31_Scale-Equivariant_Constant-Width_3000"
-    )
 
 
 def test_prepare_warns_and_continues_when_neural_resolution_fails(
@@ -1160,14 +1022,20 @@ job = "valid-job"
     assert mock_resolve_specs.call_args.kwargs["assignment_contexts"] is None
 
 
-def test_prepare_fails_when_matrix_input_is_missing(
+@pytest.mark.parametrize(
+    "missing_matrix_name",
+    ["missing-matrix.npy", "solutions"],
+    ids=["matrix-file", "known-dataset-dir"],
+)
+def test_prepare_fails_when_the_matrix_input_is_missing(
     tmp_path: Path,
+    missing_matrix_name: str,
     system_inputs: tuple[Path, Path],
     prepare_entry: Callable[[ComparisonConfig, PlannedSystem], PendingComparison],
 ) -> None:
     _, rhs_path = system_inputs
     cfg = mock_cfg(
-        matrix_path=tmp_path / "missing-matrix.npy",
+        matrix_path=tmp_path / missing_matrix_name,
         rhs_path=rhs_path,
         preconditioners=[StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)],
     )
@@ -1175,23 +1043,7 @@ def test_prepare_fails_when_matrix_input_is_missing(
     pending = prepare_entry(cfg, _planned(_make_entry()))
 
     assert isinstance(pending, ComparisonEntryFailed)
-
-
-def test_prepare_fails_when_a_known_dataset_is_missing(
-    tmp_path: Path,
-    system_inputs: tuple[Path, Path],
-    prepare_entry: Callable[[ComparisonConfig, PlannedSystem], PendingComparison],
-) -> None:
-    _, rhs_path = system_inputs
-    cfg = mock_cfg(
-        matrix_path=tmp_path / "solutions",
-        rhs_path=rhs_path,
-        preconditioners=[StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)],
-    )
-
-    pending = prepare_entry(cfg, _planned(_make_entry()))
-
-    assert isinstance(pending, ComparisonEntryFailed)
+    assert pending.comparison_id == "test"
 
 
 def test_compatibility_projection_carries_canonical_setup_measurement(

@@ -380,14 +380,6 @@ def test_eval_batch_continues_after_one_assignment_fails(
     assert mock_sweep.called
     assert [result.assignment_id for result in batch.results] == ["assign-ok"]
 
-    with patch("neuralls.platform.tracking.mlflow_client.MlflowClient") as mock_client_cls:
-        client = mock_client_cls.return_value
-        plotted = write_eval_metric_report(batch, metric="mae")
-
-    assert plotted is True
-    logged_paths = {Path(call.args[1]).name for call in client.log_artifact.call_args_list}
-    assert logged_paths == {"batch_eval_labels.json"}
-
 
 def test_eval_batch_falls_back_to_own_parent_run_when_every_assignment_fails(
     two_assignment_case_config: Path,

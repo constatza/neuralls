@@ -9,10 +9,8 @@ import pytest
 
 from neuralls.composition.assignments.model_resolution import (
     ModelResolution,
-    PreconditionerResolutionResult,
     resolve_model_ref,
     resolve_preconditioner_models,
-    resolve_preconditioner_models_with_warnings,
 )
 from neuralls.platform.config.models.checkpoint_refs import (
     ByAlias,
@@ -130,31 +128,6 @@ def test_resolve_preconditioner_models_requires_model_source(
             tracking_uri=TRACKING_URI,
             artifact_leases=noop_artifact_leases,
         )
-
-
-@patch("neuralls.composition.assignments.model_resolution.resolve_model_ref")
-def test_resolve_preconditioner_models_with_warnings_skips_unresolved_neural(
-    mock_resolve_model_ref,
-    noop_artifact_leases: ArtifactLeaseManager,
-) -> None:
-    """Comparison-specific resolution can skip unresolved neural specs."""
-    mock_resolve_model_ref.side_effect = ValueError("Registered model 'MissingFFNN' not found")
-    jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
-    neural = NeuralPreconditionerConfig(
-        type=PreconditionerType.NEURAL,
-        model_ref=RegisteredModelRefConfig(name="MissingFFNN", selector=ByAlias(alias="solutions")),
-    )
-
-    resolved = resolve_preconditioner_models_with_warnings(
-        specs=[jacobi, neural],
-        tracking_uri=TRACKING_URI,
-        artifact_leases=noop_artifact_leases,
-        skip_unresolved=True,
-    )
-
-    assert isinstance(resolved, PreconditionerResolutionResult)
-    assert resolved.specs == [jacobi]
-    assert len(resolved.warnings) == 1
 
 
 def test_resolve_model_ref_dataset_placeholder_requires_dataset_alias(

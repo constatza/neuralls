@@ -24,7 +24,6 @@ from neuralls.composition.assignments.comparison_batch import (
 from neuralls.composition.assignments.comparison_report import run_comparison_report
 from neuralls.composition.comparison.models import ComparisonCompleted, ComparisonParams
 from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.config.resolution import build_sqlite_tracking_uri
 from neuralls.platform.tracking.report_sink import GROUP_REPORT_ARTIFACT_DIR, SYSTEM_ARTIFACT_DIR
 from tests.workflows.comparison_support import (
     make_settings,
@@ -37,9 +36,9 @@ _N_PLANNED_RHS = 4
 """2 held-out matrices x `rhs_count` 2."""
 
 
-def _write_sweep_config(path: Path, tmp_path: Path) -> None:
+def _write_sweep_config(path: Path, tmp_path: Path, tracking_uri: str) -> None:
     payload: dict[str, object] = {
-        "mlflow": {"tracking_uri": build_sqlite_tracking_uri(tmp_path / "mlruns" / "mlflow.db")},
+        "mlflow": {"tracking_uri": tracking_uri},
         "comparison_baseline": {
             "rtol": 1.0e-6,
             "atol": 1.0e-14,
@@ -73,6 +72,7 @@ def test_real_sweep_execution_logs_group_metrics_and_reports(
     tmp_path: Path,
     sparse_id_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
+    mlflow_tracking_uri: str,
 ) -> None:
     settings = make_settings(tmp_path)
     dataset_dir = settings.processed_dir / "solutions"
@@ -80,7 +80,7 @@ def test_real_sweep_execution_logs_group_metrics_and_reports(
     sparse_id_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1, 2, 3))
     experiments_config = tmp_path / "experiments.toml"
-    _write_sweep_config(experiments_config, tmp_path)
+    _write_sweep_config(experiments_config, tmp_path, mlflow_tracking_uri)
 
     outcomes = run_comparison_batch(
         CaseConfigPath.resolve(experiments_config), ComparisonParams(), settings
@@ -90,7 +90,7 @@ def test_real_sweep_execution_logs_group_metrics_and_reports(
     assert len(outcomes) == 4
     assert all(isinstance(outcome, ComparisonCompleted) for outcome in outcomes)
     report = run_comparison_report(CaseConfigPath.resolve(experiments_config), settings=settings)
-    client = MlflowClient(tracking_uri=build_sqlite_tracking_uri(tmp_path / "mlruns" / "mlflow.db"))
+    client = MlflowClient(tracking_uri=mlflow_tracking_uri)
     experiment_id = client.get_run(report.report_run_id).info.experiment_id
 
     def run_of_level(level: str) -> Run:

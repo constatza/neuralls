@@ -40,7 +40,6 @@ from neuralls.domain.presentation.run_names import REPORT_PHASE
 from neuralls.domain.solver.models.figure_scope import SystemScope
 from neuralls.domain.solver.reporting.report_levels import ReportLevelName
 from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.config.resolution import build_sqlite_tracking_uri
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.benchmark_events import MethodBenchmarkArtifacts
 from neuralls.platform.reporting.figure_card import read_figure_card
@@ -153,11 +152,6 @@ def _assert_report_tree_is_documented(
     return index
 
 
-def _sqlite_tracking_uri(db_path: Path) -> str:
-    """Build sqlite tracking URI from DB path."""
-    return build_sqlite_tracking_uri(db_path)
-
-
 def _ensure_experiment(
     *,
     client: MlflowClient,
@@ -180,10 +174,12 @@ def _ensure_experiment(
         return existing.experiment_id
 
 
-def test_training_logs_diagnostics_artifact_to_mlflow_with_sqlite(tmp_path: Path) -> None:
+def test_training_logs_diagnostics_artifact_to_mlflow_with_sqlite(
+    tmp_path: Path, mlflow_tracking_uri: str
+) -> None:
     """Training diagnostics are logged under figures/ in the active MLflow run."""
     output_root = tmp_path / "output"
-    tracking_uri = _sqlite_tracking_uri(output_root / "mlruns" / "mlflow.db")
+    tracking_uri = mlflow_tracking_uri
     artifact_root = output_root / "mlartifacts"
     artifact_root.mkdir(parents=True, exist_ok=True)
 
@@ -223,11 +219,11 @@ def test_training_logs_diagnostics_artifact_to_mlflow_with_sqlite(tmp_path: Path
 
 
 def test_log_diagnostics_to_mlflow_reopens_sqlite_run_without_active_context(
-    tmp_path: Path,
+    tmp_path: Path, mlflow_tracking_uri: str
 ) -> None:
     """Diagnostics helper logs directly to an existing SQLite-backed run."""
     output_root = tmp_path / "output"
-    tracking_uri = _sqlite_tracking_uri(output_root / "mlruns" / "mlflow.db")
+    tracking_uri = mlflow_tracking_uri
     artifact_root = output_root / "mlartifacts"
     artifact_root.mkdir(parents=True, exist_ok=True)
 
@@ -271,23 +267,19 @@ def _write_dataset_config(path: Path, dataset_id: str, data_dir: Path) -> None:
 
 def _write_experiments_config(
     path: Path,
-    output_root: Path,
+    tracking_uri: str,
     *,
     dataset_dir: Path | None = None,
     method_config_path: Path | None = None,
-) -> str:
-    """Write sqlite-only experiments topology and return tracking URI.
+) -> None:
+    """Write a sqlite-only experiments topology tracking to ``tracking_uri``.
 
     Args:
         path: Output path for the experiments TOML.
-        output_root: Output root directory for MLflow tracking.
+        tracking_uri: SQLite tracking URI the case config names.
         dataset_dir: Optional dataset directory for registry dataset configs.
         method_config_path: Optional method override TOML path for [[comparisons]].
-
-    Returns:
-        SQLite tracking URI string.
     """
-    tracking_uri = _sqlite_tracking_uri(output_root / "mlruns" / "mlflow.db")
     payload: dict[str, object] = {
         "mlflow": {
             "tracking_uri": tracking_uri,
@@ -318,7 +310,6 @@ def _write_experiments_config(
         payload["comparisons"] = [comparison_entry]
     with path.open("wb") as fh:
         tomli_w.dump(payload, fh)
-    return tracking_uri
 
 
 def _write_method_config(path: Path) -> None:
@@ -333,7 +324,10 @@ def _write_method_config(path: Path) -> None:
 @pytest.mark.integration
 @pytest.mark.figure_placeholders
 def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, neuralls_settings: NeurallsSettings
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    neuralls_settings: NeurallsSettings,
+    mlflow_tracking_uri: str,
 ) -> None:
     """Comparison workflow logs figures and diagnostics files under run artifacts."""
     output_root = tmp_path / "output"
@@ -364,9 +358,10 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
     _write_method_config(method_config)
 
     experiments_config = tmp_path / "experiments.toml"
-    tracking_uri = _write_experiments_config(
+    tracking_uri = mlflow_tracking_uri
+    _write_experiments_config(
         experiments_config,
-        output_root,
+        tracking_uri,
         dataset_dir=dataset_dir,
         method_config_path=method_config,
     )

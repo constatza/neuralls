@@ -96,3 +96,9 @@ def test_fast_dev_run_captures_stacked_predictions(
         output = preds
     assert isinstance(output, np.ndarray)
     assert output.ndim >= 1
+
+    targets = all_numpy["targets"]
+    assert isinstance(targets, dict)
+    assert list(targets) == ["y"]
+    assert isinstance(targets["y"], np.ndarray)
+    assert targets["y"].shape == (output.shape[0], n_targets)

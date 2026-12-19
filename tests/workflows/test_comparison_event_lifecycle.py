@@ -13,7 +13,6 @@ from mlflow.tracking import MlflowClient
 
 from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.comparison.models import (
-    CompletedMethodWorkload,
     MatrixWorkload,
     MatrixWorkloadMember,
     ResolvedMethod,
@@ -550,8 +549,44 @@ def test_solver_failure_retains_measured_attempt(
     assert len(messages) == 2
 
 
-def test_a_failed_factorization_is_reported_once_per_matrix(
+def _solve_converged(*_args: object, name: str, **_kwargs: object) -> CGComparisonResult:
+    return _solved_result(name)
+
+
+def _solve_without_energy_metric(
+    *_args: object, name: str, **_kwargs: object
+) -> CGComparisonResult:
+    return replace(_solved_result(name), energy_error=EnergyErrorFailed("bad trace"))
+
+
+def _no_reference(*_args: object, **_kwargs: object) -> object:
+    return NO_REFERENCE
+
+
+@pytest.mark.parametrize(
+    ("patches", "params_change", "expected_warnings"),
+    [
+        ({"prepare_reference": _no_reference, "solve_system": _solve_converged}, {}, 2),
+        ({"compute_reference_solution": _no_reference, "solve_system": _solve_converged}, {}, 4),
+        (
+            {"solve_system": _solve_converged},
+            {"rtol": 1e-14, "reference_precision_margin": 1e-4},
+            1,
+        ),
+        ({"solve_system": _solve_without_energy_metric}, {}, 4),
+    ],
+    ids=[
+        "failed-factorization-once-per-matrix",
+        "failed-reference-solve-per-rhs",
+        "clamped-reference-target-once-per-method",
+        "failed-energy-metric-per-rhs",
+    ],
+)
+def test_a_degraded_exact_metric_is_reported_once_per_its_scope(
     monkeypatch: pytest.MonkeyPatch,
+    patches: dict[str, Callable[..., object]],
+    params_change: dict[str, float],
+    expected_warnings: int,
     two_matrix_bundles: tuple[MatrixWorkload, MatrixWorkload],
     solver_params: SolverParams,
     neuralls_settings: NeurallsSettings,
@@ -560,11 +595,16 @@ def test_a_failed_factorization_is_reported_once_per_matrix(
     captured_log: CapturedLog,
     training_runs: MlflowClient,
 ) -> None:
-    """Every RHS of a matrix whose factorization failed skips exact metrics; one warning says so."""
+    """Every solve still runs; the warning is per matrix, per RHS or per method, as the cause.
+
+    Two matrices with two RHS each: a failed factorization warns per matrix, a failed reference
+    solve or energy metric per RHS, and an rtol * margin below the float64 floor (clamped) once
+    for the whole method.
+    """
     from neuralls.composition.comparison import comparison_run
 
-    monkeypatch.setattr(comparison_run, "prepare_reference", lambda matrix: NO_REFERENCE)
-    monkeypatch.setattr(comparison_run, "solve_system", lambda *a, name, **k: _solved_result(name))
+    for name, replacement in patches.items():
+        monkeypatch.setattr(comparison_run, name, replacement)
     method = ResolvedMethod(StandardPreconditionerConfig(type=PreconditionerType.IDENTITY))
 
     messages = captured_log("WARNING")
@@ -573,7 +613,7 @@ def test_a_failed_factorization_is_reported_once_per_matrix(
         two_matrix_bundles,
         datasets=group_datasets,
         notation=NotationPolicy.default(),
-        params=solver_params,
+        params=replace(solver_params, **params_change),
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
@@ -583,123 +623,7 @@ def test_a_failed_factorization_is_reported_once_per_matrix(
     )
 
     assert len(workload.solve_attempts) == 4
-    assert len(messages) == len(two_matrix_bundles)
-
-
-def _run_identity_workload(
-    bundles: tuple[MatrixWorkload, ...],
-    params: SolverParams,
-    neuralls_settings: NeurallsSettings,
-    prepared_method: PreparedMethodFactory,
-    group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
-) -> CompletedMethodWorkload:
-    from neuralls.composition.comparison import comparison_run
-
-    method = ResolvedMethod(StandardPreconditionerConfig(type=PreconditionerType.IDENTITY))
-    return comparison_run.execute_method_workload(
-        method,
-        bundles,
-        datasets=group_datasets,
-        notation=NotationPolicy.default(),
-        params=params,
-        settings=neuralls_settings,
-        prepared=prepared_method(str(method.name)),
-        origin=NoFitData(),
-        training_runs=training_runs,
-        device=CPU,
-        fit_device=CPU,
-    )
-
-
-def test_a_failed_reference_solve_is_reported_per_rhs(
-    monkeypatch: pytest.MonkeyPatch,
-    two_matrix_bundles: tuple[MatrixWorkload, MatrixWorkload],
-    solver_params: SolverParams,
-    neuralls_settings: NeurallsSettings,
-    prepared_method: PreparedMethodFactory,
-    group_datasets: dict[DatasetId, DatasetPresentation],
-    captured_log: CapturedLog,
-    training_runs: MlflowClient,
-) -> None:
-    """The factorization succeeded, so each RHS whose reference solve failed is its own warning."""
-    from neuralls.composition.comparison import comparison_run
-
-    monkeypatch.setattr(comparison_run, "compute_reference_solution", lambda *a, **k: NO_REFERENCE)
-    monkeypatch.setattr(comparison_run, "solve_system", lambda *a, name, **k: _solved_result(name))
-
-    messages = captured_log("WARNING")
-    _run_identity_workload(
-        two_matrix_bundles,
-        solver_params,
-        neuralls_settings,
-        prepared_method,
-        group_datasets,
-        training_runs,
-    )
-
-    assert len(messages) == sum(len(bundle.members) for bundle in two_matrix_bundles)
-
-
-def test_a_clamped_reference_target_is_reported_once_per_method(
-    monkeypatch: pytest.MonkeyPatch,
-    two_matrix_bundles: tuple[MatrixWorkload, MatrixWorkload],
-    solver_params: SolverParams,
-    neuralls_settings: NeurallsSettings,
-    prepared_method: PreparedMethodFactory,
-    group_datasets: dict[DatasetId, DatasetPresentation],
-    captured_log: CapturedLog,
-    training_runs: MlflowClient,
-) -> None:
-    """rtol * margin below the float64 floor is clamped; one warning for the whole method."""
-    from neuralls.composition.comparison import comparison_run
-
-    monkeypatch.setattr(comparison_run, "solve_system", lambda *a, name, **k: _solved_result(name))
-
-    messages = captured_log("WARNING")
-    _run_identity_workload(
-        two_matrix_bundles,
-        replace(solver_params, rtol=1e-14, reference_precision_margin=1e-4),
-        neuralls_settings,
-        prepared_method,
-        group_datasets,
-        training_runs,
-    )
-
-    assert len(messages) == 1
-
-
-def test_a_failed_energy_metric_is_reported_per_rhs(
-    monkeypatch: pytest.MonkeyPatch,
-    one_system_bundle: MatrixWorkload,
-    solver_params: SolverParams,
-    neuralls_settings: NeurallsSettings,
-    prepared_method: PreparedMethodFactory,
-    group_datasets: dict[DatasetId, DatasetPresentation],
-    captured_log: CapturedLog,
-    training_runs: MlflowClient,
-) -> None:
-    from neuralls.composition.comparison import comparison_run
-
-    monkeypatch.setattr(
-        comparison_run,
-        "solve_system",
-        lambda *a, name, **k: replace(
-            _solved_result(name), energy_error=EnergyErrorFailed("bad trace")
-        ),
-    )
-
-    messages = captured_log("WARNING")
-    _run_identity_workload(
-        (one_system_bundle,),
-        solver_params,
-        neuralls_settings,
-        prepared_method,
-        group_datasets,
-        training_runs,
-    )
-
-    assert len(messages) == 1
+    assert len(messages) == expected_warnings
 
 
 @pytest.fixture

@@ -50,41 +50,34 @@ class _TrackingPreconditioner(Preconditioner, BindableInputs):
 
 
 @pytest.fixture
-def matrix() -> torch.Tensor:
-    """5x5 identity matrix."""
-    return torch.eye(5, dtype=torch.float64)
+def system_data() -> dict[str, torch.Tensor]:
+    """A 5x5 identity matrix and a 5x2 coordinate array, by input name."""
+    return {
+        "matrix": torch.eye(5, dtype=torch.float64),
+        "coordinates": torch.arange(10.0, dtype=torch.float64).reshape(5, 2),
+    }
 
 
-@pytest.fixture
-def coords() -> torch.Tensor:
-    """5x2 coordinate array."""
-    return torch.arange(10.0, dtype=torch.float64).reshape(5, 2)
+@pytest.mark.parametrize(
+    ("declared", "available", "expected_bound"),
+    [
+        (("matrix",), ("matrix",), {"matrix"}),
+        (("matrix", "coordinates"), ("matrix", "coordinates"), {"matrix", "coordinates"}),
+        (("matrix", "coordinates"), ("matrix",), {"matrix"}),
+        ((), ("matrix",), set()),
+    ],
+    ids=["matrix", "multiple-extras", "missing-extra-omitted", "none-declared"],
+)
+def test_bind_system_inputs_binds_the_declared_and_available_extras(
+    system_data: dict[str, torch.Tensor],
+    declared: tuple[str, ...],
+    available: tuple[str, ...],
+    expected_bound: set[str],
+) -> None:
+    """A preconditioner receives each declared name present in the system data, and no other."""
+    precond = _TrackingPreconditioner(declared)
 
+    _bind_system_inputs(precond, {name: system_data[name] for name in available})
 
-def test_bind_matrix_to_a_declaring_preconditioner(matrix: torch.Tensor) -> None:
-    """A preconditioner that declares 'matrix' receives the binding."""
-    neural = _TrackingPreconditioner(("matrix",))
-    _bind_system_inputs(neural, {"matrix": matrix})
-    assert torch.equal(neural.bound["matrix"], matrix)
-
-
-def test_bind_multiple_extras(matrix: torch.Tensor, coords: torch.Tensor) -> None:
-    """A preconditioner declaring multiple names gets all available extras bound."""
-    precond = _TrackingPreconditioner(("matrix", "coordinates"))
-    _bind_system_inputs(precond, {"matrix": matrix, "coordinates": coords})
-    assert torch.equal(precond.bound["matrix"], matrix)
-    assert torch.equal(precond.bound["coordinates"], coords)
-
-
-def test_missing_extra_not_bound(matrix: torch.Tensor) -> None:
-    """Names declared but absent from system_data are silently omitted."""
-    precond = _TrackingPreconditioner(("matrix", "coordinates"))
-    _bind_system_inputs(precond, {"matrix": matrix})
-    assert set(precond.bound) == {"matrix"}
-
-
-def test_no_extras_declared_nothing_bound(matrix: torch.Tensor) -> None:
-    """Preconditioners that declare no extra names are untouched."""
-    precond = _TrackingPreconditioner(())
-    _bind_system_inputs(precond, {"matrix": matrix})
-    assert precond.bound == {}
+    assert set(precond.bound) == expected_bound
+    assert all(torch.equal(precond.bound[name], system_data[name]) for name in precond.bound)

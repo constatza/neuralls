@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -190,12 +191,11 @@ def test_patch_runtime_dataset_returns_new_settings(
     assert training_settings.data.targets == ()
 
 
-def test_validate_runtime_dataset_contract_rejects_duplicate_target_names(
-    training_settings: TrainingJobConfig,
-) -> None:
-    duplicate_targets = training_settings.patch(
-        {
-            "data": {
+@pytest.mark.parametrize(
+    ("data_patch", "message"),
+    [
+        (
+            {
                 "targets": [
                     ValueEntry(
                         name="y",
@@ -203,37 +203,31 @@ def test_validate_runtime_dataset_contract_rejects_duplicate_target_names(
                         data_role=DataRole.TARGET,
                     ),
                     ValueEntry(
-                        name="y",
-                        value=np.ones((1, 1), dtype=np.float64),
-                        data_role=DataRole.TARGET,
+                        name="y", value=np.ones((1, 1), dtype=np.float64), data_role=DataRole.TARGET
                     ),
                 ]
-            }
-        }
-    )
-
-    contract = default_training_dataset_contract()
-    with pytest.raises(ValueError):
-        validate_runtime_dataset_contract(duplicate_targets, contract)
-
-
-def test_validate_runtime_dataset_contract_rejects_duplicate_feature_names(
-    training_settings: TrainingJobConfig,
-) -> None:
-    duplicate_features = training_settings.patch(
-        {
-            "data": {
+            },
+            "Duplicate data target entry names are not allowed: ['y']",
+        ),
+        (
+            {
                 "features": [
                     ValueEntry(name="x", value=np.zeros((1, 1), dtype=np.float64)),
                     ValueEntry(name="x", value=np.ones((1, 1), dtype=np.float64)),
                 ]
-            }
-        }
-    )
+            },
+            "Duplicate data feature entry names are not allowed: ['x']",
+        ),
+    ],
+    ids=["targets", "features"],
+)
+def test_validate_runtime_dataset_contract_rejects_duplicate_entry_names(
+    training_settings: TrainingJobConfig, data_patch: dict[str, list[ValueEntry]], message: str
+) -> None:
+    duplicates = training_settings.patch({"data": data_patch})
 
-    contract = default_training_dataset_contract()
-    with pytest.raises(ValueError):
-        validate_runtime_dataset_contract(duplicate_features, contract)
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        validate_runtime_dataset_contract(duplicates, default_training_dataset_contract())
 
 
 def test_patch_runtime_workspace_returns_new_settings(
@@ -250,24 +244,22 @@ def test_patch_runtime_workspace_returns_new_settings(
     assert updated.training.trainer.callbacks[-1].name == "RetainedCheckpointCopy"
 
 
-def test_patch_dataloader_runtime_clamps_workers_for_zarr(
+@pytest.mark.parametrize(
+    ("dataset_format", "expected_num_workers", "expected_unchanged"),
+    [("zarr", 0, False), ("hdf5", 2, True)],
+    ids=["zarr-clamps-workers", "hdf5-untouched"],
+)
+def test_patch_dataloader_runtime_clamps_workers_only_for_zarr(
     training_settings: TrainingJobConfig,
+    dataset_format: str,
+    expected_num_workers: int,
+    expected_unchanged: bool,
 ) -> None:
-    updated = patch_dataloader_runtime(training_settings, dataset_format="zarr")
+    updated = patch_dataloader_runtime(training_settings, dataset_format=dataset_format)
 
-    assert updated is not training_settings
-    assert updated.data.num_workers == 0
-    assert updated.data.pin_memory is True
+    assert (updated is training_settings) is expected_unchanged
+    assert (updated.data.num_workers, updated.data.pin_memory) == (expected_num_workers, True)
     assert training_settings.data.num_workers == 2
-
-
-def test_patch_dataloader_runtime_leaves_non_zarr_untouched(
-    training_settings: TrainingJobConfig,
-) -> None:
-    updated = patch_dataloader_runtime(training_settings, dataset_format="hdf5")
-
-    assert updated is training_settings
-    assert updated.data.num_workers == 2
 
 
 def test_patch_training_tracking_returns_new_settings(
@@ -351,23 +343,21 @@ def test_extract_evaluation_arrays_with_canonical_prediction_key() -> None:
     np.testing.assert_allclose(y_true.ravel(), [1.1, 1.9, 3.2])
 
 
-def test_extract_evaluation_arrays_rejects_noncanonical_prediction_key() -> None:
-    contract = default_training_dataset_contract()
-    assert (
-        _extract_evaluation_arrays(
-            {
-                "predictions": {"y_hat": np.array([[1.0], [2.0]])},
-                "targets": {contract.target_name: np.array([[0.8], [2.2]])},
-            },
-            contract,
-        )
-        is None
-    )
-
-
-def test_extract_evaluation_arrays_returns_none_when_missing_keys() -> None:
-    contract = default_training_dataset_contract()
-    assert _extract_evaluation_arrays({"predictions": np.array([1.0, 2.0])}, contract) is None
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {
+            "predictions": {"y_hat": np.array([[1.0], [2.0]])},
+            "targets": {default_training_dataset_contract().target_name: np.array([[0.8], [2.2]])},
+        },
+        {"predictions": np.array([1.0, 2.0])},
+    ],
+    ids=["noncanonical-prediction-key", "missing-keys"],
+)
+def test_extract_evaluation_arrays_returns_none_without_canonical_keys(
+    payload: dict[str, object],
+) -> None:
+    assert _extract_evaluation_arrays(payload, default_training_dataset_contract()) is None
 
 
 def test_normalize_training_numpy_payload_maps_dlkit_output_once() -> None:
