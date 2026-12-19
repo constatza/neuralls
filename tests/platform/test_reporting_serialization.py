@@ -34,46 +34,39 @@ class _Node:
     labels: tuple[str, ...]
 
 
-@pytest.fixture
-def nested_payload() -> _Node:
-    """A dataclass tree with a Path leaf and a tuple of labels."""
-    return _Node(leaf=_Leaf(path=Path("figures/convergence.png"), count=3), labels=("a", "b"))
-
-
-@pytest.mark.parametrize("value", [None, True, False, 0, 3, 1.5, "text"])
-def test_json_primitives_pass_through_unchanged(value: object) -> None:
-    assert to_json_primitive(value) == value
-
-
-def test_paths_become_posix_strings() -> None:
-    assert to_json_primitive(Path("figures") / "convergence.png") == "figures/convergence.png"
-
-
-def test_str_enums_serialize_as_their_value() -> None:
-    assert to_json_primitive(ComparisonRhsSourceKind.RAW_LHS) == "raw_lhs"
-
-
-def test_int_enums_serialize_via_their_own_str() -> None:
-    """RowKind is an int enum with a custom __str__ — its name, never its int value."""
-    assert to_json_primitive(RowKind.CG_INTERNAL) == "cg_internal"
-
-
-def test_dict_keys_are_stringified_and_values_coerced() -> None:
-    assert to_json_primitive({1: Path("a.npy"), "b": RowKind.STANDARD}) == {
-        "1": "a.npy",
-        "b": "standard",
-    }
-
-
-def test_lists_and_tuples_both_become_lists() -> None:
-    assert to_json_primitive((Path("a"), [Path("b")])) == ["a", ["b"]]
-
-
-def test_dataclasses_are_recursively_flattened(nested_payload: _Node) -> None:
-    assert to_json_primitive(nested_payload) == {
-        "leaf": {"path": "figures/convergence.png", "count": 3},
-        "labels": ["a", "b"],
-    }
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        *((primitive, primitive) for primitive in (None, True, False, 0, 3, 1.5, "text")),
+        (Path("figures") / "convergence.png", "figures/convergence.png"),
+        (ComparisonRhsSourceKind.RAW_LHS, "raw_lhs"),
+        # RowKind is an int enum with a custom __str__: its name, never its int value.
+        (RowKind.CG_INTERNAL, "cg_internal"),
+        ({1: Path("a.npy"), "b": RowKind.STANDARD}, {"1": "a.npy", "b": "standard"}),
+        ((Path("a"), [Path("b")]), ["a", ["b"]]),
+        (
+            _Node(leaf=_Leaf(path=Path("figures/convergence.png"), count=3), labels=("a", "b")),
+            {"leaf": {"path": "figures/convergence.png", "count": 3}, "labels": ["a", "b"]},
+        ),
+    ],
+    ids=[
+        "none",
+        "true",
+        "false",
+        "zero",
+        "int",
+        "float",
+        "str",
+        "path-as-posix",
+        "str-enum-value",
+        "int-enum-own-str",
+        "dict-keys-stringified",
+        "lists-and-tuples",
+        "nested-dataclass",
+    ],
+)
+def test_a_value_is_coerced_to_its_json_primitive(value: object, expected: object) -> None:
+    assert to_json_primitive(value) == expected
 
 
 def test_unsupported_values_are_rejected() -> None:

@@ -69,19 +69,25 @@ def new_values_same_pattern(base_pattern: csr_array) -> csr_array:
     )
 
 
-def test_unsorted_indices_match_sorted_after_canonicalisation(
-    base_pattern: csr_array, unsorted_same_pattern: csr_array
+@pytest.mark.parametrize(
+    ("other", "matches"),
+    [
+        ("unsorted_same_pattern", True),
+        ("duplicated_same_pattern", True),
+        ("new_values_same_pattern", True),
+        ("explicit_zero_pattern", False),
+        ("other_shape_pattern", False),
+    ],
+    ids=["unsorted-indices", "duplicate-entries", "data-only", "explicit-zero", "other-shape"],
+)
+def test_patterns_match_after_canonicalisation_whatever_the_stored_values(
+    request: pytest.FixtureRequest, base_pattern: csr_array, other: str, matches: bool
 ) -> None:
-    assert csr_pattern_matches(
-        canonicalise_csr(base_pattern), canonicalise_csr(unsorted_same_pattern)
-    )
+    other_pattern: csr_array = request.getfixturevalue(other)
 
-
-def test_duplicate_entries_match_summed_pattern_after_canonicalisation(
-    base_pattern: csr_array, duplicated_same_pattern: csr_array
-) -> None:
-    assert csr_pattern_matches(
-        canonicalise_csr(base_pattern), canonicalise_csr(duplicated_same_pattern)
+    assert (
+        csr_pattern_matches(canonicalise_csr(base_pattern), canonicalise_csr(other_pattern))
+        is matches
     )
 
 
@@ -96,30 +102,6 @@ def test_canonicalisation_does_not_modify_the_input(unsorted_same_pattern: csr_a
     before = unsorted_same_pattern.indices.copy()
     canonicalise_csr(unsorted_same_pattern)
     assert np.array_equal(unsorted_same_pattern.indices, before)
-
-
-def test_stored_explicit_zero_makes_patterns_differ(
-    base_pattern: csr_array, explicit_zero_pattern: csr_array
-) -> None:
-    assert not csr_pattern_matches(
-        canonicalise_csr(base_pattern), canonicalise_csr(explicit_zero_pattern)
-    )
-
-
-def test_shape_difference_makes_patterns_differ(
-    base_pattern: csr_array, other_shape_pattern: csr_array
-) -> None:
-    assert not csr_pattern_matches(
-        canonicalise_csr(base_pattern), canonicalise_csr(other_shape_pattern)
-    )
-
-
-def test_data_only_difference_is_equal(
-    base_pattern: csr_array, new_values_same_pattern: csr_array
-) -> None:
-    assert csr_pattern_matches(
-        canonicalise_csr(base_pattern), canonicalise_csr(new_values_same_pattern)
-    )
 
 
 def test_pattern_check_never_densifies(

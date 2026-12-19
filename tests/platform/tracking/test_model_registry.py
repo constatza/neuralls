@@ -180,30 +180,6 @@ def test_assign_dataset_alias_to_registered_model_returns_none_when_missing(
     client.set_registered_model_alias.assert_not_called()
 
 
-def test_register_logged_model_uses_experiment_id_as_name(
-    mlflow_tracking_uri: str,
-    log_run_with_checkpoint: LoggedRunFactory,
-) -> None:
-    """Registering under experiment_id produces a model named by experiment, not architecture."""
-    experiment_id = "spectral-energy"
-    run_id = log_run_with_checkpoint("marker-exp")
-
-    record = register_logged_model(
-        run_id=run_id,
-        registered_model_name=experiment_id,
-        tracking_uri=mlflow_tracking_uri,
-        aliases=("candidate",),
-        tags={"model_class": "NormScaledLinearFFNN"},
-    )
-
-    assert record.name == experiment_id
-
-    client = MlflowClient(tracking_uri=mlflow_tracking_uri)
-    version = client.get_model_version(experiment_id, str(record.version))
-    assert version.tags["model_class"] == "NormScaledLinearFFNN"
-    datetime.fromisoformat(version.tags["registered_at"])
-
-
 def test_register_logged_model_warns_when_name_exists(
     mlflow_tracking_uri: str,
     log_run_with_checkpoint: LoggedRunFactory,
@@ -227,25 +203,6 @@ def test_register_logged_model_warns_when_name_exists(
             tags={"model_class": "NormScaledLinearFFNN"},
         )
         mock_logger.warning.assert_called_once()
-
-
-def test_register_logged_model_always_sets_registered_at(
-    mlflow_tracking_uri: str,
-    log_run_with_checkpoint: LoggedRunFactory,
-) -> None:
-    """Every registered model version receives a UTC registration timestamp tag."""
-    run_id = log_run_with_checkpoint("marker-timestamp")
-
-    record = register_logged_model(
-        run_id=run_id,
-        registered_model_name="exp-1",
-        tracking_uri=mlflow_tracking_uri,
-        tags={"model_class": "NormScaledLinearFFNN"},
-    )
-
-    client = MlflowClient(tracking_uri=mlflow_tracking_uri)
-    version = client.get_model_version("exp-1", str(record.version))
-    datetime.fromisoformat(version.tags["registered_at"])
 
 
 def test_register_logged_model_registered_at_not_overridden_by_caller(

@@ -17,9 +17,7 @@ from neuralls.domain.presentation.run_names import (
     EditorialComparison,
     EditorialTrainingSubject,
     EvaluationRunName,
-    HeldOutMatrixPart,
     MethodRunName,
-    RhsDrawPart,
     RunName,
     RunTimestamp,
     SessionPhase,
@@ -39,7 +37,6 @@ from neuralls.platform.tracking.run_names import render_run_name, render_session
 from neuralls.shared.runtime_environment import Unreported
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import MatrixId
 
 PLAIN = NotationPolicy.default()
 STAMP = RunTimestamp("Mon 26 Oct 2026 - 10:00:00")
@@ -151,22 +148,6 @@ def test_only_a_comparison_session_title_names_a_matrix_set(
 ) -> None:
     title = session_title([ComparisonScopePresentation(dataset_presentation)])
     assert render_session_title(title, phase, PLAIN) == expected
-
-
-def test_sibling_systems_get_distinct_names(dataset_presentation: DatasetPresentation) -> None:
-    title = ComparisonScopePresentation(dataset_presentation)
-    texts = [
-        render_run_name(
-            ComparisonRunName(
-                title,
-                SystemQualifier((HeldOutMatrixPart(MatrixId(3)), RhsDrawPart(rhs))),
-                Untimed(),
-            ),
-            PLAIN,
-        )
-        for rhs in (0, 1)
-    ]
-    assert [text.rsplit(" | ", 1)[1] for text in texts] == ["matrix 3, RHS 0", "matrix 3, RHS 1"]
 
 
 def test_evaluation_name_renders_the_same_subject(

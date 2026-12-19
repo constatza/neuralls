@@ -86,7 +86,17 @@ def incomplete_datasets(
                 "Other problem | CG Errors (k=20, N=100)",
             ),
         ),
+        (
+            ("a", "c", "d"),
+            {"a": "a", "c": "c", "d": "d"},
+            (
+                "Test problem | CG Errors (k=20, N=100) | Gaussian",
+                "Test problem | CG Errors (k=20, N=100) | Gaussian (μ=1, σ=1)",
+                "Other problem | CG Errors (k=20, N=100) | Gaussian",
+            ),
+        ),
     ],
+    ids=["nothing-varies", "recipe-varies", "dataset-varies", "both-vary"],
 )
 def test_history_legend_names_only_varying_group_context(
     history_inputs: tuple[tuple[SystemProvenance, ...], Mapping[DatasetId, DatasetPresentation]],
@@ -101,22 +111,6 @@ def test_history_legend_names_only_varying_group_context(
 
     assert result.group_for_system == expected_groups
     assert tuple(entry.text for entry in result.legend.entries.values()) == expected_text
-
-
-def test_history_legend_combines_dataset_and_recipe_only_when_both_vary(
-    history_inputs: tuple[tuple[SystemProvenance, ...], Mapping[DatasetId, DatasetPresentation]],
-    notation: NotationPolicy,
-) -> None:
-    systems, datasets = history_inputs
-
-    result = _history_legend(systems, ("a", "c", "d"), notation, datasets)
-
-    assert result.group_for_system == {"a": "a", "c": "c", "d": "d"}
-    assert tuple(entry.text for entry in result.legend.entries.values()) == (
-        "Test problem | CG Errors (k=20, N=100) | Gaussian",
-        "Test problem | CG Errors (k=20, N=100) | Gaussian (μ=1, σ=1)",
-        "Other problem | CG Errors (k=20, N=100) | Gaussian",
-    )
 
 
 def test_history_legend_rejects_missing_dataset(

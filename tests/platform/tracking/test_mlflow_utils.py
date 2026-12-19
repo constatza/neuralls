@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -168,69 +169,53 @@ def test_build_runtime_environment_rejects_relative_artifact_uri(
         build_runtime_environment(tmp_path / "unused", default_output_root=tmp_path)
 
 
-def test_runtime_paths_from_env_reads_tracking_values(tmp_path: Path) -> None:
-    tracking_db = tmp_path / "mlruns.db"
-    artifact_dir = tmp_path / "mlartifacts"
-    paths = runtime_paths_from_env(
-        {
-            "MLFLOW_TRACKING_URI": f"sqlite:///{tracking_db.as_posix()}",
-            "MLFLOW_ARTIFACT_URI": str(artifact_dir),
-        }
-    )
-
-    assert paths == MlflowPaths(
-        tracking_uri=f"sqlite:///{tracking_db.as_posix()}",
-        artifact_uri=str(artifact_dir),
-    )
-
-
-def test_resolve_runtime_tracking_config_reads_environment(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+def test_runtime_tracking_values_are_read_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    tracking_db = tmp_path / "runtime.db"
-    artifact_dir = tmp_path / "runtime-artifacts"
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tracking_db.as_posix()}")
-    monkeypatch.setenv("MLFLOW_ARTIFACT_URI", str(artifact_dir))
-
-    assert resolve_runtime_tracking_config() == (
-        f"sqlite:///{tracking_db.as_posix()}",
-        str(artifact_dir),
-    )
-
-
-def test_build_runtime_environment_prefers_existing_tracking_uri(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    tracking_db = tmp_path / "existing.db"
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tracking_db.as_posix()}")
-
-    runtime = build_runtime_environment(tmp_path / "unused", default_output_root=tmp_path)
-
-    assert runtime.tracking_uri == f"sqlite:///{tracking_db.as_posix()}"
-    assert runtime.artifact_uri is None
-    assert runtime.is_explicit is True
-
-
-def test_build_runtime_environment_preserves_existing_artifact_uri(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    tracking_db = tmp_path / "existing.db"
-    artifact_dir = tmp_path / "existing-artifacts"
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tracking_db.as_posix()}")
-    monkeypatch.setenv("MLFLOW_ARTIFACT_URI", str(artifact_dir))
-
-    runtime = build_runtime_environment(tmp_path / "unused", default_output_root=tmp_path)
-
-    assert runtime.env == {
-        "MLFLOW_TRACKING_URI": f"sqlite:///{tracking_db.as_posix()}",
-        "MLFLOW_ARTIFACT_URI": str(artifact_dir),
+    env = {
+        "MLFLOW_TRACKING_URI": f"sqlite:///{(tmp_path / 'runtime.db').as_posix()}",
+        "MLFLOW_ARTIFACT_URI": str(tmp_path / "runtime-artifacts"),
     }
-    assert runtime.tracking_uri == f"sqlite:///{tracking_db.as_posix()}"
-    assert runtime.artifact_uri == str(artifact_dir)
-    assert runtime.is_explicit is True
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+    assert runtime_paths_from_env(env) == MlflowPaths(
+        tracking_uri=env["MLFLOW_TRACKING_URI"], artifact_uri=env["MLFLOW_ARTIFACT_URI"]
+    )
+    assert resolve_runtime_tracking_config() == (
+        env["MLFLOW_TRACKING_URI"],
+        env["MLFLOW_ARTIFACT_URI"],
+    )
+
+
+def _tracking_only(root: Path) -> dict[str, str]:
+    return {"MLFLOW_TRACKING_URI": f"sqlite:///{(root / 'existing.db').as_posix()}"}
+
+
+def _tracking_and_artifacts(root: Path) -> dict[str, str]:
+    return {**_tracking_only(root), "MLFLOW_ARTIFACT_URI": str(root / "existing-artifacts")}
+
+
+@pytest.mark.parametrize(
+    "env_of", [_tracking_only, _tracking_and_artifacts], ids=["tracking-only", "both"]
+)
+def test_build_runtime_environment_keeps_existing_tracking_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    env_of: Callable[[Path], dict[str, str]],
+) -> None:
+    env = env_of(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+    runtime = build_runtime_environment(tmp_path / "unused", default_output_root=tmp_path)
+
+    assert (runtime.env, runtime.tracking_uri, runtime.artifact_uri, runtime.is_explicit) == (
+        env,
+        env["MLFLOW_TRACKING_URI"],
+        env.get("MLFLOW_ARTIFACT_URI"),
+        True,
+    )
 
 
 def test_build_runtime_environment_uses_shared_tracking_config(

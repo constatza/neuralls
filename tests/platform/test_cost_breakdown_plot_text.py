@@ -54,27 +54,24 @@ def test_a_full_cost_with_an_unavailable_stage_names_the_stages_and_states_no_nu
     assert cost_bar_label(row) == expected
 
 
+UNKNOWN_FULL_COST = {
+    "fit_status": "unavailable",
+    "full_s": None,
+    "full_status": "offline_unavailable",
+}
+
+
 @pytest.mark.parametrize(
-    ("fit_origin", "expected"),
+    ("row", "expected"),
     [
-        ("job", "102.5 s\nfit job"),
-        ("inline", "102.5 s\nfit in comparison, measured"),
-        ("none", "102.5 s"),
+        ({"fit_origin": "job"}, "102.5 s\nfit job"),
+        ({"fit_origin": "inline"}, "102.5 s\nfit in comparison, measured"),
+        ({"fit_origin": "none"}, "102.5 s"),
+        (UNKNOWN_FULL_COST, "full cost unknown: offline fit unavailable\nfit job"),
     ],
+    ids=["job-fit", "inline-fit", "no-fit", "unknown-full-cost-keeps-its-note-first"],
 )
 def test_the_text_above_a_bar_adds_the_fit_origin_to_the_full_cost(
-    fit_origin: str, expected: str
+    row: dict[str, object], expected: str
 ) -> None:
-    assert cost_bar_text({**COMPLETE_ROW, "fit_origin": fit_origin}) == expected
-
-
-def test_an_unknown_full_cost_keeps_its_note_before_the_fit_origin() -> None:
-    row = {
-        "generation_status": "known",
-        "fit_status": "unavailable",
-        "fit_origin": "job",
-        "full_s": None,
-        "full_status": "offline_unavailable",
-    }
-
-    assert cost_bar_text(row) == "full cost unknown: offline fit unavailable\nfit job"
+    assert cost_bar_text({**COMPLETE_ROW, **row}) == expected

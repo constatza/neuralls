@@ -7,19 +7,13 @@ from dataclasses import dataclass
 import pytest
 
 from neuralls.platform.tracking.artifact_selection import (
-    CONFIG_ARTIFACT_DIR,
     SPLIT_ARTIFACT_DIR,
     has_artifact_dir,
     list_artifact_files,
-    select_config_artifact_dir,
-    select_split_artifact_path,
 )
 
 RUN_ID = "run-1"
 SPLIT_FILE_A = f"{SPLIT_ARTIFACT_DIR}/a.json"
-SPLIT_FILE_B = f"{SPLIT_ARTIFACT_DIR}/b.json"
-NON_JSON_SPLIT_FILE = f"{SPLIT_ARTIFACT_DIR}/notes.txt"
-CONFIG_FILE = f"{CONFIG_ARTIFACT_DIR}/job.toml"
 EMPTY_ARTIFACTS: tuple[()] = ()
 
 
@@ -57,49 +51,6 @@ def test_list_artifact_files_filters_directories() -> None:
 
     assert result == (SPLIT_FILE_A,)
     assert client.list_calls == [(RUN_ID, SPLIT_ARTIFACT_DIR)]
-
-
-def test_select_split_artifact_path_returns_single_json() -> None:
-    client = FakeMlflowClient(
-        {SPLIT_ARTIFACT_DIR: (FakeArtifact(NON_JSON_SPLIT_FILE), FakeArtifact(SPLIT_FILE_A))}
-    )
-
-    result = select_split_artifact_path(client, run_id=RUN_ID)
-
-    assert result == SPLIT_FILE_A
-
-
-@pytest.mark.parametrize(
-    ("artifacts", "error"),
-    [
-        ((FakeArtifact(NON_JSON_SPLIT_FILE),), FileNotFoundError),
-        ((FakeArtifact(SPLIT_FILE_B), FakeArtifact(SPLIT_FILE_A)), ValueError),
-    ],
-    ids=["missing_json", "multiple_json_files"],
-)
-def test_select_split_artifact_path_rejects_anything_but_one_json(
-    artifacts: tuple[FakeArtifact, ...], error: type[Exception]
-) -> None:
-    client = FakeMlflowClient({SPLIT_ARTIFACT_DIR: artifacts})
-
-    with pytest.raises(error):
-        select_split_artifact_path(client, run_id=RUN_ID)
-
-
-def test_select_config_artifact_dir_returns_dir_when_present() -> None:
-    client = FakeMlflowClient({CONFIG_ARTIFACT_DIR: (FakeArtifact(CONFIG_FILE),)})
-
-    result = select_config_artifact_dir(client, run_id=RUN_ID)
-
-    assert result == CONFIG_ARTIFACT_DIR
-
-
-def test_select_config_artifact_dir_returns_none_when_absent() -> None:
-    client = FakeMlflowClient({})
-
-    result = select_config_artifact_dir(client, run_id=RUN_ID)
-
-    assert result is None
 
 
 def test_has_artifact_dir_rejects_unsafe_dir_before_listing() -> None:

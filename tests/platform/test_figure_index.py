@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -17,6 +17,7 @@ from neuralls.platform.reporting.figure_index import (
     ArtifactLocation,
     CardDescribesOtherFigureError,
     FigureCardMissingError,
+    FigureIndexEntry,
     FigureIndexEntryFieldsMissingError,
     IncompleteFigureRecordsError,
     IncompleteFigureRecordsReason,
@@ -133,15 +134,65 @@ def test_a_figure_without_a_card_is_rejected(
     assert error.value.figure == ArtifactLocation("root", f"{DIRECTORY}/orphan")
 
 
-def test_a_group_figure_without_its_table_is_rejected(
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
+type Cards = dict[ArtifactLocation, FigureCard]
+type Records = tuple[list[ArtifactLocation], Cards]
+type IndexEdit = Callable[[list[ArtifactLocation], Cards], Sequence[FigureIndexEntry]]
+
+
+def _drop_a_table(uploaded: list[ArtifactLocation], cards: Cards) -> Sequence[FigureIndexEntry]:
+    uploaded.remove(_table("child", "residual"))
+    return index_of(cards)
+
+
+def _drop_a_figure(uploaded: list[ArtifactLocation], cards: Cards) -> Sequence[FigureIndexEntry]:
+    for location in _figure("child", "residual"):
+        uploaded.remove(location)
+    return index_of(cards)
+
+
+def _index_a_ghost(uploaded: list[ArtifactLocation], cards: Cards) -> Sequence[FigureIndexEntry]:
+    ghost = replace(index_of(cards)[0], artifact_paths=(f"{DIRECTORY}/ghost.png",))
+    return [*index_of(cards), ghost]
+
+
+def _index_one_figure(uploaded: list[ArtifactLocation], cards: Cards) -> Sequence[FigureIndexEntry]:
+    return index_of(cards)[:1]
+
+
+def _index_other_cards(
+    uploaded: list[ArtifactLocation], cards: Cards
+) -> Sequence[FigureIndexEntry]:
+    return [replace(entry, card=f"{DIRECTORY}/other.toml") for entry in index_of(cards)]
+
+
+@pytest.mark.parametrize(
+    ("mutate", "reason"),
+    [
+        (_drop_a_table, IncompleteFigureRecordsReason.MISSING_TABLE),
+        (_drop_a_figure, IncompleteFigureRecordsReason.CARD_WITHOUT_FIGURE),
+        (_index_a_ghost, IncompleteFigureRecordsReason.INDEX_FIGURES_MISMATCH),
+        (_index_one_figure, IncompleteFigureRecordsReason.INDEX_FIGURES_MISMATCH),
+        (_index_other_cards, IncompleteFigureRecordsReason.INDEX_ENTRY_CARD_MISMATCH),
+    ],
+    ids=[
+        "group-figure-without-its-table",
+        "card-without-its-figure",
+        "index-entry-without-a-figure",
+        "figure-missing-from-the-index",
+        "index-entry-naming-a-different-card",
+    ],
+)
+def test_incomplete_figure_records_are_rejected_with_their_reason(
+    complete: Records,
+    mutate: IndexEdit,
+    reason: IncompleteFigureRecordsReason,
 ) -> None:
     uploaded, cards = complete
-    uploaded.remove(_table("child", "residual"))
+    entries = mutate(uploaded, cards)
 
     with pytest.raises(IncompleteFigureRecordsError) as error:
-        verify_figure_records(uploaded, cards, index_of(cards))
-    assert error.value.reason is IncompleteFigureRecordsReason.MISSING_TABLE
+        verify_figure_records(uploaded, cards, entries)
+    assert error.value.reason is reason
 
 
 def test_a_table_beside_a_history_figure_is_rejected(
@@ -181,53 +232,6 @@ def test_a_card_naming_another_file_is_rejected(
     )
 
 
-def test_a_card_without_its_figure_is_rejected(
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
-) -> None:
-    uploaded, cards = complete
-    for location in _figure("child", "residual"):
-        uploaded.remove(location)
-
-    with pytest.raises(IncompleteFigureRecordsError) as error:
-        verify_figure_records(uploaded, cards, index_of(cards))
-    assert error.value.reason is IncompleteFigureRecordsReason.CARD_WITHOUT_FIGURE
-
-
-def test_an_index_entry_without_a_figure_is_rejected(
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
-) -> None:
-    uploaded, cards = complete
-    ghost = replace(
-        index_of(cards)[0],
-        artifact_paths=(f"{DIRECTORY}/ghost.png",),
-    )
-
-    with pytest.raises(IncompleteFigureRecordsError) as error:
-        verify_figure_records(uploaded, cards, [*index_of(cards), ghost])
-    assert error.value.reason is IncompleteFigureRecordsReason.INDEX_FIGURES_MISMATCH
-
-
-def test_a_figure_missing_from_the_index_is_rejected(
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
-) -> None:
-    uploaded, cards = complete
-
-    with pytest.raises(IncompleteFigureRecordsError) as error:
-        verify_figure_records(uploaded, cards, index_of(cards)[:1])
-    assert error.value.reason is IncompleteFigureRecordsReason.INDEX_FIGURES_MISMATCH
-
-
-def test_an_index_entry_naming_a_different_card_is_rejected(
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
-) -> None:
-    uploaded, cards = complete
-    entries = [replace(entry, card=f"{DIRECTORY}/other.toml") for entry in index_of(cards)]
-
-    with pytest.raises(IncompleteFigureRecordsError) as error:
-        verify_figure_records(uploaded, cards, entries)
-    assert error.value.reason is IncompleteFigureRecordsReason.INDEX_ENTRY_CARD_MISMATCH
-
-
 def test_index_round_trips_through_toml_without_card_parameters(
     tmp_path: Path,
     complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
@@ -246,9 +250,6 @@ def test_index_round_trips_through_toml_without_card_parameters(
 
 
 def test_index_entry_missing_a_field_is_rejected() -> None:
-    with pytest.raises(InvalidFigureIndexError) as no_figures:
-        validate_figure_index({"splits": SPLITS})
-    assert no_figures.value.reason is InvalidFigureIndexReason.NO_FIGURES_ARRAY
     with pytest.raises(FigureIndexEntryFieldsMissingError) as no_card:
         validate_figure_index(
             {
@@ -268,7 +269,17 @@ def test_index_entry_missing_a_field_is_rejected() -> None:
     assert no_card.value.missing == ("card",)
 
 
-def test_an_index_that_cites_no_split_records_is_rejected() -> None:
+@pytest.mark.parametrize(
+    ("payload", "reason"),
+    [
+        ({"splits": SPLITS}, InvalidFigureIndexReason.NO_FIGURES_ARRAY),
+        ({"figures": []}, InvalidFigureIndexReason.NO_SPLIT_CITATION),
+    ],
+    ids=["no-figures-array", "no-split-citation"],
+)
+def test_an_index_without_its_figures_or_split_citation_is_rejected(
+    payload: dict[str, object], reason: InvalidFigureIndexReason
+) -> None:
     with pytest.raises(InvalidFigureIndexError) as error:
-        validate_figure_index({"figures": []})
-    assert error.value.reason is InvalidFigureIndexReason.NO_SPLIT_CITATION
+        validate_figure_index(payload)
+    assert error.value.reason is reason

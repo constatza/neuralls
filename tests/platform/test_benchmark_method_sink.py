@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
@@ -46,7 +46,6 @@ from neuralls.domain.solver.models.cost import (
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
 from neuralls.domain.solver.models.workload import (
     CompleteWorkloadSummary,
-    IncompleteWorkloadSummary,
 )
 from neuralls.domain.solver.reporting.aggregation import summarize_method_workload
 from neuralls.platform.config.models.coarsening import AggregationCoarseningConfig
@@ -200,18 +199,31 @@ def test_method_sink_records_aggregates_without_opening_a_run(
     assert list(writer.runs[RUN_ID].metrics) == EXPECTED_METRIC_KEYS
 
 
-def test_method_sink_logs_the_recorded_offline_seconds_of_each_stage(
+@pytest.mark.parametrize(
+    ("fit", "expected"),
+    [
+        (
+            Known(90.25, None, CostProvenance.HISTORICAL),
+            {"generation_s": 8.5, "fit_s": 90.25, "offline_s": 98.75},
+        ),
+        (Unavailable("no recorded training run"), {"generation_s": 8.5}),
+    ],
+    ids=["every-stage-known", "fit-unavailable"],
+)
+def test_method_sink_logs_the_recorded_offline_seconds_and_no_number_for_an_unavailable_stage(
     tmp_path: Path,
     method_sink: MLflowBenchmarkMethodSink,
     method_workload: CompletedMethodWorkload,
     method_summary: CompleteWorkloadSummary,
     writer: RecordingRunWriter,
+    fit: Known | Unavailable,
+    expected: dict[str, float],
 ) -> None:
     offline = OfflineStages(
         generation=TrainShareOfGeneration(
             Known(8.5, None, CostProvenance.HISTORICAL), TrainShare(1.0, FitFolds.TRAIN)
         ),
-        fit=Known(90.25, None, CostProvenance.HISTORICAL),
+        fit=fit,
     )
 
     method_sink.record_method(
@@ -223,33 +235,7 @@ def test_method_sink_logs_the_recorded_offline_seconds_of_each_stage(
         for key, value in writer.runs[RUN_ID].metrics.items()
         if key in {"generation_s", "fit_s", "offline_s"}
     }
-    assert offline_metrics == {"generation_s": 8.5, "fit_s": 90.25, "offline_s": 98.75}
-
-
-def test_method_sink_logs_no_number_for_an_unavailable_stage(
-    tmp_path: Path,
-    method_sink: MLflowBenchmarkMethodSink,
-    method_workload: CompletedMethodWorkload,
-    method_summary: CompleteWorkloadSummary,
-    writer: RecordingRunWriter,
-) -> None:
-    offline = OfflineStages(
-        generation=TrainShareOfGeneration(
-            Known(8.5, None, CostProvenance.HISTORICAL), TrainShare(1.0, FitFolds.TRAIN)
-        ),
-        fit=Unavailable("no recorded training run"),
-    )
-
-    method_sink.record_method(
-        replace(method_workload, offline_cost=offline), method_summary, root=tmp_path
-    )
-
-    offline_metrics = {
-        key: value
-        for key, value in writer.runs[RUN_ID].metrics.items()
-        if key in {"generation_s", "fit_s", "offline_s"}
-    }
-    assert offline_metrics == {"generation_s": 8.5}
+    assert offline_metrics == expected
 
 
 def test_method_sink_logs_total_iterations_of_every_attempt(
@@ -309,49 +295,31 @@ def test_realized_facts_are_a_per_system_table_not_a_run_wide_scalar(
     assert stored.method.systems == systems
 
 
-def test_method_sink_marks_recoverable_setup_failures_from_canonical_events(
-    method_sink: MLflowBenchmarkMethodSink,
-    method_workload: CompletedMethodWorkload,
-    writer: RecordingRunWriter,
-) -> None:
-    failed_setup = replace(method_workload.setup_events[0], outcome=SetupFailed("setup broke"))
-    failed_workload = replace(
-        method_workload,
-        setup_events=(failed_setup,),
-        solve_attempts=(),
-    )
-    summary = summarize_method_workload(
-        failed_workload.method,
-        failed_workload.planned,
-        failed_workload.setup_events,
-        failed_workload.solve_attempts,
-        failed_workload.workload_peak_memory,
-    )
-    assert isinstance(summary, IncompleteWorkloadSummary)
-    method_sink._log_method_metadata(failed_workload, summary)
-    run = writer.runs[RUN_ID]
-
-    assert (run.metrics["n_setup_failed"], run.metrics["n_solve_failed"]) == (1.0, 0.0)
-    assert run.tags == {"workload_outcome": "completed_with_failures"}
-    assert run.params == {
-        "method_id": str(failed_workload.method),
-        "method_config_digest": failed_workload.config_digest,
-    }
+def _fail_the_setup(workload: CompletedMethodWorkload) -> CompletedMethodWorkload:
+    failed_setup = replace(workload.setup_events[0], outcome=SetupFailed("setup broke"))
+    return replace(workload, setup_events=(failed_setup,), solve_attempts=())
 
 
-def test_method_sink_counts_recoverable_solve_failures_from_canonical_events(
-    method_sink: MLflowBenchmarkMethodSink,
-    method_workload: CompletedMethodWorkload,
-    writer: RecordingRunWriter,
-) -> None:
+def _fail_the_first_solve(workload: CompletedMethodWorkload) -> CompletedMethodWorkload:
     failed_attempt = replace(
-        method_workload.solve_attempts[0],
-        outcome=SolveFailed(iterations=2, reason="solver broke"),
+        workload.solve_attempts[0], outcome=SolveFailed(iterations=2, reason="solver broke")
     )
-    failed_workload = replace(
-        method_workload,
-        solve_attempts=(failed_attempt, *method_workload.solve_attempts[1:]),
-    )
+    return replace(workload, solve_attempts=(failed_attempt, *workload.solve_attempts[1:]))
+
+
+@pytest.mark.parametrize(
+    ("fail", "failed_counts"),
+    [(_fail_the_setup, (1.0, 0.0)), (_fail_the_first_solve, (0.0, 1.0))],
+    ids=["setup-failure", "solve-failure"],
+)
+def test_method_sink_counts_recoverable_failures_from_canonical_events(
+    method_sink: MLflowBenchmarkMethodSink,
+    method_workload: CompletedMethodWorkload,
+    writer: RecordingRunWriter,
+    fail: Callable[[CompletedMethodWorkload], CompletedMethodWorkload],
+    failed_counts: tuple[float, float],
+) -> None:
+    failed_workload = fail(method_workload)
     summary = summarize_method_workload(
         failed_workload.method,
         failed_workload.planned,
@@ -362,7 +330,7 @@ def test_method_sink_counts_recoverable_solve_failures_from_canonical_events(
     method_sink._log_method_metadata(failed_workload, summary)
     run = writer.runs[RUN_ID]
 
-    assert (run.metrics["n_setup_failed"], run.metrics["n_solve_failed"]) == (0.0, 1.0)
+    assert (run.metrics["n_setup_failed"], run.metrics["n_solve_failed"]) == failed_counts
     assert run.tags == {"workload_outcome": "completed_with_failures"}
     assert run.params == {
         "method_id": str(failed_workload.method),

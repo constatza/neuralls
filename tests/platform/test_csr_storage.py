@@ -144,14 +144,18 @@ def test_build_csr_rejects_corrupt_indptr(distinct_patterns: tuple[csr_array, ..
         build_csr(corrupt, parts.indices, parts.data, parts.shape)
 
 
-def test_choose_layout_broadcast_when_patterns_match(shared_pattern: tuple[csr_array, ...]) -> None:
-    assert choose_layout(shared_pattern) is LayoutType.SHARED_PATTERN
-
-
-def test_choose_layout_per_sample_when_patterns_differ(
-    distinct_patterns: tuple[csr_array, ...],
+@pytest.mark.parametrize(
+    ("matrices", "layout"),
+    [
+        ("shared_pattern", LayoutType.SHARED_PATTERN),
+        ("distinct_patterns", LayoutType.MANY_MATRICES),
+    ],
+    ids=["patterns-match", "patterns-differ"],
+)
+def test_choose_layout_broadcasts_only_a_shared_pattern(
+    request: pytest.FixtureRequest, matrices: str, layout: LayoutType
 ) -> None:
-    assert choose_layout(distinct_patterns) is LayoutType.MANY_MATRICES
+    assert choose_layout(request.getfixturevalue(matrices)) is layout
 
 
 def test_per_sample_round_trip_reads_each_matrix(

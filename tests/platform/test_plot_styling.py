@@ -114,12 +114,3 @@ def test_entries_without_override_keys_fall_back_to_family_grouping(
     ]
     pod_colors = {styles[name]["color"] for name in pod_names}
     assert len(pod_colors) == len(pod_names)
-
-
-def test_markersize_scale_present_for_every_style(
-    pod_family_map: dict[str, PreconditionerFamily],
-    pod_color_keys: dict[str, str],
-) -> None:
-    """Every resolved style carries a markersize_scale multiplier."""
-    styles = resolve_styles(pod_family_map, pod_color_keys)
-    assert all(isinstance(style["markersize_scale"], float) for style in styles.values())

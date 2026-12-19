@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import h5py
 import numpy as np
@@ -50,36 +50,51 @@ def _assert_member(group: h5py.Group, name: str, expected: np.ndarray) -> None:
 # --- Step 3: writer -------------------------------------------------------
 
 
-def test_writer_per_sample_members_match_pack(
-    hdf5_location: SparseLocation, per_sample_matrices: list[csr_array]
+def _per_sample_members(matrices: Sequence[csr_array]) -> dict[str, np.ndarray]:
+    packed = pack_per_sample(matrices)
+    return {
+        INDPTR_ARRAY: packed.indptr,
+        INDICES_ARRAY: packed.indices,
+        DATA_ARRAY: packed.data,
+        SAMPLE_OFFSETS_ARRAY: packed.sample_offsets,
+        SHAPE_ARRAY: packed.shape,
+    }
+
+
+def _shared_pattern_members(matrices: Sequence[csr_array]) -> dict[str, np.ndarray]:
+    packed = pack_shared_pattern(matrices)
+    return {
+        INDPTR_ARRAY: packed.indptr,
+        INDICES_ARRAY: packed.indices,
+        DATA_ARRAY: packed.data,
+        SHAPE_ARRAY: packed.shape,
+    }
+
+
+@pytest.mark.parametrize(
+    ("matrices", "members"),
+    [
+        ("per_sample_matrices", _per_sample_members),
+        ("shared_pattern_matrices", _shared_pattern_members),
+    ],
+    ids=["per-sample", "shared-pattern"],
+)
+def test_writer_stores_exactly_the_members_of_its_layouts_pack(
+    request: pytest.FixtureRequest,
+    hdf5_location: SparseLocation,
+    matrices: str,
+    members: Callable[[Sequence[csr_array]], dict[str, np.ndarray]],
 ) -> None:
-    Hdf5SparseWriter().write(hdf5_location, _components(per_sample_matrices))
-    expected = pack_per_sample(per_sample_matrices)
+    samples: list[csr_array] = request.getfixturevalue(matrices)
+    Hdf5SparseWriter().write(hdf5_location, _components(samples))
+    expected = members(samples)
 
     with h5py.File(hdf5_location.path, "r") as file:
         group = file[HDF5_GROUP_KEY]
         assert isinstance(group, h5py.Group)
-        _assert_member(group, INDPTR_ARRAY, expected.indptr)
-        _assert_member(group, INDICES_ARRAY, expected.indices)
-        _assert_member(group, DATA_ARRAY, expected.data)
-        _assert_member(group, SAMPLE_OFFSETS_ARRAY, expected.sample_offsets)
-        _assert_member(group, SHAPE_ARRAY, expected.shape)
-
-
-def test_writer_shared_pattern_members_match_pack(
-    hdf5_location: SparseLocation, shared_pattern_matrices: list[csr_array]
-) -> None:
-    Hdf5SparseWriter().write(hdf5_location, _components(shared_pattern_matrices))
-    expected = pack_shared_pattern(shared_pattern_matrices)
-
-    with h5py.File(hdf5_location.path, "r") as file:
-        group = file[HDF5_GROUP_KEY]
-        assert isinstance(group, h5py.Group)
-        _assert_member(group, INDPTR_ARRAY, expected.indptr)
-        _assert_member(group, INDICES_ARRAY, expected.indices)
-        _assert_member(group, DATA_ARRAY, expected.data)
-        _assert_member(group, SHAPE_ARRAY, expected.shape)
-        assert SAMPLE_OFFSETS_ARRAY not in group
+        assert set(group) == set(expected)
+        for name, array in expected.items():
+            _assert_member(group, name, array)
 
 
 def test_writer_returns_summary_with_layout(

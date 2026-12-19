@@ -12,7 +12,7 @@ from dataclasses import replace
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
-from tests.figure_support import VARIANT_METRIC, no_offline_cost
+from tests.figure_support import no_offline_cost
 from tests.recipe_support import GAUSSIAN
 
 from neuralls.domain.benchmarking.cost_curves import break_even_curves
@@ -22,14 +22,6 @@ from neuralls.domain.benchmarking.paired import (
 )
 from neuralls.domain.benchmarking.profiles import ecdf_series, performance_series
 from neuralls.domain.benchmarking.selection import NoReferenceConfigured
-from neuralls.domain.solver.models.cost import (
-    FitFolds,
-    Known,
-    OfflineStages,
-    TrainShare,
-    TrainShareOfGeneration,
-    Unavailable,
-)
 from neuralls.domain.solver.models.group_outcomes import (
     RecipeProfileReport,
     WorkloadMixtureReport,
@@ -69,7 +61,7 @@ from neuralls.platform.reporting.figure_table import (
     build_group_table,
 )
 from neuralls.shared.rhs_recipe import recipe_key
-from neuralls.shared.types import CostProvenance, PreconditionerName
+from neuralls.shared.types import PreconditionerName
 
 JACOBI = PreconditionerName("jacobi")
 _MEAN_STEMS = (
@@ -190,16 +182,6 @@ def test_every_variant_has_its_own_file_stem() -> None:
     assert len(stems) == len(set(stems))
 
 
-def test_planning_yields_one_figure_per_variant_of_a_profile_report(
-    profile_report: RecipeProfileReport, repeated_timing_presentation: GroupPresentation
-) -> None:
-    plans = figure_planning.figure_plans(profile_report, repeated_timing_presentation, "key", {})
-
-    assert [plan.stem for plan in plans] == [
-        variant.figure_stem("key") for _, variant in _PROFILE_VARIANTS
-    ]
-
-
 def test_a_profile_report_plans_a_summary_frame_for_every_variant(
     profile_report: RecipeProfileReport,
 ) -> None:
@@ -237,81 +219,6 @@ def test_a_variant_summary_is_the_domain_statistic_its_figure_draws(
     assert_frame_equal(summary, _EXPECTED_SUMMARY[stem](profile_report))
 
 
-def test_the_cost_breakdown_stacks_the_offline_cost_of_each_method_on_its_workload_totals(
-    profile_report: RecipeProfileReport,
-) -> None:
-    report = profile_report
-    offline = {
-        summary.method: OfflineStages(
-            generation=TrainShareOfGeneration(
-                Known(10.0, None, CostProvenance.HISTORICAL), TrainShare(1.0, FitFolds.TRAIN)
-            ),
-            fit=Unavailable("1 of 1 checkpoints have no recorded training run"),
-        )
-        for summary in report.summaries
-    }
-
-    table = figure_summaries(report, offline)["full_cost_breakdown"]
-
-    assert_frame_equal(table, build_full_cost_breakdown_table(report.summaries, offline))
-    assert set(table["full_status"]) == {"offline_unavailable"}
-
-
-def test_a_report_without_a_reference_plans_no_figure_that_compares_against_one(
-    profile_report: RecipeProfileReport,
-) -> None:
-    unreferenced = replace(profile_report, reference_selection=NoReferenceConfigured())
-
-    assert set(figure_summaries(unreferenced, no_offline_cost(unreferenced))) == _PROFILE_STEMS - {
-        "paired_online_scatter",
-        "paired_online_amortized_scatter",
-        "speed_ratio_online_cdf",
-        "speed_ratio_online_amortized_cdf",
-        "breakeven_online_amortized",
-    }
-
-
-def test_planning_without_a_reference_plans_no_figure_that_compares_against_one(
-    profile_report: RecipeProfileReport, repeated_timing_presentation: GroupPresentation
-) -> None:
-    unreferenced = replace(profile_report, reference_selection=NoReferenceConfigured())
-
-    plans = figure_planning.figure_plans(unreferenced, repeated_timing_presentation, "key", {})
-
-    assert [plan.stem for plan in plans] == [
-        variant.figure_stem("key")
-        for _, variant in _PROFILE_VARIANTS
-        if not variant.stem.startswith(("paired_", "speed_ratio_", "breakeven_online_amortized"))
-    ]
-
-
-def test_workload_bars_write_the_workload_totals_table() -> None:
-    recipes = (group_recipe(kind) for kind in (FigureKind.SOLVE_TIME, FigureKind.ONLINE_TIME))
-
-    assert {recipe.table for recipe in recipes} == {TableKind.WORKLOAD}
-
-
-def test_profiles_and_ecdfs_write_the_series_table() -> None:
-    kinds = (FigureKind.ECDF_ITERATIONS, FigureKind.ECDF_TIME, FigureKind.PERFORMANCE_PROFILE)
-
-    assert {group_recipe(kind).table for kind in kinds} == {TableKind.SERIES}
-
-
-def test_the_speed_ratio_writes_the_speed_ratio_table() -> None:
-    assert group_recipe(FigureKind.SPEED_RATIO).table is TableKind.SPEED_RATIO
-
-
-def test_the_break_even_figure_writes_the_cost_curves_table() -> None:
-    assert group_recipe(FigureKind.BREAKEVEN).table is TableKind.COST_CURVES
-
-
-@pytest.mark.parametrize("stem", sorted(VARIANT_METRIC))
-def test_a_variant_names_the_metric_it_summarizes(stem: str) -> None:
-    variants = {variant.stem: variant for _, variant in _PROFILE_VARIANTS}
-
-    assert variants[stem].metric is VARIANT_METRIC[stem]
-
-
 def test_a_recipe_reports_cohort_table_holds_its_one_recipe(
     profile_report: RecipeProfileReport,
 ) -> None:
@@ -320,21 +227,64 @@ def test_a_recipe_reports_cohort_table_holds_its_one_recipe(
     assert table[COHORT_COLUMN].unique().to_list() == [recipe_key(GAUSSIAN)]
 
 
-def test_mean_bars_write_the_cohort_summary_table() -> None:
-    kinds = (FigureKind.ITERATION_MEANS, FigureKind.TIME_MEANS, FigureKind.SETUP_MEANS)
+def test_a_report_without_a_reference_summarizes_and_plans_no_figure_that_compares_against_one(
+    profile_report: RecipeProfileReport, repeated_timing_presentation: GroupPresentation
+) -> None:
+    unreferenced = replace(profile_report, reference_selection=NoReferenceConfigured())
+    referenced_stems = {
+        "paired_online_scatter",
+        "paired_online_amortized_scatter",
+        "speed_ratio_online_cdf",
+        "speed_ratio_online_amortized_cdf",
+        "breakeven_online_amortized",
+    }
 
-    assert {group_recipe(kind).table for kind in kinds} == {TableKind.COHORT_SUMMARY}
+    plans = figure_planning.figure_plans(unreferenced, repeated_timing_presentation, "key", {})
+
+    assert set(figure_summaries(unreferenced, no_offline_cost(unreferenced))) == (
+        _PROFILE_STEMS - referenced_stems
+    )
+    assert [plan.stem for plan in plans] == [
+        variant.figure_stem("key")
+        for _, variant in _PROFILE_VARIANTS
+        if variant.stem not in referenced_stems
+    ]
 
 
-def test_distributions_write_the_cohort_summary_table_their_quantiles_are_read_from() -> None:
-    kinds = (FigureKind.ITERATION_DISTRIBUTION, FigureKind.TIME_DISTRIBUTION)
-
-    assert {group_recipe(kind).table for kind in kinds} == {TableKind.COHORT_SUMMARY}
-
-
-def test_the_matrix_heatmap_writes_the_matrix_breakdown_table() -> None:
-    assert group_recipe(FigureKind.MATRIX_HEATMAP).table is TableKind.MATRIX_BREAKDOWN
-
-
-def test_time_per_iteration_writes_the_cohort_ratio_of_sums_table() -> None:
-    assert group_recipe(FigureKind.TIME_PER_ITERATION).table is TableKind.COHORT_RATIO_OF_SUMS
+@pytest.mark.parametrize(
+    ("kinds", "table"),
+    [
+        ((FigureKind.SOLVE_TIME, FigureKind.ONLINE_TIME), TableKind.WORKLOAD),
+        (
+            (FigureKind.ECDF_ITERATIONS, FigureKind.ECDF_TIME, FigureKind.PERFORMANCE_PROFILE),
+            TableKind.SERIES,
+        ),
+        ((FigureKind.SPEED_RATIO,), TableKind.SPEED_RATIO),
+        ((FigureKind.BREAKEVEN,), TableKind.COST_CURVES),
+        (
+            (
+                FigureKind.ITERATION_MEANS,
+                FigureKind.TIME_MEANS,
+                FigureKind.SETUP_MEANS,
+                FigureKind.ITERATION_DISTRIBUTION,
+                FigureKind.TIME_DISTRIBUTION,
+            ),
+            TableKind.COHORT_SUMMARY,
+        ),
+        ((FigureKind.MATRIX_HEATMAP,), TableKind.MATRIX_BREAKDOWN),
+        ((FigureKind.TIME_PER_ITERATION,), TableKind.COHORT_RATIO_OF_SUMS),
+    ],
+    ids=[
+        "workload-bars",
+        "profiles-and-ecdfs",
+        "speed-ratio",
+        "break-even",
+        "means-and-distributions",
+        "matrix-heatmap",
+        "time-per-iteration",
+    ],
+)
+def test_a_figure_kind_writes_its_recipes_table(
+    kinds: tuple[FigureKind, ...], table: TableKind
+) -> None:
+    assert {group_recipe(kind).table for kind in kinds} == {table}

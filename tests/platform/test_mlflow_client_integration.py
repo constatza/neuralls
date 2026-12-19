@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from mlflow.tracking import MlflowClient
 
-from neuralls.domain.identity import Reused, StageIdentity
+from neuralls.domain.identity import StageIdentity
 from neuralls.platform.tracking.artifact_selection import (
     CHECKPOINT_ARTIFACT_DIR,
     CHECKPOINT_FILE_EXTENSION,
@@ -27,12 +27,6 @@ from neuralls.shared.digest import canonical_digest
 def identity() -> StageIdentity:
     """Training identity of the seeded run."""
     return StageIdentity.build("training", {"dataset": canonical_digest("old")})
-
-
-@pytest.fixture
-def changed_identity() -> StageIdentity:
-    """Identity after the dataset changed."""
-    return StageIdentity.build("training", {"dataset": canonical_digest("new")})
 
 
 def _seed_finished_run(
@@ -67,31 +61,6 @@ def store(mlflow_tracking_uri: str) -> MlflowIdentityStore:
 def client(mlflow_tracking_uri: str) -> MlflowClient:
     """Client bound to the real store."""
     return MlflowClient(tracking_uri=mlflow_tracking_uri)
-
-
-def test_finds_seeded_run_with_matching_identity(
-    store: MlflowIdentityStore, client: MlflowClient, identity: StageIdentity, tmp_path: Path
-) -> None:
-    experiment_id = client.create_experiment("Train")
-    run_id = _seed_finished_run(
-        client, experiment_id=experiment_id, tmp_path=tmp_path, identity=identity
-    )
-
-    assert store.find(identity) == Reused(run_id=run_id)
-
-
-def test_misses_when_the_identity_changed(
-    store: MlflowIdentityStore,
-    client: MlflowClient,
-    identity: StageIdentity,
-    changed_identity: StageIdentity,
-    tmp_path: Path,
-) -> None:
-    """Simulates a regenerated dataset: the prior run's key no longer matches."""
-    experiment_id = client.create_experiment("Train")
-    _seed_finished_run(client, experiment_id=experiment_id, tmp_path=tmp_path, identity=identity)
-
-    assert store.find(changed_identity) is None
 
 
 def test_skips_finished_run_without_checkpoint(

@@ -110,21 +110,6 @@ def test_npz_with_dense_array_raises(tmp_path: Path, dense_reference: np.ndarray
         read_matrix(path)
 
 
-def test_symmetric_mtx_written_by_mmwrite_expands_to_full(
-    tmp_path: Path, symmetric_reference: np.ndarray
-) -> None:
-    path = tmp_path / "symmetric_auto.mtx"
-    mmwrite(path, csr_array(symmetric_reference))
-    assert path.read_text(encoding="utf-8").splitlines()[0] == (
-        "%%MatrixMarket matrix coordinate real symmetric"
-    )
-
-    loaded = read_matrix(path)
-
-    assert isinstance(loaded, csr_array)
-    np.testing.assert_allclose(loaded.toarray(), symmetric_reference)
-
-
 def test_symmetric_single_triangle_mtx_expands_to_full(
     tmp_path: Path, symmetric_reference: np.ndarray
 ) -> None:
@@ -137,25 +122,16 @@ def test_symmetric_single_triangle_mtx_expands_to_full(
     np.testing.assert_allclose(loaded.toarray(), symmetric_reference)
 
 
-def test_lazy_npy_returns_a_memory_mapped_array(
-    tmp_path: Path, dense_reference: np.ndarray
+@pytest.mark.parametrize("lazy", [True, False], ids=["lazy", "eager"])
+def test_only_a_lazy_npy_read_is_memory_mapped(
+    tmp_path: Path, dense_reference: np.ndarray, lazy: bool
 ) -> None:
     path = tmp_path / "matrix.npy"
     np.save(path, dense_reference)
 
-    loaded = read_matrix(path, lazy=True)
+    loaded = read_matrix(path, lazy=lazy)
 
-    assert isinstance(loaded, np.memmap)
-    np.testing.assert_allclose(to_dense(loaded), dense_reference)
-
-
-def test_eager_npy_is_not_memory_mapped(tmp_path: Path, dense_reference: np.ndarray) -> None:
-    path = tmp_path / "matrix.npy"
-    np.save(path, dense_reference)
-
-    loaded = read_matrix(path, lazy=False)
-
-    assert not isinstance(loaded, np.memmap)
+    assert isinstance(loaded, np.memmap) is lazy
     np.testing.assert_allclose(to_dense(loaded), dense_reference)
 
 

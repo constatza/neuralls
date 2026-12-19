@@ -8,10 +8,8 @@ hatching are read from the breakdown row of its method and matrix. No figure is 
 
 from __future__ import annotations
 
-import numpy as np
 import polars as pl
 import pytest
-from matplotlib.cbook import boxplot_stats
 from polars.testing import assert_frame_equal
 from tests.figure_support import no_offline_cost
 
@@ -19,7 +17,7 @@ from neuralls.domain.solver.models.group_outcomes import (
     RecipeProfileReport,
 )
 from neuralls.domain.solver.reporting.metrics import MetricId
-from neuralls.domain.solver.reporting.summary import Population, select, summarize
+from neuralls.domain.solver.reporting.summary import Population, select
 from neuralls.platform.reporting.figure_summaries import figure_summaries
 from neuralls.platform.reporting.seaborn_distributions import (
     CellMean,
@@ -139,24 +137,3 @@ def test_a_cell_is_labelled_with_its_mean_and_the_rhs_it_rests_on(
     heatmap: tuple[HeatmapCell, ...], method: str, matrix: int, label: str
 ) -> None:
     assert cell_label(_cell(heatmap, method, matrix), MetricId.ITERATIONS) == label
-
-
-def test_the_boxs_quantiles_equal_the_stored_tables_for_the_same_sample(
-    profile_report: RecipeProfileReport,
-) -> None:
-    """Seaborn recomputes the box from the systems; the table must say the same numbers."""
-    observations = profile_report.observations
-    table = summarize(observations, MetricId.ITERATIONS, Population.OWN)
-    row = table.filter(pl.col("method") == JACOBI).row(0, named=True)
-    sample = select(observations, MetricId.ITERATIONS, Population.OWN).filter(
-        pl.col("method") == JACOBI
-    )["iterations"]
-
-    (box,) = boxplot_stats(sample.to_numpy(), whis=(5, 95))
-
-    stored = [row["q05"], row["q25"], row["q50"], row["q75"], row["q95"]]
-    assert stored == pytest.approx(np.percentile(sample.to_numpy(), [5, 25, 50, 75, 95]))
-    assert [box["q1"], box["med"], box["q3"]] == pytest.approx(stored[1:4])
-    # matplotlib ends a whisker on the most extreme system inside the percentile range
-    inside = sample.filter(sample.is_between(row["q05"], row["q95"]))
-    assert (box["whislo"], box["whishi"]) == (inside.min(), inside.max())

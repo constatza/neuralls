@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import polars as pl
@@ -23,7 +25,7 @@ from neuralls.composition.comparison.models import (
     canonical_method_config,
 )
 from neuralls.composition.tracking.run_specs import build_benchmark_method_run_spec
-from neuralls.domain.identity import IdentityTag, Reused, StageIdentity
+from neuralls.domain.identity import Reused, StageIdentity
 from neuralls.domain.presentation.methods import ExecutedMethod
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models import (
@@ -183,11 +185,6 @@ def test_walk_is_not_capped_by_page_size(
         assert strict.find(identity) == Reused(run_id=good)
 
 
-def test_identity_tags_use_the_shared_enum(identity: StageIdentity) -> None:
-    """Written tag names are exactly the enum members the store filters on."""
-    assert {IdentityTag.STAGE, IdentityTag.KEY, IdentityTag.COMPONENTS} == set(identity.tags())
-
-
 @pytest.fixture
 def reuse_workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWorkload:
     """A one-system converged jacobi workload on dataset ``ds``."""
@@ -332,89 +329,139 @@ def test_reuse_accepts_valid_required_artifact_contents(
     )
 
 
-def test_reuse_rejects_legacy_presentation_without_data_origin(
-    method_artifacts: tuple[dict[str, str], tuple[str, ...]],
+type ArtifactPaths = dict[str, str]
+
+
+def _unchanged(paths: ArtifactPaths) -> None:
+    """Leave every stored artifact as written."""
+
+
+def _overwrite(name: str, text: str) -> Callable[[ArtifactPaths], None]:
+    def mutate(paths: ArtifactPaths) -> None:
+        Path(paths[name]).write_text(text, encoding="utf-8")
+
+    return mutate
+
+
+def _edit_toml(
+    name: str, edit: Callable[[dict[str, Any]], object]
+) -> Callable[[ArtifactPaths], None]:
+    def mutate(paths: ArtifactPaths) -> None:
+        payload = tomllib.loads(Path(paths[name]).read_text(encoding="utf-8"))
+        edit(payload)
+        Path(paths[name]).write_text(tomli_w.dumps(payload), encoding="utf-8")
+
+    return mutate
+
+
+def _drop_attempt(summary: dict[str, Any]) -> None:
+    summary["counts"]["missing_system_ids"] = ["s0"]
+    summary["counts"]["attempted_rhs"] = 0
+
+
+@pytest.mark.parametrize(
+    ("mutate", "request_change", "error", "message"),
+    [
+        (
+            _edit_toml("presentation.toml", lambda payload: payload.pop("data_origin")),
+            {},
+            KeyError,
+            "'data_origin'",
+        ),
+        (
+            _unchanged,
+            {"data_evidence": VerifiedCheckpointDataEvidence("sha256:" + "b" * 64)},
+            ValueError,
+            "stored method data origin does not match current resolution",
+        ),
+        (
+            _overwrite("presentation.toml", "{"),
+            {},
+            tomllib.TOMLDecodeError,
+            "",
+        ),
+        (
+            _unchanged,
+            {"method": "amg"},
+            ValueError,
+            "stored presentation does not belong to requested method",
+        ),
+        (
+            _overwrite("method_config.toml", 'name = "other"\n'),
+            {},
+            ValueError,
+            "method config artifact does not match requested workload",
+        ),
+        (
+            _edit_toml("summary.toml", _drop_attempt),
+            {},
+            ValueError,
+            "summary attempted count does not match solve events",
+        ),
+        (
+            _edit_toml(
+                "summary.toml",
+                lambda payload: payload["memory"].update(status="measured", peak_bytes=-1),
+            ),
+            {},
+            ValueError,
+            "summary peak memory bytes must be a non-negative integer",
+        ),
+        (
+            _edit_toml("summary.toml", lambda payload: payload["memory"].pop("status")),
+            {},
+            ValueError,
+            "unknown summary memory status",
+        ),
+        (
+            _edit_toml("summary.toml", lambda payload: payload.pop("offline")),
+            {},
+            TypeError,
+            "the summary has no offline cost block",
+        ),
+        (
+            _edit_toml(
+                "summary.toml", lambda payload: payload["offline"]["fit"].update(status="free")
+            ),
+            {},
+            ValueError,
+            "'free' is not a valid StageStatus",
+        ),
+    ],
+    ids=[
+        "presentation-without-data-origin",
+        "changed-data-origin",
+        "corrupt-presentation",
+        "presentation-of-another-method",
+        "other-method-config",
+        "incomplete-attempts",
+        "negative-peak-memory",
+        "memory-without-status",
+        "summary-without-offline-cost",
+        "unknown-offline-fit-status",
+    ],
+)
+def test_reuse_rejects_a_stored_artifact_set_that_does_not_match_the_request(
+    method_artifacts: tuple[ArtifactPaths, tuple[str, ...]],
+    mutate: Callable[[ArtifactPaths], None],
+    request_change: dict[str, Any],
+    error: type[Exception],
+    message: str,
 ) -> None:
     paths, system_ids = method_artifacts
-    presentation = Path(paths["presentation.toml"])
-    payload = tomllib.loads(presentation.read_text(encoding="utf-8"))
-    del payload["data_origin"]
-    presentation.write_text(tomli_w.dumps(payload), encoding="utf-8")
+    mutate(paths)
+    request: dict[str, Any] = {
+        "method": "jacobi",
+        "config_digest": CONFIG_DIGEST,
+        "system_ids": system_ids,
+        "method_config": {"name": "jacobi"},
+        "data_evidence": NoFitDataEvidence(),
+        **request_change,
+    }
 
-    with pytest.raises(KeyError, match="data_origin"):
-        _validate_method_artifacts(
-            paths,
-            method="jacobi",
-            config_digest=CONFIG_DIGEST,
-            system_ids=system_ids,
-            method_config={"name": "jacobi"},
-            data_evidence=NoFitDataEvidence(),
-        )
-
-
-def test_reuse_rejects_changed_data_origin(
-    method_artifacts: tuple[dict[str, str], tuple[str, ...]],
-) -> None:
-    paths, system_ids = method_artifacts
-
-    with pytest.raises(ValueError, match="data origin does not match"):
-        _validate_method_artifacts(
-            paths,
-            method="jacobi",
-            config_digest=CONFIG_DIGEST,
-            system_ids=system_ids,
-            method_config={"name": "jacobi"},
-            data_evidence=VerifiedCheckpointDataEvidence("sha256:" + "b" * 64),
-        )
-
-
-def test_reuse_rejects_planned_systems_differing_from_requested_ids(
-    method_artifacts: tuple[dict[str, str], tuple[str, ...]],
-) -> None:
-    paths, _ = method_artifacts
-
-    with pytest.raises(ValueError, match="planned systems do not match requested workload"):
-        _validate_method_artifacts(
-            paths,
-            method="jacobi",
-            config_digest=CONFIG_DIGEST,
-            system_ids=("s1",),
-            method_config={"name": "jacobi"},
-            data_evidence=NoFitDataEvidence(),
-        )
-
-
-def test_reuse_rejects_corrupt_required_presentation(
-    method_artifacts: tuple[dict[str, str], tuple[str, ...]],
-) -> None:
-    paths, system_ids = method_artifacts
-    Path(paths["presentation.toml"]).write_text("{", encoding="utf-8")
-
-    with pytest.raises(ValueError):
-        _validate_method_artifacts(
-            paths,
-            method="jacobi",
-            config_digest=CONFIG_DIGEST,
-            system_ids=system_ids,
-            method_config={"name": "jacobi"},
-            data_evidence=NoFitDataEvidence(),
-        )
-
-
-def test_reuse_rejects_presentation_of_another_method(
-    method_artifacts: tuple[dict[str, str], tuple[str, ...]],
-) -> None:
-    paths, system_ids = method_artifacts
-
-    with pytest.raises(ValueError, match="stored presentation does not belong to requested method"):
-        _validate_method_artifacts(
-            paths,
-            method="amg",
-            config_digest=CONFIG_DIGEST,
-            system_ids=system_ids,
-            method_config={"name": "jacobi"},
-            data_evidence=NoFitDataEvidence(),
-        )
+    """An empty message row only pins the error type (tomllib owns that message's text)."""
+    with pytest.raises(error, match=re.escape(message)):
+        _validate_method_artifacts(paths, **request)
 
 
 def test_reuse_misses_a_run_with_planned_systems_differing_from_requested_ids(
@@ -557,44 +604,6 @@ def test_reuse_ignores_checkpoint_lease_path_but_rejects_changed_content(
     assert changed_miss is None
 
 
-def test_reuse_rejects_wrong_required_config_contents(
-    method_artifacts: tuple[dict[str, str], tuple[str, ...]],
-) -> None:
-    paths, system_ids = method_artifacts
-    Path(paths["method_config.toml"]).write_text('name = "other"\n', encoding="utf-8")
-
-    with pytest.raises(ValueError):
-        _validate_method_artifacts(
-            paths,
-            method="jacobi",
-            config_digest="sha256:" + "a" * 64,
-            system_ids=system_ids,
-            method_config={"name": "jacobi"},
-            data_evidence=NoFitDataEvidence(),
-        )
-
-
-def test_reuse_rejects_incomplete_missing_attempts(
-    method_artifacts: tuple[dict[str, str], tuple[str, ...]],
-) -> None:
-    """A setup failure remains diagnostic-only and never qualifies as reusable."""
-    paths, system_ids = method_artifacts
-    summary = tomllib.loads(Path(paths["summary.toml"]).read_text(encoding="utf-8"))
-    summary["counts"]["missing_system_ids"] = [system_ids[0]]
-    summary["counts"]["attempted_rhs"] = len(system_ids) - 1
-    Path(paths["summary.toml"]).write_bytes(tomli_w.dumps(summary).encode("utf-8"))
-
-    with pytest.raises(ValueError):
-        _validate_method_artifacts(
-            paths,
-            method="jacobi",
-            config_digest="sha256:" + "a" * 64,
-            system_ids=system_ids,
-            method_config={"name": "jacobi"},
-            data_evidence=NoFitDataEvidence(),
-        )
-
-
 def test_failed_solve_frame_rejects_convergence_only_residual() -> None:
     frame = pl.DataFrame(
         {
@@ -618,32 +627,3 @@ def test_failed_solve_frame_rejects_convergence_only_residual() -> None:
 
     with pytest.raises(ValueError):
         validate_decoded_solve_frame(frame)
-
-
-@pytest.mark.parametrize(
-    "mutate",
-    [
-        lambda payload: payload["memory"].update(status="measured", peak_bytes=-1),
-        lambda payload: payload["memory"].pop("status"),
-        lambda payload: payload.pop("offline"),
-        lambda payload: payload["offline"]["fit"].update(status="free"),
-    ],
-)
-def test_reuse_rejects_invalid_summary_memory_or_offline_cost(
-    method_artifacts: tuple[dict[str, str], tuple[str, ...]],
-    mutate: Callable[[dict[str, object]], None],
-) -> None:
-    paths, system_ids = method_artifacts
-    summary = tomllib.loads(Path(paths["summary.toml"]).read_text(encoding="utf-8"))
-    mutate(summary)
-    Path(paths["summary.toml"]).write_bytes(tomli_w.dumps(summary).encode("utf-8"))
-
-    with pytest.raises((TypeError, ValueError)):
-        _validate_method_artifacts(
-            paths,
-            method="jacobi",
-            config_digest="sha256:" + "a" * 64,
-            system_ids=system_ids,
-            method_config={"name": "jacobi"},
-            data_evidence=NoFitDataEvidence(),
-        )

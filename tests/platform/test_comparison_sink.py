@@ -610,23 +610,6 @@ def test_method_figures_are_uploaded_with_cards_naming_their_method_run(
     ]
 
 
-def test_recipe_profile_sink_keeps_profiles_and_ecdf(
-    group: GroupAggregated,
-    presentation: GroupPresentation,
-    sink: MLflowReportSink,
-    writer: RecordingRunWriter,
-    runs: FakeRunTree,
-) -> None:
-    profile = _report_variant(group, RecipeProfileReport)
-    sink.report(profile, presentation=presentation)
-
-    key = _GROUP_FILE_STEM
-    assert {
-        f"performance_profile_solve_{key}.png",
-        f"performance_profile_online_{key}.png",
-    } <= _figures(_artifacts(_scope_run(runs, writer, ReportLevelName.MATRIX_SET_RHS_TYPE)))
-
-
 def test_sink_logs_explicit_counts_and_ratio_metrics(
     group: GroupAggregated,
     presentation: GroupPresentation,

@@ -15,7 +15,6 @@ from neuralls.platform.tracking.artifact_selection import (
     SPLIT_ARTIFACT_DIR,
 )
 from neuralls.platform.tracking.evaluation_artifacts import (
-    CheckpointArtifactError,
     CorruptCheckpointArtifactError,
     MissingCheckpointArtifactError,
     resolve_training_checkpoint,
@@ -118,29 +117,27 @@ def test_resolve_training_split_file_validates_single_json(tmp_path: Path) -> No
     assert leases.file_calls == [(RUN_ID, f"{SPLIT_ARTIFACT_DIR}/{SPLIT_FILE}")]
 
 
-def test_resolve_training_split_file_rejects_missing_json() -> None:
-    client = FakeArtifactClient({SPLIT_ARTIFACT_DIR: ()})
-    leases = FakeLeaseManager({})
-
-    with pytest.raises(FileNotFoundError):
-        resolve_training_split_artifact(client=client, run_id=RUN_ID, artifact_leases=leases)
-
-    assert leases.file_calls == []
-
-
-def test_resolve_training_split_file_rejects_multiple_json_files() -> None:
-    client = FakeArtifactClient(
-        {
-            SPLIT_ARTIFACT_DIR: (
+@pytest.mark.parametrize(
+    ("listing", "error"),
+    [
+        ((FakeArtifact(f"{SPLIT_ARTIFACT_DIR}/notes.txt"),), FileNotFoundError),
+        (
+            (
                 FakeArtifact(f"{SPLIT_ARTIFACT_DIR}/first.json"),
                 FakeArtifact(f"{SPLIT_ARTIFACT_DIR}/second.json"),
-            )
-        }
-    )
-
+            ),
+            ValueError,
+        ),
+    ],
+    ids=["no-json", "multiple-json"],
+)
+def test_resolve_training_split_file_rejects_anything_but_one_json(
+    listing: tuple[FakeArtifact, ...], error: type[Exception]
+) -> None:
+    client = FakeArtifactClient({SPLIT_ARTIFACT_DIR: listing})
     leases = FakeLeaseManager({})
 
-    with pytest.raises(ValueError):
+    with pytest.raises(error):
         resolve_training_split_artifact(client=client, run_id=RUN_ID, artifact_leases=leases)
 
     assert leases.file_calls == []
@@ -201,12 +198,6 @@ def test_resolve_training_checkpoint_raises_corrupt_error_when_lease_fails(
         )
 
     assert isinstance(excinfo.value.__cause__, RuntimeError)
-
-
-def test_checkpoint_artifact_errors_share_common_base() -> None:
-    """Both checkpoint-artifact exceptions must narrow to CheckpointArtifactError."""
-    assert issubclass(MissingCheckpointArtifactError, CheckpointArtifactError)
-    assert issubclass(CorruptCheckpointArtifactError, CheckpointArtifactError)
 
 
 def test_resolve_training_config_artifacts_returns_none_when_absent() -> None:

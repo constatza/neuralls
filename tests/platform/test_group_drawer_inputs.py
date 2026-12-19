@@ -235,37 +235,6 @@ def test_the_speed_ratio_cdf_is_drawn_from_the_ratios_and_their_summary(
     assert (row["n_reference_only"], row["n_method_only"]) == (1, 1)
 
 
-def test_the_break_even_curves_are_drawn_from_the_cost_curves_they_store_against_the_reference(
-    report: RecipeProfileReport, plot_calls: PlotCalls
-) -> None:
-    summary = figure_summaries(report, no_offline_cost(report))["breakeven_online_amortized"]
-    group_recipe(FigureKind.BREAKEVEN).draw(
-        _data(report, summary, MetricId.ONLINE_AMORTIZED_S), TARGET
-    )
-
-    call = plot_calls.by_function["plot_break_even_curves"]
-    (curves,) = _frames_of(call)
-    assert call.options["reference_name"] == AMG
-    assert_frame_equal(
-        curves, figure_summaries(report, no_offline_cost(report))["breakeven_online_amortized"]
-    )
-
-
-def test_the_convergence_factors_are_drawn_from_their_cohort_summary_and_the_observations(
-    report: RecipeProfileReport, plot_calls: PlotCalls
-) -> None:
-    metric = MetricId.CONVERGENCE_FACTOR
-    _draw(report, FigureKind.CONVERGENCE_FACTOR, metric)
-
-    call = plot_calls.by_function["plot_convergence_factors"]
-    summary, observations = _frames_of(call)
-    assert_frame_equal(
-        summary, figure_summaries(report, no_offline_cost(report))["convergence_factor"]
-    )
-    assert_frame_equal(observations, report.observations)
-    assert call.options["metric"] is metric
-
-
 @pytest.mark.parametrize(
     ("kind", "metric"),
     [
@@ -287,133 +256,136 @@ def test_reference_figures_need_a_configured_reference_among_the_methods(
     assert plot_calls.by_function == {}
 
 
+def _stem(kind: FigureKind, metric: MetricId) -> str:
+    return group_recipe(kind).variant(metric, Population.OWN).stem
+
+
+def test_the_break_even_curves_are_drawn_from_the_cost_curves_they_store_against_the_reference(
+    report: RecipeProfileReport, plot_calls: PlotCalls
+) -> None:
+    summary = figure_summaries(report, no_offline_cost(report))["breakeven_online_amortized"]
+    group_recipe(FigureKind.BREAKEVEN).draw(
+        _data(report, summary, MetricId.ONLINE_AMORTIZED_S), TARGET
+    )
+
+    call = plot_calls.by_function["plot_break_even_curves"]
+    (curves,) = _frames_of(call)
+    assert call.options["reference_name"] == AMG
+    assert_frame_equal(
+        curves, figure_summaries(report, no_offline_cost(report))["breakeven_online_amortized"]
+    )
+
+
+_OBSERVATIONS_TOO = True
+"""The drawer is handed the observations after the table it stores."""
+
+_TABLE_ONLY = False
+
+
 @pytest.mark.parametrize(
-    ("kind", "metric", "function"),
+    ("kind", "metric", "function", "with_observations", "options"),
     [
-        (FigureKind.SOLVE_TIME, MetricId.SOLVE_S, "plot_workload_bars"),
-        (FigureKind.ONLINE_TIME, MetricId.ONLINE_AMORTIZED_S, "plot_workload_bars"),
-        (FigureKind.ONLINE_TIME, MetricId.ONLINE_S, "plot_workload_bars"),
-        (FigureKind.FULL_COST_BREAKDOWN, MetricId.ONLINE_S, "plot_full_cost_breakdown"),
+        (
+            FigureKind.CONVERGENCE_FACTOR,
+            MetricId.CONVERGENCE_FACTOR,
+            "plot_convergence_factors",
+            _OBSERVATIONS_TOO,
+            {"metric": MetricId.CONVERGENCE_FACTOR},
+        ),
+        (
+            FigureKind.TIME_PER_ITERATION,
+            MetricId.TIME_PER_ITERATION_S,
+            "plot_time_per_iteration",
+            _OBSERVATIONS_TOO,
+            {},
+        ),
+        *(
+            (kind, metric, "plot_distribution", _OBSERVATIONS_TOO, {"metric": metric})
+            for kind, metric in (
+                (FigureKind.ITERATION_DISTRIBUTION, MetricId.ITERATIONS),
+                (FigureKind.TIME_DISTRIBUTION, MetricId.SOLVE_S),
+                (FigureKind.TIME_DISTRIBUTION, MetricId.ONLINE_AMORTIZED_S),
+            )
+        ),
+        (
+            FigureKind.MATRIX_HEATMAP,
+            MetricId.ITERATIONS,
+            "plot_matrix_heatmap",
+            _TABLE_ONLY,
+            {"metric": MetricId.ITERATIONS},
+        ),
+        *(
+            (kind, metric, "plot_workload_bars", _TABLE_ONLY, {"total": total})
+            for kind, metric, total in (
+                (FigureKind.SOLVE_TIME, MetricId.SOLVE_S, WorkloadTotal.SOLVE),
+                (FigureKind.ONLINE_TIME, MetricId.ONLINE_S, WorkloadTotal.ONLINE),
+                (
+                    FigureKind.ONLINE_TIME,
+                    MetricId.ONLINE_AMORTIZED_S,
+                    WorkloadTotal.ONLINE_AMORTIZED,
+                ),
+            )
+        ),
+        (
+            FigureKind.FULL_COST_BREAKDOWN,
+            MetricId.ONLINE_S,
+            "plot_full_cost_breakdown",
+            _TABLE_ONLY,
+            {},
+        ),
+        *(
+            (
+                kind,
+                metric,
+                "plot_mean_bars",
+                _TABLE_ONLY,
+                {"statistic": statistic, "metric": metric},
+            )
+            for kind, metric, statistic in (
+                (FigureKind.ITERATION_MEANS, MetricId.ITERATIONS, Statistic.MEAN_OVER_SYSTEMS),
+                (FigureKind.TIME_MEANS, MetricId.SOLVE_S, Statistic.MEAN_OVER_SYSTEMS),
+                (
+                    FigureKind.TIME_MEANS,
+                    MetricId.ONLINE_AMORTIZED_S,
+                    Statistic.MEAN_OVER_SYSTEMS,
+                ),
+                (FigureKind.TIME_MEANS, MetricId.ONLINE_S, Statistic.MEAN_OVER_SYSTEMS),
+                (FigureKind.SETUP_MEANS, MetricId.SETUP_S, Statistic.MEAN_OVER_MATRICES),
+            )
+        ),
+    ],
+    ids=[
+        "convergence-factor",
+        "time-per-iteration",
+        "iteration-distribution",
+        "solve-time-distribution",
+        "online-amortized-time-distribution",
+        "matrix-heatmap",
+        "solve-workload-bars",
+        "online-workload-bars",
+        "online-amortized-workload-bars",
+        "full-cost-breakdown",
+        "iteration-means",
+        "solve-time-means",
+        "online-amortized-time-means",
+        "online-time-means",
+        "setup-means",
     ],
 )
-def test_bar_figures_are_drawn_from_the_summary_frame_they_store(
+def test_a_figure_is_drawn_from_the_table_it_stores_with_its_options(
     report: RecipeProfileReport,
     plot_calls: PlotCalls,
     kind: FigureKind,
     metric: MetricId,
     function: str,
+    with_observations: bool,
+    options: dict[str, object],
 ) -> None:
-    _draw(report, kind, metric)
+    assert _draw(report, kind, metric) == TARGET
 
-    (drawn,) = _frames_of(plot_calls.by_function[function])
-    recipe = group_recipe(kind)
-    assert_frame_equal(
-        drawn,
-        figure_summaries(report, no_offline_cost(report))[
-            recipe.variant(metric, Population.OWN).stem
-        ],
-    )
-
-
-@pytest.mark.parametrize(
-    ("kind", "metric", "total"),
-    [
-        (FigureKind.SOLVE_TIME, MetricId.SOLVE_S, WorkloadTotal.SOLVE),
-        (FigureKind.ONLINE_TIME, MetricId.ONLINE_S, WorkloadTotal.ONLINE),
-        (FigureKind.ONLINE_TIME, MetricId.ONLINE_AMORTIZED_S, WorkloadTotal.ONLINE_AMORTIZED),
-    ],
-)
-def test_the_time_bars_draw_the_total_of_their_metric(
-    report: RecipeProfileReport,
-    plot_calls: PlotCalls,
-    kind: FigureKind,
-    metric: MetricId,
-    total: WorkloadTotal,
-) -> None:
-    _draw(report, kind, metric)
-
-    assert plot_calls.by_function["plot_workload_bars"].options["total"] is total
-
-
-@pytest.mark.parametrize(
-    ("kind", "metric", "statistic"),
-    [
-        (FigureKind.ITERATION_MEANS, MetricId.ITERATIONS, Statistic.MEAN_OVER_SYSTEMS),
-        (FigureKind.TIME_MEANS, MetricId.SOLVE_S, Statistic.MEAN_OVER_SYSTEMS),
-        (FigureKind.TIME_MEANS, MetricId.ONLINE_AMORTIZED_S, Statistic.MEAN_OVER_SYSTEMS),
-        (FigureKind.TIME_MEANS, MetricId.ONLINE_S, Statistic.MEAN_OVER_SYSTEMS),
-        (FigureKind.SETUP_MEANS, MetricId.SETUP_S, Statistic.MEAN_OVER_MATRICES),
-    ],
-)
-def test_mean_bars_are_drawn_from_the_summary_they_store_with_their_statistic(
-    report: RecipeProfileReport,
-    plot_calls: PlotCalls,
-    kind: FigureKind,
-    metric: MetricId,
-    statistic: Statistic,
-) -> None:
-    _draw(report, kind, metric)
-
-    call = plot_calls.by_function["plot_mean_bars"]
-    (drawn,) = _frames_of(call)
-    assert_frame_equal(
-        drawn, figure_summaries(report, no_offline_cost(report))[_stem(kind, metric)]
-    )
-    assert (call.options["statistic"], call.options["metric"]) == (statistic, metric)
-
-
-def test_time_per_iteration_is_drawn_from_its_ratio_table_and_the_observations(
-    report: RecipeProfileReport, plot_calls: PlotCalls
-) -> None:
-    _draw(report, FigureKind.TIME_PER_ITERATION, MetricId.TIME_PER_ITERATION_S)
-
-    drawn, observations = _frames_of(plot_calls.by_function["plot_time_per_iteration"])
-    assert_frame_equal(
-        drawn,
-        figure_summaries(report, no_offline_cost(report))[
-            _stem(FigureKind.TIME_PER_ITERATION, MetricId.TIME_PER_ITERATION_S)
-        ],
-    )
-    assert_frame_equal(observations, report.observations)
-
-
-def _stem(kind: FigureKind, metric: MetricId) -> str:
-    return group_recipe(kind).variant(metric, Population.OWN).stem
-
-
-@pytest.mark.parametrize(
-    ("kind", "metric"),
-    [
-        (FigureKind.ITERATION_DISTRIBUTION, MetricId.ITERATIONS),
-        (FigureKind.TIME_DISTRIBUTION, MetricId.SOLVE_S),
-        (FigureKind.TIME_DISTRIBUTION, MetricId.ONLINE_AMORTIZED_S),
-    ],
-)
-def test_a_distribution_is_drawn_from_its_cohort_summary_and_the_observations(
-    report: RecipeProfileReport, plot_calls: PlotCalls, kind: FigureKind, metric: MetricId
-) -> None:
-    _draw(report, kind, metric)
-
-    call = plot_calls.by_function["plot_distribution"]
-    drawn, observations = _frames_of(call)
-    assert_frame_equal(
-        drawn, figure_summaries(report, no_offline_cost(report))[_stem(kind, metric)]
-    )
-    assert_frame_equal(observations, report.observations)
-    assert call.options["metric"] is metric
-
-
-def test_the_matrix_heatmap_is_drawn_from_the_breakdown_it_stores(
-    report: RecipeProfileReport, plot_calls: PlotCalls
-) -> None:
-    _draw(report, FigureKind.MATRIX_HEATMAP, MetricId.ITERATIONS)
-
-    call = plot_calls.by_function["plot_matrix_heatmap"]
-    (drawn,) = _frames_of(call)
-    assert_frame_equal(
-        drawn,
-        figure_summaries(report, no_offline_cost(report))[
-            _stem(FigureKind.MATRIX_HEATMAP, MetricId.ITERATIONS)
-        ],
-    )
-    assert call.options["metric"] is MetricId.ITERATIONS
+    call = plot_calls.by_function[function]
+    stored = figure_summaries(report, no_offline_cost(report))[_stem(kind, metric)]
+    frames = _frames_of(call)
+    assert_frame_equal(frames[0], stored)
+    assert frames[1:] == ((report.observations,) if with_observations else ())
+    assert {name: call.options[name] for name in options} == options

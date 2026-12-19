@@ -58,25 +58,20 @@ def jacobi_config() -> StandardPreconditionerConfig:
     return StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
 
 
-def test_pod_color_key_is_the_fit_dataset(
-    pod_config: AMGPreconditionerConfig, pod_dataset_dir: Path
+@pytest.mark.parametrize(
+    ("config", "keyed_by_fit_dataset"),
+    [("pod_config", True), ("neural_pod_config", True), ("jacobi_config", False)],
+    ids=["pod", "neural-pod", "non-pod-falls-back-to-family"],
+)
+def test_a_pod_color_key_is_its_fit_dataset_and_other_configs_have_none(
+    request: pytest.FixtureRequest,
+    pod_dataset_dir: Path,
+    config: str,
+    keyed_by_fit_dataset: bool,
 ) -> None:
-    """A PODCoarseningConfig yields its fit dataset as colour key."""
-    assert pod_color_key(pod_config) == str(pod_dataset_dir)
+    expected = str(pod_dataset_dir) if keyed_by_fit_dataset else None
 
-
-def test_neural_pod_color_key_is_the_fit_dataset(
-    neural_pod_config: AMGPreconditionerConfig, pod_dataset_dir: Path
-) -> None:
-    """NeuralPODCoarseningConfig is keyed by its parameter dataset too."""
-    assert pod_color_key(neural_pod_config) == str(pod_dataset_dir)
-
-
-def test_pod_color_key_non_pod_config_falls_back_to_none(
-    jacobi_config: StandardPreconditionerConfig,
-) -> None:
-    """A non-POD config yields None, falling back to family-based styling."""
-    assert pod_color_key(jacobi_config) is None
+    assert pod_color_key(request.getfixturevalue(config)) == expected
 
 
 @pytest.fixture

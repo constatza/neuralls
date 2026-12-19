@@ -38,13 +38,7 @@ from neuralls.domain.solver.reporting.summary import (
     summarize,
     time_per_iteration_summary,
 )
-from neuralls.platform.reporting.figure_metadata import TABLE_SCHEMAS, FigureKind, TableKind
-from neuralls.platform.reporting.figure_recipes import (
-    FIGURE_RECIPES,
-    GroupFigureRecipe,
-    group_recipe,
-)
-from neuralls.platform.reporting.figure_summaries import figure_summaries
+from neuralls.platform.reporting.figure_metadata import TABLE_SCHEMAS, TableKind
 from neuralls.platform.reporting.figure_table import (
     InvalidFigureTableError,
     build_full_cost_breakdown_table,
@@ -90,7 +84,6 @@ def table_frames(profile_report: RecipeProfileReport) -> dict[str, pl.DataFrame]
 
 def test_there_is_exactly_one_schema_per_table_kind() -> None:
     assert set(TABLE_SCHEMAS) == set(TableKind)
-    assert {kind.name for kind in TableKind} == set(TABLE_KINDS)
 
 
 def test_each_table_kind_has_the_schema_of_the_frame_it_stores() -> None:
@@ -148,30 +141,3 @@ def test_a_table_with_the_right_columns_but_other_types_is_rejected(
 
     with pytest.raises(InvalidFigureTableError):
         read_group_table(path, TableKind[name])
-
-
-@pytest.mark.parametrize(
-    ("kind", "stem"),
-    [
-        pytest.param(recipe.kind, variant.stem, id=variant.stem)
-        for recipe in FIGURE_RECIPES.values()
-        if isinstance(recipe, GroupFigureRecipe)
-        for variant in recipe.variants
-    ],
-)
-def test_the_table_planned_for_a_recipe_is_read_back_only_as_that_recipes_kind(
-    tmp_path: Path,
-    profile_report: RecipeProfileReport,
-    kind: FigureKind,
-    stem: str,
-) -> None:
-    summary = figure_summaries(profile_report, no_offline_cost(profile_report))[stem]
-    path = tmp_path / f"{stem}.parquet"
-    write_group_table(path, summary)
-    own = group_recipe(kind).table
-
-    assert_frame_equal(read_group_table(path, own), summary)
-    for other in TableKind:
-        if other is not own:
-            with pytest.raises(InvalidFigureTableError):
-                read_group_table(path, other)

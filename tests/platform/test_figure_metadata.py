@@ -50,7 +50,6 @@ from neuralls.platform.reporting.figure_metadata import (
     StagedFigure,
     collision_key,
 )
-from neuralls.platform.storage.facts_codec import decode_figure_scope, encode_figure_scope
 from neuralls.shared.rhs_recipe import SinusoidalRecipe
 from neuralls.shared.scientific_description.policy import NotationPolicy, RenderTarget
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
@@ -86,18 +85,6 @@ def _card(metadata: FigureMetadata, notation: NotationPolicy) -> FigureCard:
         session_run_id=SESSION_RUN_ID,
         environment=SESSION_ENVIRONMENT,
         notation=notation,
-    )
-
-
-def test_system_scope_round_trips_and_extends_its_recipe_text(
-    scope: RecipeScope, notation: NotationPolicy
-) -> None:
-    system = SystemScope(scope.dataset, scope.recipe, MatrixId(3), 7)
-    plain = replace(notation, target=RenderTarget.PLAIN)
-
-    assert decode_figure_scope(encode_figure_scope(system)) == system
-    assert render_figure_scope(system, CARD_PROFILE, plain).text == (
-        f"{render_figure_scope(scope, CARD_PROFILE, plain).text}, matrix 3, RHS 7"
     )
 
 
@@ -218,92 +205,41 @@ def test_method_metadata_rejects_a_group_figure_kind(
         replace(method_metadata_of(scope), kind=FigureKind.SOLVE_TIME)
 
 
-def test_card_is_a_deterministic_function_of_its_value(
-    tmp_path: Path,
-    scope: RecipeScope,
-    metadata_of: Callable[[FigureScope], GroupFigureMetadata],
-    notation: NotationPolicy,
-) -> None:
-    card = _card(metadata_of(scope), notation)
-    path = tmp_path / card_name(FIGURE)
-    write_figure_card(path, card)
-    first = path.read_bytes()
-    write_figure_card(path, card)
-
-    assert path.read_bytes() == first
-
-
-def test_card_stores_structured_scope_and_its_rendered_text(
-    scope: RecipeScope,
-    metadata_of: Callable[[FigureScope], GroupFigureMetadata],
-    notation: NotationPolicy,
-) -> None:
-    stored = cast(dict[str, Any], card_payload(_card(metadata_of(scope), notation))["scope"])
-
-    assert decode_figure_scope(stored) == scope
-    assert stored["kind"] == "recipe"
-    assert (
-        stored["display"]
-        == "Comparison matrix set: Test problem | CG Errors (k=20, N=100) - Sinusoidal (ω=6.28319)"
-    )
-
-
 @pytest.mark.parametrize(
-    "reference",
+    "change",
     [
-        NoReferenceConfigured(),
-        ConfiguredReference(PreconditionerName("jacobi")),
-        ReferenceUnavailable(PreconditionerName("ic0"), "setup skipped"),
+        {"reference_selection": NoReferenceConfigured()},
+        {"reference_selection": ConfiguredReference(PreconditionerName("jacobi"))},
+        {"reference_selection": ReferenceUnavailable(PreconditionerName("ic0"), "setup skipped")},
+        *({"report_level": name} for name in ReportLevelName),
+    ],
+    ids=[
+        "no-reference",
+        "configured-reference",
+        "unavailable-reference",
+        *(f"level-{name.value}" for name in ReportLevelName),
     ],
 )
-def test_every_reference_selection_round_trips(
-    reference: NoReferenceConfigured | ConfiguredReference | ReferenceUnavailable,
-    tmp_path: Path,
+def test_every_reference_selection_and_report_level_survives_the_card(
+    change: dict[str, object],
     scope: RecipeScope,
     metadata_of: Callable[[FigureScope], GroupFigureMetadata],
     notation: NotationPolicy,
 ) -> None:
-    card = _card(replace(metadata_of(scope), reference_selection=reference), notation)
-    path = tmp_path / card_name(FIGURE)
-    write_figure_card(path, card)
+    metadata = replace(metadata_of(scope), **change)
 
-    assert read_figure_card(path).metadata.reference_selection == reference
-
-
-@pytest.mark.parametrize("name", list(ReportLevelName))
-def test_every_report_level_name_round_trips_through_the_card(
-    name: ReportLevelName,
-    tmp_path: Path,
-    scope: RecipeScope,
-    metadata_of: Callable[[FigureScope], GroupFigureMetadata],
-    notation: NotationPolicy,
-) -> None:
-    card = _card(replace(metadata_of(scope), report_level=name), notation)
-    path = tmp_path / card_name(FIGURE)
-    write_figure_card(path, card)
-
-    assert read_figure_card(path).metadata.report_level is name
-
-
-@pytest.mark.parametrize("missing", ["parameters", "source", "methods", "counts", "reference"])
-def test_card_missing_a_required_field_is_rejected(
-    missing: str,
-    scope: RecipeScope,
-    metadata_of: Callable[[FigureScope], GroupFigureMetadata],
-    notation: NotationPolicy,
-) -> None:
-    payload = card_payload(_card(metadata_of(scope), notation))
-    del payload[missing]
-
-    with pytest.raises(FigureCardFieldsMissingError) as error:
-        validate_figure_card(payload)
-    assert error.value.reason is InvalidFigureCardReason.MISSING_FIELDS
-    assert error.value.missing == (missing,)
+    assert decode_figure_card(card_payload(_card(metadata, notation))).metadata == metadata
 
 
 @pytest.mark.parametrize(
     ("delete", "missing"),
     [
+        *(
+            pytest.param(
+                lambda payload, field=field: payload.pop(field), field, id=f"top_level_{field}"
+            )
+            for field in ("parameters", "source", "methods", "counts", "reference")
+        ),
         pytest.param(
             lambda payload: payload["scope"].pop("display"), "display", id="scope_display"
         ),
@@ -314,7 +250,7 @@ def test_card_missing_a_required_field_is_rejected(
         ),
     ],
 )
-def test_card_with_a_nested_field_missing_is_rejected(
+def test_card_with_a_required_field_missing_is_rejected(
     delete: Callable[[dict[str, Any]], object],
     missing: str,
     scope: RecipeScope,
@@ -326,8 +262,10 @@ def test_card_with_a_nested_field_missing_is_rejected(
 
     with pytest.raises(FigureCardFieldsMissingError) as error:
         validate_figure_card(payload)
-    assert error.value.reason is InvalidFigureCardReason.MISSING_FIELDS
-    assert error.value.missing == (missing,)
+    assert (error.value.reason, error.value.missing) == (
+        InvalidFigureCardReason.MISSING_FIELDS,
+        (missing,),
+    )
 
 
 def test_a_card_names_the_raster_and_the_vector_file_of_its_figure(

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -92,22 +94,59 @@ def test_dataset_presentation_round_trips_exactly(dataset: DatasetPresentation) 
     assert decode_dataset_presentation(encode_dataset_presentation(dataset)) == dataset
 
 
-def test_unregistered_fact_key_is_rejected_on_decode() -> None:
-    with pytest.raises(KeyError):
-        decode_facts([{"key": "mystery", "kind": "integer", "value": 1}])
-
-
-def test_label_values_are_revalidated_on_decode() -> None:
+def _relabelled(value: str) -> list[dict[str, object]]:
     payload = encode_facts((make_fact(MODEL_ARCHITECTURE, ValidatedLabel("Net")),))
-    payload[0]["value"] = "bad_name"
-    with pytest.raises(ValueError):
+    payload[0]["value"] = value
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("payload", "error"),
+    [
+        ([{"key": "mystery", "kind": "integer", "value": 1}], KeyError),
+        (_relabelled("bad_name"), ValueError),
+    ],
+    ids=["unregistered-key", "label-revalidated"],
+)
+def test_facts_are_revalidated_on_decode(
+    payload: list[dict[str, object]], error: type[Exception]
+) -> None:
+    with pytest.raises(error):
         decode_facts(payload)
 
 
-def test_unknown_scaling_kind_is_rejected_on_decode(dataset: DatasetPresentation) -> None:
+def _set_scaling_kind(generation: dict[str, Any]) -> None:
+    generation["scaling"] = {"kind": "l2"}
+
+
+def _disagree_with_the_total(generation: dict[str, Any]) -> None:
+    """Kills: trusting a stored total over the per-strategy rows."""
+    generation["strategies"][0]["rows"] = 4999
+
+
+def _set_seed_kind(generation: dict[str, Any]) -> None:
+    generation["strategies"][0]["seed"] = {"kind": "random"}
+
+
+@pytest.mark.parametrize(
+    ("corrupt", "error", "pattern"),
+    [
+        (_set_scaling_kind, ValidationError, None),
+        (_disagree_with_the_total, ValueError, "sum to"),
+        (_set_seed_kind, ValueError, "seed kind"),
+    ],
+    ids=["unknown-scaling-kind", "rows-disagree-with-total", "unknown-seed-kind"],
+)
+def test_a_corrupt_dataset_presentation_is_rejected_on_decode(
+    dataset: DatasetPresentation,
+    corrupt: Callable[[dict[str, Any]], None],
+    error: type[Exception],
+    pattern: str | None,
+) -> None:
     payload = encode_dataset_presentation(dataset)
-    payload["generation"]["scaling"] = {"kind": "l2"}
-    with pytest.raises(ValidationError):
+    corrupt(payload["generation"])
+
+    with pytest.raises(error, match=pattern):
         decode_dataset_presentation(payload)
 
 
@@ -126,23 +165,6 @@ def test_rows_and_seeds_are_stored_once_and_the_count_is_not_a_fact(
         [{"key": "beta", "kind": "decimal", "value": 0.125}],
         [],
     ]
-
-
-def test_decoding_rejects_rows_that_disagree_with_the_dataset_total(
-    dataset: DatasetPresentation,
-) -> None:
-    """Kills: trusting a stored total over the per-strategy rows."""
-    payload = encode_dataset_presentation(dataset)
-    payload["generation"]["strategies"][0]["rows"] = 4999
-    with pytest.raises(ValueError, match="sum to"):
-        decode_dataset_presentation(payload)
-
-
-def test_unknown_seed_kind_is_rejected_on_decode(dataset: DatasetPresentation) -> None:
-    payload = encode_dataset_presentation(dataset)
-    payload["generation"]["strategies"][0]["seed"] = {"kind": "random"}
-    with pytest.raises(ValueError, match="seed kind"):
-        decode_dataset_presentation(payload)
 
 
 @pytest.mark.parametrize(

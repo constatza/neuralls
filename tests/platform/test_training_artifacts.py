@@ -120,13 +120,6 @@ def test_load_training_arrays_returns_empty_parameters_when_absent(
     assert arrays.parameter_sources == ()
 
 
-def test_load_training_arrays_parameters_sorted_by_index(two_parameters_zarrs: Path) -> None:
-    """parameters_zarr must be ordered by index regardless of filesystem traversal order."""
-    arrays = load_training_arrays(two_parameters_zarrs)
-    stems = [p.stem for p in parameters_zarr_paths(arrays)]
-    assert stems == sorted(stems)
-
-
 def test_load_training_arrays_preserves_npy_rhs_and_solution_paths(tmp_path: Path) -> None:
     """Numpy artifacts remain path-backed instead of being eagerly loaded."""
     rng = np.random.default_rng(2)

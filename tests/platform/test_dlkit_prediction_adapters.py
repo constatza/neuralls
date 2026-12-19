@@ -97,22 +97,12 @@ def solver_prediction_tensor() -> torch.Tensor:
     return torch.tensor([[4.0, 5.0, 6.0]], dtype=torch.float64)
 
 
-def _make_supported_result(shape_tensor: torch.Tensor, variant: str) -> Any:
-    match variant:
-        case "prediction_output":
-            return FakePredictionOutput(predictions=shape_tensor)
-        case _:
-            raise ValueError(f"Unsupported test variant: {variant}")
-
-
-@pytest.mark.parametrize("variant", ["prediction_output"])
 def test_dlkit_predictor_accepts_supported_result_shapes(
-    variant: str,
     residual_vector: torch.Tensor,
     solver_prediction_tensor: torch.Tensor,
 ) -> None:
     checkpoint_predictor = FakeCheckpointPredictor(
-        _make_supported_result(solver_prediction_tensor, variant)
+        FakePredictionOutput(predictions=solver_prediction_tensor)
     )
     predictor = DLKitPredictor(checkpoint_predictor, device="cpu")
 
@@ -126,14 +116,12 @@ def test_dlkit_predictor_accepts_supported_result_shapes(
     assert args[0].dtype == torch.float64
 
 
-@pytest.mark.parametrize("variant", ["prediction_output"])
 def test_dlkit_inference_predictor_accepts_supported_result_shapes(
-    variant: str,
     feature_batch: dict[str, np.ndarray],
     prediction_tensor: torch.Tensor,
 ) -> None:
     checkpoint_predictor = FakeCheckpointPredictor(
-        _make_supported_result(prediction_tensor, variant)
+        FakePredictionOutput(predictions=prediction_tensor)
     )
     predictor = DLKitInferencePredictor(checkpoint_predictor, device="cpu")
 
@@ -244,71 +232,33 @@ def matrix_array() -> torch.Tensor:
     return torch.eye(3, dtype=torch.float64)
 
 
-@pytest.mark.parametrize("variant", ["prediction_output"])
-def test_apply_no_extras_uses_positional_call(
-    variant: str,
-    residual_vector: torch.Tensor,
-    solver_prediction_tensor: torch.Tensor,
-) -> None:
-    checkpoint_predictor = FakeCheckpointPredictor(
-        _make_supported_result(solver_prediction_tensor, variant)
-    )
-    predictor = DLKitPredictor(checkpoint_predictor, device="cpu")
-
-    predictor.apply(residual_vector)
-
-    args, kwargs = checkpoint_predictor.calls[0]
-    assert len(args) == 1
-    assert len(kwargs) == 0
-
-
-@pytest.mark.parametrize("variant", ["prediction_output"])
-def test_apply_with_extras_uses_keyword_call(
-    variant: str,
+def test_apply_with_extras_uses_a_batched_keyword_call(
     residual_vector: torch.Tensor,
     matrix_array: torch.Tensor,
     solver_prediction_tensor: torch.Tensor,
 ) -> None:
     checkpoint_predictor = FakeCheckpointPredictor(
-        _make_supported_result(solver_prediction_tensor, variant)
+        FakePredictionOutput(predictions=solver_prediction_tensor)
     )
     predictor = DLKitPredictor(checkpoint_predictor, device="cpu")
 
     predictor.apply(residual_vector, matrix=matrix_array)
 
     args, kwargs = checkpoint_predictor.calls[0]
-    assert len(args) == 0
-    assert set(kwargs) == {"x", "matrix"}
+    assert args == ()
+    assert {name: tuple(tensor.shape) for name, tensor in kwargs.items()} == {
+        "x": (1, 3),
+        "matrix": (1, 3, 3),
+    }
 
 
-@pytest.mark.parametrize("variant", ["prediction_output"])
-def test_extra_tensor_has_batch_dimension(
-    variant: str,
-    residual_vector: torch.Tensor,
-    matrix_array: torch.Tensor,
-    solver_prediction_tensor: torch.Tensor,
-) -> None:
-    checkpoint_predictor = FakeCheckpointPredictor(
-        _make_supported_result(solver_prediction_tensor, variant)
-    )
-    predictor = DLKitPredictor(checkpoint_predictor, device="cpu")
-
-    predictor.apply(residual_vector, matrix=matrix_array)
-
-    _, kwargs = checkpoint_predictor.calls[0]
-    assert kwargs["matrix"].shape == (1, 3, 3)
-    assert kwargs["x"].shape == (1, 3)
-
-
-@pytest.mark.parametrize("variant", ["prediction_output"])
 def test_apply_with_deeponet_feature_names_uses_checkpoint_primary_name(
-    variant: str,
     residual_vector: torch.Tensor,
     matrix_array: torch.Tensor,
     solver_prediction_tensor: torch.Tensor,
 ) -> None:
     checkpoint_predictor = FakeCheckpointPredictor(
-        _make_supported_result(solver_prediction_tensor, variant),
+        FakePredictionOutput(predictions=solver_prediction_tensor),
         feature_names=("branch", "trunk"),
     )
     predictor = DLKitPredictor(checkpoint_predictor, device="cpu")
@@ -422,25 +372,27 @@ def _neural(feature_names: tuple[str, ...], extra_input_names: tuple[str, ...]):
     return DLKitNeuralPreconditioner(predictor, extra_input_names)
 
 
-def test_extra_inputs_matching_the_checkpoint_features_are_accepted() -> None:
-    precond = _neural(("x", "matrix"), ("matrix",))
-
-    assert precond.extra_input_names == ("matrix",)
-
-
-def test_legacy_checkpoint_without_feature_names_is_not_validated() -> None:
-    assert _neural((), ("matrix",)).extra_input_names == ("matrix",)
+@pytest.mark.parametrize(
+    ("feature_names", "extra_input_names"),
+    [(("x", "matrix"), ("matrix",)), ((), ("matrix",))],
+    ids=["matching-features", "legacy-checkpoint-without-feature-names"],
+)
+def test_extra_inputs_matching_the_checkpoint_features_are_kept_when_built(
+    feature_names: tuple[str, ...], extra_input_names: tuple[str, ...]
+) -> None:
+    assert _neural(feature_names, extra_input_names).extra_input_names == extra_input_names
 
 
 @pytest.mark.parametrize(
     ("feature_names", "extra_input_names"),
-    [
-        (("x",), ("matrix",)),
-        (("matrix",), ("matrix",)),
-        (("x", "y", "matrix"), ("matrix",)),
+    [(("x",), ("matrix",)), (("matrix",), ("matrix",)), (("x", "y", "matrix"), ("matrix",))],
+    ids=[
+        "extra-not-a-checkpoint-feature",
+        "no-primary-feature",
+        "unsupplied-checkpoint-feature",
     ],
 )
-def test_mismatched_extra_inputs_fail_when_the_preconditioner_is_built(
+def test_extra_inputs_disagreeing_with_the_checkpoint_features_are_rejected_when_built(
     feature_names: tuple[str, ...], extra_input_names: tuple[str, ...]
 ) -> None:
     with pytest.raises(ValueError):

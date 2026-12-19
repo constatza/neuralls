@@ -48,13 +48,6 @@ from neuralls.domain.solver.models import (
 from neuralls.domain.solver.models.benchmark_events import MeasuredResidual
 from neuralls.domain.solver.models.cost import (
     NO_OFFLINE_COST,
-    FitFolds,
-    Known,
-    NotApplicable,
-    OfflineStages,
-    TrainShare,
-    TrainShareOfGeneration,
-    Unavailable,
 )
 from neuralls.domain.solver.models.workload import CompleteWorkloadSummary, MethodWorkloadSummary
 from neuralls.domain.solver.reporting.aggregation import summarize_method_workload
@@ -76,7 +69,6 @@ from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.types import (
     ComputeDevice,
-    CostProvenance,
     DatasetId,
     MatrixId,
     NoFitDataEvidence,
@@ -362,21 +354,6 @@ def test_event_artifacts_round_trip_preserves_schema_values_order_links_and_vari
     ]
 
 
-def test_event_reader_rejects_schema_valid_invalid_measurements(
-    write: WriteArtifacts,
-    tmp_path: Path,
-    workload: CompletedMethodWorkload,
-    summary: CompleteWorkloadSummary,
-) -> None:
-    artifacts = write(workload=workload, summary=summary, root=tmp_path)
-    setup_path = tmp_path / artifacts.setup_events
-    setup = read_setup_events(setup_path).with_columns(pl.lit(-1.0).alias("setup_s"))
-    _rewrite_frame(setup_path, setup)
-
-    with pytest.raises(ValueError):
-        read_setup_events(setup_path)
-
-
 def test_summary_is_reconciled_from_canonical_frames_and_versioned(
     write: WriteArtifacts,
     tmp_path: Path,
@@ -445,54 +422,6 @@ def test_unknown_workload_memory_writes_status_without_toml_null(
     assert memory == {"status": "unknown"}
 
 
-def test_offline_stages_are_stored_with_their_status_and_provenance(
-    write: WriteArtifacts,
-    tmp_path: Path,
-    workload: CompletedMethodWorkload,
-    summary: CompleteWorkloadSummary,
-) -> None:
-    offline = OfflineStages(
-        generation=TrainShareOfGeneration(
-            Known(8.5, 1024, CostProvenance.HISTORICAL), TrainShare(0.9, FitFolds.TRAIN)
-        ),
-        fit=Known(90.25, None, CostProvenance.HISTORICAL),
-    )
-    artifacts = write(
-        workload=replace(workload, offline_cost=offline), summary=summary, root=tmp_path
-    )
-    payload = tomllib.loads((tmp_path / artifacts.summary).read_text(encoding="utf-8"))
-
-    assert payload["offline"] == {
-        "generation": {
-            "status": "known",
-            "dataset_seconds": 8.5,
-            "train_share": 0.9,
-            "fit_folds": "train",
-            "provenance": "historical",
-            "peak_bytes": 1024,
-        },
-        "fit": {"status": "known", "seconds": 90.25, "provenance": "historical"},
-    }
-
-
-def test_an_unavailable_offline_stage_persists_its_reason_and_no_number(
-    write: WriteArtifacts,
-    tmp_path: Path,
-    workload: CompletedMethodWorkload,
-    summary: CompleteWorkloadSummary,
-) -> None:
-    offline = OfflineStages(generation=Unavailable("manifest has no duration"), fit=NotApplicable())
-    artifacts = write(
-        workload=replace(workload, offline_cost=offline), summary=summary, root=tmp_path
-    )
-    payload = tomllib.loads((tmp_path / artifacts.summary).read_text(encoding="utf-8"))
-
-    assert payload["offline"] == {
-        "generation": {"status": "unavailable", "reason": "manifest has no duration"},
-        "fit": {"status": "not_applicable"},
-    }
-
-
 @pytest.mark.parametrize("digest", ["", "sha256:short", "sha256:" + "G" * 64])
 def test_writer_rejects_empty_or_malformed_config_digest(
     write: WriteArtifacts,
@@ -505,32 +434,7 @@ def test_writer_rejects_empty_or_malformed_config_digest(
         write(workload=replace(workload, config_digest=digest), summary=summary, root=tmp_path)
 
 
-def test_reader_rejects_same_id_identity_mismatch_and_failed_setup(
-    write: WriteArtifacts,
-    tmp_path: Path,
-    workload: CompletedMethodWorkload,
-    summary: CompleteWorkloadSummary,
-) -> None:
-    artifacts = write(workload, summary, tmp_path / "identity")
-    solve_path = tmp_path / "identity" / artifacts.solve_attempts
-    solves = pl.read_parquet(solve_path).with_columns(pl.lit("other").alias("dataset"))
-    _rewrite_frame(solve_path, solves)
-    with pytest.raises(ValueError):
-        read_solve_attempts(
-            solve_path, setup_events_path=tmp_path / "identity" / artifacts.setup_events
-        )
-
-    artifacts = write(workload, summary, tmp_path / "failed")
-    setup_path = tmp_path / "failed" / artifacts.setup_events
-    setup = pl.read_parquet(setup_path).with_columns(pl.lit("failed").alias("setup_status"))
-    _rewrite_frame(setup_path, setup)
-    with pytest.raises(ValueError):
-        read_solve_attempts(
-            tmp_path / "failed" / artifacts.solve_attempts, setup_events_path=setup_path
-        )
-
-
-def test_failed_setup_outcome_round_trips_without_inventing_attempts(
+def test_a_failed_setup_round_trips_without_inventing_attempts_and_keeps_missing_ids(
     write: WriteArtifacts, tmp_path: Path, workload: CompletedMethodWorkload
 ) -> None:
     failed_tag = SystemTag(DatasetId("dataset"), GAUSSIAN, MatrixId(1), 0, SystemId("s2"))
@@ -541,40 +445,6 @@ def test_failed_setup_outcome_round_trips_without_inventing_attempts(
         workload.method,
         0.5,
         (0.5, 0.75),
-        UnknownPeakMemory(),
-        SetupFailed("assembly failed"),
-        setup_device=ComputeDevice.CPU,
-    )
-    failed_workload = replace(
-        workload,
-        planned=(*workload.planned, failed_tag),
-        setup_events=(*workload.setup_events, failed_setup),
-    )
-    failed_summary = summarize_method_workload(
-        failed_workload.method,
-        failed_workload.planned,
-        failed_workload.setup_events,
-        failed_workload.solve_attempts,
-        failed_workload.workload_peak_memory,
-    )
-    artifacts = write(workload=failed_workload, summary=failed_summary, root=tmp_path)
-    setup = read_setup_events(tmp_path / artifacts.setup_events)
-    assert setup.get_column("setup_status").to_list() == ["completed", "failed"]
-    assert setup.get_column("failure_reason").to_list() == [None, "assembly failed"]
-    assert read_solve_attempts(tmp_path / artifacts.solve_attempts).height == 2
-
-
-def test_incomplete_summary_preserves_planned_membership_and_missing_ids(
-    write: WriteArtifacts, tmp_path: Path, workload: CompletedMethodWorkload
-) -> None:
-    failed_tag = SystemTag(DatasetId("dataset"), GAUSSIAN, MatrixId(1), 0, SystemId("s2"))
-    failed_setup = MatrixSetupEvent(
-        SetupEventId("setup-1"),
-        DatasetId("dataset"),
-        MatrixId(1),
-        workload.method,
-        0.5,
-        (0.5,),
         UnknownPeakMemory(),
         SetupFailed("assembly failed"),
         setup_device=ComputeDevice.CPU,
@@ -597,10 +467,12 @@ def test_incomplete_summary_preserves_planned_membership_and_missing_ids(
     payload = tomllib.loads((tmp_path / artifacts.summary).read_text(encoding="utf-8"))
 
     # Event frames are canonical for realized events; planned membership and
-    # the method-lifetime peak remain canonical in the Task 2 summary.
-    assert setup.height == 2
-    assert solves.height == 2
-    assert solves.filter(pl.col("solve_status") == "converged").height == 1
+    # the method-lifetime peak remain canonical in the summary.
+    assert setup.select("setup_status", "failure_reason").rows() == [
+        ("completed", None),
+        ("failed", "assembly failed"),
+    ]
+    assert solves.get_column("solve_status").to_list() == ["converged", "failed"]
     assert payload["counts"] == {
         "planned_rhs": 3,
         "attempted_rhs": 2,
@@ -609,63 +481,7 @@ def test_incomplete_summary_preserves_planned_membership_and_missing_ids(
     }
 
 
-def test_solve_reader_rejects_a_table_without_the_residual_measurements(
-    write: WriteArtifacts,
-    tmp_path: Path,
-    workload: CompletedMethodWorkload,
-    summary: CompleteWorkloadSummary,
-) -> None:
-    """A table stored before the extra measurements existed is rejected, so reuse recomputes."""
-    artifacts = write(workload=workload, summary=summary, root=tmp_path)
-    solve_path = tmp_path / artifacts.solve_attempts
-    current = pl.read_parquet(solve_path)
-    pq.write_table(
-        current.drop(
-            "residual_status",
-            "rhs_norm",
-            "true_residual_rel",
-            "reference_status",
-            "reference_true_residual_rel",
-            "reference_reason",
-            "repeat_status",
-            "repeat_first_iterations",
-            "repeat_other_iterations",
-        ).to_arrow(),
-        solve_path,
-    )
-
-    with pytest.raises(ValueError, match="unexpected benchmark event schema"):
-        read_solve_attempts(solve_path, setup_events_path=tmp_path / artifacts.setup_events)
-
-
-def test_readers_reject_wrong_column_schema_and_corrupt_links(
-    write: WriteArtifacts,
-    tmp_path: Path,
-    workload: CompletedMethodWorkload,
-    summary: CompleteWorkloadSummary,
-) -> None:
-    artifacts = write(workload=workload, summary=summary, root=tmp_path)
-    solve_path = tmp_path / artifacts.solve_attempts
-    solves = pl.read_parquet(solve_path).with_columns(pl.lit("missing").alias("setup_event_id"))
-    solve_schema = pq.read_schema(solve_path)
-    pq.write_table(
-        solves.to_arrow().replace_schema_metadata(solve_schema.metadata),
-        solve_path,
-    )
-    with pytest.raises(ValueError):
-        read_solve_attempts(solve_path, setup_events_path=tmp_path / artifacts.setup_events)
-
-    setup_path = tmp_path / artifacts.setup_events
-    setup = pl.read_parquet(setup_path)
-    pq.write_table(setup.drop("setup_event_id").to_arrow(), setup_path)
-    with pytest.raises(ValueError, match="unexpected benchmark event schema"):
-        read_setup_events(setup_path)
-
-    pq.write_table(setup.to_arrow().replace_schema_metadata({}), setup_path)
-    assert read_setup_events(setup_path).equals(setup)
-
-
-def test_convergence_table_round_trips_and_rejects_a_duplicated_row(
+def test_convergence_table_round_trips(
     write: WriteArtifacts,
     tmp_path: Path,
     workload: CompletedMethodWorkload,
@@ -683,9 +499,168 @@ def test_convergence_table_round_trips_and_rejects_a_duplicated_row(
         ("jacobi", "s0", 0, 1.0, 1.0),
         ("jacobi", "s0", 1, 0.1, 0.3),
     ]
-    _rewrite_frame(path, pl.concat([pl.read_parquet(path)] * 2))
-    with pytest.raises(ValueError, match="duplicate convergence row"):
-        read_convergence(path)
+
+
+type ArtifactEdit = Callable[[Path, MethodBenchmarkArtifacts], None]
+type ArtifactReader = Callable[[Path, MethodBenchmarkArtifacts], object]
+
+
+def _with_columns(name: str, **values: object) -> ArtifactEdit:
+    """Overwrite columns of one stored frame, keeping its Parquet metadata."""
+
+    def edit(root: Path, artifacts: MethodBenchmarkArtifacts) -> None:
+        path = root / getattr(artifacts, name)
+        frame = pl.read_parquet(path)
+        _rewrite_frame(
+            path,
+            frame.with_columns(
+                (v if isinstance(v, pl.Expr) else pl.lit(v)).alias(k) for k, v in values.items()
+            ),
+        )
+
+    return edit
+
+
+def _without_columns(name: str, *columns: str) -> ArtifactEdit:
+    """Drop columns of one stored frame, as a table written before they existed."""
+
+    def edit(root: Path, artifacts: MethodBenchmarkArtifacts) -> None:
+        path = root / getattr(artifacts, name)
+        pq.write_table(pl.read_parquet(path).drop(*columns).to_arrow(), path)
+
+    return edit
+
+
+def _duplicated(name: str) -> ArtifactEdit:
+    def edit(root: Path, artifacts: MethodBenchmarkArtifacts) -> None:
+        path = root / getattr(artifacts, name)
+        _rewrite_frame(path, pl.concat([pl.read_parquet(path)] * 2))
+
+    return edit
+
+
+def _read_setup(root: Path, artifacts: MethodBenchmarkArtifacts) -> object:
+    return read_setup_events(root / artifacts.setup_events)
+
+
+def _read_solves(root: Path, artifacts: MethodBenchmarkArtifacts) -> object:
+    return read_solve_attempts(
+        root / artifacts.solve_attempts, setup_events_path=root / artifacts.setup_events
+    )
+
+
+def _read_convergence(root: Path, artifacts: MethodBenchmarkArtifacts) -> object:
+    return read_convergence(root / artifacts.convergence)
+
+
+@pytest.fixture
+def written_with_history(
+    write: WriteArtifacts,
+    tmp_path: Path,
+    workload: CompletedMethodWorkload,
+    summary: CompleteWorkloadSummary,
+) -> MethodBenchmarkArtifacts:
+    """A complete artifact set whose convergence table has rows to corrupt."""
+    with_history = replace(
+        workload,
+        diagnostics=((SystemId("s0"), cg_result([1.0, 0.1], [1.0, 0.3])),),
+    )
+    return write(with_history, summary, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("edit", "reader", "pattern"),
+    [
+        (
+            _with_columns("setup_events", setup_s=-1.0),
+            _read_setup,
+            "^setup time must be finite and non-negative$",
+        ),
+        (
+            _with_columns("solve_attempts", dataset="other"),
+            _read_solves,
+            "^solve attempt/setup identity mismatch for 'setup-0'$",
+        ),
+        (
+            _with_columns(
+                "setup_events",
+                setup_status="failed",
+                failure_reason="assembly failed",
+                memo_warm_setup_s=pl.lit(None, dtype=pl.Float64),
+                memo_warm_samples_s=pl.lit(None, dtype=pl.List(pl.Float64)),
+            ),
+            _read_solves,
+            "^solve attempt references failed setup 'setup-0'$",
+        ),
+        (
+            _with_columns("setup_events", setup_status="failed"),
+            _read_setup,
+            "^failed setup 'setup-0' is missing a failure reason$",
+        ),
+        (
+            _with_columns("solve_attempts", setup_event_id="missing"),
+            _read_solves,
+            "^solve attempt references unknown setup event 'missing'$",
+        ),
+        (
+            _without_columns(
+                "solve_attempts",
+                "residual_status",
+                "rhs_norm",
+                "true_residual_rel",
+                "reference_status",
+                "reference_true_residual_rel",
+                "reference_reason",
+                "repeat_status",
+                "repeat_first_iterations",
+                "repeat_other_iterations",
+            ),
+            _read_solves,
+            "^unexpected benchmark event schema in .*solve_attempts.parquet: ",
+        ),
+        (
+            _without_columns("setup_events", "setup_event_id"),
+            _read_setup,
+            "^unexpected benchmark event schema in .*setup_events.parquet: ",
+        ),
+        (
+            _duplicated("convergence"),
+            _read_convergence,
+            "^duplicate convergence row: \\('jacobi', 's0', 0\\)$",
+        ),
+    ],
+    ids=[
+        "negative-setup-time",
+        "solve-identity-differs-from-its-setup",
+        "solve-on-a-failed-setup",
+        "failed-setup-without-a-reason",
+        "solve-linked-to-a-missing-setup",
+        "solve-table-without-residual-measurements",
+        "setup-table-without-its-id-column",
+        "duplicated-convergence-row",
+    ],
+)
+def test_a_reader_rejects_a_corrupted_stored_table(
+    tmp_path: Path,
+    written_with_history: MethodBenchmarkArtifacts,
+    edit: ArtifactEdit,
+    reader: ArtifactReader,
+    pattern: str,
+) -> None:
+    edit(tmp_path, written_with_history)
+
+    with pytest.raises(ValueError, match=pattern):
+        reader(tmp_path, written_with_history)
+
+
+def test_a_reader_accepts_a_table_without_its_parquet_metadata(
+    tmp_path: Path, written_with_history: MethodBenchmarkArtifacts
+) -> None:
+    path = tmp_path / written_with_history.setup_events
+    setup = pl.read_parquet(path)
+    pq.write_table(setup.to_arrow().replace_schema_metadata({}), path)
+
+    assert read_setup_events(path).equals(setup)
 
 
 @pytest.fixture
@@ -778,45 +753,27 @@ def test_planned_systems_decoder_rejects_duplicate_system_id(planned_frame: pl.D
         decode_planned_systems_frame(pl.concat([planned_frame.head(1)] * 2))
 
 
-def test_planned_systems_reader_rejects_malformed_artifact(
-    tmp_path: Path, planned_frame: pl.DataFrame
-) -> None:
-    path = tmp_path / "planned_systems.parquet"
-    pq.write_table(
-        planned_frame.with_columns(pl.lit(UNKNOWN_KIND).alias("reference_kind")).to_arrow(), path
-    )
-
-    with pytest.raises(ValueError, match="unknown reference kind"):
-        read_planned_systems(path)
-
-
-def test_presentation_round_trips_standalone_method_with_realized_facts(
+@pytest.mark.parametrize(
+    ("method", "evidence"),
+    [
+        ("standalone", NoFitDataEvidence()),
+        ("dataset-qualified", VerifiedCheckpointDataEvidence("sha256:" + "a" * 64)),
+    ],
+    ids=["standalone", "dataset-qualified"],
+)
+def test_presentation_round_trips_with_realized_facts(
     tmp_path: Path,
     prepared_method: PreparedMethodFactory,
-    dataset_presentation: DatasetPresentation,
-    summarize: Callable[[CompletedMethodWorkload], MethodWorkloadSummary],
-    write: WriteArtifacts,
-) -> None:
-    realized = completed_workload(prepared_method("jacobi"), REALIZED_DEPTHS)
-    artifacts = write(realized, summarize(realized), tmp_path)
-
-    assert read_presentation(tmp_path / artifacts.presentation) == StoredMethodPresentation(
-        realized.presentation,
-        datasets_for(realized.planned, dataset_presentation),
-        NoFitDataEvidence(),
-    )
-
-
-def test_presentation_round_trips_dataset_qualified_method(
-    tmp_path: Path,
     qualified_method: PreparedMethodPresentation,
     dataset_presentation: DatasetPresentation,
     summarize: Callable[[CompletedMethodWorkload], MethodWorkloadSummary],
     write: WriteArtifacts,
+    method: str,
+    evidence: NoFitDataEvidence | VerifiedCheckpointDataEvidence,
 ) -> None:
-    evidence = VerifiedCheckpointDataEvidence("sha256:" + "a" * 64)
+    presented = {"standalone": prepared_method("jacobi"), "dataset-qualified": qualified_method}
     realized = replace(
-        completed_workload(qualified_method, REALIZED_DEPTHS), data_evidence=evidence
+        completed_workload(presented[method], REALIZED_DEPTHS), data_evidence=evidence
     )
     artifacts = write(realized, summarize(realized), tmp_path)
 

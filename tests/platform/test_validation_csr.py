@@ -22,7 +22,6 @@ from neuralls.platform.storage.validation import validate_comparison_matrix_inpu
 SEED = 7
 CSR_GROUP_KEY = "matrix"
 HDF5_FILENAME = "dataset.h5"
-NOT_LOADABLE = "is not loadable"
 
 
 @pytest.fixture
@@ -72,23 +71,16 @@ def hdf5_file_without_matrix_group(tmp_path: Path) -> Path:
     return dataset_dir
 
 
-def test_zarr_csr_group_directory_is_accepted(zarr_csr_group_dir: Path) -> None:
-    validate_comparison_matrix_input(zarr_csr_group_dir)
+@pytest.mark.parametrize("directory", ["zarr_csr_group_dir", "hdf5_csr_dataset_dir"])
+def test_a_csr_matrix_directory_is_accepted(request: pytest.FixtureRequest, directory: str) -> None:
+    validate_comparison_matrix_input(request.getfixturevalue(directory))
 
 
-def test_hdf5_csr_dataset_directory_is_accepted(hdf5_csr_dataset_dir: Path) -> None:
-    validate_comparison_matrix_input(hdf5_csr_dataset_dir)
-
-
-def test_zarr_directory_without_csr_members_is_rejected(
-    zarr_dir_without_csr_members: Path,
+@pytest.mark.parametrize(
+    "directory", ["zarr_dir_without_csr_members", "hdf5_file_without_matrix_group"]
+)
+def test_a_directory_without_csr_members_is_rejected(
+    request: pytest.FixtureRequest, directory: str
 ) -> None:
     with pytest.raises(ValueError):
-        validate_comparison_matrix_input(zarr_dir_without_csr_members)
-
-
-def test_hdf5_file_without_matrix_group_is_rejected_like_zarr(
-    hdf5_file_without_matrix_group: Path,
-) -> None:
-    with pytest.raises(ValueError):
-        validate_comparison_matrix_input(hdf5_file_without_matrix_group)
+        validate_comparison_matrix_input(request.getfixturevalue(directory))

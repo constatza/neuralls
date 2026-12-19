@@ -112,20 +112,20 @@ def test_excluded_zero_best_note_appears_only_when_systems_were_excluded(
     assert excluded_zero_best_note(n_excluded) == expected
 
 
-def test_profile_step_curve_rises_from_zero_and_extends_its_plateau_to_the_shared_end() -> None:
-    xs, ys = profile_step_curve(
-        np.array([2.0, 3.0]), np.array([1 / 4, 2 / 4]), x_min=1.0, x_max=10.0
-    )
+@pytest.mark.parametrize(
+    ("x", "y", "curve"),
+    [
+        ([2.0, 3.0], [1 / 4, 2 / 4], ([2.0, 2.0, 3.0, 10.0], [0.0, 0.25, 0.5, 0.5])),
+        ([], [], ([1.0, 10.0], [0.0, 0.0])),
+    ],
+    ids=["rises-from-zero-to-the-shared-end", "solved-nothing-is-flat-zero"],
+)
+def test_profile_step_curve_rises_from_zero_and_extends_its_plateau_to_the_shared_end(
+    x: list[float], y: list[float], curve: tuple[list[float], list[float]]
+) -> None:
+    xs, ys = profile_step_curve(np.array(x), np.array(y), x_min=1.0, x_max=10.0)
 
-    assert xs.tolist() == [2.0, 2.0, 3.0, 10.0]
-    assert ys.tolist() == [0.0, 0.25, 0.5, 0.5]
-
-
-def test_profile_step_curve_of_a_method_that_solved_nothing_is_flat_zero() -> None:
-    xs, ys = profile_step_curve(np.array([]), np.array([]), x_min=1.0, x_max=10.0)
-
-    assert xs.tolist() == [1.0, 10.0]
-    assert ys.tolist() == [0.0, 0.0]
+    assert (xs.tolist(), ys.tolist()) == curve
 
 
 @pytest.mark.parametrize(
@@ -164,15 +164,16 @@ def test_a_workload_bar_label_counts_converged_and_short_attempts_of_the_planned
     )
 
 
-def test_paired_log_axes_span_the_positive_times_and_put_failures_on_the_upper_edge() -> None:
-    axes = paired_log_axes([0.5, 2.0, 8.0])
-
-    assert axes == PairedLogAxes(low=0.5 / M, high=8.0 * M, edge=8.0 * M)
-
-
-def test_paired_log_axes_ignore_times_a_log_axis_cannot_place() -> None:
-    assert paired_log_axes([0.0, 2.0]) == PairedLogAxes(low=2.0 / M, high=2.0 * M, edge=2.0 * M)
-
-
-def test_paired_log_axes_need_a_positive_time() -> None:
-    assert paired_log_axes([0.0]) is None
+@pytest.mark.parametrize(
+    ("times", "axes"),
+    [
+        ([0.5, 2.0, 8.0], PairedLogAxes(low=0.5 / M, high=8.0 * M, edge=8.0 * M)),
+        ([0.0, 2.0], PairedLogAxes(low=2.0 / M, high=2.0 * M, edge=2.0 * M)),
+        ([0.0], None),
+    ],
+    ids=["span-positive-times-failures-on-upper-edge", "ignore-non-positive", "no-positive-time"],
+)
+def test_paired_log_axes_span_the_positive_times_and_put_failures_on_the_upper_edge(
+    times: list[float], axes: PairedLogAxes | None
+) -> None:
+    assert paired_log_axes(times) == axes

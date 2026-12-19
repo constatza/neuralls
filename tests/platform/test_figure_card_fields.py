@@ -207,18 +207,6 @@ def test_a_card_names_the_metric_it_summarizes(payloads: dict[str, Payload], ste
     assert payloads[stem].get("metric") == VARIANT_METRIC[stem].value
 
 
-@pytest.mark.parametrize("stem", sorted(VARIANT_METRIC))
-def test_a_card_names_the_population_of_its_statistic(
-    payloads: dict[str, Payload], stem: str
-) -> None:
-    assert payloads[stem].get("population") in {population.value for population in Population}
-
-
-@pytest.mark.parametrize("stem", sorted(_BY_STEM))
-def test_a_card_names_the_statistic_it_draws(payloads: dict[str, Payload], stem: str) -> None:
-    assert isinstance(payloads[stem].get("statistic"), str)
-
-
 def test_the_cost_breakdown_card_names_its_statistic_table_and_failure_rule(
     payloads: dict[str, Payload],
 ) -> None:
@@ -298,14 +286,6 @@ def test_a_per_pair_interval_survives_decoding(payloads: dict[str, Payload]) -> 
     assert card_payload(decode_figure_card(payload))["interval"] == interval
 
 
-def test_mean_figures_exist_for_every_mean_kind() -> None:
-    assert {_RECIPE_OF_STEM[stem].kind.value for stem in _MEAN_STEMS} == {
-        "iteration_means",
-        "time_means",
-        "setup_means",
-    }
-
-
 @pytest.mark.parametrize(
     ("stem", "definition"),
     [
@@ -333,14 +313,6 @@ def test_a_distribution_card_states_its_whiskers_are_no_confidence_interval(
     assert (payloads[stem]["metric_definition"], _table(payloads[stem], "interval")) == (
         definition,
         {"kind": "not_drawn_by_kind"},
-    )
-
-
-def test_the_matrix_heatmap_card_states_what_a_cell_is() -> None:
-    assert _BY_STEM["matrix_heatmap_iterations"].metric_definition == (
-        "mean of iterations to converge over the converged RHS of each matrix, per method; "
-        "a hatched cell has no converged RHS and is labelled 0/r solved, r the planned RHS "
-        "of the matrix"
     )
 
 

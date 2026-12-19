@@ -53,30 +53,47 @@ def test_an_offline_cost_is_read_back_as_written(offline: OfflineStages) -> None
     assert decode_offline_cost(encode_offline_cost(offline)) == offline
 
 
-def test_a_stage_is_stored_with_its_status_and_only_the_fields_of_that_status() -> None:
-    offline = OfflineStages(
-        TrainShareOfGeneration(Known(8.5, 1024, CostProvenance.HISTORICAL), POD_SHARE),
-        Unavailable("no recorded training run"),
-    )
-
-    assert encode_offline_cost(offline) == {
-        "generation": {
-            "status": "known",
-            "dataset_seconds": 8.5,
-            "train_share": 0.9,
-            "fit_folds": "train",
-            "provenance": "historical",
-            "peak_bytes": 1024,
-        },
-        "fit": {"status": "unavailable", "reason": "no recorded training run"},
-    }
-
-
-def test_a_stage_that_does_not_apply_stores_only_its_status() -> None:
-    assert encode_offline_cost(NO_OFFLINE_COST) == {
-        "generation": {"status": "not_applicable"},
-        "fit": {"status": "not_applicable"},
-    }
+@pytest.mark.parametrize(
+    ("offline", "payload"),
+    [
+        (
+            OfflineStages(
+                TrainShareOfGeneration(Known(8.5, 1024, CostProvenance.HISTORICAL), POD_SHARE),
+                Unavailable("no recorded training run"),
+            ),
+            {
+                "generation": {
+                    "status": "known",
+                    "dataset_seconds": 8.5,
+                    "train_share": 0.9,
+                    "fit_folds": "train",
+                    "provenance": "historical",
+                    "peak_bytes": 1024,
+                },
+                "fit": {"status": "unavailable", "reason": "no recorded training run"},
+            },
+        ),
+        (
+            OfflineStages(
+                Unavailable("manifest has no duration"),
+                Known(90.25, None, CostProvenance.HISTORICAL),
+            ),
+            {
+                "generation": {"status": "unavailable", "reason": "manifest has no duration"},
+                "fit": {"status": "known", "seconds": 90.25, "provenance": "historical"},
+            },
+        ),
+        (
+            NO_OFFLINE_COST,
+            {"generation": {"status": "not_applicable"}, "fit": {"status": "not_applicable"}},
+        ),
+    ],
+    ids=["known-generation-unavailable-fit", "unavailable-generation-known-fit", "not-applicable"],
+)
+def test_a_stage_is_stored_with_its_status_and_only_the_fields_of_that_status(
+    offline: OfflineStages, payload: dict[str, dict[str, object]]
+) -> None:
+    assert encode_offline_cost(offline) == payload
 
 
 @pytest.mark.parametrize(

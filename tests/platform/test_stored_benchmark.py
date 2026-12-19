@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import tomllib
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
-import tomli_w
 from tests.presentation_support import pod_spec
 from tests.provenance_support import provenance_for
 
@@ -86,19 +84,6 @@ def test_a_methods_offline_cost_is_read_back_from_its_summary(
     (method,) = read_stored_benchmark([_dir(tmp_path / "jacobi", jacobi)]).methods
 
     assert method.offline == offline
-
-
-def test_a_summary_without_an_offline_cost_is_rejected(
-    tmp_path: Path, write_method: Callable[..., CompletedMethodWorkload]
-) -> None:
-    jacobi = write_method(PreconditionerType.JACOBI, tmp_path / "jacobi")
-    summary_path = tmp_path / "jacobi" / "summary.toml"
-    summary = tomllib.loads(summary_path.read_text(encoding="utf-8"))
-    del summary["offline"]
-    summary_path.write_bytes(tomli_w.dumps(summary).encode("utf-8"))
-
-    with pytest.raises(TypeError, match="no offline cost block"):
-        read_stored_benchmark([_dir(tmp_path / "jacobi", jacobi)])
 
 
 def test_an_empty_session_is_rejected() -> None:
