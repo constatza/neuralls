@@ -181,7 +181,7 @@ def test_method_schedule_does_not_share_same_name_with_different_identity() -> N
         method_major_schedule((first, second))
 
 
-def test_method_schedule_ignores_checkpoint_lease_paths() -> None:
+def test_method_schedule_ignores_checkpoint_lease_paths_but_checks_training_runs() -> None:
     first = _system("ds", 0, "r0")
     second = _system("ds", 0, "r1")
     at_a = NeuralPreconditionerConfig(
@@ -204,6 +204,16 @@ def test_method_schedule_ignores_checkpoint_lease_paths() -> None:
         }
 
     assert len(method_major_schedule((first, second))) == 1
+
+    other_run = at_b.model_copy(update={"resolved_run_id": "run-two"})
+    second.resolved.specs = [other_run]
+    second.origins_by_method = {
+        other_run.name: CheckpointBased(
+            (other_run,), TrainingDataUnavailable("training run has no dataset identity")
+        )
+    }
+    with pytest.raises(ValueError, match="different data origins"):
+        method_major_schedule((first, second))
 
 
 def test_method_schedule_rejects_mixed_matrix_and_solver_semantics() -> None:

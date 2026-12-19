@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Never, TypedDict, Unpack
 
 import pytest
 from dlkit.infrastructure.types.split import IndexSplit
@@ -38,6 +38,7 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
+from neuralls.shared.digest import Digest
 
 SPLIT_DIGEST = "sha256:" + "5" * 64
 PINNED = PinnedSplit(
@@ -50,24 +51,31 @@ TRAINING_TAGS = {
 }
 """The identity a training run records: digest prefixes of its dataset and split."""
 
-type Lookup = Callable[[Any], Any]
+
+class Lookups(TypedDict, total=False):
+    """The resolver's lookups, each typed as `resolve_method_data_origin` takes it."""
+
+    run_tags: Callable[[str], Mapping[str, str]]
+    training_dataset_dir: Callable[[Path], Path]
+    dataset_digest: Callable[[Path], Digest]
+    pinned_split: Callable[[Path], PinnedSplit | None]
 
 
-def _unexpected(what: str) -> Lookup:
-    def lookup(_: object) -> object:
+def _unexpected(what: str) -> Callable[[object], Never]:
+    def lookup(_: object) -> Never:
         pytest.fail(f"unexpected {what}")
 
     return lookup
 
 
-def _raises(error: Exception) -> Lookup:
-    def lookup(_: object) -> object:
+def _raises(error: Exception) -> Callable[[object], Never]:
+    def lookup(_: object) -> Never:
         raise error
 
     return lookup
 
 
-VERIFIED: dict[str, Lookup] = {
+VERIFIED: Lookups = {
     "run_tags": lambda run_id: TRAINING_TAGS,
     "training_dataset_dir": lambda path: Path("training-dataset"),
     "dataset_digest": lambda path: DATASET_DIGEST,
@@ -75,7 +83,7 @@ VERIFIED: dict[str, Lookup] = {
 """Lookups under which a checkpoint's training data verifies; a test overrides one."""
 
 
-UNEXPECTED: dict[str, Lookup] = {
+UNEXPECTED: Lookups = {
     "run_tags": _unexpected("run lookup"),
     "training_dataset_dir": _unexpected("data config lookup"),
     "dataset_digest": _unexpected("dataset hash"),
@@ -84,7 +92,7 @@ UNEXPECTED: dict[str, Lookup] = {
 """Default lookups: every lookup a method without a checkpoint must never make fails."""
 
 
-def _resolve(cfg: PreconditionerConfig, **lookups: Lookup) -> MethodDataOrigin:
+def _resolve(cfg: PreconditionerConfig, **lookups: Unpack[Lookups]) -> MethodDataOrigin:
     return resolve_method_data_origin(cfg, **{**UNEXPECTED, **lookups})
 
 
@@ -202,7 +210,7 @@ def test_two_checkpoints_on_different_training_digests_have_no_single_dataset(
 
 
 @pytest.mark.parametrize(
-    ("override", "reason"),
+    ("lookups", "reason"),
     [
         (
             {"run_tags": _raises(MlflowException("missing run"))},
@@ -211,14 +219,17 @@ def test_two_checkpoints_on_different_training_digests_have_no_single_dataset(
         ({"run_tags": _raises(OSError("store offline"))}, "training run cannot be read"),
         ({"run_tags": lambda run_id: {}}, "training run has no dataset identity"),
         (
-            {"dataset_digest": _raises(FileNotFoundError("training-dataset"))},
+            {**VERIFIED, "dataset_digest": _raises(FileNotFoundError("training-dataset"))},
             "training dataset is unavailable",
         ),
         (
-            {"pinned_split": lambda path: PinnedSplit(PINNED.split, "sha256:" + "6" * 64)},
+            {
+                **VERIFIED,
+                "pinned_split": lambda path: PinnedSplit(PINNED.split, "sha256:" + "6" * 64),
+            },
             "training split differs from the pinned split",
         ),
-        ({"pinned_split": lambda path: None}, "training dataset has no pinned split"),
+        ({**VERIFIED, "pinned_split": lambda path: None}, "training dataset has no pinned split"),
     ],
     ids=[
         "missing-run",
@@ -230,9 +241,10 @@ def test_two_checkpoints_on_different_training_digests_have_no_single_dataset(
     ],
 )
 def test_unverifiable_training_data_is_unavailable_with_its_reason(
-    neural: NeuralPreconditionerConfig, override: dict[str, Lookup], reason: str
+    neural: NeuralPreconditionerConfig, lookups: Lookups, reason: str
 ) -> None:
-    origin = _resolve(neural, **{**VERIFIED, **override})
+    """A run that cannot be read never reaches the dataset lookups (they fail if called)."""
+    origin = _resolve(neural, **lookups)
 
     assert isinstance(origin, CheckpointBased)
     assert origin.training_data == TrainingDataUnavailable(reason)

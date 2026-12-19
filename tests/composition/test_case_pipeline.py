@@ -64,17 +64,21 @@ def _patch_pipeline(
 
 
 @pytest.mark.parametrize(
-    ("declared", "sweeps", "compares"),
+    ("declared", "assignments", "comparisons"),
     [
-        ({"has_comparisons": False}, True, False),
-        ({"has_comparisons": False, "has_sweeps": True}, True, True),
-        ({"has_comparisons": True, "has_assignments": False}, False, True),
-        ({"has_comparisons": True}, True, True),
+        ({"has_comparisons": False}, ["assignment-result"], []),
+        (
+            {"has_comparisons": False, "has_sweeps": True},
+            ["assignment-result"],
+            ["comparison-outcome"],
+        ),
+        ({"has_comparisons": True, "has_assignments": False}, [], ["comparison-outcome"]),
+        ({"has_comparisons": True}, ["assignment-result"], ["comparison-outcome"]),
     ],
     ids=["no-comparisons", "only-sweeps", "no-assignments", "assignments-and-comparisons"],
 )
 def test_runs_only_the_stages_the_case_config_declares(
-    declared: dict[str, bool], sweeps: bool, compares: bool
+    declared: dict[str, bool], assignments: list[str], comparisons: list[str]
 ) -> None:
     """Generation always runs; a comparison-only case (POD bases fit inline) skips the
     assignment sweep instead of hitting load_assignment_batch's "no assignments" error."""
@@ -84,10 +88,10 @@ def test_runs_only_the_stages_the_case_config_declares(
 
     mocks.generate.assert_called_once()
     mocks.load_cfg.assert_called_once()
-    assert mocks.sweep.call_count == int(sweeps)
-    assert mocks.compare.call_count == int(compares)
-    assert assignment_results == (["assignment-result"] if sweeps else [])
-    assert comparison_outcomes == (["comparison-outcome"] if compares else [])
+    assert mocks.sweep.call_count == len(assignments)
+    assert mocks.compare.call_count == len(comparisons)
+    assert assignment_results == assignments
+    assert comparison_outcomes == comparisons
 
 
 def test_threads_force_flags_to_each_stage() -> None:
