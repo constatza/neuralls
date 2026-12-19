@@ -93,55 +93,29 @@ def _layout_of(dataset: Path) -> LayoutType:
     return layout
 
 
-def test_ragged_with_one_matrix_stores_many_matrices(
-    single_matrix_source: SourceSpec,
+@pytest.mark.parametrize(
+    ("source", "pattern", "layout"),
+    [
+        ("single_matrix_source", SparsityPattern.RAGGED, LayoutType.MANY_MATRICES),
+        ("single_matrix_source", SparsityPattern.SHARED, LayoutType.SHARED_PATTERN),
+        ("same_pattern_source", SparsityPattern.SHARED, LayoutType.SHARED_PATTERN),
+    ],
+    ids=["ragged-one-matrix", "shared-one-matrix", "shared-same-pattern"],
+)
+def test_the_requested_sparsity_pattern_sets_the_stored_layout(
+    source: str,
+    pattern: SparsityPattern,
+    layout: LayoutType,
     spec: DatasetSpec,
     dataset_format: DatasetFormat,
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
-    dataset = tmp_path / "ragged_one"
+    dataset = tmp_path / "dataset"
     write_csr_streamed(
-        single_matrix_source,
-        spec,
-        dataset,
-        dataset_format,
-        sparsity_pattern=SparsityPattern.RAGGED,
+        request.getfixturevalue(source), spec, dataset, dataset_format, sparsity_pattern=pattern
     )
-    assert _layout_of(dataset) is LayoutType.MANY_MATRICES
-
-
-def test_shared_with_one_matrix_stores_shared_pattern(
-    single_matrix_source: SourceSpec,
-    spec: DatasetSpec,
-    dataset_format: DatasetFormat,
-    tmp_path: Path,
-) -> None:
-    dataset = tmp_path / "shared_one"
-    write_csr_streamed(
-        single_matrix_source,
-        spec,
-        dataset,
-        dataset_format,
-        sparsity_pattern=SparsityPattern.SHARED,
-    )
-    assert _layout_of(dataset) is LayoutType.SHARED_PATTERN
-
-
-def test_shared_with_matrices_sharing_a_pattern_stores_shared_pattern(
-    same_pattern_source: SourceSpec,
-    spec: DatasetSpec,
-    dataset_format: DatasetFormat,
-    tmp_path: Path,
-) -> None:
-    dataset = tmp_path / "shared_same"
-    write_csr_streamed(
-        same_pattern_source,
-        spec,
-        dataset,
-        dataset_format,
-        sparsity_pattern=SparsityPattern.SHARED,
-    )
-    assert _layout_of(dataset) is LayoutType.SHARED_PATTERN
+    assert _layout_of(dataset) is layout
 
 
 def test_shared_with_differing_patterns_raises_naming_the_sample_and_commits_nothing(

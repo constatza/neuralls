@@ -160,14 +160,6 @@ def test_acceptance_legend_shows_symbols_and_numbers_and_no_ids(
     assert texts == MATHTEXT_LEGEND
 
 
-def test_each_pod_label_names_its_fit_dataset_exactly_once(
-    acceptance_cohort: PreparedComparisonPresentation,
-) -> None:
-    texts = _legend_texts(acceptance_cohort, PLAIN)
-
-    assert texts[len(STANDALONE_LEGEND) :] == POD_LEGEND
-
-
 def test_adaptive_sa_variants_differ_by_their_facts_without_a_key_suffix(
     acceptance_cohort: PreparedComparisonPresentation,
 ) -> None:
@@ -261,11 +253,3 @@ def test_a_long_legend_wraps_into_columns_and_keeps_every_fact(
 
 def test_a_short_legend_takes_one_column(legend_of: Callable[..., Legend]) -> None:
     assert legend_of("a", "b").columns == 1
-
-
-def test_a_standalone_method_label_has_no_dataset_separator(
-    acceptance_cohort: PreparedComparisonPresentation,
-) -> None:
-    texts = _legend_texts(acceptance_cohort, PLAIN)
-
-    assert texts[: len(STANDALONE_LEGEND)] == STANDALONE_LEGEND

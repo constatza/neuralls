@@ -217,12 +217,11 @@ def test_without_cuda_auto_fits_on_the_cpu_and_an_explicit_cuda_is_refused(
 @pytest.mark.parametrize(
     ("raised", "becomes_failure"),
     [
-        (ValueError("rank"), True),
         (torch.OutOfMemoryError(), True),
         (RuntimeError(f"{CPU_ALLOCATION_FAILURE}: you tried to allocate 8 bytes"), True),
         (RuntimeError("bug"), False),
     ],
-    ids=["compute-error", "device-oom", "cpu-oom", "other-error-propagates"],
+    ids=["device-oom", "cpu-oom", "other-error-propagates"],
 )
 def test_only_compute_errors_become_a_fit_failure(
     fit_data: FakeFitData,

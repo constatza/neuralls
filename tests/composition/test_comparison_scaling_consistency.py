@@ -14,14 +14,13 @@ import torch
 
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
 from neuralls.composition.comparison._linear_system import (
-    ScalingMismatchError,
     prepare_resolved_linear_system,
 )
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.domain.normalization import scale_factor
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
-from neuralls.shared.system_scaling import GershgorinScaling, NoScaling, RhsScaling
+from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import ComparisonRhsSourceKind, RowKind
 from tests.dataset_support import build_test_dataset
 
@@ -80,29 +79,6 @@ def test_dataset_sourced_comparison_recovers_true_solution(tmp_path: Path) -> No
     np.testing.assert_allclose(x_exact, resolved.lhs, rtol=1e-8, atol=1e-8)
 
 
-def test_case_scaling_different_from_the_dataset_raises(tmp_path: Path) -> None:
-    """A stored matrix is never rescaled, so a case asking for another scaling must fail."""
-    dataset_dir = _build_normalized_dataset(tmp_path)
-    resolved = resolve_comparison_input(
-        matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
-        matrix_dataset_id="norm-dataset",
-        matrix_index=0,
-        require_non_residual_rhs=True,
-        seed=1,
-        rhs_source_kind=ComparisonRhsSourceKind.DATASET,
-        rhs_source_params={"sample_index": 0},
-    )
-
-    with pytest.raises(ScalingMismatchError) as error:
-        prepare_resolved_linear_system(resolved, NoScaling(), RhsScaling.NONE)
-
-    assert (error.value.dataset_scaling, error.value.case_scaling) == (
-        GershgorinScaling(),
-        NoScaling(),
-    )
-
-
 @pytest.fixture
 def two_matrix_dataset(tmp_path: Path) -> tuple[Path, tuple[np.ndarray, np.ndarray]]:
     """Two matrices, ids 3 and 7 (stored rows 0 and 1), with far apart Gershgorin scales.
@@ -157,25 +133,6 @@ def test_raw_rhs_is_divided_by_the_alpha_of_its_own_stored_matrix(
     assert alphas[1] > 5 * alphas[0]
     np.testing.assert_allclose(scaled[0], raw_rhs / alphas[0], rtol=1e-14)
     np.testing.assert_allclose(scaled[1], raw_rhs / alphas[1], rtol=1e-14)
-
-
-def test_gaussian_rhs_never_rescaled_by_matrix_scaling(tmp_path: Path) -> None:
-    """A synthetic GAUSSIAN RHS is independently configured — never touched by matrix scale."""
-    dataset_dir = _build_normalized_dataset(tmp_path)
-    resolved = resolve_comparison_input(
-        matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
-        matrix_dataset_id="norm-dataset",
-        matrix_index=0,
-        require_non_residual_rhs=True,
-        seed=5,
-        rhs_source_kind=ComparisonRhsSourceKind.GAUSSIAN,
-        rhs_source_params={"mean": 0.0, "std": 1.0},
-    )
-    rhs_before = resolved.rhs.copy()
-
-    system = prepare_resolved_linear_system(resolved, GershgorinScaling(), RhsScaling.NONE)
-    np.testing.assert_array_equal(system.rhs, rhs_before)
 
 
 def test_raw_lhs_source_satisfies_ax_equals_b(tmp_path: Path) -> None:

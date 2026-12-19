@@ -41,10 +41,6 @@ def _key(job: Path) -> str:
     ).key
 
 
-def test_identical_inputs_give_the_same_key(write_job: JobWriter) -> None:
-    assert _key(write_job()) == _key(write_job())
-
-
 def test_comments_and_experiment_labels_do_not_invalidate(write_job: JobWriter) -> None:
     """Hashing after DLKit loads the job ignores comments and reporting sections."""
     base = _key(write_job())

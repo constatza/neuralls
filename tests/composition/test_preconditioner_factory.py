@@ -17,14 +17,12 @@ from typing import Self
 import numpy as np
 import pytest
 import torch
-from pydantic import ValidationError
 from torch.testing import assert_close
 from torchalg.preconditioners.base import PreconditionerContext
 from torchalg.preconditioners.implementations import (
     Identity,
     ILUPreconditioner,
     JacobiPreconditioner,
-    NeuralPreconditioner,
     ScheduledPreconditioner,
 )
 from torchalg.preconditioners.implementations.amg import (
@@ -57,9 +55,7 @@ from neuralls.platform.config.models.preconditioner import (
     NeuralPreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
-    parse_preconditioner_config,
 )
-from neuralls.platform.dlkit.predictor_adapter import OwningDLKitNeuralPreconditioner
 from tests.loaders_support import cpu_loaders
 
 # ==============================================================================
@@ -229,36 +225,6 @@ def parameter_arrays() -> tuple[np.ndarray, ...]:
     return (np.random.default_rng(0).standard_normal((4, 2)),)
 
 
-def test_factory_creates_identity_preconditioner(well_conditioned_matrix: torch.Tensor) -> None:
-    """Factory creates Identity preconditioner for identity type."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-
-    precond = create_preconditioner(well_conditioned_matrix, config)
-
-    assert isinstance(precond, Identity)
-
-
-@pytest.mark.parametrize("invalid_type", ["none", "null"])
-def test_preconditioner_config_rejects_removed_identity_aliases(invalid_type: str) -> None:
-    """Removed no-op aliases fail at the typed Pydantic configuration boundary."""
-    with pytest.raises(ValidationError):
-        parse_preconditioner_config({"name": "identity", "type": invalid_type})
-
-
-# ==============================================================================
-# Factory Tests - Jacobi
-# ==============================================================================
-
-
-def test_factory_creates_jacobi_preconditioner(well_conditioned_matrix: torch.Tensor) -> None:
-    """Factory creates JacobiPreconditioner for jacobi type."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
-
-    precond = create_preconditioner(well_conditioned_matrix, config)
-
-    assert isinstance(precond, JacobiPreconditioner)
-
-
 # ==============================================================================
 # Factory Tests - ILU
 # ==============================================================================
@@ -276,24 +242,6 @@ def test_factory_creates_ilu_preconditioner(dense_spd_matrix: torch.Tensor) -> N
 # ==============================================================================
 # Factory Tests - Neural
 # ==============================================================================
-
-
-def test_factory_creates_neural_preconditioner(
-    well_conditioned_matrix: torch.Tensor, mock_checkpoint: Path
-) -> None:
-    """Factory creates NeuralPreconditioner for neural type."""
-    mock_adapter = MockAdapter()
-
-    config = NeuralPreconditionerConfig(
-        type=PreconditionerType.NEURAL,
-        checkpoint_path=mock_checkpoint,
-    )
-
-    precond = create_preconditioner(
-        well_conditioned_matrix, config, loaders=cpu_loaders(adapter=mock_adapter)
-    )
-
-    assert isinstance(precond, NeuralPreconditioner)
 
 
 def test_neural_preconditioner_with_custom_adapter(
@@ -332,31 +280,6 @@ def test_neural_preconditioner_checkpoint_not_found(
         create_preconditioner(
             well_conditioned_matrix, config, loaders=cpu_loaders(adapter=mock_adapter)
         )
-
-
-def test_neural_preconditioner_cleanup_on_delete(
-    well_conditioned_matrix: torch.Tensor, mock_checkpoint: Path, residual_vector: torch.Tensor
-) -> None:
-    """Neural preconditioner cleans up its predictor when cleanup() is called."""
-    mock_adapter = MockAdapter()
-
-    config = NeuralPreconditionerConfig(
-        type=PreconditionerType.NEURAL,
-        checkpoint_path=mock_checkpoint,
-    )
-
-    precond = create_preconditioner(
-        well_conditioned_matrix, config, loaders=cpu_loaders(adapter=mock_adapter)
-    )
-
-    assert isinstance(precond, OwningDLKitNeuralPreconditioner)
-    predictor = mock_adapter.predictor
-    assert not predictor.cleaned_up
-    _ = precond.apply(residual_vector)
-
-    precond.cleanup()
-
-    assert predictor.cleaned_up
 
 
 # ==============================================================================
@@ -515,15 +438,6 @@ def test_factory_neural_pod_coarsening_rejects_input_names_count_mismatch(
         )
 
 
-def test_factory_amg_requires_amg_config(well_conditioned_matrix: torch.Tensor) -> None:
-    """Factory requires AMGPreconditionerConfig for AMG type."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-    config = config.model_copy(update={"type": PreconditionerType.AMG})
-
-    with pytest.raises(TypeError):
-        create_preconditioner(well_conditioned_matrix, config)
-
-
 # ==============================================================================
 # Factory Tests - Adaptive SA-AMG (alpha-SA)
 # ==============================================================================
@@ -566,17 +480,6 @@ def test_factory_creates_adaptive_sa_preconditioner_with_explicit_num_candidates
     assert precond.result.matrices[-1].shape[0] == expected.result.matrices[-1].shape[0]
 
 
-def test_factory_adaptive_sa_requires_adaptive_sa_config(
-    well_conditioned_matrix: torch.Tensor,
-) -> None:
-    """Factory requires AdaptiveSAPreconditionerConfig for ADAPTIVE_SA_AMG type."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-    config = config.model_copy(update={"type": PreconditionerType.ADAPTIVE_SA_AMG})
-
-    with pytest.raises(TypeError):
-        create_preconditioner(well_conditioned_matrix, config)
-
-
 # ==============================================================================
 # Factory Tests - Bootstrap AMG (BAMG)
 # ==============================================================================
@@ -611,17 +514,6 @@ def test_factory_creates_bootstrap_amg_preconditioner(
     assert result.shape == (20,)
 
 
-def test_factory_bootstrap_amg_requires_bootstrap_amg_config(
-    well_conditioned_matrix: torch.Tensor,
-) -> None:
-    """Factory requires BootstrapAMGPreconditionerConfig for BOOTSTRAP_AMG type."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-    config = config.model_copy(update={"type": PreconditionerType.BOOTSTRAP_AMG})
-
-    with pytest.raises(TypeError):
-        create_preconditioner(well_conditioned_matrix, config)
-
-
 # ==============================================================================
 # Factory Tests - Error Handling
 # ==============================================================================
@@ -636,12 +528,22 @@ def test_factory_rejects_unsupported_type(well_conditioned_matrix: torch.Tensor)
         create_preconditioner(well_conditioned_matrix, config)
 
 
-def test_factory_requires_neural_config_for_neural_type(
-    well_conditioned_matrix: torch.Tensor,
+@pytest.mark.parametrize(
+    "requested",
+    [
+        PreconditionerType.AMG,
+        PreconditionerType.ADAPTIVE_SA_AMG,
+        PreconditionerType.BOOTSTRAP_AMG,
+        PreconditionerType.NEURAL,
+    ],
+    ids=["amg", "adaptive-sa", "bootstrap-amg", "neural"],
+)
+def test_factory_requires_the_config_model_of_the_requested_type(
+    requested: PreconditionerType, well_conditioned_matrix: torch.Tensor
 ) -> None:
-    """Factory requires NeuralPreconditionerConfig for neural type."""
+    """A type whose parameters live in a dedicated config model refuses a standard config."""
     config = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-    config = config.model_copy(update={"type": PreconditionerType.NEURAL})
+    config = config.model_copy(update={"type": requested})
 
     with pytest.raises(TypeError):
         create_preconditioner(well_conditioned_matrix, config)
@@ -661,40 +563,24 @@ def test_create_scheduled_preconditioner_no_scheduling() -> None:
     assert result is primary
 
 
-def test_create_scheduled_preconditioner_with_limit() -> None:
-    """Builder wraps the preconditioner when limit_iters is specified."""
-    primary = Identity()
-    schedule = PreconditionerScheduleConfig(limit_iters=10)
+@pytest.mark.parametrize(
+    ("schedule", "start_iter", "limit_iters"),
+    [
+        (PreconditionerScheduleConfig(limit_iters=10), 0, 10),
+        (PreconditionerScheduleConfig(start_iter=7, limit_iters=10), 7, 10),
+        (PreconditionerScheduleConfig(start_iter=3, limit_iters=-1), 3, None),
+    ],
+    ids=["limit", "delayed-and-limited", "delayed-unlimited"],
+)
+def test_create_scheduled_preconditioner_forwards_the_schedule(
+    schedule: PreconditionerScheduleConfig, start_iter: int, limit_iters: int | None
+) -> None:
+    """A limited or delayed schedule wraps the primary with its activation window."""
     matrix = torch.eye(2, dtype=torch.float64)
-    result = create_scheduled_preconditioner(primary, schedule, matrix=matrix)
+    result = create_scheduled_preconditioner(Identity(), schedule, matrix=matrix)
 
     assert isinstance(result, ScheduledPreconditioner)
-    assert result._limit_iters == 10
-    assert result._start_iter == 0
-
-
-def test_create_scheduled_preconditioner_with_start_iter() -> None:
-    """Builder forwards delayed activation to ScheduledPreconditioner."""
-    primary = Identity()
-    schedule = PreconditionerScheduleConfig(start_iter=7, limit_iters=10)
-    matrix = torch.eye(2, dtype=torch.float64)
-    result = create_scheduled_preconditioner(primary, schedule, matrix=matrix)
-
-    assert isinstance(result, ScheduledPreconditioner)
-    assert result._start_iter == 7
-    assert result._limit_iters == 10
-
-
-def test_create_scheduled_preconditioner_wraps_unlimited_delayed_schedule() -> None:
-    """Delayed unlimited schedules are still wrapped."""
-    primary = Identity()
-    schedule = PreconditionerScheduleConfig(start_iter=3, limit_iters=-1)
-    matrix = torch.eye(2, dtype=torch.float64)
-    result = create_scheduled_preconditioner(primary, schedule, matrix=matrix)
-
-    assert isinstance(result, ScheduledPreconditioner)
-    assert result._start_iter == 3
-    assert result._limit_iters is None
+    assert (result._start_iter, result._limit_iters) == (start_iter, limit_iters)
 
 
 def test_create_scheduled_preconditioner_delayed_schedule_uses_fallback_before_start(

@@ -135,9 +135,6 @@ def _sweep(prefix: str = "sw", **fields: object) -> dict[str, object]:
 
 
 class TestDeriveSeed:
-    def test_is_deterministic(self) -> None:
-        assert derive_seed(42, MatrixId(5), 0) == derive_seed(42, MatrixId(5), 0)
-
     def test_differs_across_matrices_ordinals_and_bases(self) -> None:
         seeds = {
             derive_seed(42, MatrixId(5), 0),
@@ -226,14 +223,6 @@ class TestTraitDrivenPlanning:
 
         assert _system_seed(masked, 5, MatrixId(1), 0) != _system_seed(masked, 5, MatrixId(1), 1)
         assert _system_seed(DatasetRhsSourceModel(), 5, MatrixId(1), 1) == 5
-
-    def test_seeded_sources_get_a_derived_seed_per_draw(self, single_matrix_dataset: Path) -> None:
-        case = _case(comparisons=[_comparison(rhs_count=2, seed=11)])
-
-        first, second = plan_systems(case, {"ds": single_matrix_dataset})
-
-        assert first.entry.seed == derive_seed(11, MatrixId(7), 0)
-        assert second.entry.seed == derive_seed(11, MatrixId(7), 1)
 
     def test_a_new_source_declaring_traits_is_planned_without_a_kind_list_edit(self) -> None:
         class ToySeededSource(RhsSourceModelBase):

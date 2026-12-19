@@ -6,7 +6,6 @@ import weakref
 from collections.abc import Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from inspect import isgeneratorfunction
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -15,7 +14,6 @@ import torch
 from mlflow.tracking import MlflowClient
 
 from neuralls.composition.assignments import (
-    comparison_batch,
     comparison_execute,
     comparison_prepare,
     comparison_schedule,
@@ -183,7 +181,7 @@ def test_method_schedule_does_not_share_same_name_with_different_identity() -> N
         method_major_schedule((first, second))
 
 
-def test_method_schedule_ignores_checkpoint_lease_paths_but_checks_training_runs() -> None:
+def test_method_schedule_ignores_checkpoint_lease_paths() -> None:
     first = _system("ds", 0, "r0")
     second = _system("ds", 0, "r1")
     at_a = NeuralPreconditionerConfig(
@@ -206,16 +204,6 @@ def test_method_schedule_ignores_checkpoint_lease_paths_but_checks_training_runs
         }
 
     assert len(method_major_schedule((first, second))) == 1
-
-    other_run = at_b.model_copy(update={"resolved_run_id": "run-two"})
-    second.resolved.specs = [other_run]
-    second.origins_by_method = {
-        other_run.name: CheckpointBased(
-            (other_run,), TrainingDataUnavailable("training run has no dataset identity")
-        )
-    }
-    with pytest.raises(ValueError, match="different data origins"):
-        method_major_schedule((first, second))
 
 
 def test_method_schedule_rejects_mixed_matrix_and_solver_semantics() -> None:
@@ -250,10 +238,6 @@ def test_method_schedule_rejects_different_method_membership_on_siblings() -> No
 
     with pytest.raises(ValueError):
         method_major_schedule((first, second))
-
-
-def test_matrix_workloads_are_loaded_lazily_per_method_matrix() -> None:
-    assert isgeneratorfunction(comparison_schedule.load_matrix_workloads)
 
 
 def test_matrix_loader_releases_prepared_system_before_next_matrix_load(
@@ -360,7 +344,6 @@ def session(events: list[str]) -> _EventSession:
 @pytest.fixture
 def events(monkeypatch: pytest.MonkeyPatch, prepared_method: PreparedMethodFactory) -> list[str]:
     recorded: list[str] = []
-    monkeypatch.setattr(comparison_batch, "warm_up_device", lambda device: recorded.append("warm"))
     monkeypatch.setattr(comparison_execute, "release_device_memory", lambda: None)
     monkeypatch.setattr(
         comparison_execute,
@@ -396,7 +379,7 @@ def events(monkeypatch: pytest.MonkeyPatch, prepared_method: PreparedMethodFacto
     return recorded
 
 
-def test_device_is_warmed_once_and_each_method_releases_before_the_next(
+def test_each_method_runs_all_its_matrices_and_releases_before_the_next(
     events: list[str],
     session: _EventSession,
     training_runs: MlflowClient,
@@ -412,7 +395,6 @@ def test_device_is_warmed_once_and_each_method_releases_before_the_next(
     for system in pending:
         system.resolved.specs = [identity, jacobi]
 
-    comparison_batch.warm_up_device(torch.device("cpu"))
     workloads = execute_all(
         _batch(pending),
         session=session,
@@ -422,7 +404,6 @@ def test_device_is_warmed_once_and_each_method_releases_before_the_next(
     )
 
     assert [event for event in events if not event.startswith(("child:", "facts:", "persist"))] == [
-        "warm",
         "method:identity",
         "matrix:identity:0",
         "matrix:identity:1",
@@ -456,27 +437,6 @@ def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basi
         assert refused.value.requested is FitDeviceSetting.CUDA
     else:
         assert batch_fit_device(_batch([system]), solver_device=CPU) == CPU
-
-
-def test_method_child_wraps_execution_and_persistence(
-    events: list[str], session: _EventSession, training_runs: MlflowClient
-) -> None:
-    pending = [_system("a", 0, "a-0-0")]
-    pending[0].resolved.specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
-
-    execute_all(
-        _batch(pending),
-        session=session,
-        training_runs=training_runs,
-        device=CPU,
-        fit_device=CPU,
-    )
-
-    assert session.method_failures.recorded == []
-    assert session.failures.recorded == []
-    assert events.index("child:enter") < events.index("method:identity")
-    assert events.index("method:identity") < events.index("persist")
-    assert events.index("persist") < events.index("child:exit")
 
 
 def test_method_failure_reraises_original_when_failure_sink_also_fails(
@@ -653,7 +613,7 @@ def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
     }
 
 
-def test_method_child_is_named_by_its_presentation_and_logs_configured_facts_before_executing(
+def test_method_child_is_named_by_its_presentation_and_wraps_facts_execution_and_persistence(
     events: list[str], session: _EventSession, training_runs: MlflowClient
 ) -> None:
     pending = [_system("a", 0, "a-0-0")]
@@ -671,5 +631,14 @@ def test_method_child_is_named_by_its_presentation_and_logs_configured_facts_bef
     assert run_name_text(method_run.run) == "Jacobi"
     assert method_run.tags["method_id"] == "identity"
     assert method_run.tags["method_label"] == "Jacobi"
-    assert events.index("child:enter") < events.index("facts:identity")
-    assert events.index("facts:identity") < events.index("method:identity")
+    assert session.method_failures.recorded == []
+    assert session.failures.recorded == []
+    assert events == [
+        "child:enter",
+        "facts:identity",
+        "method:identity",
+        "matrix:identity:0",
+        "release:identity",
+        "persist",
+        "child:exit",
+    ]

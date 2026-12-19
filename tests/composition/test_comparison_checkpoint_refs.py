@@ -32,6 +32,7 @@ from neuralls.platform.config.models.coarsening import (
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     NeuralPreconditionerConfig,
+    PreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
 )
@@ -55,7 +56,6 @@ def make_neural_spec() -> NeuralSpecFactory:
 
     def _build(
         *,
-        name: str = "neural",
         assignment: str | None = None,
         model_ref: LoggedModelRefConfig | None = None,
     ) -> NeuralPreconditionerConfig:
@@ -74,7 +74,6 @@ def make_pod_amg_spec() -> AmgSpecFactory:
 
     def _build(
         *,
-        name: str = "amg",
         assignment: str | None = None,
         model_ref: LoggedModelRefConfig | None = None,
     ) -> AMGPreconditionerConfig:
@@ -98,29 +97,34 @@ def logged_ref() -> LoggedModelRefConfig:
     return LoggedModelRefConfig(selector=LatestMatching(tags={"assignment_id": "a"}))
 
 
-def test_no_model_resolution_needed_without_checkpoint_bearing_specs(
-    identity_spec: StandardPreconditionerConfig,
-) -> None:
-    assert needs_model_resolution((identity_spec,)) is False
+type SpecOf = Callable[
+    [NeuralSpecFactory, AmgSpecFactory, LoggedModelRefConfig], PreconditionerConfig
+]
 
 
-def test_no_model_resolution_needed_when_refs_carry_no_model_ref(
+@pytest.mark.parametrize(
+    ("spec_of", "needed"),
+    [
+        (
+            lambda neural, amg, ref: StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
+            False,
+        ),
+        (lambda neural, amg, ref: neural(assignment="a"), False),
+        (lambda neural, amg, ref: neural(model_ref=ref), True),
+        (lambda neural, amg, ref: amg(model_ref=ref), True),
+    ],
+    ids=["no-checkpoint-ref", "assignment-without-model-ref", "neural-model-ref", "neural-pod"],
+)
+def test_model_resolution_is_needed_only_for_a_model_ref(
     make_neural_spec: NeuralSpecFactory,
-) -> None:
-    assert needs_model_resolution((make_neural_spec(assignment="a"),)) is False
-
-
-def test_model_resolution_needed_for_neural_model_ref(
-    make_neural_spec: NeuralSpecFactory, logged_ref: LoggedModelRefConfig
-) -> None:
-    assert needs_model_resolution((make_neural_spec(model_ref=logged_ref),)) is True
-
-
-def test_model_resolution_needed_for_checkpoint_backed_pod_coarsening(
-    make_pod_amg_spec: AmgSpecFactory, logged_ref: LoggedModelRefConfig
+    make_pod_amg_spec: AmgSpecFactory,
+    logged_ref: LoggedModelRefConfig,
+    spec_of: SpecOf,
+    needed: bool,
 ) -> None:
     """A neural POD's predicting model triggers resolution like a neural spec."""
-    assert needs_model_resolution((make_pod_amg_spec(model_ref=logged_ref),)) is True
+    spec = spec_of(make_neural_spec, make_pod_amg_spec, logged_ref)
+    assert needs_model_resolution((spec,)) is needed
 
 
 def test_referenced_assignment_ids_preserves_first_seen_order(
@@ -129,10 +133,10 @@ def test_referenced_assignment_ids_preserves_first_seen_order(
     identity_spec: StandardPreconditionerConfig,
 ) -> None:
     specs = (
-        make_neural_spec(name="n1", assignment="b"),
+        make_neural_spec(assignment="b"),
         identity_spec,
-        make_pod_amg_spec(name="amg", assignment="a"),
-        make_neural_spec(name="n2", assignment="b"),
+        make_pod_amg_spec(assignment="a"),
+        make_neural_spec(assignment="b"),
     )
     assert referenced_assignment_ids(specs) == ("b", "a")
 
@@ -149,10 +153,10 @@ def test_existing_assignment_ids_collects_claimed_ids_as_a_set(
     identity_spec: StandardPreconditionerConfig,
 ) -> None:
     specs = (
-        make_neural_spec(name="n1", assignment="b"),
+        make_neural_spec(assignment="b"),
         identity_spec,
-        make_pod_amg_spec(name="amg", assignment="a"),
-        make_neural_spec(name="n2", assignment="b"),
+        make_pod_amg_spec(assignment="a"),
+        make_neural_spec(assignment="b"),
     )
     assert existing_assignment_ids(specs) == {"a", "b"}
 

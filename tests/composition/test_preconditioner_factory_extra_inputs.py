@@ -79,79 +79,33 @@ def mock_adapter() -> MockAdapter:
 # ==============================================================================
 
 
-def test_factory_passes_single_extra_input_name(
+@pytest.mark.parametrize(
+    ("declared", "expected"),
+    [
+        ({}, ()),
+        ({"extra_input_names": ("matrix",)}, ("matrix",)),
+        (
+            {"extra_input_names": ("matrix", "coordinates", "bc_mask")},
+            ("matrix", "coordinates", "bc_mask"),
+        ),
+        ({"extra_input_names": ("first", "second", "third")}, ("first", "second", "third")),
+    ],
+    ids=["default-empty", "single", "multiple", "declaration-order"],
+)
+def test_factory_passes_extra_input_names_in_declaration_order(
+    declared: dict[str, tuple[str, ...]],
+    expected: tuple[str, ...],
     well_conditioned_matrix: torch.Tensor,
     mock_checkpoint: Path,
     mock_adapter: MockAdapter,
 ) -> None:
-    """Factory passes a single extra_input_name to NeuralPreconditioner."""
-    config = NeuralPreconditionerConfig(
-        checkpoint_path=mock_checkpoint,
-        extra_input_names=("matrix",),
-    )
+    """Factory forwards extra_input_names as declared, an empty tuple by default."""
+    config = NeuralPreconditionerConfig(checkpoint_path=mock_checkpoint, **declared)
 
     precond = create_preconditioner(
         well_conditioned_matrix, config, loaders=cpu_loaders(adapter=mock_adapter)
     )
 
     assert isinstance(precond, NeuralPreconditioner)
-    assert precond.extra_input_names == ("matrix",)
-
-
-def test_factory_passes_multiple_extra_input_names(
-    well_conditioned_matrix: torch.Tensor,
-    mock_checkpoint: Path,
-    mock_adapter: MockAdapter,
-) -> None:
-    """Factory passes multiple extra_input_names to NeuralPreconditioner."""
-    config = NeuralPreconditionerConfig(
-        checkpoint_path=mock_checkpoint,
-        extra_input_names=("matrix", "coordinates", "bc_mask"),
-    )
-
-    precond = create_preconditioner(
-        well_conditioned_matrix, config, loaders=cpu_loaders(adapter=mock_adapter)
-    )
-
-    assert isinstance(precond, NeuralPreconditioner)
-    assert precond.extra_input_names == ("matrix", "coordinates", "bc_mask")
-
-
-def test_factory_empty_extra_input_names_by_default(
-    well_conditioned_matrix: torch.Tensor,
-    mock_checkpoint: Path,
-    mock_adapter: MockAdapter,
-) -> None:
-    """Factory uses an empty tuple as the default for extra_input_names."""
-    config = NeuralPreconditionerConfig(
-        checkpoint_path=mock_checkpoint,
-        # extra_input_names not specified - should default to ()
-    )
-
-    precond = create_preconditioner(
-        well_conditioned_matrix, config, loaders=cpu_loaders(adapter=mock_adapter)
-    )
-
-    assert isinstance(precond, NeuralPreconditioner)
-    assert precond.extra_input_names == ()
-
-
-def test_factory_preserves_extra_input_names_order(
-    well_conditioned_matrix: torch.Tensor,
-    mock_checkpoint: Path,
-    mock_adapter: MockAdapter,
-) -> None:
-    """Factory preserves declaration order of extra_input_names."""
-    names = ("first", "second", "third")
-    config = NeuralPreconditionerConfig(
-        checkpoint_path=mock_checkpoint,
-        extra_input_names=names,
-    )
-
-    precond = create_preconditioner(
-        well_conditioned_matrix, config, loaders=cpu_loaders(adapter=mock_adapter)
-    )
-
-    assert isinstance(precond, NeuralPreconditioner)
-    assert precond.extra_input_names == names
+    assert precond.extra_input_names == expected
     assert isinstance(precond.extra_input_names, tuple)

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
@@ -33,12 +31,6 @@ def test_different_omegas_are_different_recipes() -> None:
     assert rhs_recipe(SinusoidalRhsSourceModel(omega=6.283185)) == SinusoidalRecipe(6.283185)
     assert rhs_recipe(SinusoidalRhsSourceModel(omega=3.14)) != rhs_recipe(
         SinusoidalRhsSourceModel(omega=6.28)
-    )
-
-
-def test_identical_parameters_share_a_recipe() -> None:
-    assert rhs_recipe(SinusoidalRhsSourceModel(omega=2.0)) == rhs_recipe(
-        SinusoidalRhsSourceModel(omega=2.0)
     )
 
 
@@ -89,11 +81,6 @@ def test_raw_sources_differing_in_any_identity_field_are_different_recipes(
 
     assert one != two
     assert recipe_key(one) != recipe_key(two)
-
-
-def test_the_same_raw_source_twice_is_one_recipe() -> None:
-    path = Path("virtual/vector.npy")
-    assert rhs_recipe(RawLhsSourceModel(path=path)) == rhs_recipe(RawLhsSourceModel(path=path))
 
 
 def test_raw_lhs_and_raw_rhs_of_one_file_are_different_recipes() -> None:

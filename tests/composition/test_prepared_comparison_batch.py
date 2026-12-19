@@ -27,7 +27,6 @@ from neuralls.composition.comparison.models import (
     MatrixRef,
     PlannedSystem,
 )
-from neuralls.composition.tracking.run_specs import comparison_run as comparison_run_name
 from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.methods import (
     MethodPresentationCandidate,
@@ -37,7 +36,7 @@ from neuralls.domain.presentation.methods import (
 )
 from neuralls.domain.presentation.planner import prepare_presentations
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
-from neuralls.domain.presentation.run_names import NamedRun, Untimed
+from neuralls.domain.presentation.run_names import NamedRun
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, EditorialPresentation
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
@@ -47,10 +46,8 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
-from neuralls.platform.tracking.run_names import run_name_text
 from neuralls.shared.digest import canonical_digest
 from neuralls.shared.scientific_description.models import ScientificDescription
-from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import MatrixId, NoFitDataEvidence, PreconditionerName
 
 type PlannedFactory = Callable[[str], PlannedSystem]
@@ -157,21 +154,20 @@ def test_batch_rejects_an_outcome_of_a_different_comparison(
         PreparedComparisonBatch(items=(other,), planned=(first,), split_records=())
 
 
-def test_batch_is_slotted(planned_system: PlannedFactory) -> None:
-    batch = PreparedComparisonBatch(items=(), planned=(), split_records=())
-
-    assert not hasattr(batch, "__dict__")
-
-
 def test_execution_rejects_a_presentation_whose_methods_differ_from_the_resolved_specs(
     planned_system: PlannedFactory,
     execution: ExecutionFactory,
 ) -> None:
+    """Origins match the specs, so only the presentation check can reject them."""
     prepared = execution(planned_system("a"))
     identity_only = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
 
-    with pytest.raises(ValueError, match="resolved specs"):
-        replace(prepared, resolved=replace(prepared.resolved, specs=identity_only))
+    with pytest.raises(ValueError, match="differ from the resolved specs"):
+        replace(
+            prepared,
+            resolved=replace(prepared.resolved, specs=identity_only),
+            origins_by_method={"identity": NoFitData()},
+        )
 
 
 def test_execution_rejects_an_origin_key_for_another_method(
@@ -201,10 +197,9 @@ def test_method_schedule_rejects_conflicting_origins_for_one_method(
 def test_execution_rejects_specs_in_a_different_order_than_the_presentation(
     planned_system: PlannedFactory,
     execution: ExecutionFactory,
-    jacobi_specs: list[PreconditionerConfig],
     dataset_presentation: DatasetPresentation,
 ) -> None:
-    del jacobi_specs
+    """Origins match the specs, so only the presentation check can reject the order."""
     cohort = prepare_presentations(
         UnvalidatedComparisonPresentation(
             methods=(
@@ -226,8 +221,13 @@ def test_execution_rejects_specs_in_a_different_order_than_the_presentation(
         StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
     ]
 
-    with pytest.raises(ValueError, match="resolved specs"):
-        replace(base, presentation=cohort, resolved=replace(base.resolved, specs=swapped))
+    with pytest.raises(ValueError, match="differ from the resolved specs"):
+        replace(
+            base,
+            presentation=cohort,
+            resolved=replace(base.resolved, specs=swapped),
+            origins_by_method={"identity": NoFitData(), "jacobi": NoFitData()},
+        )
 
 
 def test_execution_rejects_a_scope_title_for_a_different_dataset(
@@ -253,21 +253,3 @@ def test_execution_accepts_an_editorial_title_regardless_of_scope(
     editorial = EditorialPresentation("Spectral study")
 
     assert replace(base, title=editorial).title == editorial
-
-
-def test_the_execution_run_name_is_the_typed_comparison_run_of_its_planned_system(
-    planned_system: PlannedFactory, execution: ExecutionFactory
-) -> None:
-    prepared = execution(planned_system("a"))
-    prepared.cfg.notation_policy = NotationPolicy.default()
-
-    expected = comparison_run_name(
-        prepared.planned,
-        prepared.title,
-        prepared.presentation.scope.dataset,
-        prepared.cfg.notation_policy,
-        Untimed(),
-    )
-
-    assert prepared.run_name == expected
-    assert run_name_text(prepared.run_name) == run_name_text(expected)

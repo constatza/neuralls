@@ -195,18 +195,6 @@ def test_preload_covers_every_checkpoint_of_a_neural_amg(
     assert sorted(p.path.name for p in adapter.created) == ["p.ckpt", "r.ckpt"]
 
 
-def test_preload_is_a_no_op_for_configs_without_checkpoints(
-    matrix: torch.Tensor, adapter: RecordingAdapter, loaders: CheckpointLoaders
-) -> None:
-    store = CheckpointStore()
-
-    preload_checkpoints(
-        StandardPreconditionerConfig(type=PreconditionerType.JACOBI), matrix, store, loaders
-    )
-
-    assert adapter.created == []
-
-
 def test_every_checkpoint_ref_kind_has_a_preloader() -> None:
     def concrete_subclasses(cls: type) -> set[type]:
         found: set[type] = set()

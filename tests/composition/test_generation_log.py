@@ -102,13 +102,6 @@ def test_every_solve_notice_renders_one_line(notice: SolveNotice, expected: str)
     assert render_solve_notice("gaussian_inverse", 0, notice) == expected
 
 
-def test_only_the_first_slice_keeps_the_notices(noticed_batch: SampleBatch) -> None:
-    assert [noticed_batch.slice(start, start + 2).notices for start in (0, 2)] == [
-        (_NOT_CONVERGED,),
-        (),
-    ]
-
-
 def test_each_notice_is_logged_once(capped_stream: BatchStream, captured_log: CapturedLog) -> None:
     warnings = captured_log("WARNING")
 

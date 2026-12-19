@@ -25,6 +25,7 @@ from neuralls.shared.system_scaling import (
     GershgorinScaling,
     NoScaling,
     RhsScaling,
+    SystemScaling,
 )
 from neuralls.shared.types import ComparisonRhsSourceKind
 
@@ -60,11 +61,15 @@ def test_prepared_csr_system_keeps_sparse_matrix(matrix: np.ndarray, rhs: np.nda
     torch.testing.assert_close(system.matrix.to_dense(), torch.as_tensor(matrix))
 
 
+@pytest.mark.parametrize(
+    "case_scaling",
+    [GershgorinScaling(dimension_factor=DimensionFactor.ONE), NoScaling()],
+    ids=["other-gershgorin-factor", "no-scaling"],
+)
 def test_persisted_scaling_mismatch_raises_with_both_scalings(
-    matrix: np.ndarray, rhs: np.ndarray
+    matrix: np.ndarray, rhs: np.ndarray, case_scaling: SystemScaling
 ) -> None:
-    case_scaling = GershgorinScaling(dimension_factor=DimensionFactor.ONE)
-
+    """A stored matrix is never rescaled, so a case asking for another scaling must fail."""
     with pytest.raises(ScalingMismatchError) as error:
         _scale_system(
             matrix,

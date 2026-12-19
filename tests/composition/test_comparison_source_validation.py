@@ -93,114 +93,82 @@ def test_missing_rhs_source_kind_is_rejected(make_config: ConfigFactory, matrix_
         validate_comparison_sources(config)
 
 
+GAUSSIAN_PARAMS: dict[str, object] = {"mean": 0.0, "std": 1.0}
+SINUSOIDAL_PARAMS: dict[str, object] = {"omega": 6.28}
+
+
+def _source_params(
+    request: pytest.FixtureRequest, path_fixture: str | None, params: dict[str, object]
+) -> dict[str, object]:
+    """The source parameters, with the `path` of a raw source taken from a file fixture."""
+    if path_fixture is None:
+        return params
+    return {"path": request.getfixturevalue(path_fixture), **params}
+
+
 @pytest.mark.parametrize(
-    ("kind", "params"),
+    ("kind", "path_fixture", "params"),
     [
-        (ComparisonRhsSourceKind.GAUSSIAN, {"mean": 0.0, "std": 1.0}),
-        (ComparisonRhsSourceKind.SINUSOIDAL, {"omega": 6.28}),
+        (ComparisonRhsSourceKind.GAUSSIAN, None, GAUSSIAN_PARAMS),
+        (ComparisonRhsSourceKind.SINUSOIDAL, None, SINUSOIDAL_PARAMS),
+        (
+            ComparisonRhsSourceKind.RAW_LHS,
+            "vector_file",
+            {"sample_index": 0, "row_kind": RowKind.STANDARD, "scale": 1.0},
+        ),
+        (ComparisonRhsSourceKind.RAW_RHS, "vector_file", {}),
+        (ComparisonRhsSourceKind.DATASET, None, {"sample_index": 0}),
     ],
+    ids=["gaussian", "sinusoidal", "raw-lhs", "raw-rhs", "dataset"],
 )
-def test_generated_sources_validate_only_the_matrix(
+def test_every_source_kind_accepts_its_existing_inputs(
     make_config: ConfigFactory,
     matrix_file: Path,
+    request: pytest.FixtureRequest,
     kind: ComparisonRhsSourceKind,
+    path_fixture: str | None,
     params: dict[str, object],
 ) -> None:
-    """Gaussian/sinusoidal RHS is synthesized, so only the matrix input is prevalidated."""
+    """Generated and `dataset` sources check only the matrix (a `dataset` source has no path
+    of its own: the matrix dataset is the source); raw sources also check their vector file."""
     validate_comparison_sources(
-        make_config(matrix_path=matrix_file, rhs_source_kind=kind, rhs_source_params=params)
+        make_config(
+            matrix_path=matrix_file,
+            rhs_source_kind=kind,
+            rhs_source_params=_source_params(request, path_fixture, params),
+        )
     )
 
 
 @pytest.mark.parametrize(
-    "kind", [ComparisonRhsSourceKind.GAUSSIAN, ComparisonRhsSourceKind.SINUSOIDAL]
+    ("kind", "matrix_fixture", "path_fixture", "params"),
+    [
+        (ComparisonRhsSourceKind.GAUSSIAN, "missing_file", None, GAUSSIAN_PARAMS),
+        (ComparisonRhsSourceKind.SINUSOIDAL, "missing_file", None, SINUSOIDAL_PARAMS),
+        (ComparisonRhsSourceKind.RAW_LHS, "matrix_file", "missing_file", {}),
+        (ComparisonRhsSourceKind.RAW_RHS, "missing_file", "vector_file", {}),
+        (ComparisonRhsSourceKind.DATASET, "missing_file", None, {"sample_index": 0}),
+    ],
+    ids=[
+        "gaussian-missing-matrix",
+        "sinusoidal-missing-matrix",
+        "raw-lhs-missing-source",
+        "raw-rhs-missing-matrix",
+        "dataset-missing-dataset",
+    ],
 )
-def test_generated_sources_reject_a_missing_matrix(
+def test_every_source_kind_rejects_a_missing_input_file(
     make_config: ConfigFactory,
-    missing_file: Path,
+    request: pytest.FixtureRequest,
     kind: ComparisonRhsSourceKind,
-) -> None:
-    params: dict[str, object] = (
-        {"mean": 0.0, "std": 1.0} if kind is ComparisonRhsSourceKind.GAUSSIAN else {"omega": 6.28}
-    )
-    config = make_config(matrix_path=missing_file, rhs_source_kind=kind, rhs_source_params=params)
-    with pytest.raises(FileNotFoundError):
-        validate_comparison_sources(config)
-
-
-def test_raw_lhs_validates_both_matrix_and_source_path(
-    make_config: ConfigFactory, matrix_file: Path, vector_file: Path
-) -> None:
-    validate_comparison_sources(
-        make_config(
-            matrix_path=matrix_file,
-            rhs_source_kind=ComparisonRhsSourceKind.RAW_LHS,
-            rhs_source_params={
-                "path": vector_file,
-                "sample_index": 0,
-                "row_kind": RowKind.STANDARD,
-                "scale": 1.0,
-            },
-        )
-    )
-
-
-def test_raw_lhs_rejects_a_missing_source_path(
-    make_config: ConfigFactory, matrix_file: Path, missing_file: Path
+    matrix_fixture: str,
+    path_fixture: str | None,
+    params: dict[str, object],
 ) -> None:
     config = make_config(
-        matrix_path=matrix_file,
-        rhs_source_kind=ComparisonRhsSourceKind.RAW_LHS,
-        rhs_source_params={"path": missing_file},
-    )
-    with pytest.raises(FileNotFoundError):
-        validate_comparison_sources(config)
-
-
-def test_raw_rhs_validates_both_matrix_and_source_path(
-    make_config: ConfigFactory, matrix_file: Path, vector_file: Path
-) -> None:
-    validate_comparison_sources(
-        make_config(
-            matrix_path=matrix_file,
-            rhs_source_kind=ComparisonRhsSourceKind.RAW_RHS,
-            rhs_source_params={"path": vector_file},
-        )
-    )
-
-
-def test_raw_rhs_rejects_a_missing_matrix(
-    make_config: ConfigFactory, missing_file: Path, vector_file: Path
-) -> None:
-    config = make_config(
-        matrix_path=missing_file,
-        rhs_source_kind=ComparisonRhsSourceKind.RAW_RHS,
-        rhs_source_params={"path": vector_file},
-    )
-    with pytest.raises(FileNotFoundError):
-        validate_comparison_sources(config)
-
-
-def test_dataset_source_validates_the_entrys_own_dataset_path(
-    make_config: ConfigFactory, matrix_file: Path
-) -> None:
-    """A `dataset` source carries no path of its own: the matrix dataset is the source."""
-    validate_comparison_sources(
-        make_config(
-            matrix_path=matrix_file,
-            rhs_source_kind=ComparisonRhsSourceKind.DATASET,
-            rhs_source_params={"sample_index": 0},
-        )
-    )
-
-
-def test_dataset_source_rejects_a_missing_dataset_path(
-    make_config: ConfigFactory, missing_file: Path
-) -> None:
-    config = make_config(
-        matrix_path=missing_file,
-        rhs_source_kind=ComparisonRhsSourceKind.DATASET,
-        rhs_source_params={"sample_index": 0},
+        matrix_path=request.getfixturevalue(matrix_fixture),
+        rhs_source_kind=kind,
+        rhs_source_params=_source_params(request, path_fixture, params),
     )
     with pytest.raises(FileNotFoundError):
         validate_comparison_sources(config)

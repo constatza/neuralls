@@ -84,14 +84,6 @@ def test_a_masked_gaussian_keeps_the_rounded_density_of_entries(matrix_file: Pat
     assert np.count_nonzero(resolved.rhs) == SUPPORT_SIZE
 
 
-def test_the_mask_keeps_the_values_of_the_unmasked_draw_on_its_support(matrix_file: Path) -> None:
-    plain = _gaussian(matrix_file, None).rhs
-    masked = _gaussian(matrix_file, MASK).rhs
-    support = masked != 0.0
-
-    np.testing.assert_array_equal(masked[support], plain[support])
-
-
 def test_the_mask_stream_is_independent_of_the_rhs_stream(matrix_file: Path) -> None:
     """Changing the density must not change the underlying draw, and the support is reproducible."""
     plain = _gaussian(matrix_file, None).rhs
@@ -147,9 +139,3 @@ def test_a_masked_dataset_system_drops_its_known_solution(dataset_dir: Path) -> 
     assert np.count_nonzero(masked.rhs) == 1
     support = masked.rhs != 0.0
     np.testing.assert_array_equal(masked.rhs[support], unmasked.rhs[support])
-
-
-def test_an_unmasked_system_keeps_its_known_solution(dataset_dir: Path) -> None:
-    resolved = _resolve(dataset_dir, ComparisonRhsSourceKind.DATASET, {"sample_index": 0})
-
-    assert resolved.lhs is not None

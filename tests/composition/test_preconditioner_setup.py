@@ -145,38 +145,19 @@ def _write_npy_dataset_with_params(
     )
 
 
-@pytest.fixture
-def two_extras_non_alpha() -> Preconditioner:
-    return _StubBindable(("zebra", "apple"))
-
-
-@pytest.fixture
-def two_extras_alpha() -> Preconditioner:
-    return _StubBindable(("apple", "zebra"))
-
-
+@pytest.mark.parametrize(
+    ("declared", "expected"),
+    [
+        (("zebra", "apple"), {"zebra": 0, "apple": 1}),
+        (("apple", "zebra"), {"apple": 0, "zebra": 1}),
+    ],
+    ids=["non-alphabetical", "alphabetical"],
+)
 def test_collect_extra_name_positions_preserves_declaration_order(
-    two_extras_non_alpha: Preconditioner,
+    declared: tuple[str, ...], expected: dict[str, int]
 ) -> None:
-    positions = _collect_extra_name_positions(two_extras_non_alpha)
-    assert positions["zebra"] == 0
-    assert positions["apple"] == 1
-
-
-def test_collect_extra_name_positions_not_alphabetical(
-    two_extras_non_alpha: Preconditioner,
-) -> None:
-    positions = _collect_extra_name_positions(two_extras_non_alpha)
-    # alphabetical sort would give apple=0, zebra=1 — that must NOT happen
-    assert positions["apple"] != 0
-
-
-def test_collect_extra_name_positions_alpha_declaration_also_correct(
-    two_extras_alpha: Preconditioner,
-) -> None:
-    positions = _collect_extra_name_positions(two_extras_alpha)
-    assert positions["apple"] == 0
-    assert positions["zebra"] == 1
+    """Positions follow declaration order; an alphabetical sort would swap zebra and apple."""
+    assert _collect_extra_name_positions(_StubBindable(declared)) == expected
 
 
 def test_collect_extra_name_positions_excludes_matrix() -> None:
@@ -223,15 +204,15 @@ def stub_bindable_non_alpha() -> _StubBindable:
 # ---------------------------------------------------------------------------
 
 
-def test_load_and_bind_binds_zebra_from_position_0(
+def test_load_and_bind_does_not_swap_arrays_for_non_alpha_names(
     stub_bindable_non_alpha: _StubBindable,
     dataset_with_two_params: Path,
 ) -> None:
-    """_load_and_bind_extra_inputs must bind position-0 data to "zebra".
+    """Each name binds the dataset array at its declaration position.
 
-    Regression: the old sorted-index approach would have enumerated
-    ``sorted({"zebra", "apple"}) → ["apple", "zebra"]`` and assigned
-    apple→position 0 (wrong) and zebra→position 1 (wrong).
+    Regression: the old sorted-index approach enumerated
+    ``sorted({"zebra", "apple"}) → ["apple", "zebra"]`` and so swapped the arrays,
+    binding all-twos (position 1) to zebra and all-ones (position 0) to apple.
     """
     matrix = torch.as_tensor(_MATRIX, dtype=torch.float64)
 
@@ -239,64 +220,7 @@ def test_load_and_bind_binds_zebra_from_position_0(
     assert all(isinstance(value, np.ndarray) for value in staged)
     _bind_extra_inputs(stub_bindable_non_alpha, matrix, staged)
 
-    assert "zebra" in stub_bindable_non_alpha.bound_inputs, (
-        "'zebra' was not bound at all — positions were not resolved."
-    )
-    np.testing.assert_allclose(
-        stub_bindable_non_alpha.bound_inputs["zebra"].detach().cpu().numpy(),
-        _PARAMS_ZEBRA[_SAMPLE_INDEX],
-        err_msg=(
-            "'zebra' received the wrong parameter array. "
-            "Expected all-ones (position 0); the bug would give all-twos (position 1)."
-        ),
-    )
-
-
-def test_load_and_bind_binds_apple_from_position_1(
-    stub_bindable_non_alpha: _StubBindable,
-    dataset_with_two_params: Path,
-) -> None:
-    """_load_and_bind_extra_inputs must bind position-1 data to "apple"."""
-    matrix = torch.as_tensor(_MATRIX, dtype=torch.float64)
-
-    staged = _load_extra_inputs(dataset_with_two_params, _SAMPLE_INDEX)
-    _bind_extra_inputs(stub_bindable_non_alpha, matrix, staged)
-
-    assert "apple" in stub_bindable_non_alpha.bound_inputs, "'apple' was not bound at all."
-    np.testing.assert_allclose(
-        stub_bindable_non_alpha.bound_inputs["apple"].detach().cpu().numpy(),
-        _PARAMS_APPLE[_SAMPLE_INDEX],
-        err_msg=(
-            "'apple' received the wrong parameter array. "
-            "Expected all-twos (position 1); the bug would give all-ones (position 0)."
-        ),
-    )
-
-
-def test_load_and_bind_does_not_swap_arrays_for_non_alpha_names(
-    stub_bindable_non_alpha: _StubBindable,
-    dataset_with_two_params: Path,
-) -> None:
-    """The arrays bound to zebra and apple must not be swapped.
-
-    This single assertion captures the failure mode of the original bug:
-    arrays swapped because sorted() alphabetized the names before assigning
-    positional indices.
-    """
-    matrix = torch.as_tensor(_MATRIX, dtype=torch.float64)
-
-    staged = _load_extra_inputs(dataset_with_two_params, _SAMPLE_INDEX)
-    _bind_extra_inputs(stub_bindable_non_alpha, matrix, staged)
-
     bound = stub_bindable_non_alpha.bound_inputs
-    zebra_val = float(bound["zebra"][0])
-    apple_val = float(bound["apple"][0])
-
-    assert zebra_val == pytest.approx(1.0), (
-        f"'zebra' bound value should be 1.0 (all-ones), got {zebra_val}. "
-        "Indicates the arrays were swapped."
-    )
-    assert apple_val == pytest.approx(2.0), (
-        f"'apple' bound value should be 2.0 (all-twos), got {apple_val}. "
-        "Indicates the arrays were swapped."
-    )
+    assert bound.keys() == {"zebra", "apple"}
+    np.testing.assert_allclose(bound["zebra"].detach().cpu().numpy(), _PARAMS_ZEBRA[_SAMPLE_INDEX])
+    np.testing.assert_allclose(bound["apple"].detach().cpu().numpy(), _PARAMS_APPLE[_SAMPLE_INDEX])

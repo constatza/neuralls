@@ -1,10 +1,7 @@
 """run_comparison_batch must never open an MLflow session parent run unless at
-least one [[comparisons]] entry genuinely needs execution.
-
-Complements test_comparison_workflow.py's
-test_run_comparison_batch_preserves_declared_order (which also asserts the
-all-cache-hit case never opens a session) with the mixed case: one
-cache hit alongside one entry that needs real execution.
+least one [[comparisons]] entry genuinely needs execution: neither when every entry
+is a cache hit, nor in the mixed case of one cache hit alongside one entry that needs
+real execution.
 """
 
 from __future__ import annotations
@@ -75,7 +72,7 @@ def test_run_comparison_batch_opens_no_run_when_every_entry_is_a_cache_hit(
         patch(
             "neuralls.composition.assignments.comparison_prepare.prepare_comparison_entry",
             side_effect=_fake_prepare_entry,
-        ),
+        ) as mock_prepare,
         patch(
             "neuralls.composition.assignments.comparison_prepare.resolve_comparison_config",
             return_value=mock_cfg(),
@@ -90,6 +87,8 @@ def test_run_comparison_batch_opens_no_run_when_every_entry_is_a_cache_hit(
         )
 
     assert all(isinstance(outcome, ComparisonReused) for outcome in outcomes)
+    assert [outcome.comparison_id for outcome in outcomes] == ["a", "b"]
+    assert [call.args[1].entry.id for call in mock_prepare.call_args_list] == ["a", "b"]
     assert fake_tracking.runs.sessions == []
 
 

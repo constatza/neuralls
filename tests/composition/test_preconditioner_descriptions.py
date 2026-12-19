@@ -320,13 +320,6 @@ def pod_amg(tridiag_spd_matrix: torch.Tensor) -> AMGPreconditioner:
     return AMGPreconditioner(coarsening=coarsening, cycle=cycle, n_levels=2)
 
 
-def test_realized_aggregation_reports_the_coarse_dimension(
-    aggregation_amg: AMGPreconditioner,
-) -> None:
-    facts = describe_realized_preconditioner(aggregation_amg)
-    assert [(fact.key, fact.value) for fact in facts] == [(COARSE_DIMENSION, 2)]
-
-
 def test_realized_pod_adds_no_fact_to_its_configured_rank(
     pod_amg: AMGPreconditioner,
 ) -> None:

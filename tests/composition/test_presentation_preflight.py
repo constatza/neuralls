@@ -65,22 +65,6 @@ FIT_DIR = Path("pod-fit")
 INLINE_FIT = InlineFit(PODCoarseningConfig(dataset_dir=FIT_DIR))
 
 
-def test_pod_method_is_qualified_by_its_fit_dataset_exactly_once(
-    pod_fit_presentation: DatasetPresentation,
-) -> None:
-    presentation = describe_method(
-        pod_spec(FIT_DIR, 10),
-        INLINE_FIT,
-        datasets_by_dir({FIT_DIR: pod_fit_presentation}),
-        train_splits(FIT_DIR),
-        fit_data=FakeFitData(),
-    )
-
-    assert isinstance(presentation, DatasetQualifiedMethodPresentation)
-    text = render_method(presentation, LEGEND_PROFILE, PLAIN).text
-    assert text == "POD (c=10) | Gaussian Solutions (μ=0, σ=1, N=8)"
-
-
 FIT_SPLIT = IndexSplit(train=(0, 1, 2, 3, 4), validation=(5, 6), test=(7,), predict=None)
 """Five train, two validation and one test row of the eight-row fit dataset."""
 

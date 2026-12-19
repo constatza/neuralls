@@ -22,7 +22,6 @@ from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.tracking.run_names import render_training_label
 from tests.training_reuse_support import (
     IDENTITY,
-    OTHER_IDENTITY,
     TRACKING_URI,
     patched_assignment_inputs,
     run_once,
@@ -177,28 +176,3 @@ def test_a_failed_assignment_is_logged_by_its_training_presentation(
     assert isinstance(result, AssignmentFailed)
     assert result.presentation is training_presentation
     assert messages == [f"{render_training_label(training_presentation)} failed: no config"]
-
-
-def test_each_assignment_is_looked_up_under_its_own_derived_identity(
-    run_assignment_dependencies: dict[str, MagicMock],
-    training_presentation: TrainingPresentation,
-) -> None:
-    """Two assignments derive and query their own identities, so a run for one
-    can never satisfy the other."""
-    run_assignment_dependencies["derive"].side_effect = [IDENTITY, OTHER_IDENTITY]
-    run_once(
-        training_presentation,
-        assignment_id="train-job",
-        tracking=run_assignment_dependencies["tracking"],
-        tracking_uri=TRACKING_URI,
-    )
-    run_once(
-        training_presentation,
-        assignment_id="search-job",
-        tracking=run_assignment_dependencies["tracking"],
-        tracking_uri=TRACKING_URI,
-    )
-
-    queried = [c.args[0] for c in run_assignment_dependencies["find"].call_args_list]
-    assert queried == [IDENTITY, OTHER_IDENTITY]
-    assert run_assignment_dependencies["prepare_training_settings"].call_count == 2

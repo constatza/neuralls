@@ -52,9 +52,7 @@ from neuralls.composition.comparison.method_data_origin import (
 from neuralls.composition.comparison.models import (
     ComparisonCompleted,
     ComparisonEntryFailed,
-    ComparisonOutcome,
     ComparisonParams,
-    ComparisonReused,
     CompletedMethodWorkload,
     MatrixRef,
     MatrixWorkload,
@@ -65,7 +63,6 @@ from neuralls.composition.comparison.models import (
 from neuralls.domain.identity import IdentityTag, Reused, StageIdentity
 from neuralls.domain.presentation.methods import ExecutedMethod, PreparedMethodPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.presentation.run_names import NamedRun
 from neuralls.domain.solver.models.benchmark_events import (
     MatrixSetupEvent,
     MeasuredPeakMemory,
@@ -1195,52 +1192,6 @@ def test_prepare_fails_when_a_known_dataset_is_missing(
     pending = prepare_entry(cfg, _planned(_make_entry()))
 
     assert isinstance(pending, ComparisonEntryFailed)
-
-
-@pytest.mark.usefixtures("stub_input_gate", "stub_planning")
-def test_run_comparison_batch_preserves_declared_order(
-    tmp_path: Path,
-    fake_tracking: RecordingTrackingServices,
-    comparison_run: NamedRun,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """Cache-hit outcomes come back in declared config order.
-
-    Also proves no MLflow run is needed for this: run_comparison_batch opens
-    no session when prepare_comparison_entry reports every entry as a cache hit.
-    """
-    experiments_config = tmp_path / "experiments.toml"
-    write_experiments_config(experiments_config, with_comparisons=True)
-
-    def _fake_prepare_entry(
-        cfg: object,
-        planned: PlannedSystem,
-        context: object,
-        *,
-        force: bool = False,
-    ) -> ComparisonOutcome:
-        return ComparisonReused(comparison_id=planned.entry.id, run=comparison_run)
-
-    with (
-        patch(
-            "neuralls.composition.assignments.comparison_prepare.prepare_comparison_entry",
-            side_effect=_fake_prepare_entry,
-        ) as mock_prepare,
-        patch(
-            "neuralls.composition.assignments.comparison_prepare.resolve_comparison_config",
-            return_value=mock_cfg(),
-        ),
-    ):
-        outcomes = run_comparison_batch(
-            CaseConfigPath.resolve(experiments_config),
-            ComparisonParams(),
-            neuralls_settings,
-            tracking=fake_tracking,
-        )
-
-    assert [outcome.comparison_id for outcome in outcomes] == ["a", "b"]
-    assert [call.args[1].entry.id for call in mock_prepare.call_args_list] == ["a", "b"]
-    assert fake_tracking.runs.sessions == []
 
 
 def test_compatibility_projection_carries_canonical_setup_measurement(

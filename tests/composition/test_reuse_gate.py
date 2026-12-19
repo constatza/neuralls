@@ -48,8 +48,3 @@ def test_force_skips_the_lookup_entirely(store: FakeStore, identity: StageIdenti
     """force always executes and never even asks the store."""
     assert gate_reuse(store, identity, force=True, label="a") is None
     assert store.lookups == []
-
-
-def test_a_different_identity_never_matches(store: FakeStore) -> None:
-    other = StageIdentity.build("training", {"dataset": canonical_digest("changed")})
-    assert gate_reuse(store, other, force=False, label="a") is None

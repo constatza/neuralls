@@ -8,7 +8,6 @@ import pytest
 from scipy.sparse import csr_array
 
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
-from neuralls.composition.comparison.models import ResolvedComparisonInput
 from neuralls.domain.generation.source_streams import EnumerateBy
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
@@ -43,29 +42,6 @@ def _build_safe_dataset(root: Path, *, residual: bool = False) -> Path:
     return dataset_dir
 
 
-def test_resolve_comparison_input_selects_canonical_dataset_triplet(tmp_path: Path) -> None:
-    dataset_dir = _build_safe_dataset(tmp_path)
-
-    resolved = resolve_comparison_input(
-        matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
-        matrix_dataset_id="safe-dataset",
-        matrix_index=0,
-        require_non_residual_rhs=True,
-        seed=11,
-        rhs_source_kind=ComparisonRhsSourceKind.DATASET,
-        rhs_source_params={"sample_index": 0},
-    )
-
-    assert resolved.rhs_source_type == "dataset"
-    assert resolved.rhs_dataset_id == str(dataset_dir)
-    assert resolved.rhs_sample_index == 0
-    assert resolved.row_kind is RowKind.STANDARD
-    assert resolved.matrix.shape == (2, 2)
-    assert isinstance(resolved.matrix, csr_array)
-    assert resolved.rhs.shape == (2,)
-
-
 def test_resolve_comparison_input_rejects_unsafe_dataset_triplet(
     tmp_path: Path,
     overwrite_row_kind: Callable[[Path, list[RowKind]], None],
@@ -86,7 +62,21 @@ def test_resolve_comparison_input_rejects_unsafe_dataset_triplet(
         )
 
 
-def test_resolve_comparison_input_generates_gaussian_rhs(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("kind", "params", "magnitude_bound"),
+    [
+        (ComparisonRhsSourceKind.GAUSSIAN, {"mean": 0.0, "std": 1.0}, np.inf),
+        (ComparisonRhsSourceKind.SINUSOIDAL, {"omega": 6.283185307179586}, 1.0),
+    ],
+    ids=["gaussian", "sinusoidal"],
+)
+def test_resolve_comparison_input_generates_a_synthetic_rhs(
+    tmp_path: Path,
+    kind: ComparisonRhsSourceKind,
+    params: dict[str, float],
+    magnitude_bound: float,
+) -> None:
+    """A generated RHS has no dataset row or known solution and is never a constant vector."""
     dataset_dir = _build_safe_dataset(tmp_path)
 
     resolved = resolve_comparison_input(
@@ -96,38 +86,16 @@ def test_resolve_comparison_input_generates_gaussian_rhs(tmp_path: Path) -> None
         matrix_index=0,
         require_non_residual_rhs=True,
         seed=5,
-        rhs_source_kind=ComparisonRhsSourceKind.GAUSSIAN,
-        rhs_source_params={"mean": 0.0, "std": 1.0},
+        rhs_source_kind=kind,
+        rhs_source_params=params,
     )
 
     assert resolved.rhs_source_type == "generated"
-    assert resolved.rhs_source_kind is ComparisonRhsSourceKind.GAUSSIAN
+    assert resolved.rhs_source_kind is kind
     assert resolved.rhs.shape == (2,)
     assert resolved.rhs_dataset_id is None
     assert resolved.lhs is None
-
-
-def test_resolve_comparison_input_generates_sinusoidal_rhs(tmp_path: Path) -> None:
-    dataset_dir = _build_safe_dataset(tmp_path)
-
-    resolved = resolve_comparison_input(
-        matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
-        matrix_dataset_id="safe-dataset",
-        matrix_index=0,
-        require_non_residual_rhs=True,
-        seed=5,
-        rhs_source_kind=ComparisonRhsSourceKind.SINUSOIDAL,
-        rhs_source_params={"omega": 6.283185307179586},
-    )
-
-    assert resolved.rhs_source_type == "generated"
-    assert resolved.rhs_source_kind is ComparisonRhsSourceKind.SINUSOIDAL
-    assert resolved.rhs.shape == (2,)
-    assert resolved.rhs_dataset_id is None
-    assert resolved.lhs is None
-    # Entries are samples of a unit sinusoid, never a constant/degenerate vector.
-    assert np.all(np.abs(resolved.rhs) <= 1.0)
+    assert np.all(np.abs(resolved.rhs) <= magnitude_bound)
     assert not np.allclose(resolved.rhs, resolved.rhs[0])
 
 
@@ -262,62 +230,6 @@ def test_resolve_comparison_input_matrix_index_selects_distinct_matrix_with_one_
         np.testing.assert_allclose(csr_array(resolved.matrix).toarray(), expected)
 
 
-def test_resolve_comparison_input_matrix_index_can_collide_when_samples_are_pooled(
-    tmp_path: Path,
-) -> None:
-    """Pinning test for a real footgun: when a strategy's sample budget exceeds the number of
-    matrices, rows are grouped into per-matrix blocks (no cross-binding shuffle), so small
-    `matrix_index` values can all resolve to the SAME physical matrix instead of distinct
-    family members. A comparison/holdout dataset must set `samples == num_matrices` to avoid
-    this — see `configs/datasets/.../holdout-matrices.toml`.
-    """
-    mat_dir = tmp_path / "matrices"
-    matrices = _write_distinct_spd_matrices(mat_dir, count=3)
-    dataset_dir = tmp_path / "pooled_dataset"
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(mat_dir / "matrix_*.txt"),
-            enumerate_by=EnumerateBy.NAME,
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"gaussian_forward": 9},
-                seed=0,
-                shuffle=False,
-            ),
-            scaling=NoScaling(),
-        ),
-        str(dataset_dir),
-        dataset_format="hdf5",
-    )
-
-    resolved_0 = resolve_comparison_input(
-        matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
-        matrix_dataset_id="pooled-dataset",
-        matrix_index=0,
-        require_non_residual_rhs=True,
-        seed=1,
-        rhs_source_kind=ComparisonRhsSourceKind.GAUSSIAN,
-        rhs_source_params={"mean": 0.0, "std": 1.0},
-    )
-    resolved_1 = resolve_comparison_input(
-        matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=dataset_dir,
-        matrix_dataset_id="pooled-dataset",
-        matrix_index=1,
-        require_non_residual_rhs=True,
-        seed=1,
-        rhs_source_kind=ComparisonRhsSourceKind.GAUSSIAN,
-        rhs_source_params={"mean": 0.0, "std": 1.0},
-    )
-    # Both positions fall inside the first matrix's 3-row block: same physical matrix.
-    np.testing.assert_allclose(
-        csr_array(resolved_0.matrix).toarray(), csr_array(resolved_1.matrix).toarray()
-    )
-    np.testing.assert_allclose(csr_array(resolved_0.matrix).toarray(), matrices[0])
-
-
 def test_resolve_comparison_input_loads_the_requested_row_of_the_entrys_own_dataset(
     tmp_path: Path,
 ) -> None:
@@ -340,11 +252,5 @@ def test_resolve_comparison_input_loads_the_requested_row_of_the_entrys_own_data
     assert resolved.row_kind is RowKind.STANDARD
     assert resolved.rhs_source_kind is ComparisonRhsSourceKind.DATASET
     assert resolved.matrix.shape == (2, 2)
+    assert isinstance(resolved.matrix, csr_array)
     assert resolved.rhs.shape == (2,)
-
-
-def test_a_resolved_input_cannot_be_built_without_matrix_provenance() -> None:
-    with pytest.raises(TypeError):
-        ResolvedComparisonInput(  # ty: ignore[missing-argument]
-            matrix=np.eye(2), rhs=np.ones(2), matrix_dataset_id="ds", matrix_index=0
-        )

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -238,26 +239,32 @@ def _session_titles(
     return [session.tags["title"] for session in fake_tracking.runs.sessions]
 
 
+@pytest.mark.parametrize(
+    ("title_of", "expected"),
+    [
+        (
+            lambda presentation: presentation.scope,
+            f"Comparison matrix set: {DATASET_TEXT} | 2 systems (1 RHS type x 1 matrix)",
+        ),
+        (
+            lambda presentation: EditorialPresentation("Spectral comparison"),
+            "Spectral comparison | 2 systems (1 RHS type x 1 matrix)",
+        ),
+    ],
+    ids=["dataset-scope-not-case-file", "editorial-title"],
+)
 @pytest.mark.usefixtures("stub_input_gate", "stub_planning", "stub_setup_tracking")
-def test_session_run_is_titled_by_the_dataset_not_the_case_file(
+def test_session_run_is_titled_by_its_comparison_title(
     prepared_presentation: PreparedComparisonPresentation,
     fake_tracking: RecordingTrackingServices,
-) -> None:
-    (title,) = _session_titles(prepared_presentation, prepared_presentation.scope, fake_tracking)
-
-    assert title == f"Comparison matrix set: {DATASET_TEXT} | 2 systems (1 RHS type x 1 matrix)"
-
-
-@pytest.mark.usefixtures("stub_input_gate", "stub_planning", "stub_setup_tracking")
-def test_session_run_is_titled_by_the_editorial_title_when_one_is_configured(
-    prepared_presentation: PreparedComparisonPresentation,
-    fake_tracking: RecordingTrackingServices,
+    title_of: Callable[[PreparedComparisonPresentation], ComparisonTitle],
+    expected: str,
 ) -> None:
     (title,) = _session_titles(
-        prepared_presentation, EditorialPresentation("Spectral comparison"), fake_tracking
+        prepared_presentation, title_of(prepared_presentation), fake_tracking
     )
 
-    assert title == "Spectral comparison | 2 systems (1 RHS type x 1 matrix)"
+    assert title == expected
 
 
 def test_a_method_run_and_a_plot_legend_render_the_same_presentation(

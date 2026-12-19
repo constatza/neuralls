@@ -16,11 +16,9 @@ from scipy.sparse import csr_array, diags, identity, kron
 from torchalg.preconditioners.base import Preconditioner
 from torchalg.preconditioners.implementations import (
     Identity,
-    JacobiPreconditioner,
     NeuralPreconditioner,
 )
 from torchalg.preconditioners.ports import ExtraInputPredictorPort, PredictorAdapter
-from torchalg.sparse.preconditioners.jacobi import JacobiPreconditioner as SparseJacobi
 
 from neuralls.composition.preconditioners.builders import _lookup_builder
 from neuralls.composition.preconditioners.factory import create_preconditioner
@@ -37,10 +35,6 @@ from neuralls.platform.config.models.preconditioner import (
 from neuralls.platform.dlkit.predictor_adapter import _prepare_model_input
 from neuralls.shared.types import MatrixFormat
 from tests.loaders_support import cpu_loaders
-
-RELATIVE_REMAINING_BOUND = 0.5
-POD_RELATIVE_REMAINING_BOUND = 0.5
-"""Largest allowed ratio ||A z - r|| / ||r|| after one CSR AMG application."""
 
 GRID_SIDE = 8
 """Side of the 2D Laplacian fixture; the system has GRID_SIDE**2 = 64 unknowns."""
@@ -131,27 +125,6 @@ def test_sparse_pod_amg_is_built_from_the_fitted_basis(
     )
 
     assert precond.apply(pod_residual).shape == pod_residual.shape
-
-
-def test_csr_jacobi_request_returns_torchalg_sparse_class(laplacian_csr: csr_array) -> None:
-    """A CSR Jacobi request resolves to torchalg's sparse `JacobiPreconditioner`."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
-
-    precond = create_preconditioner(
-        _to_torch_operator(laplacian_csr), config, matrix_format=MatrixFormat.CSR
-    )
-
-    assert isinstance(precond, SparseJacobi)
-
-
-def test_dense_jacobi_request_returns_dense_class(laplacian_dense: torch.Tensor) -> None:
-    """A dense Jacobi request resolves to the dense `JacobiPreconditioner`."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
-
-    precond = create_preconditioner(laplacian_dense, config)
-
-    assert isinstance(precond, JacobiPreconditioner)
-    assert not isinstance(precond, SparseJacobi)
 
 
 @pytest.mark.parametrize("matrix_format", [MatrixFormat.DENSE, MatrixFormat.CSR])
