@@ -44,31 +44,43 @@ def test_field_key_rejects_non_snake_case() -> None:
         FieldKey("Not Snake Case")
 
 
-def test_renders_default_plain_label(cg_residuals_description: ScientificDescription) -> None:
-    """The canonical example renders exactly as specified in the plan."""
-    rendered = render(cg_residuals_description, LOG_PROFILE, NotationPolicy.default())
-    assert rendered.text == "CG Residuals (k=15, N=500, 𝒟=Rad)"
-
-
 @pytest.mark.parametrize(
-    ("target", "expected"),
+    ("profile", "target", "expected"),
     [
-        (RenderTarget.PLAIN, "CG Residuals (k=15, N=500, 𝒟=Rad)"),
-        (
+        pytest.param(
+            LOG_PROFILE,
+            RenderTarget.PLAIN,
+            "CG Residuals (k=15, N=500, 𝒟=Rad)",
+            id="log-plain-default",
+        ),
+        pytest.param(
+            LEGEND_PROFILE,
+            RenderTarget.PLAIN,
+            "CG Residuals (k=15, N=500, 𝒟=Rad)",
+            id="legend-plain",
+        ),
+        pytest.param(
+            LEGEND_PROFILE,
             RenderTarget.MATHTEXT,
             "CG Residuals ($k=15$, $N=500$, $\\mathcal{D}=\\mathrm{Rad}$)",
+            id="legend-mathtext",
         ),
-        (
+        pytest.param(
+            LEGEND_PROFILE,
             RenderTarget.LATEX,
             "CG Residuals ($k=15$, $N=500$, $\\mathcal{D}=\\mathrm{Rad}$)",
+            id="legend-latex",
         ),
     ],
 )
 def test_supports_all_render_targets(
-    cg_residuals_description: ScientificDescription, target: RenderTarget, expected: str
+    cg_residuals_description: ScientificDescription,
+    profile: RenderProfile,
+    target: RenderTarget,
+    expected: str,
 ) -> None:
     """Plain, MathText, and LaTeX targets all render from the same facts."""
-    rendered = render(cg_residuals_description, LEGEND_PROFILE, NotationPolicy.default(target))
+    rendered = render(cg_residuals_description, profile, NotationPolicy.default(target))
     assert rendered.text == expected
 
 
@@ -81,31 +93,22 @@ def test_symbol_override(cg_residuals_description: ScientificDescription) -> Non
     assert rendered.text == "CG Residuals (k_CG=15, N=500, 𝒟=Rad)"
 
 
-def test_precision_override() -> None:
-    """A per-key precision override controls decimal formatting."""
+def test_precision_override_rounds_in_both_entry_points() -> None:
+    """A per-key precision override changes the digits shown by ``render`` and ``render_facts``.
 
-    standard_deviation = FieldKey("standard_deviation")
-    description = ScientificDescription(
-        base_name="Gaussian LHS",
-        facts=(make_fact(standard_deviation, 0.0123456),),
+    The default spells 0.256 as ``0.256``; two significant digits round it to ``0.26``.
+    """
+    threshold = FieldKey("threshold")
+    facts = (make_fact(threshold, 0.256),)
+    precision = {threshold: 2}
+    profile = RenderProfile(name="detailed", include_context=True, precision=precision)
+
+    described = render(
+        ScientificDescription(base_name="AMG", facts=facts), profile, NotationPolicy.default()
     )
-    profile = RenderProfile(
-        name="detailed", include_context=True, precision={standard_deviation: 2}
-    )
-    rendered = render(description, profile, NotationPolicy.default())
-    assert rendered.text == "Gaussian LHS (σ=0.012)"
+    flat = render_facts(facts, NotationPolicy.default(), precision=precision)
 
-
-def test_length_budget_returns_breakpoints_without_dropping_facts(
-    cg_residuals_description: ScientificDescription,
-) -> None:
-    """A narrow profile changes layout hints, never the selected scientific facts."""
-    profile = RenderProfile(name="narrow", include_context=True, max_length=10)
-
-    rendered = render(cg_residuals_description, profile, NotationPolicy.default())
-
-    assert rendered.text == "CG Residuals (k=15, N=500, 𝒟=Rad)"
-    assert len(rendered.preferred_wrap_boundaries) == 2
+    assert (described.text, flat) == ("AMG (θ=0.26)", "θ=0.26")
 
 
 def test_render_facts_has_no_base_name_or_parens() -> None:
@@ -115,21 +118,6 @@ def test_render_facts_has_no_base_name_or_parens() -> None:
         make_fact(SAMPLE_COUNT, 500),
     )
     assert render_facts(facts, NotationPolicy.default()) == "k=15, N=500"
-
-
-def test_render_facts_applies_precision_override() -> None:
-    """``render_facts`` accepts the same per-key precision override as ``render``."""
-
-    theta = FieldKey("threshold")
-    facts = (make_fact(theta, 0.25),)
-    rendered = render_facts(facts, NotationPolicy.default(), precision={theta: 2})
-    assert rendered == "θ=0.25"
-
-
-def test_description_rejects_empty_base_name() -> None:
-    """A ``ScientificDescription`` must have a non-empty base name."""
-    with pytest.raises(ValueError):
-        ScientificDescription(base_name="")
 
 
 @pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])

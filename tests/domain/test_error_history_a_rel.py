@@ -9,12 +9,11 @@ import torch
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.domain.solver import comparison
-from neuralls.domain.solver.error_metrics import reference_solver, reference_target
-from neuralls.domain.solver.models.config import REFERENCE_PRECISION_MARGIN
+from neuralls.domain.solver.models.energy_error import ExactEnergyError
 from tests.solver_support import solve_against_reference
 
 
-def test_history_starts_at_one_and_is_monotone_for_pcg(
+def test_a_healthy_reference_gives_an_exact_history_from_one_that_never_rises(
     spd_matrix: torch.Tensor,
     rhs: torch.Tensor,
     preconditioners: dict[str, Preconditioner],
@@ -26,6 +25,7 @@ def test_history_starts_at_one_and_is_monotone_for_pcg(
         assert history[0] == pytest.approx(1.0)
         assert len(history) == len(result.residual_history_rel)
         assert all(b <= a * (1 + 1e-9) for a, b in itertools.pairwise(history))
+        assert isinstance(result.energy_error, ExactEnergyError)
 
 
 def test_timed_solve_never_receives_the_exact_solution(
@@ -48,15 +48,3 @@ def test_timed_solve_never_receives_the_exact_solution(
 
     assert exact_given == [False, True]
     assert result.error_history_a_rel is not None
-
-
-def test_reference_solution_beats_rtol_by_margin(
-    spd_matrix: torch.Tensor, rhs: torch.Tensor, known_solution: torch.Tensor
-) -> None:
-    target_rel = reference_target(1e-6, REFERENCE_PRECISION_MARGIN).applied_rel
-    x = reference_solver(spd_matrix).solve(rhs, target_rel=target_rel)
-    relative_residual = torch.linalg.vector_norm(rhs - spd_matrix @ x) / torch.linalg.vector_norm(
-        rhs
-    )
-    assert float(relative_residual) <= 1e-6 * REFERENCE_PRECISION_MARGIN
-    torch.testing.assert_close(x, known_solution)

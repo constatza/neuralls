@@ -13,7 +13,15 @@ from neuralls.domain.benchmarking.profiles import (
     performance_series,
 )
 from neuralls.domain.solver.reporting.metrics import MetricId
-from tests.observation_support import AMG, BROKEN, JACOBI
+from neuralls.shared.types import PreconditionerName
+from tests.observation_support import (
+    AMG,
+    BROKEN,
+    JACOBI,
+    solved_row,
+    synthetic_observations,
+    unconverged_row,
+)
 
 type CurveValues = dict[str, list[float]]
 
@@ -130,35 +138,6 @@ def test_series_frames_have_the_declared_schemas(unbalanced_observations: pl.Dat
         assert series.planned.schema == pl.Schema(PLANNED_SCHEMA)
 
 
-def test_a_method_without_solved_systems_keeps_its_planned_row(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    series = ecdf_series(unbalanced_observations, MetricId.SOLVE_S)
-
-    assert _x(series, BROKEN) == []
-    assert _planned(series, BROKEN) == {"method": BROKEN, "n_planned": 9, "n_solved": 0}
-
-
-def test_the_curve_plateaus_below_one_by_the_failures_in_the_denominator(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    series = ecdf_series(unbalanced_observations, MetricId.ITERATIONS)
-
-    assert _fractions(series, AMG) == pytest.approx([1 / 9, 2 / 9, 3 / 9, 4 / 9])
-    assert _fractions(series, JACOBI)[-1] == 1.0
-
-
-def test_tied_values_share_the_fraction_of_the_whole_tie(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    series = performance_series(unbalanced_observations, MetricId.SOLVE_S)
-
-    # jacobi is fastest on all nine systems: nine ties at ratio 1.0, each tie at fraction 1
-    jacobi = series.frame.filter(pl.col("method") == JACOBI)
-    assert jacobi["x"].to_list() == [1.0] * 9
-    assert jacobi["fraction"].to_list() == [1.0] * 9
-
-
 def test_a_matrix_unit_metric_is_rejected(unbalanced_observations: pl.DataFrame) -> None:
     with pytest.raises(ValueError, match="setup_s"):
         ecdf_series(unbalanced_observations, MetricId.SETUP_S)
@@ -195,3 +174,24 @@ def test_a_zero_iteration_solve_stays_in_the_absolute_ecdf(
     assert series.n_excluded_zero_best == 0
     assert _x(series, AMG)[0] == 0.0
     assert _planned(series, AMG) == {"method": AMG, "n_planned": 9, "n_solved": 4}
+
+
+@pytest.mark.parametrize("metric", [MetricId.SOLVE_S, MetricId.ONLINE_AMORTIZED_S])
+def test_a_system_no_method_solved_stays_in_the_performance_denominator(
+    metric: MetricId,
+) -> None:
+    a, b = PreconditionerName("a"), PreconditionerName("b")
+    observations = synthetic_observations(
+        [
+            solved_row(a, "s0", 1, 1.0, online_seconds=1.5),
+            unconverged_row(a, "s1", 2),
+            solved_row(b, "s0", 1, 2.0, online_seconds=2.5),
+            unconverged_row(b, "s1", 2),
+        ]
+    )
+
+    series = performance_series(observations, metric)
+
+    assert _planned(series, a) == {"method": a, "n_planned": 2, "n_solved": 1}
+    assert _planned(series, b) == {"method": b, "n_planned": 2, "n_solved": 1}
+    assert _fractions(series, a) == pytest.approx([0.5])

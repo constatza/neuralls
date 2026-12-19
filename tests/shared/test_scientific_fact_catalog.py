@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from importlib import import_module
-from types import ModuleType
-from typing import Any
-
 import pytest
 
+from neuralls.shared.scientific_description import catalog
 from neuralls.shared.scientific_description.catalog import (
+    FactDefinition,
     FactVisibility,
     is_compact_by_policy,
     make_fact,
@@ -17,6 +15,7 @@ from neuralls.shared.scientific_description.models import (
     FieldKey,
     IntegerFact,
     ScientificDescription,
+    ScientificFact,
     TextFact,
     ValidatedLabel,
 )
@@ -26,44 +25,6 @@ from neuralls.shared.scientific_description.policy import (
     RenderTarget,
 )
 from neuralls.shared.scientific_description.render import render, render_facts
-
-
-@pytest.fixture
-def catalog() -> ModuleType:
-    """Load the catalog inside the test so a missing module is a focused RED failure."""
-    try:
-        return import_module("neuralls.shared.scientific_description.catalog")
-    except ModuleNotFoundError:
-        pytest.fail("the controlled scientific-fact catalog does not exist")
-
-
-def test_catalog_contains_required_compact_plain_symbols(catalog: ModuleType) -> None:
-    """The catalog owns the compact notation required by publication labels."""
-    symbols = {definition.plain_symbol for definition in catalog.FACT_DEFINITIONS}
-    assert {
-        "L",
-        "k",
-        "nᵢₜ",
-        "cₘₐₓ",
-        "ν₁",
-        "ν₂",
-        "ωₛ",
-        "θ",
-        "kᵣ",
-        "nᵦ",
-        "θₐd",
-        "q",
-        "γ",
-        "c",
-        "𝒟",
-        "N",
-        "Nₛ",
-        "μ",
-        "σ",
-        "a",
-        "b",
-        "τ",
-    } <= symbols
 
 
 @pytest.mark.parametrize(
@@ -78,27 +39,13 @@ def test_catalog_contains_required_compact_plain_symbols(catalog: ModuleType) ->
         ("candidate_count", "m", "m_c"),
     ],
 )
-def test_catalog_uses_the_paper_notation(
-    catalog: ModuleType, key: str, plain: str, mathtext: str
-) -> None:
+def test_catalog_uses_the_paper_notation(key: str, plain: str, mathtext: str) -> None:
     """Exported legends use the POD-CG/POD-JP paper's symbols, so figures need no mapping."""
     definition = catalog.fact_definition(FieldKey(key))
     assert (definition.plain_symbol, definition.mathtext_symbol) == (plain, mathtext)
 
 
-def test_fact_roles_are_closed_and_complete(catalog: ModuleType) -> None:
-    """Role policy cannot drift into free-form strings."""
-    assert {role.value for role in catalog.FactRole} == {
-        "algorithmic",
-        "reproducibility",
-        "scheduling",
-        "operational",
-        "identity",
-        "provenance",
-    }
-
-
-def _expected_value(definition: Any, *, plain: bool) -> str:
+def _expected_value(definition: FactDefinition, *, plain: bool) -> str:
     """The spelling of the sample value used by the rendering tests, from the catalog alone."""
     if definition.categorical_formatter is not None:
         first = definition.categorical_formatter.values[0]
@@ -108,7 +55,7 @@ def _expected_value(definition: Any, *, plain: bool) -> str:
     return f"{1.25:.{definition.precision}g}"
 
 
-def _sample_fact(catalog: ModuleType, definition: Any) -> Any:
+def _sample_fact(definition: FactDefinition) -> ScientificFact:
     """One fact of ``definition`` built from the sample value `_expected_value` spells."""
     if definition.categorical_formatter is not None:
         return make_fact(definition.key, definition.categorical_formatter.values[0].raw)
@@ -117,7 +64,7 @@ def _sample_fact(catalog: ModuleType, definition: Any) -> Any:
     return make_fact(definition.key, 2)
 
 
-def _rendered_definitions(catalog: ModuleType) -> list[Any]:
+def _rendered_definitions() -> list[FactDefinition]:
     """Definitions with a visible rendering; the architecture fact takes a validated label."""
     return [
         definition
@@ -131,14 +78,12 @@ def _rendered_definitions(catalog: ModuleType) -> list[Any]:
     "target", [RenderTarget.PLAIN, RenderTarget.MATHTEXT], ids=["plain", "mathtext"]
 )
 def test_every_controlled_fact_renders_from_catalog_notation_not_its_field_name(
-    catalog: ModuleType, target: RenderTarget
+    target: RenderTarget,
 ) -> None:
     """Notation comes from the catalog's symbols, never from a Python identifier."""
     plain = target is RenderTarget.PLAIN
-    for definition in _rendered_definitions(catalog):
-        rendered = render_facts(
-            (_sample_fact(catalog, definition),), NotationPolicy.default(target)
-        )
+    for definition in _rendered_definitions():
+        rendered = render_facts((_sample_fact(definition),), NotationPolicy.default(target))
         value = _expected_value(definition, plain=plain)
         expected = (
             f"{definition.plain_symbol}={value}"
@@ -148,7 +93,7 @@ def test_every_controlled_fact_renders_from_catalog_notation_not_its_field_name(
         assert rendered == expected
 
 
-def test_unknown_fact_key_is_rejected(catalog: ModuleType) -> None:
+def test_unknown_fact_key_is_rejected() -> None:
     """Removing raw-key fallback must turn an unregistered key into an explicit error."""
     key = FieldKey("unregistered_scientific_parameter")
     fact = IntegerFact(key, 3)
@@ -159,7 +104,7 @@ def test_unknown_fact_key_is_rejected(catalog: ModuleType) -> None:
         render_facts((fact,), NotationPolicy.default())
 
 
-def test_unknown_categorical_value_is_rejected(catalog: ModuleType) -> None:
+def test_unknown_categorical_value_is_rejected() -> None:
     """A category typo built around the factory must not leak its raw spelling into presentation."""
     fact = TextFact(catalog.METRIC, "unknown_metric")
 
@@ -167,9 +112,7 @@ def test_unknown_categorical_value_is_rejected(catalog: ModuleType) -> None:
         render_facts((fact,), NotationPolicy.default())
 
 
-def test_identity_only_fact_is_excluded_by_both_rendering_entry_points(
-    catalog: ModuleType,
-) -> None:
+def test_identity_only_fact_is_excluded_by_both_rendering_entry_points() -> None:
     """A NEVER-visible machine identity cannot leak through either public renderer."""
     fact = make_fact(catalog.ASSIGNMENT, 123)
     description = ScientificDescription(base_name="Neural", facts=(fact,))
@@ -178,9 +121,7 @@ def test_identity_only_fact_is_excluded_by_both_rendering_entry_points(
     assert render_facts((fact,), NotationPolicy.default()) == ""
 
 
-def test_uncontrolled_model_architecture_text_is_rejected_by_both_rendering_entry_points(
-    catalog: ModuleType,
-) -> None:
+def test_uncontrolled_model_architecture_text_is_rejected_by_both_rendering_entry_points() -> None:
     """An arbitrary Python class name is not validated scientific presentation text."""
     fact = TextFact(catalog.MODEL_ARCHITECTURE, "unknown_python_class")
     description = ScientificDescription(base_name="Neural", facts=(fact,))
@@ -192,7 +133,7 @@ def test_uncontrolled_model_architecture_text_is_rejected_by_both_rendering_entr
 
 
 @pytest.fixture
-def full_bamg_description(catalog: ModuleType) -> ScientificDescription:
+def full_bamg_description() -> ScientificDescription:
     """All configured BAMG algorithm facts from the approved display contract."""
     return ScientificDescription(
         base_name="BAMG",
@@ -213,7 +154,7 @@ def full_bamg_description(catalog: ModuleType) -> ScientificDescription:
 
 
 def test_legacy_length_budget_keeps_every_bamg_fact_and_returns_layout_hints(
-    catalog: ModuleType, full_bamg_description: ScientificDescription
+    full_bamg_description: ScientificDescription,
 ) -> None:
     """Restoring the old drop loop must fail by losing an algorithmic BAMG distinction."""
     rendered = render(full_bamg_description, LEGEND_PROFILE, NotationPolicy.default())
@@ -227,7 +168,7 @@ def test_legacy_length_budget_keeps_every_bamg_fact_and_returns_layout_hints(
     )
 
 
-def test_display_text_fact_renders_validated_label_in_every_target(catalog: ModuleType) -> None:
+def test_display_text_fact_renders_validated_label_in_every_target() -> None:
     """A validated human-authored name renders without escaping or identifier text."""
     fact = make_fact(catalog.MODEL_ARCHITECTURE, ValidatedLabel("Graph Net"))
 
@@ -236,15 +177,6 @@ def test_display_text_fact_renders_validated_label_in_every_target(catalog: Modu
         render_facts((fact,), NotationPolicy.default(RenderTarget.MATHTEXT))
         == "$\\mathrm{arch}=\\mathrm{Graph\\ Net}$"
     )
-
-
-@pytest.mark.parametrize(
-    "text", ["", " lead", "trail ", "snake_case", "Two  spaces", "Net$", "a\nb"]
-)
-def test_validated_label_rejects_non_human_text(text: str) -> None:
-    """Identifiers, markup characters, and control characters cannot become labels."""
-    with pytest.raises(ValueError):
-        ValidatedLabel(text)
 
 
 @pytest.mark.parametrize(

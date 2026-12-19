@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import fields
-
 import pytest
 
 from neuralls.domain.presentation.methods import (
@@ -123,15 +121,6 @@ def _compact_keys(method: PreparedMethodPresentation) -> list[str]:
 # --- immutable domain -------------------------------------------------------------
 
 
-def test_standalone_presentation_has_no_dataset_field() -> None:
-    assert {f.name for f in fields(StandaloneMethodPresentation)} == {"method"}
-    assert {f.name for f in fields(DatasetQualifiedMethodPresentation)} == {
-        "method",
-        "dataset",
-        "fit_rows",
-    }
-
-
 def test_dataset_generation_requires_a_strategy() -> None:
     with pytest.raises(ValueError, match="at least one strategy"):
         DatasetGenerationProvenance(
@@ -156,16 +145,6 @@ def test_assignment_identity_is_never_rendered(dataset: DatasetPresentation) -> 
         NotationPolicy.default(),
     ).text
     assert text == "POD (c=10) | CG Errors (k=20, N=5000)"
-
-
-def test_pod_method_composes_with_its_dataset_exactly_once(dataset: DatasetPresentation) -> None:
-    method = ScientificDescription("POD", facts=(_int(RANK, 10),))
-    rendered = render_method(
-        DatasetQualifiedMethodPresentation(method, dataset, dataset.generation.generated_rows),
-        LEGEND_PROFILE,
-        NotationPolicy.default(),
-    )
-    assert rendered.text == "POD (c=10) | CG Errors (k=20, N=5000)"
 
 
 # --- cohort visibility ------------------------------------------------------------
@@ -218,17 +197,6 @@ def test_detailed_only_and_never_facts_are_not_compact(scope: ComparisonScopePre
 
     assert only.compact_facts == ()
     assert [f.key.value for f in only.detailed_facts] == ["system_dimension"]
-
-
-def test_compact_facts_must_belong_to_the_configured_method(
-    dataset: DatasetPresentation,
-) -> None:
-    with pytest.raises(ValueError, match="not a configured fact"):
-        PreparedMethodPresentation(
-            PreconditionerName("a"),
-            StandaloneMethodPresentation(_asa()),
-            (_int(RANK, 3),),
-        )
 
 
 # --- collisions -------------------------------------------------------------------

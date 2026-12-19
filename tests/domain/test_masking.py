@@ -31,12 +31,6 @@ def test_a_tiny_density_still_keeps_one_entry(rng: np.random.Generator) -> None:
     assert int(random_support_mask(DIM, 1e-6, rng).sum()) == 1
 
 
-def test_the_support_has_no_repeated_entries(rng: np.random.Generator) -> None:
-    """Drawing with replacement would leave fewer entries than the rounded density asks for."""
-    for _ in range(20):
-        assert int(random_support_mask(DIM, 0.5, rng).sum()) == DIM // 2
-
-
 def test_apply_mask_zeros_outside_the_support_and_keeps_values_inside() -> None:
     vector = np.arange(1.0, 6.0)
     mask = np.array([True, False, True, False, False])

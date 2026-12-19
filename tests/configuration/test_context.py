@@ -17,7 +17,11 @@ from neuralls.platform.config.context import (
     expand_config_glob,
     expand_config_path,
 )
-from neuralls.platform.config.models.data_models import SourceConfig
+from neuralls.platform.config.models.data_models import (
+    DataTestConfig,
+    SourceConfig,
+    StrategyConfig,
+)
 from neuralls.platform.config.models.experiments import MlflowTopologyConfig
 from neuralls.platform.config.settings import NeurallsSettings
 
@@ -261,10 +265,41 @@ def test_a_validator_anchors_when_a_context_is_given(ctx: ConfigContext) -> None
     assert config.matrix_path == str(Path("cfg/A.txt"))
 
 
-def test_a_model_built_without_a_context_keeps_its_paths() -> None:
-    config = SourceConfig.model_validate({"matrix_path": "workspace/../A.txt"})
+_RAW_GLOB = "${NEURALLS_RAW_DIR}/b_*.txt"
 
-    assert config.matrix_path == "workspace/../A.txt"
+
+@pytest.mark.parametrize(
+    ("model", "payload", "field", "expected"),
+    [
+        pytest.param(
+            SourceConfig,
+            {"matrix_path": "workspace/../A.txt"},
+            "matrix_path",
+            "workspace/../A.txt",
+            id="source matrix path",
+        ),
+        pytest.param(
+            StrategyConfig,
+            {"name": "rhs_archive", "rhs_glob": _RAW_GLOB},
+            "rhs_glob",
+            _RAW_GLOB,
+            id="strategy rhs glob",
+        ),
+        pytest.param(
+            DataTestConfig, {"rhs_path": _RAW_GLOB}, "rhs_path", _RAW_GLOB, id="test data rhs path"
+        ),
+    ],
+)
+def test_a_model_built_without_a_context_keeps_its_paths(
+    model: type[SourceConfig | StrategyConfig | DataTestConfig],
+    payload: dict[str, str],
+    field: str,
+    expected: str,
+) -> None:
+    """With no context to anchor or expand placeholders from, the path passes through untouched."""
+    built = model.model_validate(payload)
+
+    assert getattr(built, field) == expected
 
 
 def test_the_pydantic_context_round_trips(ctx: ConfigContext) -> None:

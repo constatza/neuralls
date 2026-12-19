@@ -12,10 +12,12 @@ from loguru import logger
 from pydantic import ValidationError
 
 from neuralls.shared import device as device_module
+from neuralls.shared.constants import MAX_TIMING_REPEATS
 from neuralls.shared.device import (
     Agreed,
     Diverged,
     FailedTimedRuns,
+    RepeatAgreement,
     ResourceUsage,
     SingleRun,
     TimedRuns,
@@ -116,55 +118,31 @@ def test_only_the_first_divergence_is_reported(
     assert timed.agreement == Diverged(first=0, other=1)
 
 
-def test_repeats_with_the_same_fingerprint_agree(clock: Callable[[list[float]], None]) -> None:
-    clock([1.0, 1.0])
-
-    timed = timed_runs(
-        lambda: 7,
-        TimingRepeatPolicy(repeats=2, warmup=0),
-        device=CPU,
-        fingerprint=lambda value: value,
-    )
-
-    assert timed.agreement == Agreed()
-
-
-def test_a_single_timed_run_has_nothing_to_compare(clock: Callable[[list[float]], None]) -> None:
-    clock([1.0])
-
-    timed = timed_runs(
-        lambda: 7,
-        TimingRepeatPolicy(repeats=1, warmup=0),
-        device=CPU,
-        fingerprint=lambda value: value,
-    )
-
-    assert timed.agreement == SingleRun()
-
-
-def test_repeats_without_a_fingerprint_are_unchecked_not_agreed(
+@pytest.mark.parametrize(
+    ("repeats", "fingerprint", "agreement"),
+    [
+        pytest.param(2, lambda value: value, Agreed(), id="same-fingerprint-agrees"),
+        pytest.param(1, lambda value: value, SingleRun(), id="single-run-has-nothing-to-compare"),
+        pytest.param(2, None, Unchecked(), id="no-fingerprint-is-unchecked"),
+        pytest.param(2, lambda value: None, Unchecked(), id="no-result-fingerprint-is-unchecked"),
+    ],
+)
+def test_the_agreement_of_equal_repeats(
     clock: Callable[[list[float]], None],
+    repeats: int,
+    fingerprint: Callable[[int], int | None] | None,
+    agreement: RepeatAgreement,
 ) -> None:
-    clock([1.0, 1.0])
-
-    timed = timed_runs(lambda: 7, TimingRepeatPolicy(repeats=2, warmup=0), device=CPU)
-
-    assert timed.agreement == Unchecked()
-
-
-def test_repeats_whose_result_has_no_fingerprint_are_unchecked_not_agreed(
-    clock: Callable[[list[float]], None],
-) -> None:
-    clock([1.0, 1.0])
+    clock([1.0] * repeats)
 
     timed = timed_runs(
         lambda: 7,
-        TimingRepeatPolicy(repeats=2, warmup=0),
+        TimingRepeatPolicy(repeats=repeats, warmup=0),
         device=CPU,
-        fingerprint=lambda value: None,
+        fingerprint=fingerprint,
     )
 
-    assert timed.agreement == Unchecked()
+    assert timed.agreement == agreement
 
 
 def test_a_raising_region_is_a_failed_outcome(clock: Callable[[list[float]], None]) -> None:
@@ -201,7 +179,11 @@ def test_the_event_peak_keeps_the_warmup_peak_only_without_a_scoped_peak(
     assert timed.peak_memory_bytes == expected
 
 
-@pytest.mark.parametrize("kwargs", [{"repeats": 0}, {"repeats": 11}, {"warmup": -1}])
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"repeats": 0}, {"repeats": MAX_TIMING_REPEATS + 1}, {"warmup": -1}],
+    ids=["no-repeats", "repeats-beyond-the-cap", "negative-warmup"],
+)
 def test_policy_rejects_out_of_range_fields(kwargs: dict[str, int]) -> None:
     with pytest.raises(ValidationError):
         TimingRepeatPolicy(**kwargs)

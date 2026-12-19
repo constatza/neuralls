@@ -11,7 +11,7 @@ from neuralls.composition.comparison.config_assembler import bind_comparison_con
 from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.config.context import ConfigContext
-from neuralls.platform.config.loaders import parse_case_config, parse_data_config
+from neuralls.platform.config.loaders import parse_case_config
 from neuralls.shared.types import MatrixId
 from tests.workflows.comparison_support import (
     VIRTUAL_CASE_PATH,
@@ -58,12 +58,6 @@ def test_generated_dataset_configs_are_materialized_once_sweeps_are_expanded(
     parse_case_config(raw, ctx, materialize_generated=materialize)
 
     assert seen == [["plain"]]
-
-
-def test_a_data_config_is_validated_from_its_mapping(ctx: ConfigContext) -> None:
-    data_config = parse_data_config({"id": "solutions", "output": {}}, ctx)
-
-    assert data_config.id == "solutions"
 
 
 def test_binding_uses_the_given_matrix_path_and_the_case_baseline() -> None:

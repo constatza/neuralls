@@ -21,16 +21,14 @@ def test_derive_seed_is_deterministic_for_one_label_path() -> None:
         (("matrix-split",), ("binding-split", 0)),
         (("gaussian_forward",), ("uniform_forward",)),
         (("binding", 0, "gaussian_forward"), ("binding", 1, "gaussian_forward")),
+        (("binding", 1), (1, "binding")),
     ],
+    ids=["ordinal", "label", "split-kind", "strategy", "nested-ordinal", "label-order"],
 )
 def test_distinct_label_paths_give_distinct_streams(
     first: tuple[str | int, ...], second: tuple[str | int, ...]
 ) -> None:
     assert derive_seed(MIXTURE_SEED, *first) != derive_seed(MIXTURE_SEED, *second)
-
-
-def test_label_order_matters() -> None:
-    assert derive_seed(MIXTURE_SEED, "binding", 1) != derive_seed(MIXTURE_SEED, 1, "binding")
 
 
 def test_strategy_seed_is_the_single_name_label_path() -> None:

@@ -59,10 +59,14 @@ def test_a_method_never_costing_more_breaks_even_at_zero(
     assert row["breakeven_online_amortized"] == 0.0
 
 
-def test_a_method_without_a_common_system_has_null_means_and_no_break_even(
+def test_the_population_is_common_to_the_pair_and_empty_without_a_common_system(
     unbalanced_observations: pl.DataFrame,
 ) -> None:
-    assert _row(break_even(unbalanced_observations, JACOBI), BROKEN) == {
+    """``broken`` solves nothing, yet the amg and jacobi pair keeps its four common systems."""
+    frame = break_even(unbalanced_observations, JACOBI)
+    amg = _row(frame, AMG)
+
+    assert _row(frame, BROKEN) == {
         "method": BROKEN,
         "setup_mean_s": None,
         "reference_setup_mean_s": None,
@@ -70,16 +74,7 @@ def test_a_method_without_a_common_system_has_null_means_and_no_break_even(
         "reference_solve_mean_s": None,
         "breakeven_online_amortized": None,
     }
-
-
-def test_the_population_is_common_to_the_pair_not_to_every_method(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    """``broken`` solves nothing, yet the amg and jacobi pair keeps its four common systems."""
-    row = _row(break_even(unbalanced_observations, JACOBI), AMG)
-
-    assert row["solve_mean_s"] == pytest.approx(2.5)
-    assert row["reference_solve_mean_s"] == pytest.approx(0.65)
+    assert (amg["solve_mean_s"], amg["reference_solve_mean_s"]) == pytest.approx((2.5, 0.65))
 
 
 def test_a_reference_absent_from_the_observations_is_rejected(

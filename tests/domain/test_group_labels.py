@@ -40,11 +40,6 @@ def recipes() -> tuple[RhsRecipe, ...]:
     )
 
 
-def test_distinct_recipes_get_distinct_group_ids(recipes: tuple[RhsRecipe, ...]) -> None:
-    ids = [render_group_id(MatrixSetRhsTypeLabel(DS, recipe)) for recipe in recipes]
-    assert len(set(ids)) == len(ids)
-
-
 def test_a_matrix_set_rhs_type_group_id_returns_its_recipe(recipes: tuple[RhsRecipe, ...]) -> None:
     for recipe in recipes:
         group_id = render_group_id(MatrixSetRhsTypeLabel(DS, recipe))

@@ -46,22 +46,6 @@ FIVE_MATRICES = {
 }
 
 
-def test_matrix_cluster_interval_selects_every_sibling_together(monkeypatch) -> None:
-    samples = FIVE_MATRICES
-
-    class StubGenerator:
-        def integers(self, low, high=None, size=None):
-            del low, high
-            return np.tile(np.zeros(len(samples), dtype=np.int64), (BOOTSTRAP_RESAMPLES, 1))
-
-    monkeypatch.setattr(np.random, "default_rng", lambda seed: StubGenerator())
-
-    interval = matrix_cluster_interval(samples, ClusterStatistic.MEDIAN, seed=SEED)
-
-    assert interval is not None
-    assert (interval.low, interval.high) == (2.0, 2.0)
-
-
 def test_matrix_cluster_interval_differs_from_independent_rhs_resampling() -> None:
     clustered = matrix_cluster_interval(FIVE_MATRICES, ClusterStatistic.MEDIAN, seed=SEED)
     independent = _independent_rhs_interval(tuple(v for c in FIVE_MATRICES.values() for v in c))
@@ -150,14 +134,21 @@ def test_the_interval_brackets_the_point_estimate_range(statistic: ClusterStatis
     assert 1.0 <= interval.low <= interval.high <= 10.0
 
 
-def test_one_matrix_is_too_few_for_a_cluster_bootstrap() -> None:
-    assert cluster_bootstrap(1, BootstrapKind.TWO_LEVEL) == TooFewMatrices(1)
-
-
-def test_the_minimum_number_of_matrices_gets_a_cluster_bootstrap() -> None:
-    assert cluster_bootstrap(MIN_INTERVAL_MATRICES, BootstrapKind.TWO_LEVEL) == ClusterBootstrap(
-        kind=BootstrapKind.TWO_LEVEL, matrices=MIN_INTERVAL_MATRICES
-    )
+@pytest.mark.parametrize(
+    ("matrices", "expected"),
+    [
+        pytest.param(1, TooFewMatrices(1), id="one-matrix-is-too-few"),
+        pytest.param(
+            MIN_INTERVAL_MATRICES,
+            ClusterBootstrap(kind=BootstrapKind.TWO_LEVEL, matrices=MIN_INTERVAL_MATRICES),
+            id="the-minimum-gets-a-bootstrap",
+        ),
+    ],
+)
+def test_cluster_bootstrap_needs_the_minimum_number_of_matrices(
+    matrices: int, expected: TooFewMatrices | ClusterBootstrap
+) -> None:
+    assert cluster_bootstrap(matrices, BootstrapKind.TWO_LEVEL) == expected
 
 
 _TWO_LEVEL = BootstrapKind.TWO_LEVEL

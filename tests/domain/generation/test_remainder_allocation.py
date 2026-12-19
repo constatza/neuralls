@@ -71,10 +71,6 @@ def test_split_is_seeded_reproducible() -> None:
     assert extra_a != extra_b
 
 
-def _matrix_index(pairs: tuple[tuple[int, int], ...]) -> list[int]:
-    return [matrix for matrix, _ in pairs]
-
-
 def _files_by_matrix(pairs: tuple[tuple[int, int], ...]) -> dict[int, list[int]]:
     files: dict[int, list[int]] = {}
     for matrix, file_index in pairs:
@@ -82,25 +78,28 @@ def _files_by_matrix(pairs: tuple[tuple[int, int], ...]) -> dict[int, list[int]]
     return files
 
 
-def test_archive_units_hand_example_m3_k4() -> None:
-    """t = 0..11 with i = t mod 3 and j = (i + t div 3) mod 4."""
-    pairs = archive_units(num_matrices=3, num_files=4, count=12)
-
-    assert pairs == (
-        (0, 0), (1, 1), (2, 2),
-        (0, 1), (1, 2), (2, 3),
-        (0, 2), (1, 3), (2, 0),
-        (0, 3), (1, 0), (2, 1),
-    )  # fmt: skip
-
-
-def test_archive_units_m3_k5_n5() -> None:
-    """Five units over 3 matrices x 5 files: matrix index [0, 1, 2, 0, 1]; files {0: [0, 1], 1: [1, 2], 2: [2]}."""
-    pairs = archive_units(num_matrices=3, num_files=5, count=5)
-
-    assert pairs == ((0, 0), (1, 1), (2, 2), (0, 1), (1, 2))
-    assert _matrix_index(pairs) == [0, 1, 2, 0, 1]
-    assert _files_by_matrix(pairs) == {0: [0, 1], 1: [1, 2], 2: [2]}
+@pytest.mark.parametrize(
+    ("num_files", "count", "expected"),
+    [
+        pytest.param(
+            4,
+            12,
+            (
+                (0, 0), (1, 1), (2, 2),
+                (0, 1), (1, 2), (2, 3),
+                (0, 2), (1, 3), (2, 0),
+                (0, 3), (1, 0), (2, 1),
+            ),
+            id="m3-k4-full",
+        ),
+        pytest.param(5, 5, ((0, 0), (1, 1), (2, 2), (0, 1), (1, 2)), id="m3-k5-n5"),
+    ],
+)  # fmt: skip
+def test_archive_units_hand_examples(
+    num_files: int, count: int, expected: tuple[tuple[int, int], ...]
+) -> None:
+    """Unit t goes to matrix i = t mod 3 and file j = (i + t div 3) mod K."""
+    assert archive_units(num_matrices=3, num_files=num_files, count=count) == expected
 
 
 @pytest.mark.parametrize(

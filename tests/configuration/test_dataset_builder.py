@@ -12,9 +12,7 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
 )
 from neuralls.platform.config.models.dataset import (
-    create_features_from_array,
     create_matrix_feature,
-    create_targets_from_array,
     with_dataset_arrays,
 )
 
@@ -59,24 +57,6 @@ def sample_matrix_array() -> np.ndarray:
     return np.array([[4.0, 1.0], [1.0, 3.0]], dtype=np.float64)
 
 
-class TestCreateFeaturesFromArray:
-    def test_create_features_default_name(self, sample_rhs_array: np.ndarray) -> None:
-        contract = default_training_dataset_contract()
-        features = create_features_from_array(sample_rhs_array, name=contract.primary_input_name)
-        assert isinstance(features, tuple)
-        assert len(features) == 1
-        assert features[0].name == "x"
-
-    def test_create_features_custom_name(self, sample_rhs_array: np.ndarray) -> None:
-        features = create_features_from_array(sample_rhs_array, name="custom_feature")
-        assert len(features) == 1
-        assert features[0].name == "custom_feature"
-
-    def test_create_features_model_input_is_true(self, sample_rhs_array: np.ndarray) -> None:
-        features = create_features_from_array(sample_rhs_array, name="x")
-        assert features[0].model_input is True
-
-
 class TestCreateMatrixFeature:
     def test_create_matrix_feature(self, sample_matrix_array: np.ndarray) -> None:
         feature = create_matrix_feature(sample_matrix_array)
@@ -87,21 +67,6 @@ class TestCreateMatrixFeature:
         feature = create_matrix_feature(sample_matrix_array, name="stiffness")
         assert feature.name == "stiffness"
         assert feature.model_input is False
-
-
-class TestCreateTargetsFromArray:
-    def test_create_targets_default_name(self, sample_solutions_array: np.ndarray) -> None:
-        contract = default_training_dataset_contract()
-        targets = create_targets_from_array(sample_solutions_array, name=contract.target_name)
-        assert isinstance(targets, tuple)
-        assert len(targets) == 1
-        assert targets[0].name == "y"
-
-    def test_create_targets_write_defaults_to_false(
-        self, sample_solutions_array: np.ndarray
-    ) -> None:
-        targets = create_targets_from_array(sample_solutions_array, name="y")
-        assert targets[0].write is False
 
 
 class TestWithDatasetArrays:

@@ -6,6 +6,8 @@ never stored and cannot be non-finite.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 import pytest
 from scipy.sparse import csr_array
@@ -28,38 +30,37 @@ def csr_matrix(dense_matrix: np.ndarray) -> csr_array:
     return csr_array(dense_matrix)
 
 
-@pytest.fixture
-def non_square_csr() -> csr_array:
-    rng = np.random.default_rng(SEED + 2)
-    mask = np.random.default_rng(SEED + 3).random((SIZE, SIZE + 1)) < 0.5
-    return csr_array(rng.standard_normal((SIZE, SIZE + 1)) * mask)
+def _non_square_csr(dense: np.ndarray) -> csr_array:
+    return csr_array(np.hstack([dense, np.ones((SIZE, 1))]))
 
 
-@pytest.fixture
-def nonfinite_csr(csr_matrix: csr_array) -> csr_array:
-    data = csr_matrix.data.copy()
+def _csr_with_a_nan_stored_value(dense: np.ndarray) -> csr_array:
+    csr = csr_array(dense)
+    data = csr.data.copy()
     data[0] = np.nan
-    return csr_array((data, csr_matrix.indices, csr_matrix.indptr), shape=csr_matrix.shape)
+    return csr_array((data, csr.indices, csr.indptr), shape=csr.shape)
+
+
+def _dense_with_an_inf(dense: np.ndarray) -> np.ndarray:
+    poisoned = dense.copy()
+    poisoned[0, 0] = np.inf
+    return poisoned
 
 
 def test_valid_csr_passes(csr_matrix: csr_array) -> None:
     validate_matrix(csr_matrix)
 
 
-def test_non_square_csr_raises(non_square_csr: csr_array) -> None:
+@pytest.mark.parametrize(
+    "poison",
+    [_non_square_csr, _csr_with_a_nan_stored_value, _dense_with_an_inf],
+    ids=["non-square-csr", "non-finite-stored-csr-value", "non-finite-dense-value"],
+)
+def test_an_invalid_matrix_is_rejected(
+    dense_matrix: np.ndarray, poison: Callable[[np.ndarray], csr_array | np.ndarray]
+) -> None:
     with pytest.raises(ValueError):
-        validate_matrix(non_square_csr)
-
-
-def test_nonfinite_stored_value_in_csr_raises(nonfinite_csr: csr_array) -> None:
-    with pytest.raises(ValueError):
-        validate_matrix(nonfinite_csr)
-
-
-def test_nonfinite_value_in_dense_matrix_raises(dense_matrix: np.ndarray) -> None:
-    dense_matrix[0, 0] = np.inf
-    with pytest.raises(ValueError):
-        validate_matrix(dense_matrix)
+        validate_matrix(poison(dense_matrix))
 
 
 def test_rhs_length_checked_against_csr_shape(csr_matrix: csr_array) -> None:

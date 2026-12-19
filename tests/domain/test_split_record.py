@@ -54,49 +54,28 @@ def test_multi_matrix_dataset_holds_matrices_out() -> None:
     assert record.test_matrix_ids == (MatrixId(3), MatrixId(4))
 
 
-def test_a_row_in_both_fit_and_test_is_rejected() -> None:
-    with pytest.raises(ValueError, match="rows"):
+@pytest.mark.parametrize(
+    ("train", "validation", "test", "matrix_sample_index", "match"),
+    [
+        pytest.param((0, 1), (), (1, 2), [0, 0, 0], "rows", id="row-in-fit-and-test"),
+        pytest.param((0,), (1,), (1,), [0, 0], "rows", id="validation-row-in-test"),
+        pytest.param((0, 2), (), (1, 3), [0, 0, 1, 1], "matrix", id="matrix-in-both-folds-of-many"),
+        pytest.param((0,), (), (9,), [0, 0], "outside", id="row-outside-the-dataset"),
+    ],
+)
+def test_an_overlapping_or_out_of_range_split_is_rejected(
+    train: tuple[int, ...],
+    validation: tuple[int, ...],
+    test: tuple[int, ...],
+    matrix_sample_index: list[int],
+    match: str,
+) -> None:
+    with pytest.raises(ValueError, match=match):
         build_split_record(
             DATASET,
             DIGEST,
-            train=(0, 1),
-            validation=(),
-            test=(1, 2),
-            matrix_sample_index=np.zeros(3, dtype=np.int64),
-        )
-
-
-def test_a_validation_row_in_test_is_rejected() -> None:
-    with pytest.raises(ValueError, match="rows"):
-        build_split_record(
-            DATASET,
-            DIGEST,
-            train=(0,),
-            validation=(1,),
-            test=(1,),
-            matrix_sample_index=np.zeros(2, dtype=np.int64),
-        )
-
-
-def test_a_matrix_in_both_folds_of_a_multi_matrix_dataset_is_rejected() -> None:
-    with pytest.raises(ValueError, match="matrix"):
-        build_split_record(
-            DATASET,
-            DIGEST,
-            train=(0, 2),
-            validation=(),
-            test=(1, 3),
-            matrix_sample_index=np.array([0, 0, 1, 1]),
-        )
-
-
-def test_a_row_outside_the_dataset_is_rejected() -> None:
-    with pytest.raises(ValueError, match="outside"):
-        build_split_record(
-            DATASET,
-            DIGEST,
-            train=(0,),
-            validation=(),
-            test=(9,),
-            matrix_sample_index=np.zeros(2, dtype=np.int64),
+            train=train,
+            validation=validation,
+            test=test,
+            matrix_sample_index=np.array(matrix_sample_index, dtype=np.int64),
         )

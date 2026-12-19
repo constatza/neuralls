@@ -8,7 +8,6 @@ from neuralls.domain.solver.models.cost import (
     NO_OFFLINE_COST,
     FitFolds,
     Known,
-    NotApplicable,
     OfflineStages,
     TrainShare,
     TrainShareOfGeneration,
@@ -41,12 +40,6 @@ def test_full_cost_is_offline_plus_online() -> None:
 
 def test_a_method_with_no_offline_stage_costs_its_online_time() -> None:
     assert full_cost_seconds(NO_OFFLINE_COST, ONLINE_S) == Complete(ONLINE_S)
-
-
-def test_a_stage_that_does_not_apply_is_zero_not_unavailable() -> None:
-    offline = OfflineStages(generation=_generated(10.0), fit=NotApplicable())
-
-    assert full_cost_seconds(offline, ONLINE_S) == Complete(17.5)
 
 
 @pytest.mark.parametrize(

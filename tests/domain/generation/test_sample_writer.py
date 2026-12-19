@@ -9,7 +9,6 @@ from neuralls.domain.generation.batch import SampleBatch
 from neuralls.domain.generation.sample_writer import DatasetArtifacts, SampleWriter
 
 _N = 3
-_P = 2
 _MATRIX_ID = 7
 
 
@@ -146,17 +145,6 @@ def test_empty_batch_writes_nothing(matrix_for: object) -> None:
     with pytest.raises(ValueError):
         writer.finalize()
     assert store.written == {}
-
-
-def test_writer_exposes_no_read_methods() -> None:
-    read_like = [
-        name
-        for name in dir(SampleWriter)
-        if not name.startswith("_") and name.startswith(("read_", "get_"))
-    ]
-    assert read_like == []
-    assert not hasattr(SampleWriter, "read")
-    assert not hasattr(SampleWriter, "get")
 
 
 @pytest.fixture

@@ -29,50 +29,56 @@ GENERATION = TrainShareOfGeneration(GENERATED, WHOLE)
 FIT = Known(90.0, 900, CostProvenance.HISTORICAL)
 
 
-def test_combined_sums_seconds_and_takes_the_largest_peak_memory() -> None:
-    stages = OfflineStages(generation=GENERATION, fit=FIT)
-
-    assert stages.combined() == Known(100.0, 900, CostProvenance.HISTORICAL)
+LIVE = Known(1.0, None, CostProvenance.MEASURED)
 
 
-def test_combined_peak_memory_is_unknown_when_no_stage_recorded_one() -> None:
-    stages = OfflineStages(
-        generation=TrainShareOfGeneration(Known(1.0, None, CostProvenance.HISTORICAL), WHOLE),
-        fit=Known(2.0, None, CostProvenance.HISTORICAL),
-    )
-
-    assert stages.combined() == Known(3.0, None, CostProvenance.HISTORICAL)
-
-
-def test_combined_keeps_the_peak_memory_of_the_only_stage_that_recorded_one() -> None:
-    stages = OfflineStages(
-        generation=TrainShareOfGeneration(Known(1.0, 700, CostProvenance.HISTORICAL), WHOLE),
-        fit=Known(2.0, None, CostProvenance.HISTORICAL),
-    )
-
-    assert stages.combined() == Known(3.0, 700, CostProvenance.HISTORICAL)
-
-
-def test_combined_is_measured_only_when_every_stage_was_timed_live() -> None:
-    live = Known(1.0, None, CostProvenance.MEASURED)
-
-    live_generation = TrainShareOfGeneration(live, WHOLE)
-
-    assert OfflineStages(live_generation, live).combined() == Known(
-        2.0, None, CostProvenance.MEASURED
-    )
-    assert OfflineStages(live_generation, FIT).combined() == Known(
-        91.0, 900, CostProvenance.HISTORICAL
-    )
-
-
-def test_a_stage_that_does_not_apply_adds_nothing() -> None:
-    assert OfflineStages(GENERATION, NotApplicable()).combined() == GENERATED
-    assert OfflineStages(NotApplicable(), FIT).combined() == FIT
-
-
-def test_no_stage_applying_combine_to_not_applicable() -> None:
-    assert NO_OFFLINE_COST.combined() == NotApplicable()
+@pytest.mark.parametrize(
+    ("stages", "expected"),
+    [
+        pytest.param(
+            OfflineStages(generation=GENERATION, fit=FIT),
+            Known(100.0, 900, CostProvenance.HISTORICAL),
+            id="sums-seconds-and-takes-the-largest-peak",
+        ),
+        pytest.param(
+            OfflineStages(
+                generation=TrainShareOfGeneration(
+                    Known(1.0, None, CostProvenance.HISTORICAL), WHOLE
+                ),
+                fit=Known(2.0, None, CostProvenance.HISTORICAL),
+            ),
+            Known(3.0, None, CostProvenance.HISTORICAL),
+            id="peak-unknown-when-no-stage-recorded-one",
+        ),
+        pytest.param(
+            OfflineStages(
+                generation=TrainShareOfGeneration(
+                    Known(1.0, 700, CostProvenance.HISTORICAL), WHOLE
+                ),
+                fit=Known(2.0, None, CostProvenance.HISTORICAL),
+            ),
+            Known(3.0, 700, CostProvenance.HISTORICAL),
+            id="keeps-the-only-recorded-peak",
+        ),
+        pytest.param(
+            OfflineStages(TrainShareOfGeneration(LIVE, WHOLE), LIVE),
+            Known(2.0, None, CostProvenance.MEASURED),
+            id="measured-when-every-stage-was-timed-live",
+        ),
+        pytest.param(
+            OfflineStages(TrainShareOfGeneration(LIVE, WHOLE), FIT),
+            Known(91.0, 900, CostProvenance.HISTORICAL),
+            id="historical-when-one-stage-is-historical",
+        ),
+        pytest.param(
+            OfflineStages(GENERATION, NotApplicable()), GENERATED, id="fit-not-applicable"
+        ),
+        pytest.param(OfflineStages(NotApplicable(), FIT), FIT, id="generation-not-applicable"),
+        pytest.param(NO_OFFLINE_COST, NotApplicable(), id="no-stage-applies"),
+    ],
+)
+def test_combined_adds_the_stages_that_exist(stages: OfflineStages, expected: StageCost) -> None:
+    assert stages.combined() == expected
 
 
 @pytest.mark.parametrize(

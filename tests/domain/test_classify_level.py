@@ -341,16 +341,3 @@ def test_matrix_set_rhs_type_and_matrix_set_labels_preserve_recipe_membership(me
     assert all_sets_report.observations["system_id"].to_list() == [tag.system_id for tag in tags]
     assert all_sets_report.dataset_membership == (DatasetId("ds"), DatasetId("other"))
     assert all_sets_report.recipe_counts == (2, 1)
-
-
-def test_workload_mixture_carries_the_pooled_observations_of_its_recipes(method) -> None:
-    tags = (_tag(0), _tag(0, recipe=SINE))
-    setup = _setup(method)
-    attempts = tuple(_attempt(tag, method) for tag in tags)
-
-    (group,) = _classify(tags, (setup,), attempts, AllMatrixSetsLevel())
-
-    assert isinstance(group, WorkloadMixtureReport)
-    assert group.observations.select("recipe", "system_id").rows() == [
-        (recipe_key(tag.recipe), tag.system_id) for tag in tags
-    ]

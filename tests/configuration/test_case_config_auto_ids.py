@@ -26,16 +26,6 @@ def dataset_entry_gaussian() -> dict[str, object]:
 
 
 @pytest.fixture
-def dataset_entry_solutions() -> dict[str, object]:
-    """Registry entry for Solutions 45x15 dataset."""
-    return {
-        "id": "solutions-45x15",
-        "path": Path("fake/solutions.toml"),
-        "display_name": "Solutions 45x15",
-    }
-
-
-@pytest.fixture
 def job_entry_ffnn() -> dict[str, object]:
     """Registry entry for FFNN Standard job."""
     return {
@@ -182,61 +172,6 @@ def test_invalid_id_chars_raise_validation_error(
     ]
     with pytest.raises(ValidationError):
         CaseConfig.model_validate(raw)
-
-
-def test_multi_assignment_auto_ids_all_job_first(
-    minimal_case_raw: dict[str, object],
-    dataset_entry_solutions: dict[str, object],
-) -> None:
-    """All auto-generated ids across multiple datasets are job-first.
-
-    Mirrors the production config pattern: datasets with display_names, one job,
-    multiple assignments with only dataset + job (no id or display_name).
-    """
-    raw = dict(minimal_case_raw)
-    raw["datasets"] = [*list(raw["datasets"]), dataset_entry_solutions]  # type: ignore[arg-type]
-    raw["assignments"] = [
-        {"dataset": "gaussian-cg0-45x15", "job": "ffnn-standard"},
-        {"dataset": "solutions-45x15", "job": "ffnn-standard"},
-    ]
-    config = CaseConfig.model_validate(raw)
-    assert [e.id for e in config.assignments] == [
-        "ffnn-standard-gaussian-cg0-45x15",
-        "ffnn-standard-solutions-45x15",
-    ]
-    assert [e.display_name for e in config.assignments] == [None, None]
-
-
-def test_comparison_display_name_ignores_assignment_filter_for_parent_name(
-    minimal_case_raw: dict[str, object],
-    dataset_entry_solutions: dict[str, object],
-) -> None:
-    """Comparison parent names stay dataset-defined even with filtered assignments."""
-    raw = dict(minimal_case_raw)
-    raw["datasets"] = [*list(raw["datasets"]), dataset_entry_solutions]  # type: ignore[arg-type]
-    raw["jobs"] = [
-        *list(raw["jobs"]),  # type: ignore[arg-type]
-        {
-            "id": "ffnn-large",
-            "path": Path("fake/ffnn-large.toml"),
-            "display_name": "FFNN Large",
-        },
-    ]
-    raw["assignments"] = [
-        {"dataset": "gaussian-cg0-45x15", "job": "ffnn-standard"},
-        {"dataset": "solutions-45x15", "job": "ffnn-large"},
-    ]
-    raw["comparisons"] = [
-        {
-            "matrix_dataset": "gaussian-cg0-45x15",
-            "rhs_source": {"kind": "dataset"},
-            "assignments": ["ffnn-standard-gaussian-cg0-45x15"],
-        }
-    ]
-
-    config = CaseConfig.model_validate(raw)
-
-    assert config.comparisons[0].display_name is None
 
 
 def test_duplicate_auto_ids_raise_validation_error(

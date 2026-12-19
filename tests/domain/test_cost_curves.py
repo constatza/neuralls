@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import polars as pl
 import pytest
-from polars.testing import assert_frame_equal
 
 from neuralls.domain.benchmarking.cost_curves import (
     BREAK_EVEN_HORIZON_LIMIT,
@@ -13,7 +12,6 @@ from neuralls.domain.benchmarking.cost_curves import (
     CostSide,
     break_even_curves,
 )
-from neuralls.domain.benchmarking.paired import break_even
 from tests.observation_support import AMG, BROKEN, JACOBI
 
 
@@ -21,19 +19,12 @@ def _curve(frame: pl.DataFrame, method: str, side: CostSide) -> pl.DataFrame:
     return frame.filter(pl.col("method") == method, pl.col("side") == side.value)
 
 
-def test_the_curves_have_the_cost_curve_schema(
-    setup_heavy_fast_solver_observations: pl.DataFrame,
-) -> None:
-    frame = break_even_curves(setup_heavy_fast_solver_observations, JACOBI)
-
-    assert frame.schema == pl.Schema(COST_CURVE_SCHEMA)
-
-
 def test_each_side_costs_its_mean_setup_plus_n_mean_solves(
     setup_heavy_fast_solver_observations: pl.DataFrame,
 ) -> None:
     """amg: 9 + 0.25 n; jacobi, on the systems common to the pair: 1.5 + 0.65 n."""
     frame = break_even_curves(setup_heavy_fast_solver_observations, JACOBI)
+    assert frame.schema == pl.Schema(COST_CURVE_SCHEMA)
 
     method = _curve(frame, AMG, CostSide.METHOD)
     reference = _curve(frame, AMG, CostSide.REFERENCE)
@@ -75,18 +66,6 @@ def test_a_method_that_breaks_even_carries_its_count_and_cost_there(
             }
         )
     ]
-
-
-def test_the_break_even_count_is_the_one_break_even_computes(
-    setup_heavy_fast_solver_observations: pl.DataFrame,
-) -> None:
-    frame = break_even_curves(setup_heavy_fast_solver_observations, JACOBI)
-
-    stored = frame.select("method", "breakeven_online_amortized").unique().sort("method")
-    computed = break_even(setup_heavy_fast_solver_observations, JACOBI).select(
-        "method", "breakeven_online_amortized"
-    )
-    assert_frame_equal(stored, computed)
 
 
 def test_a_method_not_faster_per_rhs_never_breaks_even_and_keeps_its_curves(

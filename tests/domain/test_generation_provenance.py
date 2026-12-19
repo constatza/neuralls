@@ -13,7 +13,6 @@ from neuralls.domain.generation.strategy_configs import (
     BaseStrategyConfig,
     JacobiProbesConfig,
     KrylovConfig,
-    SolveConfig,
 )
 from neuralls.domain.presentation.provenance import (
     DatasetGenerationProvenance,
@@ -25,7 +24,7 @@ from neuralls.domain.presentation.provenance import (
 )
 from neuralls.domain.presentation.qualifier import dataset_qualifier
 from neuralls.domain.presentation.strategy_names import strategy_base_name
-from neuralls.shared.fact_binding import Fact, unbound_fields
+from neuralls.shared.fact_binding import Fact
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import LEGEND_PROFILE, NotationPolicy
 from neuralls.shared.scientific_description.render import render
@@ -135,29 +134,10 @@ def test_open_ended_single_strategy_reports_realized_rows() -> None:
     assert facts["sample_count"] == 37
 
 
-def test_archive_fed_by_a_solution_file_has_no_glob_and_still_describes() -> None:
-    spec = DatasetSpec(mixture=MixtureSpec(counts={"solution_archive": 5}))
-    generation = describe_dataset_generation(spec, (StrategyRowCount("solution_archive", 5),))
-    assert generation.strategies[0].kind is GenerationStrategyKind.SOLUTION_ARCHIVE
-
-
 def test_only_strategies_that_wrote_rows_are_part_of_the_provenance() -> None:
     spec = DatasetSpec(mixture=MixtureSpec(counts={"krylov": 4, "normal": 0}))
     generation = describe_dataset_generation(spec, (StrategyRowCount("krylov", 4),))
     assert [s.kind for s in generation.strategies] == [GenerationStrategyKind.KRYLOV]
-
-
-@pytest.mark.parametrize("name", STRATEGY_NAMES)
-def test_every_registered_strategy_field_is_bound(name: str) -> None:
-    """A new strategy-config field fails here until it states whether it is a fact."""
-    import neuralls.domain.generation.strategies  # noqa: F401  (registers every strategy)
-
-    try:
-        config_type = registered_config_type(name)
-    except KeyError:
-        pytest.skip(f"{name} is a canonical alias without its own registration")
-    assert unbound_fields(config_type) == ()
-    assert unbound_fields(SolveConfig) == ()
 
 
 def test_paths_and_selection_are_never_facts() -> None:

@@ -11,7 +11,6 @@ import pytest
 from neuralls.domain.solver.reporting.observations import (
     OBSERVATION_SCHEMA,
     MethodFrames,
-    Outcome,
     observations,
     observations_of_methods,
 )
@@ -173,12 +172,6 @@ def test_each_system_of_the_unbalanced_workload_has_its_hand_computed_values(
     assert set(values) == set(AMG_ROWS)
     for system, expected in AMG_ROWS.items():
         assert values[system] == pytest.approx(expected), system
-
-
-def test_the_outcome_values_are_the_outcome_vocabulary(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    assert set(unbalanced_observations["outcome"]) <= {outcome.value for outcome in Outcome}
 
 
 def test_a_method_that_never_got_past_setup_has_only_setup_failed_and_not_attempted_rows(

@@ -39,17 +39,6 @@ def test_case_config_parses_comparison_sweeps_table() -> None:
     assert entry.selector.n == 2
 
 
-def test_case_config_parses_fraction_selector_sweep() -> None:
-    cfg = CaseConfig.model_validate(
-        _raw_case_config(selector={"kind": "fraction", "p": 0.25, "seed": 3})
-    )
-
-    selector = cfg.comparison_sweeps[0].selector
-    assert isinstance(selector, FractionSelector)
-    assert selector.p == 0.25
-    assert selector.seed == 3
-
-
 def test_comparison_sweep_entry_requires_id_prefix() -> None:
     sweep_without_id_prefix: dict[str, object] = {
         "matrix_dataset": "solutions",

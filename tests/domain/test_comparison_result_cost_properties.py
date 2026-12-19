@@ -5,13 +5,6 @@ from __future__ import annotations
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 
 
-def test_diagnostic_result_exposes_solve_time_without_online_aggregation(
-    comparison_result_with_cost_data: CGComparisonResult,
-) -> None:
-    assert comparison_result_with_cost_data.solve_time_seconds == 1.0
-    assert not hasattr(comparison_result_with_cost_data, "total_time_seconds")
-
-
 def test_historical_offline_time_is_explicitly_offline(
     comparison_result_with_offline_cost: CGComparisonResult,
 ) -> None:

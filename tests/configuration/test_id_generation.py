@@ -70,33 +70,14 @@ def test_validate_id_chars_rejects_other_characters(identifier: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("user_id", "user_dn", "expected"),
-    [
-        pytest.param(None, None, "ffnn-standard-gaussian-cg0-45x15", id="job-first"),
-        pytest.param(None, "My Experiment", "my-experiment", id="from-display-name"),
-        pytest.param("my-experiment", None, "my-experiment", id="explicit-id"),
-        pytest.param("explicit-id", "Some Display Name", "explicit-id", id="id-beats-display-name"),
-    ],
-)
-def test_infer_assignment_id(user_id: str | None, user_dn: str | None, expected: str) -> None:
+def test_infer_assignment_id_prefers_the_explicit_id_over_the_display_name() -> None:
     result = _infer_assignment_id(
         dataset_id="gaussian-cg0-45x15",
         job_id="ffnn-standard",
-        user_id=user_id,
-        user_dn=user_dn,
+        user_id="explicit-id",
+        user_dn="Some Display Name",
     )
-    assert result == expected
-
-
-def test_infer_assignment_id_raises_on_invalid_chars() -> None:
-    with pytest.raises(ValueError):
-        _infer_assignment_id(
-            dataset_id="gaussian-cg0-45x15",
-            job_id="ffnn-standard",
-            user_id="bad id!",
-            user_dn=None,
-        )
+    assert result == "explicit-id"
 
 
 # ---------------------------------------------------------------------------

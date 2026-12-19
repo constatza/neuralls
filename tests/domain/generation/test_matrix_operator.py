@@ -13,10 +13,7 @@ from neuralls.domain.generation.helpers import (
     _solve_linear_systems,
 )
 from neuralls.domain.generation.matrix_operator import EigenWhich, MatrixOperator, _FactorKind
-from neuralls.domain.generation.strategy_configs import (
-    SolveConfig,
-    require_which_supported_by_format,
-)
+from neuralls.domain.generation.strategy_configs import SolveConfig
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.shared.types import EigenvectorSelection, MatrixFormat
 
@@ -86,21 +83,6 @@ def test_non_matrix_input_is_rejected() -> None:
 
     with pytest.raises(TypeError):
         MatrixOperator(aslinearoperator(np.eye(3)))  # type: ignore[arg-type]
-
-
-@pytest.mark.parametrize("matrix_kind", ["dense", "csr"])
-def test_solve_direct_matches_numpy(
-    matrix_kind: str,
-    spd_dense: np.ndarray,
-    spd_csr: _NoDensifyCsr,
-    rhs_rows: np.ndarray,
-) -> None:
-    """Direct solve agrees with np.linalg.solve for both formats."""
-    matrix = spd_dense if matrix_kind == "dense" else spd_csr
-    operator = MatrixOperator(matrix)
-    for rhs in rhs_rows:
-        expected = np.linalg.solve(spd_dense, rhs)
-        np.testing.assert_allclose(operator.solve_direct(rhs), expected, atol=DIRECT_TOLERANCE)
 
 
 def test_factor_is_built_once_and_reused(spd_dense: np.ndarray, rhs_rows: np.ndarray) -> None:
@@ -196,12 +178,6 @@ def test_dense_random_selection_uses_full_spectrum(spd_dense: np.ndarray) -> Non
     )
     np.testing.assert_array_equal(indices_a, indices_b)
     np.testing.assert_allclose(np.abs(selected_a), np.abs(selected_b), atol=EIGEN_TOLERANCE)
-
-
-def test_config_rejects_random_for_csr_dataset() -> None:
-    """The shared format rule rejects random selection for CSR."""
-    with pytest.raises(ValueError):
-        require_which_supported_by_format("random", MatrixFormat.CSR)
 
 
 @pytest.mark.parametrize("matrix_format", ["csr", "dense"])

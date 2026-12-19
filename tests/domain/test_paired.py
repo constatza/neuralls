@@ -1,4 +1,4 @@
-"""Matrix-clustered paired comparisons against a reference, from hand-written observations."""
+"""Paired frames and matrix-clustered speed-ratio summaries against a reference."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ import polars as pl
 import pytest
 
 from neuralls.domain.benchmarking.paired import (
+    PAIRED_SCHEMA,
+    SPEED_RATIO_SCHEMA,
     PairKind,
     paired_systems,
     speed_ratio_summary,
@@ -14,6 +16,9 @@ from neuralls.domain.benchmarking.paired import (
 from neuralls.domain.solver.reporting.metrics import MetricId
 from neuralls.shared.types import DatasetId, PreconditionerName
 from tests.observation_support import (
+    AMG,
+    BROKEN,
+    JACOBI,
     SyntheticRow,
     solved_row,
     synthetic_observations,
@@ -108,14 +113,6 @@ def test_speed_ratio_fields_and_asymmetric_counts(mixed_rows: list[SyntheticRow]
     assert _counts(summary) == (2, 1, 1)
 
 
-def test_asymmetric_failures_survive_without_any_pair() -> None:
-    summary = _summary([unconverged_row(REFERENCE, "s0", 1), solved_row(METHOD, "s0", 1, 1.0)])
-
-    assert summary["median_ratio"] is None
-    assert summary["n_ratio"] == 0
-    assert summary["n_method_only"] == 1
-
-
 def test_ratio_interval_resamples_matrix_clusters(
     three_ratios_on_one_matrix_and_one_on_others: list[SyntheticRow],
 ) -> None:
@@ -143,47 +140,68 @@ def test_ratio_interval_clusters_same_matrix_id_separately_by_dataset() -> None:
     assert summary["ci_low"] is not None
 
 
-def test_non_positive_time_is_not_turned_into_infinite_ratio() -> None:
-    rows = [
-        solved_row(REFERENCE, "s0", 1, 1.0),
-        solved_row(REFERENCE, "s1", 1, 2.0),
-        solved_row(METHOD, "s0", 1, 0.0),
-        solved_row(METHOD, "s1", 1, 1.0),
-    ]
-    obs = synthetic_observations(rows)
-
-    ratios = speed_ratios(paired_systems(obs, REFERENCE, MetricId.ONLINE_AMORTIZED_S))[
-        "ratio"
-    ].to_list()
-
-    assert ratios == [2.0]
-
-
 @pytest.mark.parametrize(
-    ("rows", "counts"),
+    ("rows", "counts", "ratios", "n_matrices", "median"),
     [
-        (
+        pytest.param(
             [solved_row(REFERENCE, "s0", 1, 1.0), solved_row(METHOD, "s0", 1, 0.0)],
             (1, 0, 0),
+            [],
+            0,
+            None,
+            id="both-solved",
         ),
-        (
+        pytest.param(
             [solved_row(REFERENCE, "s0", 1, 0.0), unconverged_row(METHOD, "s0", 1)],
             (0, 1, 0),
+            [],
+            0,
+            None,
+            id="reference-only",
         ),
-        (
+        pytest.param(
             [unconverged_row(REFERENCE, "s0", 1), solved_row(METHOD, "s0", 1, 0.0)],
             (0, 0, 1),
+            [],
+            0,
+            None,
+            id="method-only",
+        ),
+        pytest.param(
+            [
+                solved_row(REFERENCE, "s0", 1, 1.0),
+                solved_row(REFERENCE, "s1", 1, 2.0),
+                solved_row(REFERENCE, "s2", 2, 4.0),
+                solved_row(METHOD, "s0", 1, 0.0),
+                solved_row(METHOD, "s1", 1, 0.0),
+                solved_row(METHOD, "s2", 2, 1.0),
+            ],
+            (3, 0, 0),
+            [4.0],
+            1,
+            4.0,
+            id="zero-on-one-matrix-ratio-on-the-other",
         ),
     ],
-    ids=["both_solved", "reference_only", "method_only"],
 )
 def test_a_zero_time_counts_its_success_without_a_ratio(
-    rows: list[SyntheticRow], counts: tuple[int, int, int]
+    rows: list[SyntheticRow],
+    counts: tuple[int, int, int],
+    ratios: list[float],
+    n_matrices: int,
+    median: float | None,
 ) -> None:
+    """A time of 0 s has no reference-over-method ratio, never an infinite one."""
+    obs = synthetic_observations(rows)
     summary = _summary(rows)
 
+    assert (
+        speed_ratios(paired_systems(obs, REFERENCE, MetricId.ONLINE_AMORTIZED_S))["ratio"].to_list()
+        == ratios
+    )
     assert _counts(summary) == counts
-    assert summary["n_ratio"] == 0
+    assert (summary["n_ratio"], summary["n_matrices"]) == (len(ratios), n_matrices)
+    assert summary["median_ratio"] == median
 
 
 def test_speed_ratios_keep_the_identity_of_the_system_each_ratio_belongs_to(
@@ -208,3 +226,150 @@ def test_speed_ratios_keep_the_identity_of_the_system_each_ratio_belongs_to(
             "ratio": pl.Float64,
         }
     )
+
+
+type SummaryCounts = tuple[int, int, int, int, int]
+"""n_systems_both_solved, n_ratio, n_matrices, n_reference_only, n_method_only."""
+
+
+# amortized online time = solve + setup / planned RHS of the matrix:
+# amg 1+6/3, 2+6/3, 3+6/3 (matrix 1), 4+12/3 (matrix 2); jacobi 0.5+1/3, 0.6+1/3, 0.7+1/3,
+# 0.8+2/3. The ratio is reference over method; two matrices are fewer than
+# MIN_INTERVAL_MATRICES, so no pairing has an interval.
+REFERENCE_COMPARISONS: tuple[
+    tuple[PreconditionerName, PreconditionerName, list[float], SummaryCounts, float | None],
+    ...,
+] = (
+    (
+        JACOBI,
+        AMG,
+        [(0.5 + 1 / 3) / 3, (0.6 + 1 / 3) / 4, (0.7 + 1 / 3) / 5, (0.8 + 2 / 3) / 8],
+        (4, 4, 2, 5, 0),
+        0.22,
+    ),
+    (
+        AMG,
+        JACOBI,
+        [3 / (0.5 + 1 / 3), 4 / (0.6 + 1 / 3), 5 / (0.7 + 1 / 3), 8 / (0.8 + 2 / 3)],
+        (4, 4, 2, 0, 5),
+        (4 / (0.6 + 1 / 3) + 5 / (0.7 + 1 / 3)) / 2,
+    ),
+    (JACOBI, BROKEN, [], (0, 0, 0, 9, 0), None),
+    (AMG, BROKEN, [], (0, 0, 0, 4, 0), None),
+)
+"""Reference, method, the ratios, the counts and the median ratio of each pairing."""
+
+
+def _summary_row(summary: pl.DataFrame, method: str) -> dict[str, object]:
+    return summary.filter(pl.col("method") == method).row(0, named=True)
+
+
+@pytest.mark.parametrize(
+    ("reference", "method", "ratios", "counts", "median"),
+    REFERENCE_COMPARISONS,
+    ids=["jacobi-over-amg", "amg-over-jacobi", "jacobi-over-broken", "amg-over-broken"],
+)
+def test_speed_ratio_summary_of_the_online_time_of_each_pairing(
+    unbalanced_observations: pl.DataFrame,
+    reference: PreconditionerName,
+    method: PreconditionerName,
+    ratios: list[float],
+    counts: SummaryCounts,
+    median: float | None,
+) -> None:
+    per_system = speed_ratios(
+        paired_systems(unbalanced_observations, reference, MetricId.ONLINE_AMORTIZED_S)
+    )
+    row = _summary_row(
+        speed_ratio_summary(
+            unbalanced_observations, reference, MetricId.ONLINE_AMORTIZED_S, seed=SEED
+        ),
+        method,
+    )
+
+    assert sorted(per_system.filter(pl.col("method") == method)["ratio"]) == pytest.approx(
+        sorted(ratios)
+    )
+    assert (
+        tuple(
+            row[key]
+            for key in (
+                "n_systems_both_solved",
+                "n_ratio",
+                "n_matrices",
+                "n_reference_only",
+                "n_method_only",
+            )
+        )
+        == counts
+    )
+    assert row["median_ratio"] == (None if median is None else pytest.approx(median))
+    assert (row["ci_low"], row["ci_high"]) == (None, None)
+
+
+def test_paired_frame_has_the_declared_schema_and_never_the_reference_as_method(
+    unbalanced_observations: pl.DataFrame,
+) -> None:
+    paired = paired_systems(unbalanced_observations, JACOBI, MetricId.SOLVE_S)
+
+    assert paired.schema == pl.Schema(PAIRED_SCHEMA)
+    assert set(paired["method"]) == {AMG, BROKEN}
+
+
+def test_a_reference_absent_from_the_observations_is_rejected(
+    two_method_observations: pl.DataFrame,
+) -> None:
+    with pytest.raises(ValueError, match="reference"):
+        paired_systems(two_method_observations, BROKEN, MetricId.SOLVE_S)
+    with pytest.raises(ValueError, match="reference"):
+        speed_ratio_summary(two_method_observations, BROKEN, MetricId.SOLVE_S)
+
+
+def test_a_matrix_unit_metric_is_rejected(two_method_observations: pl.DataFrame) -> None:
+    with pytest.raises(ValueError, match="setup_s"):
+        paired_systems(two_method_observations, JACOBI, MetricId.SETUP_S)
+
+
+def test_summary_counts_the_distinct_matrices_the_interval_rests_on(
+    two_method_observations: pl.DataFrame,
+) -> None:
+    summary = speed_ratio_summary(two_method_observations, JACOBI, MetricId.SOLVE_S, seed=SEED)
+
+    assert summary.schema == pl.Schema(SPEED_RATIO_SCHEMA)
+    assert summary.drop("median_ratio", "ci_low", "ci_high").row(0, named=True) == {
+        "method": AMG,
+        "n_systems_both_solved": 4,
+        "n_ratio": 4,
+        "n_matrices": 2,
+        "n_reference_only": 5,
+        "n_method_only": 0,
+    }
+
+
+def test_the_median_is_that_of_the_reference_over_method_ratios(
+    two_method_observations: pl.DataFrame,
+) -> None:
+    summary = speed_ratio_summary(two_method_observations, JACOBI, MetricId.SOLVE_S, seed=SEED)
+
+    # 0.5/1, 0.6/2, 0.7/3, 0.8/4 = 0.5, 0.3, 0.2333.., 0.2: median (0.2333.. + 0.3) / 2
+    assert _summary_row(summary, AMG)["median_ratio"] == pytest.approx((0.7 / 3 + 0.3) / 2)
+
+
+def test_a_method_with_no_ratio_has_null_statistics_but_its_counts(
+    unbalanced_observations: pl.DataFrame,
+) -> None:
+    row = _summary_row(
+        speed_ratio_summary(unbalanced_observations, JACOBI, MetricId.SOLVE_S, seed=SEED), BROKEN
+    )
+
+    assert row == {
+        "method": BROKEN,
+        "n_systems_both_solved": 0,
+        "n_ratio": 0,
+        "n_matrices": 0,
+        "n_reference_only": 9,
+        "n_method_only": 0,
+        "median_ratio": None,
+        "ci_low": None,
+        "ci_high": None,
+    }

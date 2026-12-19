@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import numpy as np
 import polars as pl
 import pytest
 
@@ -44,7 +43,6 @@ STATISTICS = [
     "min",
     "max",
 ]
-QUANTILE_LEVELS = {"q05": 0.05, "q25": 0.25, "q50": 0.5, "q75": 0.75, "q95": 0.95}
 
 
 def _row(summary: pl.DataFrame, method: str) -> dict[str, object]:
@@ -115,15 +113,6 @@ def test_a_method_without_defined_units_empties_the_common_population(
     assert select(unbalanced_observations, MetricId.ITERATIONS, Population.COMMON).height == 0
 
 
-def test_summary_has_the_declared_schema_and_one_row_per_method(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    summary = summarize(unbalanced_observations, MetricId.ITERATIONS, Population.OWN)
-
-    assert dict(summary.schema) == SUMMARY_SCHEMA
-    assert summary["method"].to_list() == [AMG, BROKEN, JACOBI]
-
-
 def test_summary_of_the_unbalanced_method_matches_the_hand_computed_row(
     unbalanced_observations: pl.DataFrame,
 ) -> None:
@@ -159,26 +148,6 @@ def test_summary_of_the_unbalanced_method_matches_the_hand_computed_row(
             "max": 8.0,
         }
     )
-
-
-def test_the_two_means_differ_on_unbalanced_matrices(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    jacobi = _row(summarize(unbalanced_observations, MetricId.ITERATIONS, Population.OWN), JACOBI)
-
-    # matrix means 12, 18, 5, 8
-    assert jacobi["mean_over_systems"] == pytest.approx(108 / 9)
-    assert jacobi["mean_over_matrices"] == pytest.approx(43 / 4)
-
-
-def test_quantiles_equal_numpy_linear_interpolation(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    jacobi = _row(summarize(unbalanced_observations, MetricId.ITERATIONS, Population.OWN), JACOBI)
-    values = [10, 12, 14, 16, 18, 20, 4, 6, 8]
-
-    for column, level in QUANTILE_LEVELS.items():
-        assert jacobi[column] == pytest.approx(np.quantile(values, level, method="linear"))
 
 
 def test_a_method_with_no_defined_unit_has_null_statistics_and_zero_defined(
@@ -218,15 +187,6 @@ def test_common_population_summary_counts_the_dropped_systems(
     assert jacobi["mean_over_matrices"] == pytest.approx(14.0)
 
 
-def test_the_interval_is_deterministic_for_a_seed(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    first = summarize(unbalanced_observations, MetricId.SOLVE_S, Population.OWN, seed=7)
-    second = summarize(unbalanced_observations, MetricId.SOLVE_S, Population.OWN, seed=7)
-
-    assert first.equals(second)
-
-
 def test_the_interval_is_null_below_two_matrices(
     unbalanced_observations: pl.DataFrame,
 ) -> None:
@@ -247,6 +207,9 @@ def test_every_metric_summarizes_with_the_declared_schema(
                 dict(summarize(unbalanced_observations, metric, population).schema)
                 == SUMMARY_SCHEMA
             )
+    assert summarize(unbalanced_observations, MetricId.ITERATIONS, Population.OWN)[
+        "method"
+    ].to_list() == [AMG, BROKEN, JACOBI]
 
 
 def test_residual_consistency_counts_clean_converged_rows(

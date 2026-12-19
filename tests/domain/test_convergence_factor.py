@@ -56,25 +56,13 @@ def test_the_factors_have_one_row_per_system_with_the_schema(convergence: pl.Dat
     assert sorted(frame["system_id"]) == ["exact", "halving", "uneven", "unstarted", "zero"]
 
 
-def test_the_factor_is_the_geometric_mean_reduction_over_the_iterations(
+def test_each_factor_is_the_geometric_mean_reduction_over_the_iterations(
     convergence: pl.DataFrame,
 ) -> None:
-    factors = _factors(convergence_factors(convergence))
-
-    assert factors["halving"] == pytest.approx(0.5)
-    assert factors["uneven"] == pytest.approx(0.1)
-
-
-def test_a_zero_final_residual_has_a_zero_factor(convergence: pl.DataFrame) -> None:
-    assert _factors(convergence_factors(convergence))["exact"] == 0.0
-
-
-def test_a_history_without_an_iteration_or_a_nonzero_start_has_no_factor(
-    convergence: pl.DataFrame,
-) -> None:
-    factors = _factors(convergence_factors(convergence))
-
-    assert (factors["unstarted"], factors["zero"]) == (None, None)
+    """A zero final residual has a zero factor; no iteration or a zero start has none."""
+    assert _factors(convergence_factors(convergence)) == pytest.approx(
+        {"halving": 0.5, "uneven": 0.1, "exact": 0.0, "unstarted": None, "zero": None}
+    )
 
 
 def test_the_factors_of_several_methods_stay_apart() -> None:

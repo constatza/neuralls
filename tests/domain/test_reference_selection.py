@@ -2,70 +2,65 @@
 
 from __future__ import annotations
 
+import pytest
+
 from neuralls.domain.benchmarking.paired import (
     REFERENCE_METRIC,
     reference_among_methods,
     speed_ratio_summary,
 )
-from neuralls.domain.benchmarking.profiles import performance_series
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
     NoReferenceConfigured,
+    ReferenceSelection,
     ReferenceUnavailable,
 )
-from neuralls.domain.solver.reporting.metrics import MetricId
 from neuralls.shared.types import PreconditionerName
 from tests.observation_support import solved_row, synthetic_observations, unconverged_row
 
+AMG = PreconditionerName("amg")
+JACOBI = PreconditionerName("jacobi")
+
 
 def test_configured_reference_preserves_asymmetric_success_counts() -> None:
-    amg, jacobi = PreconditionerName("amg"), PreconditionerName("jacobi")
     observations = synthetic_observations(
         [
-            unconverged_row(amg, "s0", 1),
-            solved_row(amg, "s1", 1, 4.0),
-            solved_row(amg, "s2", 1, 4.0),
-            solved_row(jacobi, "s0", 1, 2.0),
-            solved_row(jacobi, "s1", 1, 2.0),
-            unconverged_row(jacobi, "s2", 1),
+            unconverged_row(AMG, "s0", 1),
+            solved_row(AMG, "s1", 1, 4.0),
+            solved_row(AMG, "s2", 1, 4.0),
+            solved_row(JACOBI, "s0", 1, 2.0),
+            solved_row(JACOBI, "s1", 1, 2.0),
+            unconverged_row(JACOBI, "s2", 1),
         ]
     )
 
-    reference = reference_among_methods(observations, ConfiguredReference(amg))
-    assert reference == amg
-    row = speed_ratio_summary(observations, amg, REFERENCE_METRIC, seed=11).row(0, named=True)
+    row = speed_ratio_summary(observations, AMG, REFERENCE_METRIC, seed=11).row(0, named=True)
 
-    assert row["method"] == jacobi
+    assert row["method"] == JACOBI
     assert row["n_reference_only"] == 1
     assert row["n_method_only"] == 1
     assert row["n_systems_both_solved"] == 1
     assert row["median_ratio"] == 2.0
 
 
-def test_no_reference_and_unavailable_reference_have_no_comparison() -> None:
+@pytest.mark.parametrize(
+    ("selection", "expected"),
+    [
+        pytest.param(ConfiguredReference(AMG), AMG, id="configured-and-present"),
+        pytest.param(
+            ConfiguredReference(PreconditionerName("elsewhere")),
+            None,
+            id="configured-but-not-in-the-group",
+        ),
+        pytest.param(NoReferenceConfigured(), None, id="none-configured"),
+        pytest.param(ReferenceUnavailable(AMG, "skipped"), None, id="unavailable"),
+    ],
+)
+def test_reference_among_methods_is_the_configured_reference_when_it_is_in_the_group(
+    selection: ReferenceSelection, expected: PreconditionerName | None
+) -> None:
     observations = synthetic_observations(
-        [
-            solved_row(PreconditionerName("amg"), "s0", 1, 4.0),
-            solved_row(PreconditionerName("jacobi"), "s0", 1, 2.0),
-        ]
+        [solved_row(AMG, "s0", 1, 4.0), solved_row(JACOBI, "s0", 1, 2.0)]
     )
 
-    assert reference_among_methods(observations, NoReferenceConfigured()) is None
-    assert (
-        reference_among_methods(
-            observations, ReferenceUnavailable(PreconditionerName("amg"), "skipped")
-        )
-        is None
-    )
-
-
-def test_profiles_still_choose_fastest_per_problem_without_reference_selection() -> None:
-    slow, fast = PreconditionerName("slow"), PreconditionerName("fast")
-    observations = synthetic_observations(
-        [solved_row(slow, "s0", 1, 3.0), solved_row(fast, "s0", 1, 1.0)]
-    )
-
-    series = performance_series(observations, MetricId.SOLVE_S)
-
-    assert series.frame.filter(series.frame["method"] == fast)["x"].to_list() == [1.0]
-    assert series.frame.filter(series.frame["method"] == slow)["x"].to_list() == [3.0]
+    assert reference_among_methods(observations, selection) == expected

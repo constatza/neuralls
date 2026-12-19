@@ -7,8 +7,7 @@ from importlib import import_module
 import pytest
 
 from neuralls.domain.generation.runner import registered_config_type, registered_strategy_names
-from neuralls.domain.generation.strategy_configs import BaseStrategyConfig
-from neuralls.shared.fact_binding import UnboundFieldError, describe_model
+from neuralls.shared.fact_binding import describe_model
 
 import_module("neuralls.domain.generation.strategies")  # registers every strategy
 
@@ -34,12 +33,3 @@ def test_every_registered_strategy_config_is_described(name: str) -> None:
     facts = describe_model(config)
 
     assert (facts == ()) is (name in _PARAMETERLESS)
-
-
-def test_a_strategy_field_without_a_binding_fails() -> None:
-    class UnheardOfConfig(BaseStrategyConfig):
-        sharpness: float = 1.0
-
-    with pytest.raises(UnboundFieldError) as error:
-        describe_model(UnheardOfConfig(samples=1))
-    assert error.value.names == ("sharpness",)

@@ -309,16 +309,6 @@ def zero_iteration_observations(
 
 
 @pytest.fixture
-def zero_solve_time_observations(two_method_observations: pl.DataFrame) -> pl.DataFrame:
-    """Two methods where ``amg`` solves every system of matrix 1 in zero seconds."""
-    return two_method_observations.with_columns(
-        solve_s=pl.when((pl.col("method") == observation_support.AMG) & (pl.col("matrix_id") == 1))
-        .then(0.0)
-        .otherwise(pl.col("solve_s"))
-    )
-
-
-@pytest.fixture
 def setup_heavy_fast_solver_observations(two_method_observations: pl.DataFrame) -> pl.DataFrame:
     """Two methods where ``amg`` solves ten times faster than in the base workload.
 

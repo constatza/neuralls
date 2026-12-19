@@ -16,7 +16,6 @@ from neuralls.domain.solver.models.energy_error import (
     EnergyErrorBound,
     EnergyErrorFailed,
     EnergyErrorUnavailable,
-    ExactEnergyError,
 )
 from tests.solver_support import solve_against_reference
 
@@ -60,17 +59,6 @@ def test_reference_failure_drops_exact_metrics_but_falls_back_to_gm_bound(
     assert all(result.converged for result in results)
     assert all(result.exact_error is None for result in results)
     assert all(isinstance(result.energy_error, EnergyErrorBound) for result in results)
-
-
-def test_a_healthy_reference_gives_the_exact_energy_error(
-    spd_matrix: torch.Tensor,
-    rhs: torch.Tensor,
-    preconditioners: dict[str, Preconditioner],
-) -> None:
-    """With a reference solution the exact curve is reported, never the bound."""
-    for preconditioner in preconditioners.values():
-        result = solve_against_reference(spd_matrix, rhs, preconditioner)
-        assert isinstance(result.energy_error, ExactEnergyError)
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf")])

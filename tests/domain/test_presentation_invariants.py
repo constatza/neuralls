@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from neuralls.domain.presentation.methods import (
@@ -10,11 +12,9 @@ from neuralls.domain.presentation.methods import (
     SystemRealization,
 )
 from neuralls.domain.presentation.provenance import (
-    DatasetPresentation,
     DerivedSeed,
     StrategyProvenance,
 )
-from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.domain.solver.models.group_presentation import GroupMethodPresentation
 from neuralls.shared.scientific_description.catalog import (
     COARSE_DIMENSION,
@@ -36,12 +36,6 @@ ALPHA = make_fact(ITERATION_COUNT, 7)
 
 
 @pytest.fixture
-def scope(dataset_presentation: DatasetPresentation) -> ComparisonScopePresentation:
-    """The comparison scope of the shared small dataset."""
-    return ComparisonScopePresentation(dataset_presentation)
-
-
-@pytest.fixture
 def amg() -> StandaloneMethodPresentation:
     """A method configured with levels, then threshold."""
     return StandaloneMethodPresentation(ScientificDescription("AMG", facts=(LEVELS, THETA)))
@@ -59,47 +53,60 @@ def test_compact_facts_may_be_an_ordered_subsequence(amg: StandaloneMethodPresen
     assert _prepared(amg, ()).compact_facts == ()
 
 
-def test_compact_facts_in_a_different_order_than_configured_are_rejected(
+@pytest.mark.parametrize(
+    ("compact", "error", "match"),
+    [
+        pytest.param((THETA, LEVELS), ValueError, "configured order", id="reordered"),
+        pytest.param((ALPHA,), ValueError, "not a configured fact", id="not-configured"),
+        pytest.param(
+            (make_fact(MULTIGRID_LEVELS, 4),),
+            ValueError,
+            "not a configured fact",
+            id="configured-key-other-value",
+        ),
+        pytest.param((LEVELS, LEVELS), DuplicateFactKeyError, None, id="repeated-key"),
+    ],
+)
+def test_compact_facts_outside_the_configured_sequence_are_rejected(
     amg: StandaloneMethodPresentation,
+    compact: tuple[ScientificFact, ...],
+    error: type[Exception],
+    match: str | None,
 ) -> None:
-    with pytest.raises(ValueError, match="configured order"):
-        _prepared(amg, (THETA, LEVELS))
+    with pytest.raises(error, match=match):
+        _prepared(amg, compact)
 
 
-def test_compact_fact_that_is_not_configured_is_rejected(amg: StandaloneMethodPresentation) -> None:
-    with pytest.raises(ValueError, match="not a configured fact"):
-        _prepared(amg, (ALPHA,))
+_REPEATED = make_fact(COARSE_DIMENSION, 12)
 
 
-def test_compact_fact_with_the_configured_key_but_another_value_is_rejected(
+@pytest.mark.parametrize(
+    "build",
+    [
+        pytest.param(
+            lambda amg: SystemRealization(SystemId("s"), MatrixId("m"), (_REPEATED, _REPEATED)),
+            id="system-realization",
+        ),
+        pytest.param(
+            lambda amg: StrategyProvenance(
+                GenerationStrategyKind.RESIDUALS,
+                rows=10,
+                parameters=(_REPEATED, _REPEATED),
+                seed=DerivedSeed(),
+            ),
+            id="strategy-provenance",
+        ),
+        pytest.param(
+            lambda amg: GroupMethodPresentation(
+                prepared=_prepared(amg, ()), invariant_facts=(_REPEATED, _REPEATED)
+            ),
+            id="group-presentation",
+        ),
+    ],
+)
+def test_presentation_carriers_reject_a_repeated_fact_key(
     amg: StandaloneMethodPresentation,
+    build: Callable[[StandaloneMethodPresentation], object],
 ) -> None:
-    with pytest.raises(ValueError, match="not a configured fact"):
-        _prepared(amg, (make_fact(MULTIGRID_LEVELS, 4),))
-
-
-def test_compact_facts_cannot_repeat_a_key(amg: StandaloneMethodPresentation) -> None:
     with pytest.raises(DuplicateFactKeyError):
-        _prepared(amg, (LEVELS, LEVELS))
-
-
-def test_system_realization_rejects_a_repeated_key() -> None:
-    fact = make_fact(COARSE_DIMENSION, 12)
-    with pytest.raises(DuplicateFactKeyError):
-        SystemRealization(SystemId("s"), MatrixId("m"), (fact, fact))
-
-
-def test_strategy_provenance_rejects_repeated_parameters() -> None:
-    fact = make_fact(ITERATION_COUNT, 20)
-    with pytest.raises(DuplicateFactKeyError):
-        StrategyProvenance(
-            GenerationStrategyKind.RESIDUALS, rows=10, parameters=(fact, fact), seed=DerivedSeed()
-        )
-
-
-def test_group_presentation_rejects_repeated_invariant_facts(
-    amg: StandaloneMethodPresentation,
-) -> None:
-    fact = make_fact(COARSE_DIMENSION, 12)
-    with pytest.raises(DuplicateFactKeyError):
-        GroupMethodPresentation(prepared=_prepared(amg, ()), invariant_facts=(fact, fact))
+        build(amg)

@@ -31,72 +31,65 @@ def _with_strategies(
     return replace(dataset, generation=generation)
 
 
+_CG = GenerationStrategyKind.CG_ERRORS
+
+
 @pytest.mark.parametrize(
-    ("kinds", "base_name", "expected"),
+    ("kinds", "base_name", "qualified_name", "rendered"),
     [
-        ((GenerationStrategyKind.CG_ERRORS,), "POD", "POD-CG"),
-        ((GenerationStrategyKind.RESIDUALS,), "POD", "POD-CG"),
-        ((GenerationStrategyKind.JACOBI_PROBES,), "POD", "POD-JP"),
-        ((GenerationStrategyKind.GAUSSIAN_FORWARD,), "POD", "POD"),
-        (
-            (
-                GenerationStrategyKind.CG_ERRORS,
-                GenerationStrategyKind.JACOBI_PROBES,
-            ),
+        pytest.param((_CG,), "POD", "POD-CG", "POD-CG (c=100, k=20, N=90)", id="cg-errors"),
+        pytest.param(
+            (GenerationStrategyKind.RESIDUALS,),
             "POD",
-            "POD",
+            "POD-CG",
+            "POD-CG (c=100, k=20, N=90)",
+            id="residuals",
         ),
-        ((GenerationStrategyKind.CG_ERRORS,), "Neural", "Neural"),
-    ],
-)
-def test_qualified_method_names_its_snapshot_source(
-    dataset_presentation: DatasetPresentation,
-    kinds: tuple[GenerationStrategyKind, ...],
-    base_name: str,
-    expected: str,
-) -> None:
-    dataset = _with_strategies(dataset_presentation, kinds)
-
-    qualified = qualify_method(ScientificDescription(base_name), dataset, FIT_ROWS)
-
-    assert qualified.method == ScientificDescription(expected)
-    assert qualified.dataset == dataset
-
-
-@pytest.mark.parametrize(
-    ("kinds", "base_name", "expected"),
-    [
-        ((GenerationStrategyKind.CG_ERRORS,), "POD", "POD-CG (c=100, k=20, N=90)"),
-        (
-            (GenerationStrategyKind.CG_ERRORS, GenerationStrategyKind.JACOBI_PROBES),
+        pytest.param(
+            (GenerationStrategyKind.JACOBI_PROBES,),
+            "POD",
+            "POD-JP",
+            "POD-JP (c=100, k=20, N=90)",
+            id="jacobi-probes",
+        ),
+        pytest.param(
+            (GenerationStrategyKind.GAUSSIAN_FORWARD,),
+            "POD",
+            "POD",
+            "POD (c=100) | Gaussian Solutions (k=20, N=100)",
+            id="gaussian-forward",
+        ),
+        pytest.param(
+            (_CG, GenerationStrategyKind.JACOBI_PROBES),
+            "POD",
             "POD",
             (
                 "POD (c=100) | Mixture (N=100) + CG Errors (k=20, N=50)"
                 " + Jacobi-Filtered Probes (k=20, N=50)"
             ),
+            id="mixture",
         ),
-        (
-            (GenerationStrategyKind.GAUSSIAN_FORWARD,),
-            "POD",
-            "POD (c=100) | Gaussian Solutions (k=20, N=100)",
+        pytest.param(
+            (_CG,), "Neural", "Neural", "Neural (c=100) | CG Errors (k=20, N=100)", id="neural"
         ),
-        ((GenerationStrategyKind.CG_ERRORS,), "Neural", "Neural (c=100) | CG Errors (k=20, N=100)"),
     ],
 )
 def test_only_a_source_named_pod_folds_its_strategy_facts_into_its_parenthesis(
     dataset_presentation: DatasetPresentation,
     kinds: tuple[GenerationStrategyKind, ...],
     base_name: str,
-    expected: str,
+    qualified_name: str,
+    rendered: str,
 ) -> None:
+    """A POD method fitted on one snapshot source is named by it; any other keeps its name."""
     dataset = _with_strategies(dataset_presentation, kinds)
-    method = ScientificDescription(base_name, facts=(make_fact(RANK, 100),))
+    rank = make_fact(RANK, 100)
 
-    rendered = render_method(
-        qualify_method(method, dataset, FIT_ROWS), LEGEND_PROFILE, NotationPolicy.default()
-    )
+    qualified = qualify_method(ScientificDescription(base_name, facts=(rank,)), dataset, FIT_ROWS)
 
-    assert rendered.text == expected
+    assert qualified.method == ScientificDescription(qualified_name, facts=(rank,))
+    assert qualified.dataset == dataset
+    assert render_method(qualified, LEGEND_PROFILE, NotationPolicy.default()).text == rendered
 
 
 def test_pod_jp_label_states_the_sweeps_as_k(dataset_presentation: DatasetPresentation) -> None:

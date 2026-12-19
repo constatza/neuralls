@@ -1,40 +1,14 @@
-"""RHS source models: the kind set is closed, and each kind declares its own traits."""
+"""RHS source models: the kind set is closed, and only generated kinds are scaled on their own."""
 
 from __future__ import annotations
 
-import pytest
-from pydantic import TypeAdapter
-
 from neuralls.composition.comparison._linear_system import _rhs_is_generated
-from neuralls.platform.config.models.comparison import (
-    RHS_SOURCE_MODEL_BY_KIND,
-    ComparisonRhsSourceModel,
-)
+from neuralls.platform.config.models.comparison import RHS_SOURCE_MODEL_BY_KIND
 from neuralls.shared.types import ComparisonRhsSourceKind
-
-_SOURCE = TypeAdapter(ComparisonRhsSourceModel)
 
 
 def test_every_kind_has_exactly_one_source_model() -> None:
     assert set(RHS_SOURCE_MODEL_BY_KIND) == set(ComparisonRhsSourceKind)
-
-
-@pytest.mark.parametrize(
-    ("kind", "generated", "seeded", "single_draw"),
-    [
-        (ComparisonRhsSourceKind.GAUSSIAN, True, True, False),
-        (ComparisonRhsSourceKind.SINUSOIDAL, True, True, False),
-        (ComparisonRhsSourceKind.RAW_LHS, False, False, True),
-        (ComparisonRhsSourceKind.RAW_RHS, False, False, True),
-        (ComparisonRhsSourceKind.DATASET, False, False, False),
-    ],
-)
-def test_each_kind_declares_its_traits(
-    kind: ComparisonRhsSourceKind, generated: bool, seeded: bool, single_draw: bool
-) -> None:
-    model = RHS_SOURCE_MODEL_BY_KIND[kind]
-
-    assert (model.generated, model.seeded, model.single_draw) == (generated, seeded, single_draw)
 
 
 def test_normalization_treats_exactly_the_generated_kinds_as_independently_scaled() -> None:

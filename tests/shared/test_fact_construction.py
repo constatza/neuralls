@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
@@ -14,7 +15,6 @@ from neuralls.shared.scientific_description.catalog import (
     METRIC,
     MODEL_ARCHITECTURE,
     RANK,
-    SHARED_SYMBOL_GROUPS,
     THRESHOLD,
     CatalogError,
     CatalogErrorReason,
@@ -178,10 +178,29 @@ def test_method_base_names_are_accepted(name: str) -> None:
     assert ScientificDescription(name).base_name == name
 
 
-@pytest.mark.parametrize("name", ["", "train_job_17", "my_job", "Net ", " Net", "a  b", "AMG(2)"])
-def test_identifier_shaped_base_names_are_rejected(name: str) -> None:
+@pytest.mark.parametrize(
+    "make",
+    [ValidatedLabel, ScientificDescription],
+    ids=["label", "description-base-name"],
+)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "train_job_17",
+        "my_job",
+        "Net ",
+        " Net",
+        "a  b",
+        "AMG(2)",
+        "Net$",
+        "a\nb",
+    ],
+)
+def test_non_human_text_is_rejected_as_a_label(make: Callable[[str], object], text: str) -> None:
+    """Identifiers, padding, markup and control characters cannot become labels or base names."""
     with pytest.raises(ValueError):
-        ScientificDescription(name)
+        make(text)
 
 
 def test_every_producer_base_name_is_a_valid_label() -> None:
@@ -198,31 +217,43 @@ def _clone(definition: FactDefinition, **changes: object) -> FactDefinition:
     return replace(definition, **changes)
 
 
-def test_the_shipped_catalog_validates() -> None:
-    assert len(validate_catalog(FACT_DEFINITIONS, SHARED_SYMBOL_GROUPS)) == len(FACT_DEFINITIONS)
+_FIRST, _SECOND = FACT_DEFINITIONS[0], FACT_DEFINITIONS[1]
 
 
-def test_catalog_rejects_a_duplicate_key() -> None:
-    first = FACT_DEFINITIONS[0]
+@pytest.mark.parametrize(
+    ("definitions", "declared", "reason"),
+    [
+        pytest.param(
+            (_FIRST, _FIRST), frozenset(), CatalogErrorReason.DUPLICATE_KEY, id="duplicate-key"
+        ),
+        pytest.param(
+            (_FIRST, replace(_SECOND, order=_FIRST.order)),
+            frozenset(),
+            CatalogErrorReason.SHARED_ORDER,
+            id="duplicate-order",
+        ),
+        pytest.param(
+            (_FIRST, replace(_SECOND, plain_symbol=_FIRST.plain_symbol)),
+            frozenset(),
+            CatalogErrorReason.UNDECLARED_SHARED_SYMBOL,
+            id="undeclared-shared-symbol",
+        ),
+        pytest.param(
+            (_FIRST, _SECOND),
+            frozenset({frozenset({_FIRST.key, _SECOND.key})}),
+            CatalogErrorReason.STALE_SHARED_SYMBOL,
+            id="stale-shared-symbol",
+        ),
+    ],
+)
+def test_catalog_rejects_an_inconsistent_definition_set(
+    definitions: tuple[FactDefinition, ...],
+    declared: frozenset[frozenset[FieldKey]],
+    reason: CatalogErrorReason,
+) -> None:
     with pytest.raises(CatalogError) as error:
-        validate_catalog((first, first), frozenset())
-    assert error.value.reason is CatalogErrorReason.DUPLICATE_KEY
-
-
-def test_catalog_rejects_a_duplicate_order() -> None:
-    first, second = FACT_DEFINITIONS[0], FACT_DEFINITIONS[1]
-    clash = _clone(second, order=first.order)
-    with pytest.raises(CatalogError) as error:
-        validate_catalog((first, clash), frozenset())
-    assert error.value.reason is CatalogErrorReason.SHARED_ORDER
-
-
-def test_catalog_rejects_an_undeclared_shared_symbol() -> None:
-    first, second = FACT_DEFINITIONS[0], FACT_DEFINITIONS[1]
-    clash = _clone(second, plain_symbol=first.plain_symbol)
-    with pytest.raises(CatalogError) as error:
-        validate_catalog((first, clash), frozenset())
-    assert error.value.reason is CatalogErrorReason.UNDECLARED_SHARED_SYMBOL
+        validate_catalog(definitions, declared)
+    assert error.value.reason is reason
 
 
 def test_catalog_accepts_a_declared_shared_symbol() -> None:
@@ -230,14 +261,6 @@ def test_catalog_accepts_a_declared_shared_symbol() -> None:
     clash = _clone(second, plain_symbol=first.plain_symbol)
     declared = frozenset({frozenset({first.key, clash.key})})
     assert validate_catalog((first, clash), declared)
-
-
-def test_catalog_rejects_a_declared_shared_symbol_that_no_longer_collides() -> None:
-    first, second = FACT_DEFINITIONS[0], FACT_DEFINITIONS[1]
-    declared = frozenset({frozenset({first.key, second.key})})
-    with pytest.raises(CatalogError) as error:
-        validate_catalog((first, second), declared)
-    assert error.value.reason is CatalogErrorReason.STALE_SHARED_SYMBOL
 
 
 def test_definition_rejects_categories_without_a_text_kind() -> None:

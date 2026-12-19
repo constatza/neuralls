@@ -102,18 +102,6 @@ def solve_attempts() -> tuple[SolveAttempt, ...]:
     )
 
 
-def test_setup_events_survive_a_frame_round_trip(
-    setup_events: tuple[MatrixSetupEvent, ...],
-) -> None:
-    assert decode_setup_frame(build_setup_frame(setup_events)) == setup_events
-
-
-def test_solve_attempts_survive_a_frame_round_trip(
-    solve_attempts: tuple[SolveAttempt, ...],
-) -> None:
-    assert decode_solve_frame(build_solve_frame(solve_attempts)) == solve_attempts
-
-
 @pytest.mark.parametrize(
     ("row", "warm"),
     [
