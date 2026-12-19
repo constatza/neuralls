@@ -263,33 +263,6 @@ def fake_tracking(tmp_path: Path) -> RecordingTrackingServices:
     )
 
 
-@pytest.fixture
-def minimal_data_config_toml(
-    tmp_path: Path,
-    runtime_root: Path,
-) -> Path:
-    """Minimal valid dataset config for loader and processing tests."""
-    config_path = tmp_path / "test.toml"
-    processed = runtime_root / "processed"
-    processed.mkdir(parents=True, exist_ok=True)
-    matrix_path = processed / "matrix.mtx"
-    matrix_path.touch()
-    config_path.write_text(
-        """
-id = "test-dataset"
-
-[source]
-matrix_path = "${NEURALLS_PROCESSED_DIR}/matrix.mtx"
-
-[generation]
-
-[output]
-""".strip(),
-        encoding="utf-8",
-    )
-    return config_path
-
-
 @pytest.fixture(scope="session", autouse=True)
 def configure_logging():
     """Configure loguru to be safe against closed streams during cleanup."""

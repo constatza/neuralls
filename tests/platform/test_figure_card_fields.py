@@ -99,8 +99,6 @@ _NO_INTERVAL_STEMS = sorted(
         *_MEAN_STEMS,
     }
 )
-_WHISKER_STEMS = [*_OWN_MEAN_STEMS, "convergence_factor"]
-"""Figures whose whiskers are matrix-cluster intervals of per-method means over their own systems."""
 
 _TIME_UNITS = frozenset({Unit.SECONDS, Unit.SECONDS_PER_ITERATION})
 _TIME_STEMS = sorted(

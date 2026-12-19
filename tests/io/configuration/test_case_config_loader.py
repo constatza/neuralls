@@ -14,8 +14,6 @@ from neuralls.composition.assignments.comparison_prepare import pod_fit_dataset_
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
 
-# Skip all tests if dlkit has circular import issue
-
 
 @pytest.fixture
 def temp_config_structure(tmp_path: Path) -> Path:

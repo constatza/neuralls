@@ -1,4 +1,4 @@
-"""Tests for the pure helpers in ``scripts/expand_dataset_sweep.py``.
+"""Tests for dataset-sweep expansion and the ``scripts/expand_dataset_sweep.py`` entry point.
 
 Every spec is built in the test; no committed config under ``configs/`` is read.
 """
@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+
+from neuralls.platform.config.sweep_expansion import expand_all, expand_sweep
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -33,7 +35,6 @@ def _stored_id(path: Path) -> str:
     ids=["no-strategy", "no-list-valued-field", "two-list-valued-fields"],
 )
 def test_expand_sweep_rejects_a_spec_without_exactly_one_swept_field(
-    dataset_sweep_module: ModuleType,
     tmp_path: Path,
     strategies: list[dict[str, object]],
     match: str,
@@ -50,11 +51,10 @@ def test_expand_sweep_rejects_a_spec_without_exactly_one_swept_field(
         "output": {"data_dir": "out"},
     }
     with pytest.raises(ValueError, match=match):
-        dataset_sweep_module.expand_sweep(spec, output_dir=tmp_path, filename_stem="base")
+        expand_sweep(spec, output_dir=tmp_path, filename_stem="base")
 
 
 def test_expand_sweep_writes_one_file_per_value(
-    dataset_sweep_module: ModuleType,
     tmp_path: Path,
 ) -> None:
     spec = {
@@ -72,9 +72,7 @@ def test_expand_sweep_writes_one_file_per_value(
         "split": {"test_ratio": 0.1, "val_ratio": 0.0},
         "output": {"data_dir": "${NEURALLS_PROCESSED_DIR}"},
     }
-    written = dataset_sweep_module.expand_sweep(
-        spec, output_dir=tmp_path, filename_stem="gaussian-cg50"
-    )
+    written = expand_sweep(spec, output_dir=tmp_path, filename_stem="gaussian-cg50")
     assert [p.name for p in written] == ["gaussian-cg50-1000.toml", "gaussian-cg50-5000.toml"]
     assert [tomllib.loads(p.read_text(encoding="utf-8")) for p in written] == [
         {
@@ -89,9 +87,7 @@ def test_expand_sweep_writes_one_file_per_value(
     ]
 
 
-def test_expand_sweep_id_template_places_value_mid_id(
-    dataset_sweep_module: ModuleType, tmp_path: Path
-) -> None:
+def test_expand_sweep_id_template_places_value_mid_id(tmp_path: Path) -> None:
     """`id_template`/`filename_template` put the swept value in the middle of the id.
 
     Unlike a trailing axis (`samples`), `stop` belongs between the strategy
@@ -110,7 +106,7 @@ def test_expand_sweep_id_template_places_value_mid_id(
         },
         "output": {"data_dir": "${NEURALLS_PROCESSED_DIR}"},
     }
-    written = dataset_sweep_module.expand_sweep(spec, output_dir=tmp_path, filename_stem="unused")
+    written = expand_sweep(spec, output_dir=tmp_path, filename_stem="unused")
 
     assert [p.name for p in written] == ["gaussian-cg10.toml", "gaussian-cg50.toml"]
     assert _stored_id(tmp_path / "gaussian-cg10.toml") == "gaussian-cg10-45x15"
@@ -118,7 +114,7 @@ def test_expand_sweep_id_template_places_value_mid_id(
 
 
 def test_expand_sweep_is_generic_across_an_unknown_strategy_and_extra_source_fields(
-    dataset_sweep_module: ModuleType, tmp_path: Path
+    tmp_path: Path,
 ) -> None:
     """Proves the renderer has no hardcoded strategy/field knowledge (OCP fix).
 
@@ -141,7 +137,7 @@ def test_expand_sweep_is_generic_across_an_unknown_strategy_and_extra_source_fie
         },
         "output": {"data_dir": "${NEURALLS_PROCESSED_DIR}"},
     }
-    written = dataset_sweep_module.expand_sweep(spec, output_dir=tmp_path, filename_stem="made-up")
+    written = expand_sweep(spec, output_dir=tmp_path, filename_stem="made-up")
     first = tomllib.loads((tmp_path / "made-up-5.toml").read_text(encoding="utf-8"))
     assert first == {
         **spec,
@@ -202,14 +198,14 @@ def sweep_tree(tmp_path: Path, sweep_spec_toml_lines: list[str]) -> Path:
     ids=["default-subdir", "custom-subdir"],
 )
 def test_expand_all_writes_each_sweep_files_outputs_under_its_own_generated_dir(
-    dataset_sweep_module: ModuleType, sweep_tree: Path, options: dict[str, str], subdir: str
+    sweep_tree: Path, options: dict[str, str], subdir: str
 ) -> None:
     """`expand_all` discovers every sweep file under root and expands it in place.
 
     Each sweep file's outputs land in a `_generated/` subdirectory sibling
     to that sweep file, not in one shared output directory.
     """
-    written = dataset_sweep_module.expand_all(sweep_tree, **options)
+    written = expand_all(sweep_tree, **options)
 
     written_names = {p.name for p in written}
     assert written_names == {"gaussian-cg-10.toml", "gaussian-cg-50.toml"}
@@ -255,9 +251,7 @@ def test_main_rejects_sweep_file_and_all_together(
         dataset_sweep_module.main()
 
 
-def test_expand_sweep_writes_the_strategy_comment_above_the_strategy_table(
-    dataset_sweep_module: ModuleType, tmp_path: Path
-) -> None:
+def test_expand_sweep_writes_the_strategy_comment_above_the_strategy_table(tmp_path: Path) -> None:
     spec = {
         "id": "commented",
         "strategy_comment": ["first line", "second line"],
@@ -266,7 +260,7 @@ def test_expand_sweep_writes_the_strategy_comment_above_the_strategy_table(
         "output": {"data_dir": "out"},
     }
 
-    [written] = dataset_sweep_module.expand_sweep(spec, output_dir=tmp_path, filename_stem="c")
+    [written] = expand_sweep(spec, output_dir=tmp_path, filename_stem="c")
 
     lines = written.read_text(encoding="utf-8").splitlines()
     table = lines.index("[[generation.strategy]]")

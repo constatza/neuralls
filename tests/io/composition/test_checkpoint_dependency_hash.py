@@ -43,25 +43,38 @@ def retrained(tmp_path: Path) -> Path:
     return path
 
 
-def _resolved(path: Path, *, run_id: str = "run-1") -> NeuralPreconditionerConfig:
-    """A NeuralPreconditionerConfig as it looks after model resolution has run."""
-    spec = NeuralPreconditionerConfig(checkpoint_path=path)
+def _resolved(
+    path: Path, *, run_id: str = "run-1", assignment: str | None = None
+) -> NeuralPreconditionerConfig:
+    """A NeuralPreconditionerConfig as it looks after model resolution has run.
+
+    Its name derives from the assignment when one is given, else from the checkpoint's stem.
+    """
+    spec = NeuralPreconditionerConfig(checkpoint_path=path, assignment=assignment)
     return spec.model_copy(update={"resolved_checkpoint_path": path, "resolved_run_id": run_id})
 
 
 @pytest.mark.parametrize(
-    ("other_fixture", "other_run_id"),
-    [("same_bytes_elsewhere", "run-1"), ("checkpoint", "run-2")],
-    ids=["same-bytes-at-another-path", "same-file-from-another-run"],
+    ("other_fixture", "other_run_id", "other_assignment"),
+    [
+        ("same_bytes_elsewhere", "run-1", None),
+        ("checkpoint", "run-2", None),
+        ("checkpoint", "run-1", "renamed"),
+    ],
+    ids=["same-bytes-at-another-path", "same-file-from-another-run", "renamed-method"],
 )
 def test_identical_bytes_give_the_same_digests(
-    request: pytest.FixtureRequest, checkpoint: Path, other_fixture: str, other_run_id: str
+    request: pytest.FixtureRequest,
+    checkpoint: Path,
+    other_fixture: str,
+    other_run_id: str,
+    other_assignment: str | None,
 ) -> None:
-    """Identity follows checkpoint content, never the leased temp path or the run id."""
+    """Identity follows checkpoint content, never the leased temp path, the run id or the name."""
     other: Path = request.getfixturevalue(other_fixture)
 
     assert checkpoint_digests([_resolved(checkpoint)]) == checkpoint_digests(
-        [_resolved(other, run_id=other_run_id)]
+        [_resolved(other, run_id=other_run_id, assignment=other_assignment)]
     )
 
 

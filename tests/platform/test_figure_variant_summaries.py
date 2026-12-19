@@ -64,15 +64,6 @@ from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.types import PreconditionerName
 
 JACOBI = PreconditionerName("jacobi")
-_MEAN_STEMS = (
-    "iteration_means",
-    "setup_means",
-    "time_means_online_amortized_common",
-    "time_per_iteration",
-    "iteration_distribution",
-    "time_distribution_online_amortized",
-    "convergence_factor",
-)
 
 
 def _recipe_summaries(

@@ -57,14 +57,11 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from neuralls.platform.config.sweep_expansion import (  # noqa: F401  (re-exported for tests)
+from neuralls.platform.config.sweep_expansion import (
     _GENERATED_SUBDIR_NAME,
     _SWEEP_SUFFIX,
     _default_output_dir,
-    _find_swept_field,
     _load_sweep_spec,
-    _render_dataset_toml,
-    _toml_scalar,
     expand_all,
     expand_sweep,
 )

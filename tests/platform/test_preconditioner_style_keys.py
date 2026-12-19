@@ -30,48 +30,38 @@ from neuralls.platform.config.models.preconditioner_family import (
     preconditioner_family,
 )
 
+POD_DATASET_DIR = Path("workspace") / "gaussian-cg0-rectangular-high-condition"
+"""A stand-in POD fit-dataset directory (no validator requires it exist yet)."""
 
-@pytest.fixture
-def pod_dataset_dir() -> Path:
-    """A stand-in POD fit-dataset directory (no validator requires it exist yet)."""
-    return Path("workspace") / "gaussian-cg0-rectangular-high-condition"
-
-
-@pytest.fixture
-def pod_config(pod_dataset_dir: Path) -> AMGPreconditionerConfig:
-    """An AMG config with POD coarsening fit inline from a dataset."""
-    return AMGPreconditionerConfig(
-        coarsening=PODCoarseningConfig(dataset_dir=pod_dataset_dir, rank=8)
-    )
-
-
-@pytest.fixture
-def neural_pod_config(pod_dataset_dir: Path) -> AMGPreconditionerConfig:
-    """An AMG config with checkpoint-predicted (neural) POD coarsening."""
-    coarsening = NeuralPODCoarseningConfig(dataset_dir=pod_dataset_dir, input_names=("params",))
-    return AMGPreconditionerConfig(coarsening=coarsening)
-
-
-@pytest.fixture
-def jacobi_config() -> StandardPreconditionerConfig:
-    """A non-AMG preconditioner config — no coarsening/dataset concept at all."""
-    return StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
+JACOBI = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
+"""A non-AMG preconditioner config — no coarsening/dataset concept at all."""
 
 
 @pytest.mark.parametrize(
-    ("config", "keyed_by_fit_dataset"),
-    [("pod_config", True), ("neural_pod_config", True), ("jacobi_config", False)],
+    ("config", "expected"),
+    [
+        (
+            AMGPreconditionerConfig(
+                coarsening=PODCoarseningConfig(dataset_dir=POD_DATASET_DIR, rank=8)
+            ),
+            str(POD_DATASET_DIR),
+        ),
+        (
+            AMGPreconditionerConfig(
+                coarsening=NeuralPODCoarseningConfig(
+                    dataset_dir=POD_DATASET_DIR, input_names=("params",)
+                )
+            ),
+            str(POD_DATASET_DIR),
+        ),
+        (JACOBI, None),
+    ],
     ids=["pod", "neural-pod", "non-pod-falls-back-to-family"],
 )
 def test_a_pod_color_key_is_its_fit_dataset_and_other_configs_have_none(
-    request: pytest.FixtureRequest,
-    pod_dataset_dir: Path,
-    config: str,
-    keyed_by_fit_dataset: bool,
+    config: PreconditionerConfig, expected: str | None
 ) -> None:
-    expected = str(pod_dataset_dir) if keyed_by_fit_dataset else None
-
-    assert pod_color_key(request.getfixturevalue(config)) == expected
+    assert pod_color_key(config) == expected
 
 
 @pytest.fixture
@@ -95,7 +85,6 @@ def _pod(directory: Path) -> AMGPreconditionerConfig:
 
 def test_stored_config_keeps_family_and_missing_keys(
     fit_dataset_dirs: tuple[Path, Path, Path],
-    jacobi_config: StandardPreconditionerConfig,
 ) -> None:
     """Family survives the persisted form; non-POD configs stay unkeyed."""
     pod = _pod(fit_dataset_dirs[0])
@@ -104,9 +93,9 @@ def test_stored_config_keeps_family_and_missing_keys(
             dataset_dir=fit_dataset_dirs[0], input_names=("params",)
         )
     )
-    for config in (pod, neural_pod, jacobi_config):
+    for config in (pod, neural_pod, JACOBI):
         assert preconditioner_family(_stored(config)) == preconditioner_family(config)
-    assert pod_color_key(_stored(jacobi_config)) is None
+    assert pod_color_key(_stored(JACOBI)) is None
 
 
 def test_stored_config_color_key_groups_by_fit_dataset_content(

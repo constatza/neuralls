@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import tomllib
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -50,13 +50,14 @@ from neuralls.platform.tracking.mlflow_store import (
     _validate_method_artifacts,
     find_reusable_benchmark_method,
 )
-from neuralls.shared.digest import Json, canonical_digest
+from neuralls.shared.digest import Digest, Json, canonical_digest
 from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import (
     ComputeDevice,
     DatasetId,
     MatrixId,
+    MethodDataEvidence,
     NoFitDataEvidence,
     PreconditionerName,
     SetupEventId,
@@ -359,42 +360,59 @@ def _drop_attempt(summary: dict[str, Any]) -> None:
     summary["counts"]["attempted_rhs"] = 0
 
 
+@dataclass(frozen=True, slots=True)
+class _ReuseRequest:
+    """What a reuse lookup asks the stored method artifacts to match."""
+
+    method: str
+    config_digest: Digest
+    system_ids: tuple[str, ...]
+    method_config: Mapping[str, Json]
+    data_evidence: MethodDataEvidence
+
+
+def _as_requested(request: _ReuseRequest) -> _ReuseRequest:
+    return request
+
+
 @pytest.mark.parametrize(
     ("mutate", "request_change", "error", "message"),
     [
         (
             _edit_toml("presentation.toml", lambda payload: payload.pop("data_origin")),
-            {},
+            _as_requested,
             KeyError,
             "'data_origin'",
         ),
         (
             _unchanged,
-            {"data_evidence": VerifiedCheckpointDataEvidence("sha256:" + "b" * 64)},
+            lambda request: replace(
+                request, data_evidence=VerifiedCheckpointDataEvidence("sha256:" + "b" * 64)
+            ),
             ValueError,
             "stored method data origin does not match current resolution",
         ),
         (
             _overwrite("presentation.toml", "{"),
-            {},
+            _as_requested,
             tomllib.TOMLDecodeError,
             "",
         ),
         (
             _unchanged,
-            {"method": "amg"},
+            lambda request: replace(request, method="amg"),
             ValueError,
             "stored presentation does not belong to requested method",
         ),
         (
             _overwrite("method_config.toml", 'name = "other"\n'),
-            {},
+            _as_requested,
             ValueError,
             "method config artifact does not match requested workload",
         ),
         (
             _edit_toml("summary.toml", _drop_attempt),
-            {},
+            _as_requested,
             ValueError,
             "summary attempted count does not match solve events",
         ),
@@ -403,19 +421,19 @@ def _drop_attempt(summary: dict[str, Any]) -> None:
                 "summary.toml",
                 lambda payload: payload["memory"].update(status="measured", peak_bytes=-1),
             ),
-            {},
+            _as_requested,
             ValueError,
             "summary peak memory bytes must be a non-negative integer",
         ),
         (
             _edit_toml("summary.toml", lambda payload: payload["memory"].pop("status")),
-            {},
+            _as_requested,
             ValueError,
             "unknown summary memory status",
         ),
         (
             _edit_toml("summary.toml", lambda payload: payload.pop("offline")),
-            {},
+            _as_requested,
             TypeError,
             "the summary has no offline cost block",
         ),
@@ -423,7 +441,7 @@ def _drop_attempt(summary: dict[str, Any]) -> None:
             _edit_toml(
                 "summary.toml", lambda payload: payload["offline"]["fit"].update(status="free")
             ),
-            {},
+            _as_requested,
             ValueError,
             "'free' is not a valid StageStatus",
         ),
@@ -444,24 +462,32 @@ def _drop_attempt(summary: dict[str, Any]) -> None:
 def test_reuse_rejects_a_stored_artifact_set_that_does_not_match_the_request(
     method_artifacts: tuple[ArtifactPaths, tuple[str, ...]],
     mutate: Callable[[ArtifactPaths], None],
-    request_change: dict[str, Any],
+    request_change: Callable[[_ReuseRequest], _ReuseRequest],
     error: type[Exception],
     message: str,
 ) -> None:
+    """An empty message row only pins the error type (tomllib owns that message's text)."""
     paths, system_ids = method_artifacts
     mutate(paths)
-    request: dict[str, Any] = {
-        "method": "jacobi",
-        "config_digest": CONFIG_DIGEST,
-        "system_ids": system_ids,
-        "method_config": {"name": "jacobi"},
-        "data_evidence": NoFitDataEvidence(),
-        **request_change,
-    }
+    request = request_change(
+        _ReuseRequest(
+            method="jacobi",
+            config_digest=CONFIG_DIGEST,
+            system_ids=system_ids,
+            method_config={"name": "jacobi"},
+            data_evidence=NoFitDataEvidence(),
+        )
+    )
 
-    """An empty message row only pins the error type (tomllib owns that message's text)."""
     with pytest.raises(error, match=re.escape(message)):
-        _validate_method_artifacts(paths, **request)
+        _validate_method_artifacts(
+            paths,
+            method=request.method,
+            config_digest=request.config_digest,
+            system_ids=request.system_ids,
+            method_config=request.method_config,
+            data_evidence=request.data_evidence,
+        )
 
 
 def test_reuse_misses_a_run_with_planned_systems_differing_from_requested_ids(

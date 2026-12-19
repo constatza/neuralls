@@ -93,14 +93,22 @@ def test_symbol_override(cg_residuals_description: ScientificDescription) -> Non
     assert rendered.text == "CG Residuals (k_CG=15, N=500, 𝒟=Rad)"
 
 
-def test_precision_override_rounds_in_both_entry_points() -> None:
+_THRESHOLD = FieldKey("threshold")
+
+
+@pytest.mark.parametrize(
+    ("precision", "expected"),
+    [({}, ("AMG (θ=0.256)", "θ=0.256")), ({_THRESHOLD: 2}, ("AMG (θ=0.26)", "θ=0.26"))],
+    ids=["default", "two-significant-digits"],
+)
+def test_precision_override_rounds_in_both_entry_points(
+    precision: dict[FieldKey, int], expected: tuple[str, str]
+) -> None:
     """A per-key precision override changes the digits shown by ``render`` and ``render_facts``.
 
     The default spells 0.256 as ``0.256``; two significant digits round it to ``0.26``.
     """
-    threshold = FieldKey("threshold")
-    facts = (make_fact(threshold, 0.256),)
-    precision = {threshold: 2}
+    facts = (make_fact(_THRESHOLD, 0.256),)
     profile = RenderProfile(name="detailed", include_context=True, precision=precision)
 
     described = render(
@@ -108,7 +116,7 @@ def test_precision_override_rounds_in_both_entry_points() -> None:
     )
     flat = render_facts(facts, NotationPolicy.default(), precision=precision)
 
-    assert (described.text, flat) == ("AMG (θ=0.26)", "θ=0.26")
+    assert (described.text, flat) == expected
 
 
 def test_render_facts_has_no_base_name_or_parens() -> None:

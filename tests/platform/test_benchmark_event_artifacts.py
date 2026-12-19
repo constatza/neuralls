@@ -753,13 +753,24 @@ def test_planned_systems_decoder_rejects_duplicate_system_id(planned_frame: pl.D
         decode_planned_systems_frame(pl.concat([planned_frame.head(1)] * 2))
 
 
+type MethodOf = Callable[
+    [PreparedMethodFactory, PreparedMethodPresentation], PreparedMethodPresentation
+]
+"""Picks the presented method from the standalone factory or the dataset-qualified method."""
+
+
 @pytest.mark.parametrize(
-    ("method", "evidence"),
+    ("method_of", "evidence"),
     [
-        ("standalone", NoFitDataEvidence()),
-        ("dataset-qualified", VerifiedCheckpointDataEvidence("sha256:" + "a" * 64)),
+        pytest.param(
+            lambda prepared, _qualified: prepared("jacobi"), NoFitDataEvidence(), id="standalone"
+        ),
+        pytest.param(
+            lambda _prepared, qualified: qualified,
+            VerifiedCheckpointDataEvidence("sha256:" + "a" * 64),
+            id="dataset-qualified",
+        ),
     ],
-    ids=["standalone", "dataset-qualified"],
 )
 def test_presentation_round_trips_with_realized_facts(
     tmp_path: Path,
@@ -768,13 +779,11 @@ def test_presentation_round_trips_with_realized_facts(
     dataset_presentation: DatasetPresentation,
     summarize: Callable[[CompletedMethodWorkload], MethodWorkloadSummary],
     write: WriteArtifacts,
-    method: str,
+    method_of: MethodOf,
     evidence: NoFitDataEvidence | VerifiedCheckpointDataEvidence,
 ) -> None:
-    presented = {"standalone": prepared_method("jacobi"), "dataset-qualified": qualified_method}
-    realized = replace(
-        completed_workload(presented[method], REALIZED_DEPTHS), data_evidence=evidence
-    )
+    presented = method_of(prepared_method, qualified_method)
+    realized = replace(completed_workload(presented, REALIZED_DEPTHS), data_evidence=evidence)
     artifacts = write(realized, summarize(realized), tmp_path)
 
     assert read_presentation(tmp_path / artifacts.presentation) == StoredMethodPresentation(

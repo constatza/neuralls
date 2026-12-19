@@ -30,7 +30,6 @@ CHECKPOINT_FILE = "best.ckpt"
 SPLIT_FILE = "run_4_split.json"
 CONFIG_FILE = "job.toml"
 WEIGHTS_PAYLOAD = b"weights"
-ARTIFACT_IS_DIR = True
 ARTIFACT_IS_FILE = False
 
 
