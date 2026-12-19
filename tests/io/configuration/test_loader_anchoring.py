@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -55,53 +56,6 @@ def home_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return home
 
 
-def test_data_config_keeps_a_symlinked_directory(
-    configs_dir: Path, linked_dir: Path, neuralls_settings: NeurallsSettings
-) -> None:
-    config_path = configs_dir / "data.toml"
-    config_path.write_text(DATA_CONFIG.format(matrix_path="linked/matrix.mtx"), encoding="utf-8")
-
-    config = load_data_config(config_path, neuralls_settings)
-
-    assert config.source.matrix_path == str(linked_dir / "matrix.mtx")
-
-
-def test_case_config_keeps_a_symlinked_directory(
-    configs_dir: Path, linked_dir: Path, neuralls_settings: NeurallsSettings
-) -> None:
-    (linked_dir / "dataset.toml").write_text('id = "linked-dataset"\n', encoding="utf-8")
-    config_path = configs_dir / "case.toml"
-    config_path.write_text('[[datasets]]\npath = "linked/dataset.toml"\n', encoding="utf-8")
-
-    case = load_case_config(config_path, neuralls_settings)
-
-    assert [entry.path for entry in case.datasets] == [linked_dir / "dataset.toml"]
-
-
-def test_data_config_expands_tilde_from_the_real_home(
-    configs_dir: Path, home_dir: Path, neuralls_settings: NeurallsSettings
-) -> None:
-    assert Path.home() == home_dir
-    config_path = configs_dir / "data.toml"
-    config_path.write_text(DATA_CONFIG.format(matrix_path="~/matrix.mtx"), encoding="utf-8")
-
-    config = load_data_config(config_path, neuralls_settings)
-
-    assert config.source.matrix_path == str(home_dir / "matrix.mtx")
-
-
-def test_case_config_expands_tilde_from_the_real_home(
-    configs_dir: Path, home_dir: Path, neuralls_settings: NeurallsSettings
-) -> None:
-    (home_dir / "dataset.toml").write_text('id = "home-dataset"\n', encoding="utf-8")
-    config_path = configs_dir / "case.toml"
-    config_path.write_text('[[datasets]]\npath = "~/dataset.toml"\n', encoding="utf-8")
-
-    case = load_case_config(config_path, neuralls_settings)
-
-    assert [entry.path for entry in case.datasets] == [home_dir / "dataset.toml"]
-
-
 COMPARISON_CONFIG = """\
 [general]
 
@@ -117,13 +71,93 @@ name = "jacobi"
 type = "jacobi"
 """
 
+type PathsReader = Callable[[Path, NeurallsSettings], tuple[Path | None, ...]]
 
-def test_comparison_config_expands_tilde_from_the_real_home(
-    configs_dir: Path, home_dir: Path, neuralls_settings: NeurallsSettings
+
+def _data_matrix_path(config_path: Path, settings: NeurallsSettings) -> tuple[Path | None, ...]:
+    return (Path(load_data_config(config_path, settings).source.matrix_path),)
+
+
+def _case_dataset_paths(config_path: Path, settings: NeurallsSettings) -> tuple[Path | None, ...]:
+    return tuple(entry.path for entry in load_case_config(config_path, settings).datasets)
+
+
+def _comparison_data_paths(
+    config_path: Path, settings: NeurallsSettings
+) -> tuple[Path | None, ...]:
+    data = load_comparison_config(config_path, settings).general.data
+    return (data.matrix_path, data.rhs_path)
+
+
+@pytest.mark.parametrize(
+    ("file_name", "text", "read_paths", "expected_names"),
+    [
+        (
+            "data.toml",
+            DATA_CONFIG.format(matrix_path="linked/matrix.mtx"),
+            _data_matrix_path,
+            ("matrix.mtx",),
+        ),
+        (
+            "case.toml",
+            '[[datasets]]\npath = "linked/dataset.toml"\n',
+            _case_dataset_paths,
+            ("dataset.toml",),
+        ),
+    ],
+    ids=["data-config", "case-config"],
+)
+def test_a_config_keeps_a_symlinked_directory(
+    configs_dir: Path,
+    linked_dir: Path,
+    neuralls_settings: NeurallsSettings,
+    file_name: str,
+    text: str,
+    read_paths: PathsReader,
+    expected_names: tuple[str, ...],
 ) -> None:
-    config_path = configs_dir / "comparison.toml"
-    config_path.write_text(COMPARISON_CONFIG, encoding="utf-8")
+    (linked_dir / "dataset.toml").write_text('id = "linked-dataset"\n', encoding="utf-8")
+    config_path = configs_dir / file_name
+    config_path.write_text(text, encoding="utf-8")
 
-    config = load_comparison_config(config_path, neuralls_settings)
+    assert read_paths(config_path, neuralls_settings) == tuple(
+        linked_dir / name for name in expected_names
+    )
 
-    assert config.general.data.matrix_path == home_dir / "matrix.npy"
+
+@pytest.mark.parametrize(
+    ("file_name", "text", "read_paths", "expected_names"),
+    [
+        (
+            "data.toml",
+            DATA_CONFIG.format(matrix_path="~/matrix.mtx"),
+            _data_matrix_path,
+            ("matrix.mtx",),
+        ),
+        (
+            "case.toml",
+            '[[datasets]]\npath = "~/dataset.toml"\n',
+            _case_dataset_paths,
+            ("dataset.toml",),
+        ),
+        ("comparison.toml", COMPARISON_CONFIG, _comparison_data_paths, ("matrix.npy", "rhs.npy")),
+    ],
+    ids=["data-config", "case-config", "comparison-config"],
+)
+def test_a_config_expands_tilde_from_the_real_home(
+    configs_dir: Path,
+    home_dir: Path,
+    neuralls_settings: NeurallsSettings,
+    file_name: str,
+    text: str,
+    read_paths: PathsReader,
+    expected_names: tuple[str, ...],
+) -> None:
+    assert Path.home() == home_dir
+    (home_dir / "dataset.toml").write_text('id = "home-dataset"\n', encoding="utf-8")
+    config_path = configs_dir / file_name
+    config_path.write_text(text, encoding="utf-8")
+
+    assert read_paths(config_path, neuralls_settings) == tuple(
+        home_dir / name for name in expected_names
+    )

@@ -60,84 +60,58 @@ def test_resolve_training_checkpoint_leases_mlflow_artifacts(
     assert not (workspace.root_dir / "mlflow-downloads").exists()
 
 
-def test_resolve_local_checkpoint_prefers_the_training_results_own_checkpoint_path(
+def _candidate_paths(tmp_path: Path, workspace: AssignmentWorkspace) -> dict[str, Path]:
+    """Every place a local training checkpoint may sit, by name."""
+    return {
+        "direct": tmp_path / "direct.ckpt",
+        "best": tmp_path / "best.ckpt",
+        "last": tmp_path / "last.ckpt",
+        "workspace": workspace.checkpoint_dir / "epoch.ckpt",
+        "retained": workspace.root_dir / RETAINED_CHECKPOINTS_DIR_NAME / "retained.ckpt",
+    }
+
+
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [
+        (("direct", "best", "last", "workspace", "retained"), "direct"),
+        (("best", "last", "workspace"), "best"),
+        (("last", "workspace"), "last"),
+        (("workspace", "retained"), "workspace"),
+        (("retained",), "retained"),
+    ],
+    ids=[
+        "own-checkpoint-path-first",
+        "missing-own-path-skipped-best-before-last",
+        "last-artifact",
+        "workspace-checkpoint-dir",
+        "retained-checkpoints-dir",
+    ],
+)
+def test_resolve_local_checkpoint_takes_the_first_existing_candidate_in_priority_order(
     finalization_workspace: AssignmentWorkspace,
     tmp_path: Path,
+    written: tuple[str, ...],
+    expected: str,
 ) -> None:
-    """An existing `checkpoint_path` attribute wins over every other candidate."""
-    direct = tmp_path / "direct.ckpt"
-    direct.write_text("direct", encoding="utf-8")
-    best = tmp_path / "best.ckpt"
-    best.write_text("best", encoding="utf-8")
-    (finalization_workspace.checkpoint_dir / "workspace.ckpt").write_text(
-        "workspace", encoding="utf-8"
-    )
+    """The result's own path, then best, last, the workspace dir and the retained dir."""
+    candidates = _candidate_paths(tmp_path, finalization_workspace)
+    for name in written:
+        candidates[name].parent.mkdir(parents=True, exist_ok=True)
+        candidates[name].write_text(name, encoding="utf-8")
 
     resolved = _resolve_local_training_checkpoint(
         training_result=SimpleNamespace(
-            checkpoint_path=direct,
-            artifacts={BEST_CHECKPOINT_ARTIFACT_KEY: best},
-        ),
-        workspace=finalization_workspace,
-    )
-
-    assert resolved == direct
-
-
-def test_resolve_local_checkpoint_skips_nonexistent_candidates_in_order(
-    finalization_workspace: AssignmentWorkspace,
-    tmp_path: Path,
-) -> None:
-    """Non-existent higher-priority candidates are skipped; 'best' beats 'last'."""
-    last = tmp_path / "last.ckpt"
-    last.write_text("last", encoding="utf-8")
-    best = tmp_path / "best.ckpt"
-    best.write_text("best", encoding="utf-8")
-
-    resolved = _resolve_local_training_checkpoint(
-        training_result=SimpleNamespace(
-            checkpoint_path=tmp_path / "missing.ckpt",
+            checkpoint_path=candidates["direct"],
             artifacts={
-                BEST_CHECKPOINT_ARTIFACT_KEY: best,
-                LAST_CHECKPOINT_ARTIFACT_KEY: last,
+                BEST_CHECKPOINT_ARTIFACT_KEY: candidates["best"],
+                LAST_CHECKPOINT_ARTIFACT_KEY: candidates["last"],
             },
         ),
         workspace=finalization_workspace,
     )
 
-    assert resolved == best
-
-
-def test_resolve_local_checkpoint_falls_back_to_the_workspace_checkpoint_dir(
-    finalization_workspace: AssignmentWorkspace,
-) -> None:
-    """With no result-supplied candidates, the workspace checkpoint dir is scanned."""
-    workspace_checkpoint = finalization_workspace.checkpoint_dir / "epoch.ckpt"
-    workspace_checkpoint.write_text("workspace", encoding="utf-8")
-
-    resolved = _resolve_local_training_checkpoint(
-        training_result=SimpleNamespace(checkpoint_path=None, artifacts={}),
-        workspace=finalization_workspace,
-    )
-
-    assert resolved == workspace_checkpoint
-
-
-def test_resolve_local_checkpoint_falls_back_to_the_retained_checkpoints_dir(
-    finalization_workspace: AssignmentWorkspace,
-) -> None:
-    """An empty workspace checkpoint dir falls through to the retained-checkpoints dir."""
-    retained_dir = finalization_workspace.root_dir / RETAINED_CHECKPOINTS_DIR_NAME
-    retained_dir.mkdir(parents=True)
-    retained = retained_dir / "retained.ckpt"
-    retained.write_text("retained", encoding="utf-8")
-
-    resolved = _resolve_local_training_checkpoint(
-        training_result=SimpleNamespace(checkpoint_path=None, artifacts={}),
-        workspace=finalization_workspace,
-    )
-
-    assert resolved == retained
+    assert resolved == candidates[expected]
 
 
 def test_resolve_local_checkpoint_returns_none_when_nothing_exists_locally(

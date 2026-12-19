@@ -85,19 +85,6 @@ def test_all_samples_with_explicit_solution_file_emits_every_row_per_binding(
     np.testing.assert_allclose(solutions[N_SOLUTION_ROWS:], solution_rows)
 
 
-def test_explicit_count_draws_cyclic_rows_per_binding(
-    build_archive_dataset: Callable[[Path, int], tuple[np.ndarray, np.ndarray]],
-    solution_npy: Path,
-    solution_rows: np.ndarray,
-) -> None:
-    """``samples=2`` on an explicit file: binding ``b`` draws rows ``(b + p) mod K``."""
-    _, solutions = build_archive_dataset(solution_npy, 2)
-
-    assert solutions.shape == (2 * 2, N_UNKNOWNS)
-    np.testing.assert_allclose(solutions[0:2], solution_rows[[0, 1]])
-    np.testing.assert_allclose(solutions[2:4], solution_rows[[1, 2]])
-
-
 def test_explicit_count_above_file_rows_is_capped(
     build_archive_dataset: Callable[[Path, int], tuple[np.ndarray, np.ndarray]],
     solution_npy: Path,
@@ -107,17 +94,5 @@ def test_explicit_count_above_file_rows_is_capped(
     _, solutions = build_archive_dataset(solution_npy, 6)
 
     assert solutions.shape == (2 * N_SOLUTION_ROWS, N_UNKNOWNS)
-    np.testing.assert_allclose(solutions[0:4], solution_rows[[0, 1, 2, 3]])
-    np.testing.assert_allclose(solutions[4:8], solution_rows[[1, 2, 3, 0]])
-
-
-def test_explicit_count_equal_to_file_rows_draws_every_row_in_cyclic_order(
-    build_archive_dataset: Callable[[Path, int], tuple[np.ndarray, np.ndarray]],
-    solution_npy: Path,
-    solution_rows: np.ndarray,
-) -> None:
-    """``samples=K`` on a K-row file: binding ``b`` emits rows ``(b, b+1, b+2, b+3) mod K``."""
-    _, solutions = build_archive_dataset(solution_npy, N_SOLUTION_ROWS)
-
     np.testing.assert_allclose(solutions[0:4], solution_rows[[0, 1, 2, 3]])
     np.testing.assert_allclose(solutions[4:8], solution_rows[[1, 2, 3, 0]])

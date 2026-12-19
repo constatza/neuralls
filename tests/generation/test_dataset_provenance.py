@@ -1,4 +1,5 @@
-"""A dataset config names its source problem, as a plain label, before generation starts."""
+"""A dataset config reaches the generation context: its source problem, as a plain label,
+and the source and generation fields that steer the streams."""
 
 from __future__ import annotations
 
@@ -7,6 +8,8 @@ from pathlib import Path
 import pytest
 
 from neuralls.composition.generation._context_builder import _build_context
+from neuralls.domain.generation.sample_ids import EnumerateBy
+from neuralls.domain.generation.specs import SourceSpec
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
 from neuralls.platform.config.models.data_models import (
     DataConfigFile,
@@ -40,6 +43,47 @@ def _config(problem: str | None) -> DataConfigFile:
             scaling=NoScaling(), strategy=[StrategyConfig(name="neutral_ones", samples=1)]
         ),
         output=OutputConfig(data_dir=DATA_DIR),
+    )
+
+
+@pytest.fixture
+def streamed_config() -> DataConfigFile:
+    """Every threaded field set away from its default, so a dropped one shows."""
+    return DataConfigFile(
+        id="ds",
+        source=SourceConfig(
+            matrix_path="unopened/*.mtx",
+            problem="Spectral 3D field",
+            solutions_path="unopened/solutions/*.npz",
+            enumerate_by=EnumerateBy.MTIME,
+            exclude_indices=(3,),
+        ),
+        generation=GenerationConfig(
+            scaling=NoScaling(),
+            seed=7,
+            shuffle=False,
+            strategy=[StrategyConfig(name="neutral_ones", samples=1)],
+        ),
+        output=OutputConfig(data_dir=DATA_DIR),
+    )
+
+
+def test_context_threads_source_and_generation_fields(streamed_config: DataConfigFile) -> None:
+    """Kills: a config field dropped between ``[source]``/``[generation]`` and the streams."""
+    context, _ = _build_context(config=streamed_config)
+
+    assert (
+        context.dataset_dir,
+        context.solutions_path,
+        context.seed,
+        context.shuffle,
+        context.replacement,
+    ) == (DATA_DIR / "ds", "unopened/solutions/*.npz", 7, False, False)
+    assert context.source_spec(rhs_path="unopened/rhs/*.npy") == SourceSpec(
+        matrix_path="unopened/*.mtx",
+        rhs_path="unopened/rhs/*.npy",
+        enumerate_by=EnumerateBy.MTIME,
+        exclude_indices=(3,),
     )
 
 

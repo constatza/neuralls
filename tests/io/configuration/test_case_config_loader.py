@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import pytest
@@ -16,9 +15,6 @@ from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
 
 # Skip all tests if dlkit has circular import issue
-pytestmark = pytest.mark.skipif(
-    importlib.util.find_spec("dlkit") is None, reason="dlkit circular import issue"
-)
 
 
 @pytest.fixture

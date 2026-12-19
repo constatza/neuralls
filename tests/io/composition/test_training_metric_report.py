@@ -76,10 +76,11 @@ def test_returns_false_and_skips_upload_when_no_session_parent_run(
     upload.assert_not_called()
 
 
-def test_returns_false_when_no_assignment_has_the_metric(
-    result_of: Callable[..., AssignmentResult],
+def test_no_assignment_with_the_metric_uploads_labels_only_and_warns_by_presentation(
+    result_of: Callable[..., AssignmentResult], captured_log: CapturedLog
 ) -> None:
-    sweep = _sweep_result(result_of("a", "Alpha", run="run-a"))
+    messages = captured_log("WARNING")
+    sweep = _sweep_result(result_of("a-17", "Alpha", run="run-a"))
     with (
         patch(f"{TRAINING}.fetch_mlflow_metrics", return_value={}),
         patch(f"{TRAINING}.log_batch_artifacts_to_mlflow") as upload,
@@ -88,6 +89,9 @@ def test_returns_false_when_no_assignment_has_the_metric(
 
     assert plotted is False
     upload.assert_called_once()  # the label map is still uploaded even with nothing to plot
+    assert messages == [
+        "Metric 'eval/mae' missing for assignments: Alpha | CG Errors (k=20, N=100)"
+    ]
 
 
 def test_plots_and_uploads_when_metric_present_for_at_least_one_assignment(
@@ -130,22 +134,6 @@ def test_bars_are_labelled_with_the_rendered_training_presentation_not_the_assig
     legend = plot_fn.call_args.args[0]
     assert legend.label("a-17") == render_training_label(alpha.presentation)
     assert legend.label("a-17") == "Alpha | CG Errors (k=20, N=100)"
-
-
-def test_missing_metric_warning_names_the_assignment_by_its_presentation(
-    result_of: Callable[..., AssignmentResult], captured_log: CapturedLog
-) -> None:
-    missing = result_of("a-17", "Alpha", run="run-a")
-    messages = captured_log("WARNING")
-    with (
-        patch(f"{TRAINING}.fetch_mlflow_metrics", return_value={}),
-        patch(f"{TRAINING}.log_batch_artifacts_to_mlflow"),
-    ):
-        write_metric_report(_sweep_result(missing), metric="eval/mae")
-
-    assert messages == [
-        "Metric 'eval/mae' missing for assignments: Alpha | CG Errors (k=20, N=100)"
-    ]
 
 
 def test_label_map_includes_every_result_regardless_of_metric_presence(

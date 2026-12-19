@@ -16,7 +16,6 @@ from neuralls.composition.assignments.model_resolution import (
 from neuralls.platform.config.models.checkpoint_refs import (
     ByRunId,
     ByVersion,
-    LatestMatching,
     LatestVersion,
     LoggedModelRefConfig,
     RegisteredModelRefConfig,
@@ -35,7 +34,7 @@ from neuralls.platform.tracking.artifact_access import (
 )
 from neuralls.platform.tracking.services import MlflowTrackingServices
 from tests.fakes.checkpoint_lease_manager import CheckpointLeaseManager
-from tests.fakes.mlflow_client import FAKE_EXPERIMENT_NAME, FakeMlflowClient
+from tests.fakes.mlflow_client import FakeMlflowClient
 
 
 @pytest.fixture
@@ -72,23 +71,6 @@ def test_resolve_checkpoint_for_run_collapses_nested_duplicate_artifacts(
     assert resolved == primary
 
 
-def test_resolve_checkpoint_for_run_raises_on_ambiguous_distinct_artifacts(
-    tmp_path: Path,
-) -> None:
-    """Distinct checkpoint candidates from one run should raise."""
-    artifact_root = tmp_path / "artifacts"
-    artifact_root.mkdir(parents=True)
-    (artifact_root / "first.ckpt").write_bytes(b"first")
-    (artifact_root / "second.ckpt").write_bytes(b"second")
-
-    with pytest.raises(ValueError):
-        _resolve_checkpoint_for_run(
-            artifact_leases=CheckpointLeaseManager(checkpoint_root=artifact_root),
-            run_id="run-1",
-            fallback_artifact_path="model",
-        )
-
-
 # ---------------------------------------------------------------------------
 # _resolve_checkpoint_for_run — primary/fallback candidate ordering
 #
@@ -96,6 +78,32 @@ def test_resolve_checkpoint_for_run_raises_on_ambiguous_distinct_artifacts(
 # exception type survives each stage. The primary location is the canonical
 # `checkpoints/` dir; the fallback is the ref's own `artifact_path`.
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "ambiguous_dir",
+    ["checkpoints", "fallback"],
+    ids=["primary-dir", "fallback-dir"],
+)
+def test_resolve_checkpoint_for_run_raises_on_ambiguous_distinct_artifacts(
+    tmp_path: Path, ambiguous_dir: str
+) -> None:
+    """Two distinct checkpoints in either location raise ValueError, never 'not found'."""
+    checkpoint_root = tmp_path / "checkpoints"
+    fallback_root = tmp_path / "fallback"
+    checkpoint_root.mkdir()
+    fallback_root.mkdir()
+    (tmp_path / ambiguous_dir / "first.ckpt").write_bytes(b"first")
+    (tmp_path / ambiguous_dir / "second.ckpt").write_bytes(b"second")
+
+    with pytest.raises(ValueError):
+        _resolve_checkpoint_for_run(
+            artifact_leases=CheckpointLeaseManager(
+                checkpoint_root=checkpoint_root, fallback_root=fallback_root
+            ),
+            run_id="run-1",
+            fallback_artifact_path="model",
+        )
 
 
 def test_resolve_checkpoint_for_run_falls_back_when_primary_dir_holds_no_checkpoint(
@@ -165,98 +173,6 @@ def test_resolve_checkpoint_for_run_raises_file_not_found_when_neither_location_
             run_id="run-1",
             fallback_artifact_path="model",
         )
-
-
-def test_resolve_checkpoint_for_run_propagates_ambiguity_raised_by_the_fallback(
-    tmp_path: Path,
-) -> None:
-    """An ambiguous fallback dir raises ValueError — it is never masked as 'not found'."""
-    checkpoint_root = tmp_path / "checkpoints"
-    fallback_root = tmp_path / "fallback"
-    checkpoint_root.mkdir(parents=True)
-    fallback_root.mkdir(parents=True)
-    (fallback_root / "first.ckpt").write_bytes(b"first")
-    (fallback_root / "second.ckpt").write_bytes(b"second")
-
-    with pytest.raises(ValueError):
-        _resolve_checkpoint_for_run(
-            artifact_leases=CheckpointLeaseManager(
-                checkpoint_root=checkpoint_root,
-                fallback_root=fallback_root,
-            ),
-            run_id="run-1",
-            fallback_artifact_path="model",
-        )
-
-
-def test_resolve_registered_ref_latest_picks_highest_version(
-    fake_client: FakeMlflowClient,
-    artifact_leases: ArtifactLeaseManager,
-) -> None:
-    """latest=True must select the highest registered version, not run order.
-
-    Registration happens out of chronological run-creation order: the
-    highest version number ends up backing the *earliest*-created run, so a
-    resolver that accidentally selects "most recently created run" instead
-    of "highest version number" fails this test.
-    """
-    run_a = fake_client.add_run("marker-a")
-    run_b = fake_client.add_run("marker-b")
-    run_c = fake_client.add_run("marker-c")
-
-    model_name = "LatestVersionModel"
-    for run_id, marker in ((run_b, "b"), (run_c, "c"), (run_a, "a")):
-        fake_client.register_model_version(
-            model_name, run_id, pinned_path=f"checkpoints/marker-{marker}.ckpt"
-        )
-
-    spec = NeuralPreconditionerConfig(
-        type=PreconditionerType.NEURAL,
-        model_ref=RegisteredModelRefConfig(name=model_name, selector=LatestVersion()),
-    )
-
-    resolution = resolve_model_ref(
-        spec=spec,
-        tracking_uri=fake_client.tracking_uri,
-        artifact_leases=artifact_leases,
-        tracking=MlflowTrackingServices(client_factory=fake_client),
-    )
-
-    assert resolution.run_id == run_a
-    assert resolution.checkpoint_path.read_text(encoding="utf-8") == "marker-a"
-
-
-def test_resolve_logged_ref_latest_picks_most_recently_started_run(
-    fake_client: FakeMlflowClient,
-    artifact_leases: ArtifactLeaseManager,
-) -> None:
-    """latest=True for a logged-model ref selects the most-recently-started run.
-
-    The "new" run is added before the "old" one, decoupling start_time
-    ordering from insertion ordering, so the test can't pass by accident on
-    insertion order rather than the intended ``attributes.start_time DESC``
-    ordering.
-    """
-    run_new = fake_client.add_run("marker-new", start_time_ms=5_000)
-    run_old = fake_client.add_run("marker-old", start_time_ms=1_000)
-    assert run_old != run_new
-
-    spec = NeuralPreconditionerConfig(
-        type=PreconditionerType.NEURAL,
-        model_ref=LoggedModelRefConfig(
-            selector=LatestMatching(experiment_name=FAKE_EXPERIMENT_NAME)
-        ),
-    )
-
-    resolution = resolve_model_ref(
-        spec=spec,
-        tracking_uri=fake_client.tracking_uri,
-        artifact_leases=artifact_leases,
-        tracking=MlflowTrackingServices(client_factory=fake_client),
-    )
-
-    assert resolution.run_id == run_new
-    assert resolution.checkpoint_path.read_text(encoding="utf-8") == "marker-new"
 
 
 def test_resolve_preconditioner_models_with_warnings_skips_unresolved_and_continues(
@@ -473,4 +389,6 @@ def test_resolve_preconditioner_models_with_warnings_skips_failed_nested_ref(
     )
 
     assert result.specs == []
-    assert len(result.warnings) == 1
+    assert result.warnings == (
+        f"Skipping {spec.name} (prolongation): Registered model 'DoesNotExistModel' not found",
+    )

@@ -139,11 +139,32 @@ def test_error_strategy_validation(
 _SPD_2X2 = np.array([[4.0, 1.0], [1.0, 3.0]], dtype=np.float64)
 
 
+def _seeded_spd(n: int, seed: int) -> np.ndarray:
+    """A seeded, well-conditioned dense SPD matrix."""
+    base = np.random.default_rng(seed).standard_normal((n, n))
+    return base.T @ base + np.eye(n)
+
+
+_SPD_10X10 = _seeded_spd(10, seed=0)
+
+
 @pytest.mark.parametrize(
     ("matrix", "counts", "overrides", "tolerance"),
     [
-        pytest.param(_SPD_2X2, {"eigenvector_forward": 2}, {}, 1e-14, id="forward"),
-        pytest.param(_SPD_2X2, {"eigenvector_inverse": 2}, {}, 1e-14, id="inverse"),
+        pytest.param(
+            _SPD_10X10,
+            {"eigenvector_forward": 3},
+            {"eigenvector_forward": {"which": "smallest"}},
+            1e-12,
+            id="forward-which-smallest",
+        ),
+        pytest.param(
+            _SPD_10X10,
+            {"eigenvector_forward": 3},
+            {"eigenvector_forward": {"which": "largest"}},
+            1e-12,
+            id="forward-which-largest",
+        ),
         pytest.param(
             np.eye(3) * 2.0,
             {"eigenvector_forward": 5},
@@ -184,13 +205,6 @@ _SPD_2X2 = np.array([[4.0, 1.0], [1.0, 3.0]], dtype=np.float64)
             {"eigenvector_forward": {"num_eigenvectors": 2, "include_eigenvectors": False}},
             1e-14,
             id="forward-rhs-is-a-times-solution",
-        ),
-        pytest.param(
-            np.diag([1.0, 2.0, 3.0]),
-            {"eigenvector_forward": 3},
-            {"eigenvector_forward": {}},
-            1e-14,
-            id="default-options",
         ),
     ],
 )

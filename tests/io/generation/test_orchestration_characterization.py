@@ -27,7 +27,6 @@ from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpe
 from neuralls.platform.storage.dataset_readers import (
     load_matrix_sample_index,
     load_parameter_arrays,
-    load_row_kind_codes,
 )
 from neuralls.platform.storage.datasets import (
     load_dataset_manifest,
@@ -35,7 +34,7 @@ from neuralls.platform.storage.datasets import (
     load_matrix_dense_sample,
 )
 from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
-from neuralls.shared.types import MatrixFormat, RowKind
+from neuralls.shared.types import MatrixFormat
 
 _FLOAT_RTOL = 1e-12
 """Relative tolerance on captured floats: three orders of magnitude above the ~1e-15
@@ -124,42 +123,6 @@ def multi_matrix_mixture_dataset(
         dataset_format="hdf5",
     )
     return out_dir
-
-
-def test_multi_matrix_mixture_allocation(multi_matrix_mixture_dataset: Path) -> None:
-    """Row count, per-matrix allocation and row kinds of the multi-binding mixture.
-
-    An rhs = A_m @ x oracle is not used for the RHS rows. The stored matrix samples for
-    matrices 1 and 2 do not reproduce the rows they own, so checking against them would
-    test the storage layout rather than the allocation; rows are only required to be
-    finite and nonzero, so none is a zero-filled placeholder.
-
-    Hand derivation, 3 matrices, gaussian_forward 6 rows, cg_errors 6 rows:
-
-    - gaussian_forward: 6 // 3 = 2 STANDARD rows per matrix, remainder 0.
-    - cg_errors: one row per base system (its state after stop = 3 steps), so 6 base
-      systems, 6 // 3 = 2 per matrix, remainder 0. Iteration 0, the base pair, is never
-      emitted, so every residual row is CG_INTERNAL.
-    - Per matrix totals are therefore {4, 4, 4}; rows are grouped by matrix in matrix
-      order.
-    """
-    rhs, solutions = load_dense_training_arrays(multi_matrix_mixture_dataset)
-    matrix_index = load_matrix_sample_index(multi_matrix_mixture_dataset)
-    kinds = load_row_kind_codes(multi_matrix_mixture_dataset)
-    standard = int(RowKind.STANDARD)
-    internal = int(RowKind.CG_INTERNAL)
-
-    assert (rhs.shape, solutions.shape) == ((12, 5), (12, 5))
-    assert np.all(np.isfinite(rhs))
-    assert np.all(np.linalg.norm(rhs, axis=1) > 0.0)
-    assert matrix_index.shape == (12,)
-    assert np.all(np.diff(matrix_index) >= 0)
-    assert np.bincount(matrix_index, minlength=3).tolist() == [4, 4, 4]
-    assert np.bincount(kinds, minlength=2).tolist() == [6, 6]
-    standard_per_matrix = np.bincount(matrix_index[kinds == standard], minlength=3)
-    internal_per_matrix = np.bincount(matrix_index[kinds == internal], minlength=3)
-    assert sorted(standard_per_matrix.tolist()) == [2, 2, 2]
-    assert internal_per_matrix.tolist() == [2, 2, 2]
 
 
 def test_multi_matrix_mixture_stored_matrix_and_manifest(

@@ -124,66 +124,6 @@ def _write_training_job_config(
 class TestTrainingPipelineWithMLflow:
     """Workflow-level configuration loading checks."""
 
-    def test_full_training_pipeline_with_mlflow(
-        self,
-        training_setup: dict,
-        neuralls_settings,
-    ) -> None:
-        """MLflow-enabled jobs load with runtime tracking and workspace roots."""
-        from neuralls.composition.assignments.assembler import AssignmentIdentity, load_assignment
-
-        data_dir = training_setup["data_dir"]
-        datasets_dir = training_setup["datasets_dir"]
-        jobs_dir = training_setup["jobs_dir"]
-        matrix_path = training_setup["matrix_path"]
-        rhs_path = training_setup["rhs_path"]
-
-        data_config_path = datasets_dir / "mlflow_test_data.toml"
-        with open(data_config_path, "wb") as f:
-            tomli_w.dump(
-                {
-                    "id": "mlflow_test_data",
-                    "source": {
-                        "matrix_path": str(matrix_path),
-                        "rhs_path": str(rhs_path),
-                    },
-                    "generation": {
-                        "scaling": {"kind": "none"},
-                        "shuffle": True,
-                        "seed": 42,
-                        "strategy": [{"name": "random", "samples": 20}],
-                    },
-                    "output": {"data_dir": str(data_dir / "processed")},
-                },
-                f,
-            )
-
-        output_root = data_dir / "output"
-        job_config_path = jobs_dir / "mlflow_test_job.toml"
-        _write_training_job_config(
-            job_config_path,
-            experiment_name="MLflowTestJob",
-            model_class="ScaleEquivariantFFNN",
-            enable_tracking=True,
-        )
-
-        experiment = load_assignment(
-            job_config_path=job_config_path,
-            data_config_path=data_config_path,
-            neuralls_settings=neuralls_settings,
-            output_root=output_root,
-            identity=AssignmentIdentity(dataset_registry_id=data_config_path.stem),
-        )
-
-        assert experiment.settings.tracking.backend == "mlflow"
-        assert (
-            experiment.settings.training.trainer.default_root_dir == experiment.workspace.root_dir
-        )
-        assert experiment.workspace.checkpoint_dir.exists()
-        assert experiment.workspace.figures_dir.exists()
-        assert experiment.workspace.predictions_dir.exists()
-        assert output_root in experiment.workspace.root_dir.parents
-
     def test_case_mlflow_topology_still_controls_output_root(
         self,
         training_setup: dict,

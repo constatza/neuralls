@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -38,10 +40,6 @@ def test_set_order_independent() -> None:
     assert canonical_digest({3, 1, 2}) == canonical_digest(frozenset({2, 3, 1}))
 
 
-def test_value_change_changes_digest() -> None:
-    assert canonical_digest({"a": 1}) != canonical_digest({"a": 2})
-
-
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
 def test_non_finite_float_raises(bad: float) -> None:
     with pytest.raises(ValueError):
@@ -60,17 +58,31 @@ def test_unmarked_path_raises() -> None:
         canonical_digest({"p": Path("workspace")})
 
 
-def test_content_digest_file_path_independent(tmp_path: Path) -> None:
-    first = tmp_path / "x" / "f.bin"
-    second = tmp_path / "y" / "renamed.bin"
-    for target in (first, second):
-        target.parent.mkdir()
-        target.write_bytes(b"same")
-    assert content_digest(first) == content_digest(second)
+@pytest.fixture
+def file_a(tmp_path: Path) -> Path:
+    path = tmp_path / "x" / "f.bin"
+    path.parent.mkdir()
+    path.write_bytes(b"same")
+    return path
 
 
-def test_content_digest_directory_path_independent(dir_a: Path, dir_b: Path) -> None:
-    assert content_digest(dir_a) == content_digest(dir_b)
+@pytest.fixture
+def file_b(tmp_path: Path) -> Path:
+    path = tmp_path / "y" / "renamed.bin"
+    path.parent.mkdir()
+    path.write_bytes(b"same")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("first", "second"), [("file_a", "file_b"), ("dir_a", "dir_b")], ids=["file", "directory"]
+)
+def test_content_digest_is_path_independent(
+    request: pytest.FixtureRequest, first: str, second: str
+) -> None:
+    assert content_digest(request.getfixturevalue(first)) == content_digest(
+        request.getfixturevalue(second)
+    )
 
 
 def test_content_digest_directory_changes_on_nested_edit(dir_a: Path) -> None:
@@ -108,18 +120,12 @@ def test_toml_digest_cycle_raises(toml_cycle: Path) -> None:
         toml_digest(toml_cycle)
 
 
-def test_cosmetic_field_excluded_pydantic() -> None:
-    assert canonical_digest(CosmeticModel(label="a")) == canonical_digest(CosmeticModel(label="b"))
-    assert canonical_digest(CosmeticModel(value=1)) != canonical_digest(CosmeticModel(value=2))
-
-
-def test_cosmetic_field_excluded_dataclass() -> None:
-    assert canonical_digest(CosmeticDataclass(label="a")) == canonical_digest(
-        CosmeticDataclass(label="b")
-    )
-    assert canonical_digest(CosmeticDataclass(value=1)) != canonical_digest(
-        CosmeticDataclass(value=2)
-    )
+@pytest.mark.parametrize("model", [CosmeticModel, CosmeticDataclass], ids=["pydantic", "dataclass"])
+def test_cosmetic_field_is_excluded_from_the_digest(
+    model: type[CosmeticModel | CosmeticDataclass],
+) -> None:
+    assert canonical_digest(model(label="a")) == canonical_digest(model(label="b"))
+    assert canonical_digest(model(value=1)) != canonical_digest(model(value=2))
 
 
 def test_input_data_hashed_by_content(dir_a: Path, dir_b: Path) -> None:
@@ -192,18 +198,6 @@ def hash_calls(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     return calls
 
 
-def test_digest_memo_hashes_an_unchanged_file_once(tmp_path: Path, hash_calls: list[Path]) -> None:
-    file = tmp_path / "weights.bin"
-    file.write_bytes(b"payload")
-
-    with digest_memo():
-        first = content_digest(file)
-        second = content_digest(file)
-
-    assert first == second
-    assert len(hash_calls) == 1
-
-
 def test_digest_memo_rehashes_a_changed_file(tmp_path: Path, hash_calls: list[Path]) -> None:
     file = tmp_path / "weights.bin"
     file.write_bytes(b"payload")
@@ -217,11 +211,23 @@ def test_digest_memo_rehashes_a_changed_file(tmp_path: Path, hash_calls: list[Pa
     assert len(hash_calls) == 2
 
 
-def test_digest_is_not_memoized_outside_a_scope(tmp_path: Path, hash_calls: list[Path]) -> None:
+@pytest.mark.parametrize(
+    ("scope", "expected_hashes"),
+    [(digest_memo, 1), (nullcontext, 2)],
+    ids=["inside-memo-scope", "outside-any-scope"],
+)
+def test_an_unchanged_file_is_hashed_once_only_inside_a_memo_scope(
+    tmp_path: Path,
+    hash_calls: list[Path],
+    scope: Callable[[], AbstractContextManager[object]],
+    expected_hashes: int,
+) -> None:
     file = tmp_path / "weights.bin"
     file.write_bytes(b"payload")
 
-    content_digest(file)
-    content_digest(file)
+    with scope():
+        first = content_digest(file)
+        second = content_digest(file)
 
-    assert len(hash_calls) == 2
+    assert first == second
+    assert len(hash_calls) == expected_hashes

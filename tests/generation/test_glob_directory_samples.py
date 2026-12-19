@@ -120,16 +120,3 @@ def test_include_indices_select_directory_derived_ids(
     )
 
     assert stream.sample_ids == (7,)
-
-
-def test_flat_filename_glob_is_unaffected_by_directory_id_support(
-    flat_filename_dir: Path, archive_source: InMemoryArchiveSource
-) -> None:
-    """Regression: a flat A_*.txt layout still derives ids from the filename, not a directory."""
-    stream = GlobMatrixStream(
-        str(flat_filename_dir / "A_*.txt"),
-        reader=archive_source.readers().generic,
-        archive_source=archive_source,
-    )
-
-    assert stream.sample_ids == (5, 9)

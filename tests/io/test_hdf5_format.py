@@ -53,7 +53,7 @@ def streamed_hdf5_dir(tmp_path: Path, matrix_file: Path) -> Path:
 
 
 def test_streamed_build_layout_and_manifest(streamed_hdf5_dir: Path) -> None:
-    """One dataset.h5 holds the arrays; the manifest names each by format, path and key."""
+    """One dataset.h5 holds the arrays; the manifest and the resolved artifacts name each by key."""
     assert (streamed_hdf5_dir / _DATASET_FILE).is_file()
     with h5py.File(str(streamed_hdf5_dir / _DATASET_FILE), "r") as f:
         assert set(f.keys()) == _EXPECTED_H5_KEYS
@@ -66,6 +66,13 @@ def test_streamed_build_layout_and_manifest(streamed_hdf5_dir: Path) -> None:
         name: {"format": "hdf5", "path": _DATASET_FILE, "key": name}
         for name in ("matrix", "rhs", "solutions")
     }
+    artifacts = resolve_dataset_artifacts(streamed_hdf5_dir)
+    assert (artifacts.matrix.key, artifacts.rhs.key, artifacts.solutions.key) == (
+        "matrix",
+        "rhs",
+        "solutions",
+    )
+    assert artifacts.rhs.path == streamed_hdf5_dir / _DATASET_FILE
 
 
 def test_streamed_roundtrip_shapes_and_each_row_solves(
@@ -82,15 +89,6 @@ def test_streamed_roundtrip_shapes_and_each_row_solves(
         solutions = np.asarray(f["solutions"])
     np.testing.assert_allclose(arrays.rhs_source.load_sample(0), rhs[0])
     np.testing.assert_allclose(solutions @ two_by_two.T, rhs, atol=1e-8)
-
-
-def test_resolve_artifacts_exposes_hdf5_keys(streamed_hdf5_dir: Path) -> None:
-    """resolve_dataset_artifacts() exposes the key field from the manifest artifact."""
-    artifacts = resolve_dataset_artifacts(streamed_hdf5_dir)
-    assert artifacts.rhs.key == "rhs"
-    assert artifacts.solutions.key == "solutions"
-    assert artifacts.matrix.key == "matrix"
-    assert artifacts.rhs.path == streamed_hdf5_dir / _DATASET_FILE
 
 
 def test_entry_from_path_returns_hdf5_entry(tmp_path: Path) -> None:

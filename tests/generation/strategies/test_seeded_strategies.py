@@ -33,6 +33,7 @@ STRATEGIES = [
     SeededStrategy("random"),
     SeededStrategy("eigenvector_forward"),
     SeededStrategy("eigenvector_inverse"),
+    SeededStrategy("gaussian_inverse", {"mu": 0.0, "sigma": 1.0}),
     SeededStrategy("sinusoidal_field", {"omega": 1.0}, rhs_is_a_times_solution=False),
 ]
 

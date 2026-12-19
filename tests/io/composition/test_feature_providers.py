@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 import pytest
 from dlkit.infrastructure.config.data_entries import ZarrEntry
 
@@ -14,6 +13,7 @@ from neuralls.composition.assignments._dataset_assembly import (
     _wants_matrix_feature,
 )
 from neuralls.composition.assignments.runtime_dataset_contract import (
+    RuntimeDatasetContract,
     default_training_dataset_contract,
 )
 from neuralls.platform.storage.training_artifacts import (
@@ -29,7 +29,7 @@ from neuralls.shared.constants import PARAMETERS_ZARR_PREFIX
 
 
 @pytest.fixture
-def contract():
+def contract() -> RuntimeDatasetContract:
     """Default runtime dataset contract."""
     return default_training_dataset_contract()
 
@@ -50,30 +50,6 @@ def no_params_arrays(tmp_path: Path) -> TrainingArrays:
         matrix_source=ZarrArraySource(path=tmp_path / "matrix.zarr"),
         sample_count=samples,
         parameter_sources=(),
-    )
-
-
-@pytest.fixture
-def one_param_arrays(tmp_path: Path) -> TrainingArrays:
-    """TrainingArrays with one parameters_0.zarr of shape (6, 4)."""
-    samples = 6
-    for name in ("rhs.zarr", "solutions.zarr", "matrix.zarr"):
-        store = tmp_path / name
-        store.mkdir()
-        (store / "zarr.json").write_text(
-            '{"zarr_format": 3, "node_type": "array"}', encoding="utf-8"
-        )
-    params_path = tmp_path / f"{PARAMETERS_ZARR_PREFIX}0.zarr"
-    params_path.mkdir()
-    (params_path / "zarr.json").write_text(
-        '{"zarr_format": 3, "node_type": "array"}', encoding="utf-8"
-    )
-    return TrainingArrays(
-        rhs_source=ZarrArraySource(path=tmp_path / "rhs.zarr"),
-        solutions_source=ZarrArraySource(path=tmp_path / "solutions.zarr"),
-        matrix_source=ZarrArraySource(path=tmp_path / "matrix.zarr"),
-        sample_count=samples,
-        parameter_sources=(ZarrArraySource(path=params_path),),
     )
 
 
@@ -102,60 +78,13 @@ def two_param_arrays(tmp_path: Path) -> TrainingArrays:
     )
 
 
-@pytest.fixture
-def rhs_data() -> np.ndarray:
-    """Small RHS array for feature config tests."""
-    return np.zeros((6, 4), dtype=np.float64)
-
-
 # ---------------------------------------------------------------------------
 # _create_feature_configs — index-based ZarrEntry mapping
 # ---------------------------------------------------------------------------
 
 
-def test_no_extras_yields_x_and_matrix(
-    no_params_arrays: TrainingArrays,
-    rhs_data: np.ndarray,
-    contract,
-) -> None:
-    entries = _create_feature_entries(
-        no_params_arrays, contract, [], contract.primary_input_name, wants_matrix_feature=True
-    )
-    assert [e.name for e in entries] == ["x", "matrix"]
-
-
-def test_matrix_omitted_when_not_declared(
-    no_params_arrays: TrainingArrays,
-    rhs_data: np.ndarray,
-    contract,
-) -> None:
-    entries = _create_feature_entries(
-        no_params_arrays, contract, [], contract.primary_input_name, wants_matrix_feature=False
-    )
-    assert [e.name for e in entries] == ["x"]
-
-
-def test_condition_extra_maps_to_parameters_0(
-    one_param_arrays: TrainingArrays,
-    rhs_data: np.ndarray,
-    contract,
-) -> None:
-    entries = _create_feature_entries(
-        one_param_arrays,
-        contract,
-        ["condition"],
-        contract.primary_input_name,
-        wants_matrix_feature=True,
-    )
-    assert [e.name for e in entries] == ["x", "matrix", "condition"]
-    condition_entry = entries[2]
-    assert isinstance(condition_entry, ZarrEntry)
-    assert condition_entry.path == parameters_zarr_paths(one_param_arrays)[0]
-
-
 def test_two_extras_map_by_index(
     two_param_arrays: TrainingArrays,
-    rhs_data: np.ndarray,
     contract,
 ) -> None:
     entries = _create_feature_entries(
@@ -174,7 +103,6 @@ def test_two_extras_map_by_index(
 
 def test_too_many_extras_raises(
     no_params_arrays: TrainingArrays,
-    rhs_data: np.ndarray,
     contract,
 ) -> None:
     with pytest.raises(ValueError):
@@ -189,7 +117,6 @@ def test_too_many_extras_raises(
 
 def test_declaration_order_is_preserved(
     two_param_arrays: TrainingArrays,
-    rhs_data: np.ndarray,
     contract,
 ) -> None:
     entries_ab = _create_feature_entries(
@@ -245,23 +172,24 @@ def _make_minimal_settings(feature_names: list[str]):
     )
 
 
-def test_extra_names_returns_ordered_list(contract) -> None:
-    settings = _make_minimal_settings(["x", "condition", "query"])
-    extra = _extra_feature_names_from_settings(settings, contract)
-    assert extra == ["condition", "query"]
+@pytest.mark.parametrize(
+    ("feature_names", "expected"),
+    [(["x", "condition", "query"], ["condition", "query"]), (["x"], [])],
+    ids=["ordered-extras", "only-base"],
+)
+def test_extra_names_are_the_declared_features_beyond_the_base(
+    contract: RuntimeDatasetContract, feature_names: list[str], expected: list[str]
+) -> None:
+    settings = _make_minimal_settings(feature_names)
+    assert _extra_feature_names_from_settings(settings, contract) == expected
 
 
-def test_extra_names_empty_when_only_base(contract) -> None:
-    settings = _make_minimal_settings(["x"])
-    extra = _extra_feature_names_from_settings(settings, contract)
-    assert extra == []
-
-
-def test_wants_matrix_feature_false_when_not_declared(contract) -> None:
-    settings = _make_minimal_settings(["x"])
-    assert _wants_matrix_feature(settings, contract) is False
-
-
-def test_wants_matrix_feature_true_when_declared(contract) -> None:
-    settings = _make_minimal_settings(["x", "matrix"])
-    assert _wants_matrix_feature(settings, contract) is True
+@pytest.mark.parametrize(
+    ("feature_names", "expected"),
+    [(["x"], False), (["x", "matrix"], True)],
+    ids=["not-declared", "declared"],
+)
+def test_wants_matrix_feature_only_when_declared(
+    contract: RuntimeDatasetContract, feature_names: list[str], expected: bool
+) -> None:
+    assert _wants_matrix_feature(_make_minimal_settings(feature_names), contract) is expected

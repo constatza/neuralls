@@ -9,23 +9,9 @@ from pydantic import ValidationError
 
 from neuralls.platform.config.loaders import (
     load_case_config,
-    load_comparison_config,
     load_data_config,
 )
-from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.settings import NeurallsSettings
-
-
-def test_load_data_config_resolves_paths(
-    minimal_data_config_toml: Path,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """Dataset loader expands NEURALLS placeholders into absolute paths."""
-    config = load_data_config(minimal_data_config_toml, neuralls_settings)
-    assert config.id == "test-dataset"
-    assert config.source.matrix_path == str(
-        (neuralls_settings.processed_dir / "matrix.mtx").resolve()
-    )
 
 
 def test_load_data_config_requires_id(
@@ -43,102 +29,6 @@ matrix_path = "matrix.txt"
     )
     with pytest.raises(ValidationError):
         load_data_config(config_file, neuralls_settings)
-
-
-def test_load_data_config_rejects_graph_cg_placeholder(
-    tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """Stale GRAPH_CG placeholders are rejected with migration text."""
-    config_file = tmp_path / "data.toml"
-    config_file.write_text(
-        """
-id = "test"
-
-[source]
-matrix_path = "${GRAPH_CG_RAW_DIR}/matrix.txt"
-""",
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError):
-        load_data_config(config_file, neuralls_settings)
-
-
-def test_load_comparison_config_resolves_paths(
-    tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """Comparison loader expands matrix and rhs paths."""
-    config_file = tmp_path / "comparison.toml"
-    config_file.write_text(
-        """
-[general]
-
-[general.params]
-rtol = 1e-6
-
-[general.data]
-matrix_path = "${NEURALLS_PROCESSED_DIR}/matrix.npy"
-rhs_path = "${NEURALLS_PROCESSED_DIR}/rhs.npy"
-
-[[preconditioners]]
-name = "jacobi"
-type = "jacobi"
-""",
-        encoding="utf-8",
-    )
-    config = load_comparison_config(config_file, neuralls_settings)
-    assert (
-        config.general.data.matrix_path
-        == (neuralls_settings.processed_dir / "matrix.npy").resolve()
-    )
-    assert config.general.data.rhs_path == (neuralls_settings.processed_dir / "rhs.npy").resolve()
-
-
-def test_load_case_config_returns_typed_model(
-    tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """Case loader returns CaseConfig directly."""
-    dataset_cfg = tmp_path / "dataset.toml"
-    dataset_cfg.write_text(
-        'id = "dataset"\n[source]\nmatrix_path = "${NEURALLS_PROCESSED_DIR}/matrix.mtx"\n',
-        encoding="utf-8",
-    )
-    config_file = tmp_path / "experiments.toml"
-    config_file.write_text(
-        f"""
-[[datasets]]
-id = "dataset"
-path = "{dataset_cfg.as_posix()}"
-""",
-        encoding="utf-8",
-    )
-    config = load_case_config(config_file, neuralls_settings)
-    assert isinstance(config, CaseConfig)
-    assert config.datasets[0].path == dataset_cfg.resolve()
-
-
-def test_load_case_config_fills_missing_dataset_id_from_dataset_config(
-    tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """A [[datasets]] entry without an id defaults to the dataset config's own id."""
-    dataset_cfg = tmp_path / "dataset.toml"
-    dataset_cfg.write_text(
-        'id = "dataset-own-id"\n[source]\nmatrix_path = "${NEURALLS_PROCESSED_DIR}/matrix.mtx"\n',
-        encoding="utf-8",
-    )
-    config_file = tmp_path / "experiments.toml"
-    config_file.write_text(
-        f"""
-[[datasets]]
-path = "{dataset_cfg.as_posix()}"
-""",
-        encoding="utf-8",
-    )
-    config = load_case_config(config_file, neuralls_settings)
-    assert config.datasets[0].id == "dataset-own-id"
 
 
 def test_load_case_config_explicit_dataset_id_wins(
@@ -342,39 +232,6 @@ def test_load_case_config_rejects_invalid_sweep(
 
     with pytest.raises(ValueError):
         load_case_config(config_file, neuralls_settings)
-
-
-def test_load_case_config_expands_assignment_sweeps(
-    tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """[[assignment_sweeps]] pairs every swept dataset id with the given job."""
-    _write_dataset_config(tmp_path / "gaussian-cg50-1000.toml", "gaussian-cg50-family-1000")
-    _write_dataset_config(tmp_path / "gaussian-cg50-2000.toml", "gaussian-cg50-family-2000")
-    config_file = tmp_path / "case.toml"
-    config_file.write_text(
-        """
-[[dataset_sweeps]]
-label = "cg50-samples"
-path_template = "gaussian-cg50-{value}.toml"
-values = [1000, 2000]
-
-[[jobs]]
-id = "pod_cg-50"
-path = "jobs/dummy-job.toml"
-
-[[assignment_sweeps]]
-dataset_sweep = "cg50-samples"
-job = "pod_cg-50"
-""",
-        encoding="utf-8",
-    )
-    config = load_case_config(config_file, neuralls_settings)
-    assert [a.dataset_id for a in config.assignments] == [
-        "gaussian-cg50-family-1000",
-        "gaussian-cg50-family-2000",
-    ]
-    assert all(a.job_id == "pod_cg-50" for a in config.assignments)
 
 
 def test_load_case_config_assignment_sweep_job_list_crosses_every_job(

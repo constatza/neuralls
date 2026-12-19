@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 import neuralls.platform.config.profile as profile_module
 from neuralls.platform.config.profile import ProfileConfig, save_profile
-from neuralls.platform.config.settings import get_settings, load_case_settings
+from neuralls.platform.config.settings import ENV_FILE_ENV_VAR, get_settings, load_case_settings
 
 
 def _write_case_config(path: Path) -> None:
@@ -54,38 +54,6 @@ def test_precedence_env_var_over_env_file_over_profile(
     assert settings.output_dir == (tmp_path / "env-output").resolve()
 
 
-def test_precedence_env_file_over_profile(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Explicit env file beats profile values when process env is absent."""
-    for key in ("NEURALLS_PROCESSED_DIR", "NEURALLS_OUTPUT_DIR"):
-        monkeypatch.delenv(key, raising=False)
-    case_config = tmp_path / "case.toml"
-    _write_case_config(case_config)
-    profile_file = tmp_path / "config.toml"
-    _configure_profile_path(monkeypatch, profile_file)
-    save_profile(
-        "default",
-        ProfileConfig(
-            raw_dir=tmp_path / "profile-raw",
-            processed_dir=tmp_path / "profile-processed",
-            output_dir=tmp_path / "profile-output",
-        ),
-        _config_file=profile_file,
-    )
-    env_file = tmp_path / "case.env"
-    env_file.write_text(
-        f"NEURALLS_PROCESSED_DIR={tmp_path / 'env-file/processed'}\nNEURALLS_OUTPUT_DIR={tmp_path / 'env-file/output'}\n",
-        encoding="utf-8",
-    )
-
-    settings = load_case_settings(env_file)
-
-    assert settings.processed_dir == (tmp_path / "env-file/processed").resolve()
-    assert settings.output_dir == (tmp_path / "env-file/output").resolve()
-
-
 def test_no_env_files_required_env_vars_only(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -122,3 +90,40 @@ def test_get_settings_does_not_scan_cwd_env_files(
 
     with pytest.raises(ValidationError):
         get_settings()
+
+
+def test_settings_custom_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Explicit env_file is the only dotenv source when provided."""
+    for key in ("NEURALLS_PROCESSED_DIR", "NEURALLS_OUTPUT_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv(ENV_FILE_ENV_VAR, raising=False)
+    env_file = tmp_path / "custom.env"
+    env_file.write_text(
+        f"NEURALLS_PROCESSED_DIR={tmp_path / 'custom/processed'}\nNEURALLS_OUTPUT_DIR={tmp_path / 'custom/output'}\n",
+        encoding="utf-8",
+    )
+
+    settings = get_settings(env_file)
+
+    assert settings.processed_dir == (tmp_path / "custom/processed").resolve()
+    assert settings.output_dir == (tmp_path / "custom/output").resolve()
+
+
+def test_settings_uses_neuralls_env_file_env_var(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """NEURALLS_ENV_FILE is consulted only when env_file is absent."""
+    env_file = tmp_path / "custom.env"
+    env_file.write_text(
+        f"NEURALLS_PROCESSED_DIR={tmp_path / 'custom/processed'}\nNEURALLS_OUTPUT_DIR={tmp_path / 'custom/output'}\n",
+        encoding="utf-8",
+    )
+    for key in ("NEURALLS_PROCESSED_DIR", "NEURALLS_OUTPUT_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv(ENV_FILE_ENV_VAR, str(env_file))
+
+    settings = get_settings()
+
+    assert settings.processed_dir == (tmp_path / "custom/processed").resolve()
+    assert settings.output_dir == (tmp_path / "custom/output").resolve()

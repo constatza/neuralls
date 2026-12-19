@@ -202,12 +202,6 @@ def test_parse_counts_per_strategy(
     assert set(plan.synthetic) == synthetic
 
 
-def test_parse_alias_resolves_to_the_canonical_archive() -> None:
-    plan = parse_generation_plan({"strategy": [{"name": "rhs-bank", "samples": 100}]})
-
-    assert plan.rhs_archive == plan.strategies["rhs_archive"]
-
-
 @pytest.mark.parametrize(
     ("entries", "name", "options"),
     [

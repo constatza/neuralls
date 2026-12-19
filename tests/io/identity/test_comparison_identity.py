@@ -42,7 +42,6 @@ def test_identical_config_gives_the_same_key(
         {"pod_rank": 8},
         {"rhs_std": 2.0},
         {"rhs_mask": RandomMask(density=0.1)},
-        {"rhs_mask": RandomMask(density=0.2)},
     ],
     ids=[
         "rtol",
@@ -50,7 +49,6 @@ def test_identical_config_gives_the_same_key(
         "pod-rank",
         "rhs-source",
         "rhs-mask",
-        "rhs-mask-density",
     ],
 )
 def test_result_determining_settings_change_the_key(

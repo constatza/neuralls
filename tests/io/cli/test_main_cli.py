@@ -4,22 +4,14 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
-from typing import Any, cast, get_args, get_type_hints
 from unittest.mock import MagicMock, patch
 
 from typer.core import TyperGroup as Group
 from typer.main import get_command
-from typer.models import ArgumentInfo
 from typer.testing import CliRunner
 
 from neuralls.application.models import AssignmentSucceeded
-from neuralls.cli.compare import compare_case
-from neuralls.cli.eval import eval_case_batch
-from neuralls.cli.generate import generate_case
-from neuralls.cli.generate_single import generate_single
 from neuralls.cli.main import app
-from neuralls.cli.run import run_case_pipeline_command
-from neuralls.cli.train import train_case_batch
 from neuralls.composition.assignments.case_pipeline import ForcePolicy
 from neuralls.composition.comparison.models import (
     ComparisonCompleted,
@@ -60,31 +52,6 @@ def test_project_scripts_only_expose_neuralls() -> None:
     pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
 
     assert pyproject["project"]["scripts"] == {"neuralls": "neuralls.cli.main:app"}
-
-
-def test_generate_help_shows_batch_mode() -> None:
-    command = get_command(app)
-    assert isinstance(command, Group)
-    parameter = cast(Any, command.commands["generate"].params[0])
-
-    assert parameter.help == (
-        "Case config TOMLs or glob patterns (expanded here, also on Windows); run in order."
-    )
-
-
-def test_generate_single_help_shows_dataset_mode() -> None:
-    command = get_command(app)
-    assert isinstance(command, Group)
-    parameter = cast(Any, command.commands["generate-single"].params[0])
-
-    assert parameter.help == "Path to a dataset config TOML."
-
-
-def test_generate_signature_uses_batch_case_argument() -> None:
-    config = get_args(get_type_hints(generate_case, include_extras=True)["configs"])[1]
-
-    assert isinstance(config, ArgumentInfo)
-    assert config.default is ...
 
 
 @patch("neuralls.cli.generate.generate_batch")
@@ -184,13 +151,6 @@ def test_generate_fails_for_dataset_config_without_single_subcommand(
     mock_generate_batch.assert_not_called()
 
 
-def test_generate_single_signature_uses_dataset_argument_and_case_option() -> None:
-    config = get_args(get_type_hints(generate_single, include_extras=True)["config"])[1]
-
-    assert isinstance(config, ArgumentInfo)
-    assert config.default is ...
-
-
 @patch("neuralls.cli.generate_single.process_data_from_config")
 @patch("neuralls.cli.generate_single.load_case_settings")
 def test_generate_single_invokes_single_dataset_workflow(
@@ -236,20 +196,6 @@ def test_generate_single_requires_case_config(
     assert result.exit_code == EXIT_FAILURE
     mock_load_settings.assert_not_called()
     mock_process_data.assert_not_called()
-
-
-def test_train_signature_uses_batch_case_argument() -> None:
-    config = get_args(get_type_hints(train_case_batch, include_extras=True)["configs"])[1]
-
-    assert isinstance(config, ArgumentInfo)
-    assert config.default is ...
-
-
-def test_eval_signature_uses_batch_case_argument() -> None:
-    config = get_args(get_type_hints(eval_case_batch, include_extras=True)["configs"])[1]
-
-    assert isinstance(config, ArgumentInfo)
-    assert config.default is ...
 
 
 @patch("neuralls.cli.train.write_metric_report")
@@ -320,13 +266,6 @@ def test_eval_invokes_batch_workflow(
         tracking=MLFLOW_TRACKING,
     )
     mock_write_metric_report.assert_called_once_with(batch, metric="mae")
-
-
-def test_run_signature_uses_batch_case_argument() -> None:
-    config = get_args(get_type_hints(run_case_pipeline_command, include_extras=True)["configs"])[1]
-
-    assert isinstance(config, ArgumentInfo)
-    assert config.default is ...
 
 
 @patch("neuralls.cli.run.run_case_pipeline")
@@ -400,13 +339,6 @@ def test_run_per_stage_force_flags_stay_independent(
     assert result.exit_code == 0
     call_kwargs = mock_run_case_pipeline.call_args.kwargs
     assert call_kwargs["force"] == ForcePolicy(generate=True)
-
-
-def test_compare_signature_uses_batch_case_argument() -> None:
-    config = get_args(get_type_hints(compare_case, include_extras=True)["configs"])[1]
-
-    assert isinstance(config, ArgumentInfo)
-    assert config.default is ...
 
 
 @patch("neuralls.cli.compare.run_comparison_batch")

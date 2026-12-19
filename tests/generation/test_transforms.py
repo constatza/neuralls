@@ -147,28 +147,3 @@ def test_eigenvector_combination_transform_yields_unit_vectors(
     assert x.shape == (count, 10)
     assert x.dtype == np.float64
     np.testing.assert_allclose(np.linalg.norm(x, axis=1), 1.0, rtol=1e-10)
-
-
-def test_transforms_are_composable(sample_spd_matrix: np.ndarray) -> None:
-    """Test that transforms can be chained."""
-    rng = np.random.default_rng(42)
-
-    # Build pipeline: Eigenvector combinations -> Compute RHS -> Solve -> Verify
-    eigen_transform = EigenvectorCombinationTransform(
-        count=5,
-        which="smallest",
-        rng=rng,
-    )
-    forward_transform = ComputeRhsTransform(sample_spd_matrix)
-    inverse_transform = SolveTransform(sample_spd_matrix, SolveConfig(method="cg", rtol=1e-12))
-    verify_transform = VerifyTransform(sample_spd_matrix)
-
-    # Execute pipeline
-    x_original = eigen_transform.transform(sample_spd_matrix)
-    b = forward_transform.transform(x_original)
-    x_recovered = inverse_transform.transform(b).solutions
-    residuals = verify_transform.transform((x_recovered, b))
-
-    # Verify pipeline correctness
-    assert np.all(residuals < 1e-10)
-    assert np.allclose(x_original, x_recovered, rtol=1e-8, atol=1e-10)

@@ -22,7 +22,7 @@ from neuralls.platform.config.models.preconditioner import (
     NeuralTransferConfig,
 )
 from neuralls.shared.digest import MARKER_TYPES, canonical_digest
-from tests.io.identity.conftest import ComparisonFactory, DataConfigFactory
+from tests.io.identity.conftest import DataConfigFactory
 
 ROOTS: list[object] = [
     pytest.param(ComparisonConfig, id="ComparisonConfig"),
@@ -102,35 +102,6 @@ def test_every_path_field_has_exactly_one_marker(root: object) -> None:
             if sum(isinstance(m, MARKER_TYPES) for m in metadata) != 1:
                 offenders.append(f"{cls.__qualname__}.{name}")
     assert offenders == []
-
-
-def test_comparison_digest_stable(make_comparison: ComparisonFactory) -> None:
-    assert canonical_digest(make_comparison()) == canonical_digest(make_comparison())
-
-
-@pytest.mark.parametrize(
-    "override",
-    [
-        {"rtol": 1e-6},
-        {"max_iterations": 7},
-        {"pod_rank": 5},
-        {"rhs_std": 2.0},
-    ],
-    ids=lambda o: next(iter(o)),
-)
-def test_comparison_digest_changes_on_identity_field(
-    make_comparison: ComparisonFactory, override: dict[str, object]
-) -> None:
-    assert canonical_digest(make_comparison()) != canonical_digest(make_comparison(**override))
-
-
-def test_comparison_digest_ignores_cosmetic(
-    make_comparison: ComparisonFactory,
-) -> None:
-    other_matrix = Path("workspace/other.bin")
-    base = canonical_digest(make_comparison())
-    assert base == canonical_digest(make_comparison(jacobi_name="renamed"))
-    assert base == canonical_digest(make_comparison(matrix_path=other_matrix))
 
 
 def test_data_config_digest_stable(make_data_config: DataConfigFactory) -> None:

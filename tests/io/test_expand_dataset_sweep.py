@@ -20,22 +20,23 @@ def _stored_id(path: Path) -> str:
     return tomllib.loads(path.read_text(encoding="utf-8"))["id"]
 
 
-def test_find_swept_field_rejects_no_list_valued_field(dataset_sweep_module: ModuleType) -> None:
-    with pytest.raises(ValueError):
-        dataset_sweep_module._find_swept_field({"name": "cg_errors", "samples": 500})
-
-
-def test_find_swept_field_rejects_multiple_list_valued_fields(
+@pytest.mark.parametrize(
+    ("strategies", "match"),
+    [
+        ([], r"^sweep spec must declare exactly one \[\[generation\.strategy\]\] entry, found 0$"),
+        ([{"name": "cg_errors", "samples": 500}], r"^no list-valued field found in "),
+        (
+            [{"name": "cg_errors", "samples": [1, 2], "stop": [10, 20]}],
+            r"^only one field may be swept at a time, found lists for: ",
+        ),
+    ],
+    ids=["no-strategy", "no-list-valued-field", "two-list-valued-fields"],
+)
+def test_expand_sweep_rejects_a_spec_without_exactly_one_swept_field(
     dataset_sweep_module: ModuleType,
-) -> None:
-    with pytest.raises(ValueError):
-        dataset_sweep_module._find_swept_field(
-            {"name": "cg_errors", "samples": [1, 2], "stop": [10, 20]}
-        )
-
-
-def test_expand_sweep_rejects_wrong_strategy_count(
-    dataset_sweep_module: ModuleType, tmp_path: Path
+    tmp_path: Path,
+    strategies: list[dict[str, object]],
+    match: str,
 ) -> None:
     spec = {
         "id": "base-id",
@@ -44,11 +45,11 @@ def test_expand_sweep_rejects_wrong_strategy_count(
             "scaling": {"kind": "gershgorin", "dimension_factor": "sqrt_n"},
             "shuffle": True,
             "seed": 1,
-            "strategy": [],
+            "strategy": strategies,
         },
         "output": {"data_dir": "out"},
     }
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=match):
         dataset_sweep_module.expand_sweep(spec, output_dir=tmp_path, filename_stem="base")
 
 
@@ -195,39 +196,33 @@ def sweep_tree(tmp_path: Path, sweep_spec_toml_lines: list[str]) -> Path:
     return tmp_path / "configs"
 
 
+@pytest.mark.parametrize(
+    ("options", "subdir"),
+    [({}, "_generated"), ({"generated_subdir_name": "_built"}, "_built")],
+    ids=["default-subdir", "custom-subdir"],
+)
 def test_expand_all_writes_each_sweep_files_outputs_under_its_own_generated_dir(
-    dataset_sweep_module: ModuleType, sweep_tree: Path
+    dataset_sweep_module: ModuleType, sweep_tree: Path, options: dict[str, str], subdir: str
 ) -> None:
     """`expand_all` discovers every sweep file under root and expands it in place.
 
     Each sweep file's outputs land in a `_generated/` subdirectory sibling
     to that sweep file, not in one shared output directory.
     """
-    written = dataset_sweep_module.expand_all(sweep_tree)
+    written = dataset_sweep_module.expand_all(sweep_tree, **options)
 
     written_names = {p.name for p in written}
     assert written_names == {"gaussian-cg-10.toml", "gaussian-cg-50.toml"}
     assert len(written) == 4
 
-    case_a_generated = sweep_tree / "datasets" / "train" / "case-a" / "_generated"
-    case_b_generated = sweep_tree / "datasets" / "train" / "case-b" / "_generated"
+    case_a_generated = sweep_tree / "datasets" / "train" / "case-a" / subdir
+    case_b_generated = sweep_tree / "datasets" / "train" / "case-b" / subdir
     assert (case_a_generated / "gaussian-cg-10.toml").exists()
     assert (case_a_generated / "gaussian-cg-50.toml").exists()
     assert (case_b_generated / "gaussian-cg-10.toml").exists()
     assert (case_b_generated / "gaussian-cg-50.toml").exists()
     assert _stored_id(case_a_generated / "gaussian-cg-10.toml") == "case-a-gaussian-10"
     assert _stored_id(case_b_generated / "gaussian-cg-50.toml") == "case-b-gaussian-50"
-
-
-def test_expand_all_honors_custom_generated_subdir_name(
-    dataset_sweep_module: ModuleType, sweep_tree: Path
-) -> None:
-    """`expand_all` writes into a custom subdirectory name when overridden."""
-    dataset_sweep_module.expand_all(sweep_tree, generated_subdir_name="_built")
-
-    case_a_built = sweep_tree / "datasets" / "train" / "case-a" / "_built"
-    assert (case_a_built / "gaussian-cg-10.toml").exists()
-    assert (case_a_built / "gaussian-cg-50.toml").exists()
 
 
 def test_main_all_flag_expands_every_sweep_file_under_default_configs_root(

@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-import pytest
 from dlkit.infrastructure.config.data_entries import DataRole, ValueEntry
 from dlkit.infrastructure.config.data_settings import DataModuleSelector, DataSettings
 from dlkit.infrastructure.config.job_config import TrainingJobConfig
@@ -15,7 +14,6 @@ from dlkit.infrastructure.config.trainer_settings import TrainerSettings
 from dlkit.infrastructure.config.training_settings import TrainingSettings
 from dlkit.infrastructure.types.split import IndexSplit
 
-from neuralls.composition.assignments import job_materializer
 from neuralls.composition.assignments.job_materializer import materialize_training_job
 from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
@@ -53,17 +51,7 @@ def _settings(tmp_path: Path) -> TrainingJobConfig:
     )
 
 
-def test_materialize_training_job_invokes_split_patch_stage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    calls: list[Path] = []
-    original = job_materializer.patch_split_settings
-
-    def _spy(settings: TrainingJobConfig, *, split_file: Path) -> TrainingJobConfig:
-        calls.append(split_file)
-        return original(settings, split_file=split_file)
-
-    monkeypatch.setattr(job_materializer, "patch_split_settings", _spy)
+def test_materialize_training_job_points_the_job_at_the_pinned_split(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     (tmp_path / "root").mkdir()
@@ -87,7 +75,6 @@ def test_materialize_training_job_invokes_split_patch_stage(
         split_store=store,
     )
 
-    assert calls == [data_dir / SPLIT_FILENAME]
     assert returned_workspace is workspace
     assert settings.data is not None
     assert str(settings.data.splits.filepath) == str(data_dir / SPLIT_FILENAME)

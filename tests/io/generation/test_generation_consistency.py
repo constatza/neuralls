@@ -21,7 +21,7 @@ from neuralls.platform.storage.datasets import (
     load_dense_training_arrays,
     load_matrix_dense_sample,
 )
-from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
+from neuralls.shared.system_scaling import GershgorinScaling, NoScaling, SystemScaling
 
 
 @pytest.fixture
@@ -85,254 +85,46 @@ def verify_dataset_consistency(dataset_dir: Path) -> tuple[bool, float]:
     return bool(max_error < 1e-10), float(max_error)
 
 
-def test_solution_archive_consistency(
-    tmp_path: Path, matrix_path: str, solutions_glob: str
+@pytest.mark.parametrize(
+    ("counts", "shuffle", "archive_options", "scaling"),
+    [
+        ({"solution_archive": 5}, False, {"shuffle": False}, NoScaling()),
+        (
+            {"solution_archive": 50, "eigenvector_forward": 30, "eigenvector_inverse": 20},
+            True,
+            {"shuffle": True, "seed": 42},
+            GershgorinScaling(),
+        ),
+    ],
+    ids=["archive-no-scaling", "large-mixed-gershgorin"],
+)
+def test_dataset_rows_solve_the_stored_scaled_system(
+    counts: dict[str, int],
+    shuffle: bool,
+    archive_options: dict[str, object],
+    scaling: SystemScaling,
+    tmp_path: Path,
+    matrix_path: str,
+    solutions_glob: str,
 ) -> None:
-    """Test that solution_archive strategy maintains A @ x = b."""
+    """Every stored row satisfies A @ x = b for the stored (scaled) matrix, and none is lost."""
     dataset_dir = build_test_dataset(
-        SourceSpec(
-            matrix_path=matrix_path,
-        ),
+        SourceSpec(matrix_path=matrix_path),
         DatasetSpec(
             mixture=MixtureSpec(
-                counts={"solution_archive": 10},
+                counts=counts,
                 seed=42,
-                shuffle=False,
+                shuffle=shuffle,
                 strategy_overrides={
-                    "solution_archive": {
-                        "solutions_glob": solutions_glob,
-                        "shuffle": False,
-                    }
+                    "solution_archive": {"solutions_glob": solutions_glob, **archive_options}
                 },
             ),
-            scaling=GershgorinScaling(),
+            scaling=scaling,
         ),
-        str(tmp_path / "solution-archive"),
+        str(tmp_path / "dataset"),
     )
 
     is_consistent, max_error = verify_dataset_consistency(Path(dataset_dir))
-    assert is_consistent, f"solution_archive: A @ x != b, max error = {max_error:.2e}"
-
-
-def test_eigenvector_forward_consistency(tmp_path: Path, matrix_path: str) -> None:
-    """Test that eigenvector_forward strategy maintains A @ x = b."""
-    dataset_dir = build_test_dataset(
-        SourceSpec(
-            matrix_path=matrix_path,
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"eigenvector_forward": 10},
-                seed=42,
-                shuffle=False,
-            ),
-            scaling=GershgorinScaling(),
-        ),
-        str(tmp_path / "eigenvector-forward"),
-    )
-
-    is_consistent, max_error = verify_dataset_consistency(Path(dataset_dir))
-    assert is_consistent, f"eigenvector_forward: A @ x != b, max error = {max_error:.2e}"
-
-
-def test_eigenvector_inverse_consistency(tmp_path: Path, matrix_path: str) -> None:
-    """Test that eigenvector_inverse strategy maintains A @ x = b."""
-    dataset_dir = build_test_dataset(
-        SourceSpec(
-            matrix_path=matrix_path,
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"eigenvector_inverse": 10},
-                seed=42,
-                shuffle=False,
-            ),
-            scaling=GershgorinScaling(),
-        ),
-        str(tmp_path / "eigenvector-inverse"),
-    )
-
-    is_consistent, max_error = verify_dataset_consistency(Path(dataset_dir))
-    assert is_consistent, f"eigenvector_inverse: A @ x != b, max error = {max_error:.2e}"
-
-
-def test_no_scaling_consistency(tmp_path: Path, matrix_path: str, solutions_glob: str) -> None:
-    """Test that consistency holds with NoScaling."""
-    dataset_dir = build_test_dataset(
-        SourceSpec(
-            matrix_path=matrix_path,
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"solution_archive": 5},
-                seed=42,
-                shuffle=False,
-                strategy_overrides={
-                    "solution_archive": {
-                        "solutions_glob": solutions_glob,
-                        "shuffle": False,
-                    }
-                },
-            ),
-            scaling=NoScaling(),
-        ),
-        str(tmp_path / "no-scaling"),
-    )
-
-    is_consistent, max_error = verify_dataset_consistency(Path(dataset_dir))
-    assert is_consistent, f"NoScaling: A @ x != b, max error = {max_error:.2e}"
-
-
-def test_mixed_strategies_consistency(
-    tmp_path: Path, matrix_path: str, solutions_glob: str
-) -> None:
-    """Test that mixing multiple strategies maintains A @ x = b for all samples.
-
-    This verifies that the orchestration correctly handles data from different
-    strategies without double scaling or inconsistencies.
-    """
-    dataset_dir = build_test_dataset(
-        SourceSpec(
-            matrix_path=matrix_path,
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={
-                    "solution_archive": 5,
-                    "eigenvector_forward": 5,
-                    "eigenvector_inverse": 5,
-                },
-                seed=42,
-                shuffle=True,
-                strategy_overrides={
-                    "solution_archive": {
-                        "solutions_glob": solutions_glob,
-                        "shuffle": False,
-                    }
-                },
-            ),
-            scaling=GershgorinScaling(),
-        ),
-        str(tmp_path / "mixed-strategies"),
-    )
-
-    is_consistent, max_error = verify_dataset_consistency(Path(dataset_dir))
-    assert is_consistent, f"mixed strategies: A @ x != b, max error = {max_error:.2e}"
-
-    # Verify we got the expected total count
+    assert is_consistent, f"A @ x != b, max error = {max_error:.2e}"
     rhs, _ = load_dense_training_arrays(Path(dataset_dir))
-    assert len(rhs) == 15, "Expected 15 total samples (5 + 5 + 5)"
-
-
-def test_mixed_archive_and_synthetic_strategies(
-    tmp_path: Path, matrix_path: str, solutions_glob: str
-) -> None:
-    """Test mixing archive strategies with synthetic strategies.
-
-    This is a key use case: combining real solution archives with synthetic
-    data generation strategies.
-    """
-    dataset_dir = build_test_dataset(
-        SourceSpec(
-            matrix_path=matrix_path,
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={
-                    "solution_archive": 10,
-                    "eigenvector_forward": 10,
-                },
-                seed=42,
-                shuffle=True,
-                strategy_overrides={
-                    "solution_archive": {
-                        "solutions_glob": solutions_glob,
-                        "shuffle": False,
-                    }
-                },
-            ),
-            scaling=GershgorinScaling(),
-        ),
-        str(tmp_path / "archive-and-synthetic"),
-    )
-
-    is_consistent, max_error = verify_dataset_consistency(Path(dataset_dir))
-    assert is_consistent, f"archive+synthetic: A @ x != b, max error = {max_error:.2e}"
-
-    # Verify total count
-    rhs, _ = load_dense_training_arrays(Path(dataset_dir))
-    assert len(rhs) == 20, "Expected 20 total samples (10 + 10)"
-
-
-def test_large_mixed_dataset_consistency(
-    tmp_path: Path, matrix_path: str, solutions_glob: str
-) -> None:
-    """Test a larger mixed dataset to ensure consistency at scale."""
-    dataset_dir = build_test_dataset(
-        SourceSpec(
-            matrix_path=matrix_path,
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={
-                    "solution_archive": 50,
-                    "eigenvector_forward": 30,
-                    "eigenvector_inverse": 20,
-                },
-                seed=42,
-                shuffle=True,
-                strategy_overrides={
-                    "solution_archive": {
-                        "solutions_glob": solutions_glob,
-                        "shuffle": True,
-                        "seed": 42,
-                    }
-                },
-            ),
-            scaling=GershgorinScaling(),
-        ),
-        str(tmp_path / "large-mixed"),
-    )
-
-    is_consistent, max_error = verify_dataset_consistency(Path(dataset_dir))
-    assert is_consistent, f"large mixed dataset: A @ x != b, max error = {max_error:.2e}"
-
-    # Verify total count
-    rhs, _ = load_dense_training_arrays(Path(dataset_dir))
-    assert len(rhs) == 100, "Expected 100 total samples (50 + 30 + 20)"
-
-
-def test_mixed_strategies_with_shuffling(
-    tmp_path: Path, matrix_path: str, solutions_glob: str
-) -> None:
-    """Test that shuffling mixed strategies doesn't break consistency.
-
-    Shuffling should preserve A @ x = b for each individual sample.
-    """
-    dataset_dir = build_test_dataset(
-        SourceSpec(
-            matrix_path=matrix_path,
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={
-                    "solution_archive": 8,
-                    "eigenvector_forward": 7,
-                },
-                seed=123,
-                shuffle=True,
-                strategy_overrides={
-                    "solution_archive": {
-                        "solutions_glob": solutions_glob,
-                        "shuffle": True,
-                        "seed": 456,
-                    }
-                },
-            ),
-            scaling=GershgorinScaling(),
-        ),
-        str(tmp_path / "shuffled-mixed"),
-    )
-
-    is_consistent, max_error = verify_dataset_consistency(Path(dataset_dir))
-    assert is_consistent, f"shuffled mixed: A @ x != b, max error = {max_error:.2e}"
+    assert len(rhs) == sum(counts.values())

@@ -64,10 +64,6 @@ def _bump_mtime(path: Path, *, seconds: float = 5.0) -> None:
 # --- generation identity ------------------------------------------------------
 
 
-def test_identity_is_stable_for_identical_config_and_sources(data_config: DataConfigFile) -> None:
-    assert generation_identity(data_config).key == generation_identity(data_config).key
-
-
 def test_identity_changes_with_dataset_parameters(make_data_config: ConfigFactory) -> None:
     base = generation_identity(make_data_config(seed=1))
     changed = generation_identity(make_data_config(seed=2))

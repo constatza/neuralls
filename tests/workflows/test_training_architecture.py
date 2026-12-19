@@ -115,9 +115,7 @@ def test_create_feature_configs_returns_rhs_and_matrix(sample_arrays: TrainingAr
         sample_arrays, contract, [], contract.primary_input_name, wants_matrix_feature=True
     )
 
-    assert len(features) == 2
-    names = {f.name for f in features}
-    assert names == {"x", "matrix"}
+    assert [f.name for f in features] == ["x", "matrix"]
     rhs_feature = next(f for f in features if f.name == "x")
     assert isinstance(rhs_feature, NpyEntry)
     assert rhs_feature.path == sample_arrays.rhs_source.path

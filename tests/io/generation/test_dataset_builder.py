@@ -4,20 +4,16 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 import pytest
-from tests.dataset_support import build_test_dataset
 
 from neuralls.composition.generation.dataset_builder import (
     DatasetProvenanceMismatchError,
     _guard_format_conflict,
     _stamp_dataset_identity,
     is_dataset_reusable,
-    write_dense_streamed,
 )
-from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.platform.storage.manifest import DatasetArtifact, DatasetScaling
@@ -116,11 +112,6 @@ class TestIsDatasetReusable:
         """The manifest references files ('x') that were never written to disk."""
         assert is_dataset_reusable(zarr_manifest_dir, identity) is False
 
-    def test_unstamped_manifest_is_never_trusted_by_existence(
-        self, complete_npy_dataset_dir: Path, identity: StageIdentity
-    ) -> None:
-        assert is_dataset_reusable(complete_npy_dataset_dir, identity) is False
-
     def test_stamped_manifest_with_same_identity_is_reusable(
         self, stamped_npy_dataset_dir: Path, identity: StageIdentity
     ) -> None:
@@ -129,58 +120,6 @@ class TestIsDatasetReusable:
     def test_different_identity_is_not_reusable(self, stamped_npy_dataset_dir: Path) -> None:
         other = StageIdentity.build("generation", {"config": canonical_digest("b")})
         assert is_dataset_reusable(stamped_npy_dataset_dir, other) is False
-
-
-@pytest.fixture
-def stamped_hdf5_dataset_dir(
-    tmp_path: Path,
-    source_spec: SourceSpec,
-    dataset_spec: DatasetSpec,
-    identity: StageIdentity,
-) -> Path:
-    """A real hdf5 dataset built under ``identity``, so its manifest is stamped and complete."""
-    target = tmp_path / "stamped_hdf5"
-    build_test_dataset(
-        source_spec, dataset_spec, str(target), dataset_format="hdf5", identity=identity
-    )
-    return target
-
-
-class TestBuildDatasetSkipByDefault:
-    def test_skips_regeneration_when_dataset_already_complete(
-        self, stamped_hdf5_dataset_dir: Path, identity: StageIdentity, source_spec: SourceSpec
-    ) -> None:
-        with patch(
-            "neuralls.composition.generation.dataset_builder.write_dense_streamed"
-        ) as writer:
-            result = build_test_dataset(
-                source_spec,
-                DatasetSpec(),
-                str(stamped_hdf5_dataset_dir),
-                dataset_format="hdf5",
-                identity=identity,
-            )
-        writer.assert_not_called()
-        assert result == str(stamped_hdf5_dataset_dir)
-
-    def test_force_regenerates_even_when_dataset_already_complete(
-        self,
-        stamped_hdf5_dataset_dir: Path,
-        source_spec: SourceSpec,
-        dataset_spec: DatasetSpec,
-    ) -> None:
-        with patch(
-            "neuralls.composition.generation.dataset_builder.write_dense_streamed",
-            wraps=write_dense_streamed,
-        ) as writer:
-            build_test_dataset(
-                source_spec,
-                dataset_spec,
-                str(stamped_hdf5_dataset_dir),
-                dataset_format="hdf5",
-                force=True,
-            )
-        writer.assert_called_once()
 
 
 class TestStampRefusesInconsistentProvenance:

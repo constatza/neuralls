@@ -8,7 +8,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from neuralls.domain.generation.batch_plan import BindingAllocation
 from neuralls.domain.generation.binding_allocation import _resolve_binding_strategy_counts
 from neuralls.domain.generation.bindings import SystemBinding
 from neuralls.domain.generation.ports import ArchiveSource
@@ -144,47 +143,6 @@ def test_mixed_strategy_row_kind_codes_concatenated_correctly(
     assert kinds == (RowKind.STANDARD,) * 3 + (RowKind.CG_INTERNAL,) * 4
 
 
-def test_gaussian_split_mix_preserves_requested_total_rows(
-    spd_matrix: np.ndarray, solver_overrides: dict, archive_source: InMemoryArchiveSource
-) -> None:
-    """A residual/pure Gaussian split uses exact row budgets for both strategies."""
-    from neuralls.shared.enum_codecs import decode_row_kind_array
-    from neuralls.shared.types import RowKind
-
-    result = _stack_strategies(
-        spd_matrix,
-        MixtureSpec(
-            counts={"cg_errors": 5, "gaussian_forward": 5},
-            seed=0,
-            shuffle=False,
-            strategy_overrides={
-                "cg_errors": {"stop": 2, "seed": 42},
-                "gaussian_forward": {"seed": 43},
-            },
-            solver_overrides=solver_overrides,
-        ),
-        archive_source,
-    )
-
-    assert result.rhs.shape[0] == 10
-    assert result.solutions.shape == result.rhs.shape
-    assert result.row_kind_codes.shape[0] == 10
-    # One CG_INTERNAL row per probe (the state after stop = 2 steps); all 5 CG rows
-    # precede the 5 forward rows.
-    assert decode_row_kind_array(result.row_kind_codes) == (
-        RowKind.CG_INTERNAL,
-        RowKind.CG_INTERNAL,
-        RowKind.CG_INTERNAL,
-        RowKind.CG_INTERNAL,
-        RowKind.CG_INTERNAL,
-        RowKind.STANDARD,
-        RowKind.STANDARD,
-        RowKind.STANDARD,
-        RowKind.STANDARD,
-        RowKind.STANDARD,
-    )
-
-
 def test_archive_split_mix_uses_solution_archive_skip(
     spd_matrix: np.ndarray,
     solver_overrides: dict,
@@ -250,91 +208,6 @@ def test_archive_mixes_with_generated_strategies_across_matrices(
     archived = [counts["solution_archive"] for counts in allocation.counts]
     assert sum(generated) == 6
     assert sum(archived) == 3
-
-
-def _archive_spec(glob_pattern: str, count: int) -> DatasetSpec:
-    """Dataset spec with one solution_archive count over the given glob."""
-    return DatasetSpec(
-        mixture=MixtureSpec(
-            counts={"solution_archive": count},
-            seed=0,
-            strategy_overrides={"solution_archive": {"solutions_glob": glob_pattern}},
-        ),
-        replacement=False,
-    )
-
-
-def _files_by_binding(allocation: BindingAllocation, strategy_name: str) -> list[list[int]]:
-    """Explicit archive file indices per binding (empty list when a binding has none)."""
-    return [list(indices.get(strategy_name, ())) for indices in allocation.file_indices]
-
-
-def _archive_pairs(allocation: BindingAllocation) -> list[tuple[int, int]]:
-    """(binding, file) pairs; one binding per matrix in these multi-matrix fixtures."""
-    return [
-        (binding_idx, file_idx)
-        for binding_idx, files in enumerate(_files_by_binding(allocation, "solution_archive"))
-        for file_idx in files
-    ]
-
-
-def test_archive_base_split_uses_full_pool_without_repeats(
-    write_solution_files: Callable[[int], str],
-    three_bindings: list[SystemBinding],
-    archive_source: InMemoryArchiveSource,
-) -> None:
-    """A count equal to the full M*K pool gives matrix i ceil((50 - i) / 3) distinct files."""
-    glob_pattern = write_solution_files(50)
-
-    allocation = _resolve_binding_strategy_counts(
-        bindings=three_bindings,
-        spec=_archive_spec(glob_pattern, 50),
-        num_matrix_samples=3,
-        archive_source=archive_source,
-    )
-
-    assert [counts["solution_archive"] for counts in allocation.counts] == [17, 17, 16]
-    pairs = _archive_pairs(allocation)
-    assert len(set(pairs)) == 50
-
-
-@pytest.mark.parametrize("requested", [15, 14])
-def test_archive_request_at_or_below_m_times_k_has_no_notice(
-    write_solution_files: Callable[[int], str],
-    three_bindings: list[SystemBinding],
-    requested: int,
-    archive_source: InMemoryArchiveSource,
-) -> None:
-    """A count at or below M*K is emitted in full with no notice."""
-    glob_pattern = write_solution_files(5)
-
-    allocation = _resolve_binding_strategy_counts(
-        bindings=three_bindings,
-        spec=_archive_spec(glob_pattern, requested),
-        num_matrix_samples=3,
-        archive_source=archive_source,
-    )
-
-    total = sum(counts["solution_archive"] for counts in allocation.counts)
-    assert total == requested
-    assert allocation.notices == ()
-
-
-def test_archive_single_matrix_single_binding_still_works(
-    write_solution_files: Callable[[int], str],
-    archive_source: InMemoryArchiveSource,
-) -> None:
-    """A single matrix with one binding keeps the requested archive count."""
-    glob_pattern = write_solution_files(5)
-
-    allocation = _resolve_binding_strategy_counts(
-        bindings=[SystemBinding(sample_id=0, matrix_sample_id=0)],
-        spec=_archive_spec(glob_pattern, 3),
-        num_matrix_samples=1,
-        archive_source=archive_source,
-    )
-
-    assert [counts["solution_archive"] for counts in allocation.counts] == [3]
 
 
 def test_resolve_generated_remainder_is_fully_allocated(

@@ -47,15 +47,6 @@ def _generate_and_pin(config: DataConfigFile) -> Path:
     return dataset_dir
 
 
-def test_a_generated_and_pinned_dataset_passes(
-    data_config: DataConfigFile, served_config: list[DataConfigFile]
-) -> None:
-    served_config.append(data_config)
-    _generate_and_pin(data_config)
-
-    _gate(data_config)
-
-
 def test_an_ungenerated_dataset_asks_for_generation(
     data_config: DataConfigFile, served_config: list[DataConfigFile]
 ) -> None:

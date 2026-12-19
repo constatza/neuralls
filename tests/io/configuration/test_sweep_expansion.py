@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.sweep_expansion import ensure_generated_dataset_config
@@ -19,30 +21,26 @@ def test_missing_generated_dataset_is_created_on_load(
     assert cfg.datasets[0].id == "sweep-ds-10"
 
 
-def test_existing_generated_dataset_is_not_rewritten_without_force(
-    sweep_case_config: Path, generated_path: Path, neuralls_settings: NeurallsSettings
+@pytest.mark.parametrize(
+    ("force_expand", "expected_suffix"),
+    [(False, "# edited\n"), (True, "")],
+    ids=["kept-without-force", "recreated-with-force"],
+)
+def test_an_existing_generated_dataset_is_rewritten_only_with_force(
+    sweep_case_config: Path,
+    generated_path: Path,
+    neuralls_settings: NeurallsSettings,
+    force_expand: bool,
+    expected_suffix: str,
 ) -> None:
-    """Without force an existing generated file is left untouched."""
+    """An edited generated file survives a plain load; `force_expand` rewrites it from its sweep."""
     load_case_config(sweep_case_config, neuralls_settings)
     original = generated_path.read_text(encoding="utf-8")
     generated_path.write_text(original + "# edited\n", encoding="utf-8")
 
-    load_case_config(sweep_case_config, neuralls_settings)
+    load_case_config(sweep_case_config, neuralls_settings, force_expand=force_expand)
 
-    assert generated_path.read_text(encoding="utf-8") == original + "# edited\n"
-
-
-def test_force_expand_recreates_generated_dataset(
-    sweep_case_config: Path, generated_path: Path, neuralls_settings: NeurallsSettings
-) -> None:
-    """`force_expand` overwrites an existing generated file from its sweep."""
-    load_case_config(sweep_case_config, neuralls_settings)
-    original = generated_path.read_text(encoding="utf-8")
-    generated_path.write_text(original + "# edited\n", encoding="utf-8")
-
-    load_case_config(sweep_case_config, neuralls_settings, force_expand=True)
-
-    assert generated_path.read_text(encoding="utf-8") == original
+    assert generated_path.read_text(encoding="utf-8") == original + expected_suffix
 
 
 def test_generated_path_without_sweep_source_is_left_missing(tmp_path: Path) -> None:

@@ -43,33 +43,31 @@ def retrained(tmp_path: Path) -> Path:
     return path
 
 
-def _resolved(
-    path: Path, *, name: str = "a", run_id: str | None = "run-1"
-) -> NeuralPreconditionerConfig:
+def _resolved(path: Path, *, run_id: str = "run-1") -> NeuralPreconditionerConfig:
     """A NeuralPreconditionerConfig as it looks after model resolution has run."""
     spec = NeuralPreconditionerConfig(checkpoint_path=path)
     return spec.model_copy(update={"resolved_checkpoint_path": path, "resolved_run_id": run_id})
 
 
-def test_same_bytes_at_different_paths_give_the_same_digests(
-    checkpoint: Path, same_bytes_elsewhere: Path
+@pytest.mark.parametrize(
+    ("other_fixture", "other_run_id"),
+    [("same_bytes_elsewhere", "run-1"), ("checkpoint", "run-2")],
+    ids=["same-bytes-at-another-path", "same-file-from-another-run"],
+)
+def test_identical_bytes_give_the_same_digests(
+    request: pytest.FixtureRequest, checkpoint: Path, other_fixture: str, other_run_id: str
 ) -> None:
-    """Identity follows checkpoint content, never the leased temp path."""
+    """Identity follows checkpoint content, never the leased temp path or the run id."""
+    other: Path = request.getfixturevalue(other_fixture)
+
     assert checkpoint_digests([_resolved(checkpoint)]) == checkpoint_digests(
-        [_resolved(same_bytes_elsewhere)]
+        [_resolved(other, run_id=other_run_id)]
     )
 
 
 def test_different_bytes_change_the_digests(checkpoint: Path, retrained: Path) -> None:
     """A retrained model with different weights changes the identity."""
     assert checkpoint_digests([_resolved(checkpoint)]) != checkpoint_digests([_resolved(retrained)])
-
-
-def test_run_id_and_name_do_not_matter(checkpoint: Path) -> None:
-    """Only bytes count: a new run id or a rename with identical weights is not a change."""
-    assert checkpoint_digests([_resolved(checkpoint, run_id="r1", name="x")]) == checkpoint_digests(
-        [_resolved(checkpoint, run_id="r2", name="y")]
-    )
 
 
 def test_non_checkpoint_specs_contribute_nothing() -> None:

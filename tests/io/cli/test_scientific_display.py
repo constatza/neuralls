@@ -105,44 +105,41 @@ def _invoke_compare(config: Path, outcomes: list[object]) -> list[str]:
     return [result.output, str(result.exit_code)]
 
 
-def test_compare_logs_the_plain_run_name_with_the_actual_parameters(
+def _plain_subject(dataset: DatasetPresentation) -> ComparisonSubject:
+    return ComparisonScopePresentation(dataset)
+
+
+def _editorial_subject(dataset: DatasetPresentation) -> ComparisonSubject:
+    return EditorialComparison(EditorialPresentation(EDITORIAL), dataset)
+
+
+@pytest.mark.parametrize(
+    ("make_subject", "title"),
+    [
+        (_plain_subject, f"Comparison matrix set: {DATASET_TEXT} | matrix 3, RHS 1"),
+        (
+            _editorial_subject,
+            f"{EDITORIAL} | Comparison matrix set: {DATASET_TEXT} | matrix 3, RHS 1",
+        ),
+    ],
+    ids=["plain-run-name", "editorial-title-beside-dataset"],
+)
+def test_compare_logs_the_run_name_with_the_actual_parameters(
     case_config: Path,
     logged: list[str],
     dataset_presentation: DatasetPresentation,
     comparison_run_on: Callable[[ComparisonSubject], NamedRun],
     comparison_summary: str,
+    make_subject: Callable[[DatasetPresentation], ComparisonSubject],
+    title: str,
 ) -> None:
-    run = comparison_run_on(ComparisonScopePresentation(dataset_presentation))
+    run = comparison_run_on(make_subject(dataset_presentation))
     outcome = ComparisonCompleted(comparison_id=REGISTRY_ID, run=run, summary=comparison_summary)
 
     _invoke_compare(case_config, [outcome])
 
     assert logged == [
-        *_banner(f"Comparison matrix set: {DATASET_TEXT} | matrix 3, RHS 1"),
-        "=" * 60,
-        comparison_summary,
-        "=" * 60,
-        *_final_summary(total=1, successful=1, failed=0),
-        f"{SYMBOL_CHECKMARK} All comparisons completed successfully!",
-    ]
-
-
-def test_compare_shows_an_editorial_title_beside_its_dataset(
-    case_config: Path,
-    logged: list[str],
-    dataset_presentation: DatasetPresentation,
-    comparison_run_on: Callable[[ComparisonSubject], NamedRun],
-    comparison_summary: str,
-) -> None:
-    run = comparison_run_on(
-        EditorialComparison(EditorialPresentation(EDITORIAL), dataset_presentation)
-    )
-    outcome = ComparisonCompleted(comparison_id=REGISTRY_ID, run=run, summary=comparison_summary)
-
-    _invoke_compare(case_config, [outcome])
-
-    assert logged == [
-        *_banner(f"{EDITORIAL} | Comparison matrix set: {DATASET_TEXT} | matrix 3, RHS 1"),
+        *_banner(title),
         "=" * 60,
         comparison_summary,
         "=" * 60,

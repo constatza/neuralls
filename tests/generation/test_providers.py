@@ -39,30 +39,16 @@ def sample_rng() -> np.random.Generator:
     return np.random.default_rng(42)
 
 
-def test_random_input_provider_generates_correct_shape(
-    sample_matrix: np.ndarray,
-    sample_rng: np.random.Generator,
-) -> None:
-    """Test random provider generates correct shape."""
-    provider = RandomInputProvider(seed=42, scale=1.0)
-    solutions = provider.provide(matrix=sample_matrix, count=5, rng=sample_rng)
+def test_random_input_provider_is_deterministic_float64_rows(sample_matrix: np.ndarray) -> None:
+    """Two providers with one seed draw the same (count, n) float64 block, whatever the rng."""
+    rng = np.random.default_rng(99)
 
-    assert solutions.shape == (5, 10)
-    assert solutions.dtype == np.float64
+    solutions1 = RandomInputProvider(seed=42, scale=1.0).provide(sample_matrix, count=5, rng=rng)
+    solutions2 = RandomInputProvider(seed=42, scale=1.0).provide(sample_matrix, count=5, rng=rng)
 
-
-def test_random_input_provider_is_deterministic() -> None:
-    """Test random provider is deterministic with seed."""
-    matrix = np.eye(10)
-    rng = np.random.default_rng(99)  # Different RNG
-
-    provider1 = RandomInputProvider(seed=42, scale=1.0)
-    provider2 = RandomInputProvider(seed=42, scale=1.0)
-
-    solutions1 = provider1.provide(matrix, count=5, rng=rng)
-    solutions2 = provider2.provide(matrix, count=5, rng=rng)
-
-    assert np.allclose(solutions1, solutions2)
+    assert solutions1.shape == (5, 10)
+    assert solutions1.dtype == np.float64
+    np.testing.assert_array_equal(solutions1, solutions2)
 
 
 @pytest.mark.parametrize("value", [1.0, 3.14])

@@ -19,7 +19,7 @@ from neuralls.platform.config.profile import (
     load_profile,
     save_profile,
 )
-from neuralls.platform.config.settings import NeurallsSettings, get_settings, load_case_settings
+from neuralls.platform.config.settings import NeurallsSettings, get_settings
 
 
 def _configure_profile_path(monkeypatch: pytest.MonkeyPatch, config_file: Path) -> None:
@@ -298,41 +298,6 @@ def test_profile_config_rejects_blank_or_whitespace_paths(tmp_path: Path) -> Non
                 "output_dir": str(tmp_path / "output"),
             }
         )
-
-
-def test_profile_precedence_profile_then_env_file_then_process_env(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    for key in ("NEURALLS_PROCESSED_DIR", "NEURALLS_OUTPUT_DIR"):
-        monkeypatch.delenv(key, raising=False)
-    case_config = tmp_path / "case.toml"
-    case_config.write_text("", encoding="utf-8")
-    profile_file = tmp_path / "config.toml"
-    _configure_profile_path(monkeypatch, profile_file)
-    save_profile(
-        "default",
-        _profile(
-            tmp_path / "profile-raw", tmp_path / "profile-processed", tmp_path / "profile-output"
-        ),
-        _config_file=profile_file,
-    )
-    env_file = tmp_path / "case.env"
-    env_file.write_text(
-        "\n".join(
-            [
-                f"NEURALLS_PROCESSED_DIR={tmp_path / 'env-processed'}",
-                f"NEURALLS_OUTPUT_DIR={tmp_path / 'env-output'}",
-            ]
-        ),
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("NEURALLS_OUTPUT_DIR", str(tmp_path / "env-process-output"))
-
-    settings = load_case_settings(env_file)
-
-    assert settings.processed_dir == (tmp_path / "env-processed").resolve()
-    assert settings.output_dir == (tmp_path / "env-process-output").resolve()
 
 
 def test_neuralls_profile_env_var_selects_named_profile(

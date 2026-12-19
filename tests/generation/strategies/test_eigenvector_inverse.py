@@ -16,6 +16,9 @@ from tests.generation_support import solved_rows
     [
         pytest.param({"which": "largest"}, 1e-10, id="which-largest"),
         pytest.param(
+            {"solve_config": {"method": "direct", "assume_pos_def": True}}, 1e-10, id="direct-solve"
+        ),
+        pytest.param(
             {"solve_config": {"method": "cg", "rtol": 1e-10, "atol": 1e-12, "max_iters": 500}},
             1e-8,
             id="cg-solve",
@@ -31,6 +34,7 @@ def test_eigenvector_inverse_solves_ax_equals_b(
 
     assert result.rhs is not None
     assert result.solutions is not None
+    assert result.rhs.shape == result.solutions.shape == (3, spd_matrix.shape[0])
     np.testing.assert_allclose(
         spd_matrix @ result.solutions.T, result.rhs.T, rtol=tolerance, atol=tolerance
     )

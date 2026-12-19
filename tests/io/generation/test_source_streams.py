@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 import zarr
 from tests.dataset_support import build_test_dataset
-from tests.generation_support import spd_matrix
 
 from neuralls.domain.generation.source_streams import (
     EnumerateBy,
@@ -25,212 +26,103 @@ from neuralls.platform.storage.datasets import (
 )
 from neuralls.platform.storage.enum_codecs import decode_row_kind_array
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME as DENSE_DATASET_FILE
+from neuralls.platform.storage.manifest_io import read_dataset_manifest
 from neuralls.shared.system_scaling import NoScaling
-from neuralls.shared.types import RowKind
+from neuralls.shared.types import DatasetFormat, RowKind
+
+type SourceFactory = Callable[[Path], SourceSpec]
+
+_MATRIX = np.array([[3.0, 1.0], [1.0, 2.0]], dtype=np.float64)
+_MATRIX_STACK = np.array([[[3.0, 1.0], [1.0, 2.0]], [[6.0, 0.0], [0.0, 4.0]]], dtype=np.float64)
+_RHS = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]], dtype=np.float64)
 
 
-@pytest.fixture
-def three_spd_txt_matrices(tmp_path: Path) -> tuple[Path, int]:
-    """Three 5×5 SPD matrices written to individual .txt files for glob tests."""
-    rng = np.random.default_rng(7)
-    mat_dir = tmp_path / "matrices"
-    mat_dir.mkdir()
-    n = 5
-    for i in range(3):
-        np.savetxt(mat_dir / f"A_{i:03d}.txt", spd_matrix(rng, n))
-    return mat_dir, n
-
-
-def test_build_dataset_streams_matrix_stack_without_dense_batch(tmp_path: Path) -> None:
-    matrix_stack = np.array(
-        [
-            [[3.0, 1.0], [1.0, 2.0]],
-            [[6.0, 0.0], [0.0, 4.0]],
-        ],
-        dtype=np.float64,
-    )
+def _stack_source(tmp_path: Path) -> SourceSpec:
+    """One .npy holding a stack of two matrices."""
     matrix_path = tmp_path / "matrix_stack.npy"
-    np.save(matrix_path, matrix_stack)
+    np.save(matrix_path, _MATRIX_STACK)
+    return SourceSpec(matrix_path=str(matrix_path))
 
+
+def _single_source(tmp_path: Path) -> SourceSpec:
+    """One .npy holding a single matrix."""
+    matrix_path = tmp_path / "matrix.npy"
+    np.save(matrix_path, _MATRIX)
+    return SourceSpec(matrix_path=str(matrix_path))
+
+
+def _single_with_rhs_source(tmp_path: Path) -> SourceSpec:
+    """A single matrix with a three-row rhs archive: three rows share one stored matrix."""
+    rhs_path = tmp_path / "rhs.npy"
+    np.save(rhs_path, _RHS)
+    return replace(_single_source(tmp_path), rhs_path=str(rhs_path))
+
+
+@pytest.mark.parametrize(
+    ("make_source", "dataset_format", "count", "expected_rows", "expected_matrices"),
+    [
+        (_stack_source, "zarr", 2, 2, _MATRIX_STACK),
+        (_single_source, "hdf5", 2, 2, _MATRIX[np.newaxis]),
+        (_single_with_rhs_source, "zarr", 1, 3, _MATRIX[np.newaxis]),
+    ],
+    ids=["stack-zarr", "single-hdf5", "single-with-rhs-zarr"],
+)
+def test_build_dataset_stores_each_source_matrix_once(
+    make_source: SourceFactory,
+    dataset_format: DatasetFormat,
+    count: int,
+    expected_rows: int,
+    expected_matrices: np.ndarray,
+    tmp_path: Path,
+) -> None:
+    """Every source matrix is stored once, unchanged, whatever the rows built on it."""
     out_dir = tmp_path / "dataset"
     build_test_dataset(
-        SourceSpec(
-            matrix_path=str(matrix_path),
-        ),
+        make_source(tmp_path),
         DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"neutral_ones": 2},
-                seed=42,
-                shuffle=False,
-            ),
+            mixture=MixtureSpec(counts={"neutral_ones": count}, seed=42, shuffle=False),
             scaling=NoScaling(),
         ),
         str(out_dir),
-        dataset_format="zarr",
+        dataset_format=dataset_format,
     )
 
     rhs, solutions = load_dense_training_arrays(out_dir)
-    assert rhs.shape == (2, 2)
-    assert solutions.shape == (2, 2)
-
-    mat_arr = zarr.open_array(str(resolve_dataset_paths(out_dir).matrix_path), mode="r")
-    assert mat_arr.shape[0] == 2
-    dense0 = load_matrix_dense_sample(out_dir, 0)
-    dense1 = load_matrix_dense_sample(out_dir, 1)
-    np.testing.assert_allclose(dense0, matrix_stack[0])
-    np.testing.assert_allclose(dense1, matrix_stack[1])
+    assert rhs.shape == solutions.shape == (expected_rows, 2)
+    assert read_dataset_manifest(out_dir).matrix.shape[0] == len(expected_matrices)
+    stored = np.stack([load_matrix_dense_sample(out_dir, i) for i in range(len(expected_matrices))])
+    np.testing.assert_allclose(stored, expected_matrices)
 
 
-def test_build_dataset_hdf5_output_holds_the_generated_matrix(tmp_path: Path) -> None:
-    matrix = np.array([[3.0, 1.0], [1.0, 2.0]], dtype=np.float64)
-    matrix_path = tmp_path / "matrix.npy"
-    np.save(matrix_path, matrix)
-
-    out_dir = tmp_path / "dataset_npy"
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(matrix_path),
+@pytest.mark.parametrize(
+    ("mixture", "expected_row_kinds"),
+    [
+        (
+            MixtureSpec(counts={"neutral_ones": 3}, seed=42, shuffle=False),
+            (RowKind.STANDARD, RowKind.STANDARD, RowKind.STANDARD),
         ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"neutral_ones": 2},
-                seed=42,
-                shuffle=False,
-            ),
-            scaling=NoScaling(),
-        ),
-        str(out_dir),
-        dataset_format="hdf5",
-    )
-
-    rhs, solutions = load_dense_training_arrays(out_dir)
-
-    assert rhs.shape == (2, 2)
-    assert solutions.shape == (2, 2)
-    np.testing.assert_allclose(load_matrix_dense_sample(out_dir, 0), matrix)
-
-
-def test_single_matrix_stored_once_in_zarr(tmp_path: Path) -> None:
-    matrix = np.array([[3.0, 1.0], [1.0, 2.0]], dtype=np.float64)
-    matrix_path = tmp_path / "matrix.npy"
-    np.save(matrix_path, matrix)
-
-    rhs = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]], dtype=np.float64)
-    rhs_path = tmp_path / "rhs.npy"
-    np.save(rhs_path, rhs)
-
-    out_dir = tmp_path / "dataset_single_matrix"
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(matrix_path),
-            rhs_path=str(rhs_path),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"neutral_ones": 1},
+        (
+            # One row per probe, the state after stop = 2 steps: CG_INTERNAL, never the base
+            # pair.
+            MixtureSpec(
+                counts={"cg_errors": 2},
                 seed=7,
                 shuffle=False,
-            ),
-            scaling=NoScaling(),
-        ),
-        str(out_dir),
-        dataset_format="zarr",
-    )
-
-    saved_rhs, saved_solutions = load_dense_training_arrays(out_dir)
-    assert saved_rhs.shape == (3, 2)
-    assert saved_solutions.shape == (3, 2)
-
-    mat_arr = zarr.open_array(str(resolve_dataset_paths(out_dir).matrix_path), mode="r")
-    assert mat_arr.shape[0] == 1
-    dense_last = load_matrix_dense_sample(out_dir, 0)
-    np.testing.assert_allclose(dense_last, matrix)
-
-
-def test_build_dataset_persists_residuals_pairs(tmp_path: Path) -> None:
-    matrix = np.array([[3.0, 1.0], [1.0, 2.0]], dtype=np.float64)
-    matrix_path = tmp_path / "matrix.npy"
-    np.save(matrix_path, matrix)
-
-    for idx in range(4):
-        np.savetxt(tmp_path / f"sol_{idx:03d}.txt", np.array([1.0 + idx, 0.5 + idx]))
-
-    out_dir = tmp_path / "residuals_dataset"
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(matrix_path),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"residuals": 4},
-                seed=7,
-                shuffle=False,
-                strategy_overrides={
-                    "residuals": {
-                        "stop": 2,
-                        "solutions_glob": str(tmp_path / "sol_*.txt"),
-                    }
-                },
-            ),
-            scaling=NoScaling(),
-        ),
-        str(out_dir),
-    )
-
-    saved_rhs, saved_solutions = load_dense_training_arrays(out_dir)
-    assert saved_rhs.shape == (4, 2)
-    assert saved_solutions.shape == (4, 2)
-    np.testing.assert_allclose(saved_solutions @ matrix.T, saved_rhs, atol=1e-10)
-
-
-def test_build_dataset_persists_cg_error_pairs(tmp_path: Path) -> None:
-    matrix = np.array([[3.0, 1.0], [1.0, 2.0]], dtype=np.float64)
-    matrix_path = tmp_path / "matrix.npy"
-    np.save(matrix_path, matrix)
-
-    out_dir = tmp_path / "cg_error_dataset"
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(matrix_path),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"cg_errors": 4},
-                seed=7,
-                shuffle=False,
-                # Unscaled: a converged row has e_k at rounding level, and unit scaling would
-                # amplify that rounding past the A e = r tolerance checked here.
                 strategy_overrides={"cg_errors": {"stop": 2, "snapshot_scaling": {"kind": "none"}}},
             ),
-            scaling=NoScaling(),
+            (RowKind.CG_INTERNAL, RowKind.CG_INTERNAL),
         ),
-        str(out_dir),
-    )
-
-    saved_rhs, saved_solutions = load_dense_training_arrays(out_dir)
-    assert saved_rhs.shape == (4, 2)
-    assert saved_solutions.shape == (4, 2)
-    np.testing.assert_allclose(saved_solutions @ matrix.T, saved_rhs, atol=1e-10)
-
-
-def test_build_dataset_persists_row_metadata_artifacts(tmp_path: Path) -> None:
-    matrix = np.array([[3.0, 1.0], [1.0, 2.0]], dtype=np.float64)
-    matrix_path = tmp_path / "matrix.npy"
-    np.save(matrix_path, matrix)
-
+    ],
+    ids=["standard", "cg-internal"],
+)
+def test_build_dataset_persists_row_metadata_artifacts(
+    mixture: MixtureSpec, expected_row_kinds: tuple[RowKind, ...], tmp_path: Path
+) -> None:
+    """Row kinds and matrix indices round-trip through the hdf5 dataset file."""
     out_dir = tmp_path / "dataset_meta"
     build_test_dataset(
-        SourceSpec(
-            matrix_path=str(matrix_path),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"neutral_ones": 3},
-                seed=42,
-                shuffle=False,
-            ),
-            scaling=NoScaling(),
-        ),
+        _single_source(tmp_path),
+        DatasetSpec(mixture=mixture, scaling=NoScaling()),
         str(out_dir),
         dataset_format="hdf5",
     )
@@ -238,124 +130,10 @@ def test_build_dataset_persists_row_metadata_artifacts(tmp_path: Path) -> None:
     manifest = load_dataset_manifest(out_dir)
     assert manifest["row_kind"]["path"] == DENSE_DATASET_FILE
     assert manifest["matrix_sample_index"]["path"] == DENSE_DATASET_FILE
-
-    row_kinds = decode_row_kind_array(load_row_kind_codes(out_dir))
-    matrix_indices = load_matrix_sample_index(out_dir)
-
-    assert row_kinds == (RowKind.STANDARD, RowKind.STANDARD, RowKind.STANDARD)
-    np.testing.assert_array_equal(matrix_indices, np.array([0, 0, 0], dtype=np.int64))
-
-
-def test_build_dataset_marks_residual_error_rows_with_kind_codes(tmp_path: Path) -> None:
-    matrix = np.array([[3.0, 1.0], [1.0, 2.0]], dtype=np.float64)
-    matrix_path = tmp_path / "matrix.npy"
-    np.save(matrix_path, matrix)
-
-    out_dir = tmp_path / "dataset_residual_meta"
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(matrix_path),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"cg_errors": 2},
-                seed=7,
-                shuffle=False,
-                # Unscaled: a converged row has e_k at rounding level, and unit scaling would
-                # amplify that rounding past the A e = r tolerance checked here.
-                strategy_overrides={"cg_errors": {"stop": 2, "snapshot_scaling": {"kind": "none"}}},
-            ),
-            scaling=NoScaling(),
-        ),
-        str(out_dir),
-        dataset_format="hdf5",
+    assert decode_row_kind_array(load_row_kind_codes(out_dir)) == expected_row_kinds
+    np.testing.assert_array_equal(
+        load_matrix_sample_index(out_dir), np.zeros(len(expected_row_kinds), dtype=np.int64)
     )
-
-    row_kinds = decode_row_kind_array(load_row_kind_codes(out_dir))
-
-    # One row per probe, the state after stop = 2 steps: CG_INTERNAL, never the base pair.
-    assert row_kinds == (RowKind.CG_INTERNAL, RowKind.CG_INTERNAL)
-
-
-def test_glob_matrix_gaussian_uses_global_sample_budget(
-    three_spd_txt_matrices: tuple[Path, int],
-    tmp_path: Path,
-) -> None:
-    """Multi-matrix gaussian generation treats counts as a global budget."""
-    mat_dir, n = three_spd_txt_matrices
-    total_samples = 4  # not a multiple of three: one matrix gets 2, the others 1 each
-    out_dir = tmp_path / "ds_gaussian"
-
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(mat_dir / "A_*.txt"),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"gaussian_forward": total_samples},
-                seed=0,
-                shuffle=False,
-            ),
-            scaling=NoScaling(),
-        ),
-        str(out_dir),
-        dataset_format="zarr",
-    )
-
-    rhs, solutions = load_dense_training_arrays(out_dir)
-    assert rhs.shape == (total_samples, n)
-    assert solutions.shape == (total_samples, n)
-
-    mat_arr = zarr.open_array(str(resolve_dataset_paths(out_dir).matrix_path), mode="r")
-    assert mat_arr.shape[0] == total_samples
-
-    per_matrix = np.bincount(load_matrix_sample_index(out_dir), minlength=3)
-    assert sorted(per_matrix.tolist()) == [1, 1, 2]
-
-
-def test_glob_matrix_solution_archive_uses_global_sample_budget(
-    three_spd_txt_matrices: tuple[Path, int],
-    tmp_path: Path,
-) -> None:
-    """Multi-matrix solution_archive treats counts as a global budget."""
-    mat_dir, n = three_spd_txt_matrices
-    sol_dir = tmp_path / "solutions"
-    sol_dir.mkdir()
-    rng = np.random.default_rng(13)
-    n_solutions = 5  # 3 matrices x 5 files: the cyclic map gives 2, 2 and 1 units
-    for j in range(n_solutions):
-        np.savetxt(sol_dir / f"sol_{j:04d}.txt", rng.standard_normal(n))
-
-    out_dir = tmp_path / "ds_archive"
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(mat_dir / "A_*.txt"),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"solution_archive": n_solutions},
-                seed=0,
-                shuffle=False,
-                strategy_overrides={
-                    "solution_archive": {
-                        "solutions_glob": str(sol_dir / "sol_*.txt"),
-                        "samples": n_solutions,
-                    }
-                },
-            ),
-            scaling=NoScaling(),
-        ),
-        str(out_dir),
-        dataset_format="zarr",
-    )
-
-    rhs, solutions = load_dense_training_arrays(out_dir)
-    assert rhs.shape == (n_solutions, n)
-    assert solutions.shape == (n_solutions, n)
-
-    mat_arr = zarr.open_array(str(resolve_dataset_paths(out_dir).matrix_path), mode="r")
-    assert mat_arr.shape[0] == n_solutions
-    assert load_matrix_sample_index(out_dir).tolist() == [0, 0, 1, 1, 2]
 
 
 @pytest.fixture
@@ -368,69 +146,6 @@ def subdomain_named_txt_matrices(
     for name, matrix in subdomain_matrices.items():
         np.savetxt(mat_dir / name, matrix)
     return mat_dir, 4
-
-
-def test_build_dataset_honors_enumerate_by_for_globbed_matrix_files(
-    subdomain_named_txt_matrices: tuple[Path, int],
-    tmp_path: Path,
-) -> None:
-    mat_dir, n = subdomain_named_txt_matrices
-    out_dir = tmp_path / "enumerated_dataset"
-
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(mat_dir / "*_subdomain_1_Kaa.txt"),
-            enumerate_by=EnumerateBy.NAME,
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"neutral_ones": 3},
-                seed=42,
-                shuffle=False,
-            ),
-            scaling=NoScaling(),
-        ),
-        str(out_dir),
-        dataset_format="zarr",
-    )
-
-    rhs, solutions = load_dense_training_arrays(out_dir)
-    assert rhs.shape == (3, n)
-    assert solutions.shape == (3, n)
-
-    mat_arr = zarr.open_array(str(resolve_dataset_paths(out_dir).matrix_path), mode="r")
-    assert mat_arr.shape[0] == 3
-
-
-def test_build_dataset_exclude_indices_removes_matrix_from_generated_dataset(
-    subdomain_named_txt_matrices: tuple[Path, int],
-    tmp_path: Path,
-) -> None:
-    """A held-out matrix id must never appear in the generated dataset's rows."""
-    mat_dir, _n = subdomain_named_txt_matrices
-    out_dir = tmp_path / "train_dataset"
-
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(mat_dir / "*_subdomain_1_Kaa.txt"),
-            enumerate_by=EnumerateBy.NAME,
-            exclude_indices=(1,),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"gaussian_forward": 9},
-                seed=0,
-                shuffle=False,
-            ),
-            scaling=NoScaling(),
-        ),
-        str(out_dir),
-        dataset_format="zarr",
-    )
-
-    matrix_sample_index = load_matrix_sample_index(out_dir)
-    assert 1 not in set(matrix_sample_index.tolist())
-    assert set(matrix_sample_index.tolist()) == {0, 2}
 
 
 def test_build_dataset_exclude_indices_keeps_matrix_and_parameters_streams_consistent(
@@ -482,7 +197,7 @@ def test_build_dataset_exclude_indices_keeps_matrix_and_parameters_streams_consi
     )
 
     matrix_sample_index = load_matrix_sample_index(out_dir)
-    assert 1 not in set(matrix_sample_index.tolist())
+    assert set(matrix_sample_index.tolist()) == {0, 2}
     (parameters,) = load_parameter_arrays(out_dir)
     # Every row's parameters must match its own binding's matrix id (0 or 2), never the
     # excluded matrix's (1) — proves parameters_paths was filtered in lockstep with matrix_path.

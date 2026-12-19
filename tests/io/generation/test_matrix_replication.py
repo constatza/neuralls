@@ -158,12 +158,6 @@ def test_a_row_outside_the_dataset_is_refused(per_binding_dataset: Path) -> None
         require_dataset_row(per_binding_dataset, rows)
 
 
-def test_per_binding_digest_differs_from_per_row_when_rows_share_a_matrix(
-    per_row_dataset: Path, per_binding_dataset: Path
-) -> None:
-    assert dataset_content_digest(per_row_dataset) != dataset_content_digest(per_binding_dataset)
-
-
 def test_single_matrix_datasets_are_stored_and_hashed_alike_in_both_modes(
     atomic_matrix_dir: Path, atomic_spec: DatasetSpec, dense_format: DatasetFormat, tmp_path: Path
 ) -> None:

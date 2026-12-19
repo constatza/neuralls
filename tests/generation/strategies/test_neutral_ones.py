@@ -32,24 +32,6 @@ def test_neutral_ones_solutions_are_ones_and_rhs_is_a_times_ones(
     np.testing.assert_allclose(result.rhs, np.tile(sample_matrix @ np.ones(3), (samples, 1)))
 
 
-def test_neutral_ones_deterministic(sample_matrix: np.ndarray) -> None:
-    """Test that neutral_ones produces deterministic results."""
-    strategy = NeutralOnesStrategy()
-    config = {"samples": 2, "seed": 42}
-
-    result1 = strategy.generate(matrix=sample_matrix, cfg=config, archive=None)
-    assert result1.solutions is not None
-    assert result1.rhs is not None
-    result2 = strategy.generate(matrix=sample_matrix, cfg=config, archive=None)
-    assert result2.solutions is not None
-    assert result2.rhs is not None
-
-    assert result1.rhs.ndim == 2 and result2.rhs.ndim == 2
-    assert result1.solutions.ndim == 2 and result2.solutions.ndim == 2
-    np.testing.assert_array_equal(result1.rhs, result2.rhs)
-    np.testing.assert_array_equal(result1.solutions, result2.solutions)
-
-
 def test_neutral_ones_config_rejects_negative_samples() -> None:
     with pytest.raises(ValidationError):
         NeutralOnesConfig(samples=-2, seed=42, shuffle=True)

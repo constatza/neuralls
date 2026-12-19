@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import numpy as np
-
-from neuralls.domain.generation import run_generation
 from neuralls.domain.generation.runner import (
     ArchiveStrategyRegistration,
     MatrixStrategyRegistration,
@@ -13,7 +10,6 @@ from neuralls.domain.generation.runner import (
     _registry,
 )
 from tests.fakes.archive_source import InMemoryArchiveSource
-from tests.generation_support import solved_rows
 
 ARCHIVE_SOURCE = InMemoryArchiveSource()
 
@@ -47,23 +43,3 @@ def test_all_strategy_modules_register_on_package_import() -> None:
     assert {
         name: type(registration) for name, registration in _registry._strategies.items()
     } == EXPECTED_STRATEGIES
-
-
-def test_gaussian_inverse_runs_after_package_import(
-    spd_matrix: np.ndarray,
-) -> None:
-    """Gaussian inverse is reachable through the public dispatcher."""
-    sample_count = 3
-    result = solved_rows(
-        run_generation(
-            "gaussian_inverse",
-            spd_matrix,
-            cfg={"samples": sample_count, "seed": 0, "mu": 0.0, "sigma": 1.0},
-            archive_source=ARCHIVE_SOURCE,
-        )
-    )
-    assert result.solutions is not None
-    assert result.rhs is not None
-
-    assert result.rhs.shape == (sample_count, spd_matrix.shape[0])
-    assert result.solutions.shape == (sample_count, spd_matrix.shape[0])

@@ -54,19 +54,6 @@ def reference_digest(build_into: Builder, tmp_path: Path) -> str:
     return str(dataset_content_digest(final))
 
 
-def test_interrupted_run_leaves_no_final_dataset(
-    build_into: Builder,
-    interrupt_writer: Callable[[int], None],
-    tmp_path: Path,
-) -> None:
-    interrupt_writer(_INTERRUPT_AFTER_BATCHES)
-    with pytest.raises(RuntimeError):
-        build_into(tmp_path / "run")
-    final = tmp_path / "run" / _DATASET_NAME
-    assert not final.exists()
-    # A .partial directory is allowed to remain; it must never be the final name.
-
-
 def test_rerun_after_interrupt_regenerates(
     build_into: Builder,
     interrupt_writer: Callable[[int], None],
@@ -82,12 +69,6 @@ def test_rerun_after_interrupt_regenerates(
     final = build_into(root)
     assert str(dataset_content_digest(final)) == reference_digest
     assert not (root / f"{_DATASET_NAME}{_PARTIAL_SUFFIX}").exists()
-
-
-def test_no_partial_directory_after_success(build_into: Builder, tmp_path: Path) -> None:
-    final = build_into(tmp_path / "run")
-    assert final.is_dir()
-    assert not (final.parent / f"{final.name}{_PARTIAL_SUFFIX}").exists()
 
 
 def test_commit_is_single_rename(

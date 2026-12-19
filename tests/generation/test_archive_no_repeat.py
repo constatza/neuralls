@@ -163,6 +163,35 @@ def test_request_above_m_times_k_is_capped_with_one_notice(
     assert allocation.notices == (RowsCapped(strategy, 20, 15, RowCapSource.ARCHIVE_PAIRS),)
 
 
+@pytest.mark.parametrize(
+    ("bindings", "requested", "expected_counts"),
+    [
+        ([SystemBinding(sample_id=i, matrix_sample_id=i) for i in range(3)], 15, [5, 5, 5]),
+        ([SystemBinding(sample_id=i, matrix_sample_id=i) for i in range(3)], 14, [5, 5, 4]),
+        ([SystemBinding(sample_id=0, matrix_sample_id=0)], 3, [3]),
+    ],
+    ids=["at-m-times-k", "below-m-times-k", "single-matrix-single-binding"],
+)
+def test_request_within_m_times_k_is_emitted_in_full_without_notice(
+    strategy: str,
+    bindings: list[SystemBinding],
+    requested: int,
+    expected_counts: list[int],
+    register_files: Callable[[str, int], str],
+    archive_source: InMemoryArchiveSource,
+) -> None:
+    """A count at or below M*K over 5 files keeps every requested row and reports nothing."""
+    allocation = _resolve_binding_strategy_counts(
+        bindings=bindings,
+        spec=_spec(strategy, register_files(strategy, 5), requested),
+        num_matrix_samples=len(bindings),
+        archive_source=archive_source,
+    )
+
+    assert _counts(allocation, strategy) == expected_counts
+    assert allocation.notices == ()
+
+
 def test_single_matrix_several_bindings_rejected_before_glob_read(
     strategy: str,
     monkeypatch: pytest.MonkeyPatch,

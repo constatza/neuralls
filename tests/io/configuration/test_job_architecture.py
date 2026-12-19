@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from neuralls.platform.config.models.experiments import CaseConfig, JobEntry
+from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.registry import resolve_assignment_binding
 from neuralls.shared.scientific_description.models import ValidatedLabel
 
@@ -22,19 +22,6 @@ def _case(job: dict[str, str]) -> CaseConfig:
             "assignments": [{"id": "a", "dataset": "d", "job": "j"}],
         }
     )
-
-
-def test_a_job_title_is_free_text_and_architecture_is_separate() -> None:
-    cfg = _case({"display_name": TRAINING_TITLE, "architecture": "Constant-Width FFNN"})
-
-    job = cfg.jobs[0]
-    assert isinstance(job, JobEntry)
-    assert job.display_name == TRAINING_TITLE
-    assert job.architecture == "Constant-Width FFNN"
-
-
-def test_a_job_without_architecture_is_valid_until_it_feeds_a_neural_comparison() -> None:
-    assert _case({}).jobs[0].architecture is None
 
 
 @pytest.mark.parametrize("bad", ["Wide FFNN (ReLU)", "ffnn_wide", "two  spaces", ""])

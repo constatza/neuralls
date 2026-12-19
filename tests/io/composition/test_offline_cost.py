@@ -158,29 +158,24 @@ def test_inline_fit_charges_its_train_share_of_generation_and_its_measured_fit(
     ) == (OfflineStages(TrainShareOfGeneration(WHOLE_GENERATION, CUBE_SHARE), MEASURED_FIT))
 
 
-def test_missing_manifest_duration_is_unavailable(unstamped_dataset: Path) -> None:
-    assert resolve_generation_cost(
-        InlineFit(PODCoarseningConfig(dataset_dir=unstamped_dataset)), InMemorySplitStore()
-    ) == Unavailable("no dataset manifest records a generation duration")
+@pytest.fixture
+def absent_dataset(tmp_path: Path) -> Path:
+    return tmp_path / "absent"
 
 
-def test_missing_manifest_is_unavailable(tmp_path: Path) -> None:
-    assert resolve_generation_cost(
-        InlineFit(PODCoarseningConfig(dataset_dir=tmp_path / "absent")), InMemorySplitStore()
-    ) == Unavailable("no dataset manifest records a generation duration")
-
-
-def test_verified_checkpoint_charges_attested_dataset(
-    dataset_dir: Path, fake_store: FakeMlflowClient, runs: MlflowClient, splits: InMemorySplitStore
+@pytest.mark.parametrize(
+    "dataset_fixture",
+    ["unstamped_dataset", "absent_dataset"],
+    ids=["manifest-without-duration", "no-manifest"],
+)
+def test_a_dataset_without_a_recorded_duration_has_unavailable_generation(
+    request: pytest.FixtureRequest, dataset_fixture: str
 ) -> None:
-    run_id = _finished_run(fake_store)
-    origin = CheckpointBased((_ref(run_id),), _verified(dataset_dir))
-    assert resolve_offline_cost(
-        origin, runs=runs, splits=splits, measured_fit=NotApplicable()
-    ) == OfflineStages(
-        TrainShareOfGeneration(WHOLE_GENERATION, CUBE_SHARE),
-        Known(TRAINING_SECONDS, None, CostProvenance.HISTORICAL),
-    )
+    dataset: Path = request.getfixturevalue(dataset_fixture)
+
+    assert resolve_generation_cost(
+        InlineFit(PODCoarseningConfig(dataset_dir=dataset)), InMemorySplitStore()
+    ) == Unavailable("no dataset manifest records a generation duration")
 
 
 @pytest.mark.parametrize(
@@ -273,15 +268,17 @@ def test_distinct_training_runs_add_their_wall_times(
     )
 
 
-def test_explicit_checkpoint_has_unknown_training_cost(runs: MlflowClient) -> None:
-    origin = CheckpointBased((_ref(None),), TrainingDataUnavailable("no training run"))
-    assert resolve_fit_cost(origin, runs=runs, measured_fit=NotApplicable()) == Unavailable(
-        "1 of 1 checkpoints have no recorded training run"
-    )
+@pytest.mark.parametrize(
+    ("run_id", "reason"),
+    [
+        (None, "1 of 1 checkpoints have no recorded training run"),
+        ("gone", "run gone cannot be read: Run 'gone' not found"),
+    ],
+    ids=["no-recorded-run", "missing-run"],
+)
+def test_a_checkpoint_without_a_readable_training_run_has_unavailable_fit_cost(
+    runs: MlflowClient, run_id: str | None, reason: str
+) -> None:
+    origin = CheckpointBased((_ref(run_id),), TrainingDataUnavailable("no dataset identity"))
 
-
-def test_missing_training_run_is_unavailable(runs: MlflowClient) -> None:
-    origin = CheckpointBased((_ref("gone"),), TrainingDataUnavailable("no dataset identity"))
-    assert isinstance(
-        resolve_fit_cost(origin, runs=runs, measured_fit=NotApplicable()), Unavailable
-    )
+    assert resolve_fit_cost(origin, runs=runs, measured_fit=NotApplicable()) == Unavailable(reason)

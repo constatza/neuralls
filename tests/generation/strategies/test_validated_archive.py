@@ -95,29 +95,6 @@ def test_validated_archive_generate_valid(
         assert rel_error < 1e-10
 
 
-def test_validated_archive_generate_invalid_fail(
-    sample_matrix: np.ndarray,
-    invalid_pairs: tuple[Path, Path],
-    archive_source: InMemoryArchiveSource,
-) -> None:
-    """Test that invalid pairs raise error when fail_on_invalid=True."""
-    solutions_dir, rhs_dir = invalid_pairs
-
-    cfg = {
-        "samples": 5,
-        "solutions_glob": str(solutions_dir / "sol_*.txt"),
-        "rhs_glob": str(rhs_dir / "rhs_*.txt"),
-        "verification_tolerance": 1e-10,
-        "fail_on_invalid": True,
-        "seed": 42,
-    }
-
-    strategy = ValidatedArchiveStrategy()
-
-    with pytest.raises(ValueError):
-        strategy.generate(sample_matrix, cfg=cfg, archive_source=archive_source)
-
-
 def test_validated_archive_generate_invalid_warn(
     sample_matrix: np.ndarray,
     invalid_pairs: tuple[Path, Path],
@@ -196,41 +173,46 @@ def test_validated_archive_all_files(
     assert samples.rhs.shape[0] == 5  # All 5 files
 
 
-def test_validated_archive_missing_glob(
-    sample_matrix: np.ndarray, archive_source: InMemoryArchiveSource
+_VALID_GLOBS = (str(SOLUTIONS_DIR / "sol_*.txt"), str(RHS_DIR / "rhs_*.txt"))
+_MISSING_GLOBS = (str(MISSING_DIR / "sol_*.txt"), str(MISSING_DIR / "rhs_*.txt"))
+
+
+@pytest.mark.parametrize(
+    ("archive_fixture", "globs", "samples", "expected_error", "match"),
+    [
+        ("invalid_pairs", _VALID_GLOBS, 5, ValueError, r"^Found 5/5 invalid pairs "),
+        (
+            "archive_source",
+            _MISSING_GLOBS,
+            5,
+            FileNotFoundError,
+            r"^Archive directory not found: ",
+        ),
+        ("valid_pairs", _VALID_GLOBS, 100, ValueError, r"^Requested 100 files but only 5 "),
+    ],
+    ids=["inconsistent-pairs-with-fail-on-invalid", "missing-glob", "more-samples-than-files"],
+)
+def test_validated_archive_rejects_an_unusable_archive(
+    request: pytest.FixtureRequest,
+    sample_matrix: np.ndarray,
+    archive_source: InMemoryArchiveSource,
+    archive_fixture: str,
+    globs: tuple[str, str],
+    samples: int,
+    expected_error: type[Exception],
+    match: str,
 ) -> None:
-    """Test that missing glob pattern raises error."""
+    """Inconsistent pairs, an empty glob and a request above the file count all raise."""
+    request.getfixturevalue(archive_fixture)
+    solutions_glob, rhs_glob = globs
     cfg = {
-        "samples": 5,
-        "solutions_glob": str(MISSING_DIR / "sol_*.txt"),
-        "rhs_glob": str(MISSING_DIR / "rhs_*.txt"),
+        "samples": samples,
+        "solutions_glob": solutions_glob,
+        "rhs_glob": rhs_glob,
         "verification_tolerance": 1e-10,
         "fail_on_invalid": True,
         "seed": 42,
     }
 
-    strategy = ValidatedArchiveStrategy()
-
-    with pytest.raises(FileNotFoundError):
-        strategy.generate(sample_matrix, cfg=cfg, archive_source=archive_source)
-
-
-def test_validated_archive_insufficient_files(
-    sample_matrix: np.ndarray, valid_pairs: tuple[Path, Path], archive_source: InMemoryArchiveSource
-) -> None:
-    """Test that requesting more files than available raises error."""
-    solutions_dir, rhs_dir = valid_pairs
-
-    cfg = {
-        "samples": 100,  # More than available
-        "solutions_glob": str(solutions_dir / "sol_*.txt"),
-        "rhs_glob": str(rhs_dir / "rhs_*.txt"),
-        "verification_tolerance": 1e-10,
-        "fail_on_invalid": True,
-        "seed": 42,
-    }
-
-    strategy = ValidatedArchiveStrategy()
-
-    with pytest.raises(ValueError):
-        strategy.generate(sample_matrix, cfg=cfg, archive_source=archive_source)
+    with pytest.raises(expected_error, match=match):
+        ValidatedArchiveStrategy().generate(sample_matrix, cfg=cfg, archive_source=archive_source)
