@@ -10,9 +10,7 @@ Follows project principles:
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
-from typing import Self
 
 import numpy as np
 import pytest
@@ -41,7 +39,6 @@ from neuralls.composition.preconditioners.schedule import (
     PreconditionerScheduleConfig,
     create_scheduled_preconditioner,
 )
-from neuralls.domain.inference_ports import InferencePredictorPort
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     NeuralPODCoarseningConfig,
@@ -56,59 +53,16 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
+from tests.fakes.inference_predictor import full_rank_predictor_factory
+from tests.fakes.predictor import RecordingAdapter
 from tests.loaders_support import cpu_loaders
 
+HALF = 0.5
+"""Scale of the fake predictor, so its output differs from the identity's."""
+
 # ==============================================================================
-# Mock Predictor and Adapter for Neural Preconditioner Testing
+# Adapter double for a missing checkpoint
 # ==============================================================================
-
-
-class MockPredictor(ExtraInputPredictorPort):
-    """Lightweight mock predictor for testing."""
-
-    def __init__(self) -> None:
-        """Initialize mock predictor."""
-        self.cleaned_up = False
-        self.apply_count = 0
-
-    @property
-    def required_inputs(self) -> tuple[str, ...]:
-        """Return empty tuple — this mock needs no extra inputs."""
-        return ()
-
-    def apply(self, residual: torch.Tensor, **extra_inputs: torch.Tensor) -> torch.Tensor:
-        """Mock apply: returns half of input."""
-        self.apply_count += 1
-        return residual * 0.5
-
-    def cleanup(self) -> None:
-        """Mark as cleaned up."""
-        self.cleaned_up = True
-
-    def __enter__(self) -> Self:
-        """Enter context manager."""
-        return self
-
-    def __exit__(self, *args: object) -> None:
-        """Exit context manager with cleanup."""
-        self.cleanup()
-
-
-class MockAdapter(PredictorAdapter):
-    """Lightweight mock adapter for testing."""
-
-    def __init__(self) -> None:
-        """Initialize mock adapter."""
-        self.predictor = MockPredictor()
-
-    def create_predictor(
-        self,
-        checkpoint_path: Path,
-        config_path: Path | None = None,
-        data_config_path: Path | None = None,
-    ) -> ExtraInputPredictorPort:
-        """Create the mock predictor; the checkpoint path is never read."""
-        return self.predictor
 
 
 class MissingCheckpointAdapter(PredictorAdapter):
@@ -122,38 +76,6 @@ class MissingCheckpointAdapter(PredictorAdapter):
     ) -> ExtraInputPredictorPort:
         """Fail like a real adapter handed a checkpoint that does not exist."""
         raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
-
-
-class MockInferencePredictor(InferencePredictorPort):
-    """Lightweight mock batch-inference predictor for neural POD testing."""
-
-    def __init__(self, output_dim: int) -> None:
-        """Initialize with the row width to return for each predicted snapshot."""
-        self._output_dim = output_dim
-        self.cleaned_up = False
-
-    def predict_batch(self, feature_batch: dict[str, np.ndarray]) -> np.ndarray:
-        """Mock prediction: one row of ones per input sample (torchalg refuses all-zero snapshots)."""
-        n_samples = next(iter(feature_batch.values())).shape[0]
-        rows = np.arange(1, n_samples + 1, dtype=float)[:, None]
-        return rows * np.arange(1, self._output_dim + 1, dtype=float)[None, :] ** 2 + np.eye(
-            n_samples, self._output_dim
-        )
-
-    def cleanup(self) -> None:
-        """Mark as cleaned up."""
-        self.cleaned_up = True
-
-
-def make_mock_inference_predictor_factory(
-    output_dim: int,
-) -> Callable[[Path], MockInferencePredictor]:
-    """Build an `inference_predictor_factory` callable, ignoring the checkpoint path."""
-
-    def factory(checkpoint_path: Path) -> MockInferencePredictor:
-        return MockInferencePredictor(output_dim)
-
-    return factory
 
 
 # ==============================================================================
@@ -248,7 +170,7 @@ def test_neural_preconditioner_with_custom_adapter(
     well_conditioned_matrix: torch.Tensor, mock_checkpoint: Path, residual_vector: torch.Tensor
 ) -> None:
     """NeuralPreconditioner delegates to the injected adapter's predictor (DIP)."""
-    mock_adapter = MockAdapter()
+    mock_adapter = RecordingAdapter(scale=HALF)
 
     config = NeuralPreconditionerConfig(
         type=PreconditionerType.NEURAL,
@@ -260,7 +182,7 @@ def test_neural_preconditioner_with_custom_adapter(
     )
     result = precond.apply(residual_vector)
 
-    expected = residual_vector * 0.5
+    expected = residual_vector * HALF
     assert_close(result, expected)
 
 
@@ -367,7 +289,7 @@ def test_factory_creates_amg_preconditioner_with_neural_pod_coarsening(
         rank=2,
     )
     config = AMGPreconditionerConfig(coarsening=coarsening)
-    factory = make_mock_inference_predictor_factory(output_dim=well_conditioned_matrix.shape[0])
+    factory = full_rank_predictor_factory(output_dim=well_conditioned_matrix.shape[0])
 
     precond = create_preconditioner(
         well_conditioned_matrix,
@@ -398,7 +320,7 @@ def test_factory_neural_pod_coarsening_requires_params_in_dataset(
         rank=2,
     )
     config = AMGPreconditionerConfig(coarsening=coarsening)
-    factory = make_mock_inference_predictor_factory(output_dim=well_conditioned_matrix.shape[0])
+    factory = full_rank_predictor_factory(output_dim=well_conditioned_matrix.shape[0])
 
     with pytest.raises(ValueError):
         create_preconditioner(
@@ -427,7 +349,7 @@ def test_factory_neural_pod_coarsening_rejects_input_names_count_mismatch(
         rank=2,
     )
     config = AMGPreconditionerConfig(coarsening=coarsening)
-    factory = make_mock_inference_predictor_factory(output_dim=well_conditioned_matrix.shape[0])
+    factory = full_rank_predictor_factory(output_dim=well_conditioned_matrix.shape[0])
 
     with pytest.raises(ValueError):
         create_preconditioner(

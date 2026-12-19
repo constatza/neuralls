@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
 
 import pytest
 
@@ -30,8 +29,8 @@ from neuralls.domain.solver.models.figure_scope import (
     FigureScope,
     RecipeScope,
 )
-from neuralls.domain.solver.models.group_outcomes import GroupAggregated, GroupSkippedAllCacheHit
-from neuralls.domain.solver.models.group_presentation import GroupPresentation, SolverTimingContext
+from neuralls.domain.solver.models.group_outcomes import GroupSkippedAllCacheHit
+from neuralls.domain.solver.models.group_presentation import SolverTimingContext
 from neuralls.domain.solver.models.labels import (
     AllMatrixSetsLabel,
     GroupLabel,
@@ -60,6 +59,7 @@ from neuralls.shared.types import (
     SystemId,
 )
 from tests.fakes.fit_data import FakeFitData
+from tests.fakes.report_sink import RecordingReportSink
 from tests.fakes.split_store import InMemorySplitStore
 from tests.measurement_support import NO_REFERENCE, NO_RESIDUAL, SINGLE_RUN
 from tests.observation_support import observations_of_workloads
@@ -67,16 +67,6 @@ from tests.presentation_support import NO_DATASET_READS, PreparedMethodFactory
 from tests.recipe_support import GAUSSIAN, SINE
 
 type CapturedLog = Callable[[str], list[str]]
-
-
-@dataclass(slots=True)
-class RecordingSink:
-    outcomes: list[GroupAggregated] = field(default_factory=list)
-    presentations: list[GroupPresentation] = field(default_factory=list)
-
-    def report(self, outcome: GroupAggregated, *, presentation: GroupPresentation) -> None:
-        self.outcomes.append(outcome)
-        self.presentations.append(presentation)
 
 
 def test_group_reporting_reduces_completed_workload_events(
@@ -129,7 +119,7 @@ def test_group_reporting_reduces_completed_workload_events(
         data_evidence=NoFitDataEvidence(),
         presentation=ExecutedMethod(prepared_method("jacobi"), ()),
     )
-    sink = RecordingSink()
+    sink = RecordingReportSink()
 
     report_all_levels(
         (workload,),
@@ -181,15 +171,7 @@ def test_group_reporting_propagates_method_plot_styles(
         plot_styles={str(method): style},
     )
 
-    class PresentationSink:
-        def __init__(self) -> None:
-            self.presentations: list[GroupPresentation] = []
-
-        def report(self, outcome: GroupAggregated, *, presentation: GroupPresentation) -> None:
-            del outcome
-            self.presentations.append(presentation)
-
-    sink = PresentationSink()
+    sink = RecordingReportSink()
     report_all_levels(
         (workload,),
         sink,
@@ -339,7 +321,7 @@ def test_a_mixture_group_is_reported_only_when_it_pools_more_than_a_narrower_gro
         for ordinal, recipe in enumerate(recipes)
     )
     workload = identity_workload(tags)
-    sink = RecordingSink()
+    sink = RecordingReportSink()
 
     report_all_levels(
         (workload,),
@@ -396,15 +378,7 @@ def test_group_reporting_propagates_actual_solver_timing_context(
         rhs_scaling=RhsScaling.NONE,
     )
 
-    class PresentationSink:
-        def __init__(self) -> None:
-            self.presentations: list[GroupPresentation] = []
-
-        def report(self, outcome: GroupAggregated, *, presentation: GroupPresentation) -> None:
-            del outcome
-            self.presentations.append(presentation)
-
-    sink = PresentationSink()
+    sink = RecordingReportSink()
     report_all_levels(
         (workload,),
         sink,
@@ -453,15 +427,7 @@ def test_group_reporting_keeps_aggregation_configuration_in_method_labels(
             plot_styles={config.name: PreconditionerPlotStyle(prepared, PreconditionerType.AMG)},
         )
 
-    class PresentationSink:
-        def __init__(self) -> None:
-            self.presentations: list[GroupPresentation] = []
-
-        def report(self, outcome: GroupAggregated, *, presentation: GroupPresentation) -> None:
-            del outcome
-            self.presentations.append(presentation)
-
-    sink = PresentationSink()
+    sink = RecordingReportSink()
     workloads = tuple(workload(config) for config in configs)
     report_all_levels(
         workloads,
@@ -494,7 +460,7 @@ def test_a_skipped_group_is_named_by_its_scope_not_its_group_id(
     messages = captured_log("WARNING")
     report_all_levels(
         (),
-        RecordingSink(),
+        RecordingReportSink(),
         observations=observations_of_workloads(()),
         datasets=group_datasets,
         notation=NotationPolicy.default(),

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 import pytest
 from mlflow.tracking import MlflowClient
@@ -26,7 +27,14 @@ from neuralls.platform.tracking.artifact_access import MlflowArtifactLeaseManage
 from neuralls.platform.tracking.model_registry import register_logged_model
 from neuralls.platform.tracking.services import MlflowTrackingServices
 
-type Resolve = Callable[[ModelRefConfig], tuple[str, str]]
+
+class Resolve(Protocol):
+    """Resolve a model ref to ``(run_id, checkpoint content)``; ``model_name`` names a nameless ref."""
+
+    def __call__(
+        self, model_ref: ModelRefConfig, *, model_name: str | None = None
+    ) -> tuple[str, str]: ...
+
 
 REAL_EXPERIMENT_NAME = "contract-experiment"
 
@@ -98,7 +106,9 @@ def resolve(store: Store) -> Iterator[Resolve]:
         client=store.client_factory(tracking_uri=store.tracking_uri)
     ) as leases:
 
-        def _resolve(model_ref: ModelRefConfig) -> tuple[str, str]:
+        def _resolve(
+            model_ref: ModelRefConfig, *, model_name: str | None = None
+        ) -> tuple[str, str]:
             resolution = resolve_model_ref(
                 spec=NeuralPreconditionerConfig(
                     type=PreconditionerType.NEURAL,
@@ -106,6 +116,7 @@ def resolve(store: Store) -> Iterator[Resolve]:
                 ),
                 tracking_uri=store.tracking_uri,
                 artifact_leases=leases,
+                model_name=model_name,
                 tracking=MlflowTrackingServices(client_factory=store.client_factory),
             )
             return resolution.run_id, resolution.checkpoint_path.read_text(encoding="utf-8")
@@ -123,6 +134,19 @@ def test_latest_registered_version_beats_run_order(store: Store, resolve: Resolv
     assert resolve(RegisteredModelRefConfig(name="Model", selector=LatestVersion())) == (
         run_a,
         "marker-a",
+    )
+
+
+def test_a_nameless_registered_ref_resolves_the_model_name_it_is_given(
+    store: Store, resolve: Resolve
+) -> None:
+    """A registered ref without a name resolves the latest version of the caller's model name."""
+    run_id = store.add_run("marker-only", 1_000)
+    assert store.register("Model", run_id) == 1
+
+    assert resolve(RegisteredModelRefConfig(selector=LatestVersion()), model_name="Model") == (
+        run_id,
+        "marker-only",
     )
 
 

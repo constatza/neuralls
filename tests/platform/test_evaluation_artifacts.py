@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from tests.fakes.mlflow_client import FakeMlflowClient
 
 from neuralls.platform.tracking.artifact_access import ArtifactLease
 from neuralls.platform.tracking.artifact_selection import (
@@ -23,43 +24,24 @@ from neuralls.platform.tracking.evaluation_artifacts import (
     resolve_training_split_artifact,
 )
 
-RUN_ID = "run-1"
 ASSIGNMENT_ID = "assignment-1"
-SOURCE_URI = "file:///mlartifacts/run-1/artifacts"
+UNASSERTED_SOURCE_URI = "file:///mlartifacts/run/artifacts"  # lease metadata only; no test reads it
 CHECKPOINT_FILE = "best.ckpt"
-SPLIT_FILE = "run_4_split.json"
-CONFIG_FILE = "job.toml"
-WEIGHTS_PAYLOAD = b"weights"
-ARTIFACT_IS_FILE = False
+SPLIT_ARTIFACT_PATH = f"{SPLIT_ARTIFACT_DIR}/run_4_split.json"
+CONFIG_ARTIFACT_PATH = f"{CONFIG_ARTIFACT_DIR}/job.toml"
+WEIGHTS_PAYLOAD = "weights"
+SPLIT_PAYLOAD = json.dumps({"train": [0, 1], "validation": [2], "test": [3], "predict": []})
+NO_ARTIFACTS: dict[str, str] = {}
 
 
-@dataclass(frozen=True)
-class FakeArtifact:
-    """Minimal MLflow FileInfo-shaped object."""
-
-    path: str
-    is_dir: bool = ARTIFACT_IS_FILE
-
-
-class FakeArtifactClient:
-    """Minimal MLflowClient double for artifact resolution tests."""
-
-    def __init__(self, listings: dict[str, tuple[FakeArtifact, ...]]):
-        self._listings = listings
-
-    def list_artifacts(self, run_id: str, path: str) -> list[FakeArtifact]:
-        del run_id
-        return list(self._listings.get(path, ()))
-
-
+@dataclass(slots=True)
 class FakeLeaseManager:
-    """Lease manager double that returns prebuilt local artifact paths."""
+    """Leases every artifact in place from one run's artifact directory, recording each call."""
 
-    def __init__(self, paths: dict[str, Path], broken_artifacts: set[str] | None = None) -> None:
-        self._paths = paths
-        self._broken_artifacts = broken_artifacts or set()
-        self.file_calls: list[tuple[str, str]] = []
-        self.dir_calls: list[tuple[str, str]] = []
+    root: Path
+    broken_artifacts: frozenset[str] = frozenset()
+    file_calls: list[tuple[str, str]] = field(default_factory=list)
+    dir_calls: list[tuple[str, str]] = field(default_factory=list)
 
     def resolve_file(self, run_id: str, artifact_path: str) -> ArtifactLease:
         self.file_calls.append((run_id, artifact_path))
@@ -70,87 +52,84 @@ class FakeLeaseManager:
         return self._resolve(run_id=run_id, artifact_path=artifact_path)
 
     def _resolve(self, *, run_id: str, artifact_path: str) -> ArtifactLease:
-        if artifact_path in self._broken_artifacts:
+        if artifact_path in self.broken_artifacts:
             raise RuntimeError("lease failed")
         return ArtifactLease(
-            path=self._paths[artifact_path],
+            path=self.root / artifact_path,
             run_id=run_id,
             artifact_path=artifact_path,
-            source_uri=SOURCE_URI,
+            source_uri=UNASSERTED_SOURCE_URI,
             local_copy=False,
         )
 
 
-def _write_split(path: Path) -> None:
-    path.write_text(
-        json.dumps(
-            {
-                "train": [0, 1],
-                "validation": [2],
-                "test": [3],
-                "predict": [],
-            }
-        ),
-        encoding="utf-8",
+@pytest.fixture
+def client(tmp_path: Path) -> FakeMlflowClient:
+    return FakeMlflowClient(artifact_root=tmp_path / "artifacts")
+
+
+@pytest.fixture
+def empty_run(client: FakeMlflowClient) -> str:
+    """A training run that logged no artifacts."""
+    return client.add_run("empty", checkpoints=NO_ARTIFACTS)
+
+
+@pytest.fixture
+def checkpoint_run(client: FakeMlflowClient) -> str:
+    """A training run that logged only its checkpoint."""
+    return client.add_run("trained", checkpoints={CHECKPOINT_FILE: WEIGHTS_PAYLOAD})
+
+
+def _leases(client: FakeMlflowClient, run_id: str, *broken: str) -> FakeLeaseManager:
+    return FakeLeaseManager(client.artifact_path(run_id, ""), frozenset(broken))
+
+
+def test_resolve_training_split_file_validates_single_json(
+    client: FakeMlflowClient, empty_run: str
+) -> None:
+    client.add_run_artifact(empty_run, SPLIT_ARTIFACT_PATH, SPLIT_PAYLOAD)
+    leases = _leases(client, empty_run)
+
+    result = resolve_training_split_artifact(
+        client=client, run_id=empty_run, artifact_leases=leases
     )
 
-
-def _checkpoint_listing() -> tuple[FakeArtifact, ...]:
-    return (FakeArtifact(f"{CHECKPOINT_ARTIFACT_DIR}/{CHECKPOINT_FILE}"),)
-
-
-def _split_listing() -> tuple[FakeArtifact, ...]:
-    return (FakeArtifact(f"{SPLIT_ARTIFACT_DIR}/{SPLIT_FILE}"),)
-
-
-def test_resolve_training_split_file_validates_single_json(tmp_path: Path) -> None:
-    split_file = tmp_path / SPLIT_FILE
-    _write_split(split_file)
-    client = FakeArtifactClient({SPLIT_ARTIFACT_DIR: _split_listing()})
-    leases = FakeLeaseManager({f"{SPLIT_ARTIFACT_DIR}/{SPLIT_FILE}": split_file})
-
-    result = resolve_training_split_artifact(client=client, run_id=RUN_ID, artifact_leases=leases)
-
-    assert result.file == split_file
-    assert result.artifact_path == f"{SPLIT_ARTIFACT_DIR}/{SPLIT_FILE}"
-    assert leases.file_calls == [(RUN_ID, f"{SPLIT_ARTIFACT_DIR}/{SPLIT_FILE}")]
+    assert result.file == client.artifact_path(empty_run, SPLIT_ARTIFACT_PATH)
+    assert result.artifact_path == SPLIT_ARTIFACT_PATH
+    assert leases.file_calls == [(empty_run, SPLIT_ARTIFACT_PATH)]
 
 
 @pytest.mark.parametrize(
     ("listing", "error"),
     [
-        ((FakeArtifact(f"{SPLIT_ARTIFACT_DIR}/notes.txt"),), FileNotFoundError),
-        (
-            (
-                FakeArtifact(f"{SPLIT_ARTIFACT_DIR}/first.json"),
-                FakeArtifact(f"{SPLIT_ARTIFACT_DIR}/second.json"),
-            ),
-            ValueError,
-        ),
+        ((f"{SPLIT_ARTIFACT_DIR}/notes.txt",), FileNotFoundError),
+        ((f"{SPLIT_ARTIFACT_DIR}/first.json", f"{SPLIT_ARTIFACT_DIR}/second.json"), ValueError),
     ],
     ids=["no-json", "multiple-json"],
 )
 def test_resolve_training_split_file_rejects_anything_but_one_json(
-    listing: tuple[FakeArtifact, ...], error: type[Exception]
+    client: FakeMlflowClient, empty_run: str, listing: tuple[str, ...], error: type[Exception]
 ) -> None:
-    client = FakeArtifactClient({SPLIT_ARTIFACT_DIR: listing})
-    leases = FakeLeaseManager({})
+    for path in listing:
+        client.add_run_artifact(empty_run, path, SPLIT_PAYLOAD)
+    leases = _leases(client, empty_run)
 
     with pytest.raises(error):
-        resolve_training_split_artifact(client=client, run_id=RUN_ID, artifact_leases=leases)
+        resolve_training_split_artifact(client=client, run_id=empty_run, artifact_leases=leases)
 
     assert leases.file_calls == []
 
 
-def test_resolve_training_checkpoint_raises_when_no_checkpoint_artifact() -> None:
+def test_resolve_training_checkpoint_raises_when_no_checkpoint_artifact(
+    client: FakeMlflowClient, empty_run: str
+) -> None:
     """A FINISHED run with no checkpoint artifact raises the domain-specific error."""
-    client = FakeArtifactClient({})
-    leases = FakeLeaseManager({})
+    leases = _leases(client, empty_run)
 
     with pytest.raises(MissingCheckpointArtifactError):
         resolve_training_checkpoint(
             client=client,
-            run_id=RUN_ID,
+            run_id=empty_run,
             artifact_leases=leases,
             assignment_id=ASSIGNMENT_ID,
         )
@@ -158,40 +137,33 @@ def test_resolve_training_checkpoint_raises_when_no_checkpoint_artifact() -> Non
     assert leases.dir_calls == []
 
 
-def test_resolve_training_checkpoint_returns_checkpoint_when_present(tmp_path: Path) -> None:
-    checkpoint_dir = tmp_path / CHECKPOINT_ARTIFACT_DIR
-    checkpoint_dir.mkdir()
-    checkpoint_file = checkpoint_dir / CHECKPOINT_FILE
-    checkpoint_file.write_bytes(WEIGHTS_PAYLOAD)
-    client = FakeArtifactClient({CHECKPOINT_ARTIFACT_DIR: _checkpoint_listing()})
-    leases = FakeLeaseManager({CHECKPOINT_ARTIFACT_DIR: checkpoint_dir})
+def test_resolve_training_checkpoint_returns_checkpoint_when_present(
+    client: FakeMlflowClient, checkpoint_run: str
+) -> None:
+    leases = _leases(client, checkpoint_run)
 
     result = resolve_training_checkpoint(
         client=client,
-        run_id=RUN_ID,
+        run_id=checkpoint_run,
         artifact_leases=leases,
         assignment_id=ASSIGNMENT_ID,
     )
 
-    assert result == checkpoint_file
-    assert leases.dir_calls == [(RUN_ID, CHECKPOINT_ARTIFACT_DIR)]
+    assert result == client.artifact_path(
+        checkpoint_run, f"{CHECKPOINT_ARTIFACT_DIR}/{CHECKPOINT_FILE}"
+    )
+    assert leases.dir_calls == [(checkpoint_run, CHECKPOINT_ARTIFACT_DIR)]
 
 
 def test_resolve_training_checkpoint_raises_corrupt_error_when_lease_fails(
-    tmp_path: Path,
+    client: FakeMlflowClient, checkpoint_run: str
 ) -> None:
-    checkpoint_dir = tmp_path / CHECKPOINT_ARTIFACT_DIR
-    checkpoint_dir.mkdir()
-    client = FakeArtifactClient({CHECKPOINT_ARTIFACT_DIR: _checkpoint_listing()})
-    leases = FakeLeaseManager(
-        {CHECKPOINT_ARTIFACT_DIR: checkpoint_dir},
-        broken_artifacts={CHECKPOINT_ARTIFACT_DIR},
-    )
+    leases = _leases(client, checkpoint_run, CHECKPOINT_ARTIFACT_DIR)
 
     with pytest.raises(CorruptCheckpointArtifactError) as excinfo:
         resolve_training_checkpoint(
             client=client,
-            run_id=RUN_ID,
+            run_id=checkpoint_run,
             artifact_leases=leases,
             assignment_id=ASSIGNMENT_ID,
         )
@@ -199,65 +171,51 @@ def test_resolve_training_checkpoint_raises_corrupt_error_when_lease_fails(
     assert isinstance(excinfo.value.__cause__, RuntimeError)
 
 
-def test_resolve_training_config_artifacts_returns_none_when_absent() -> None:
-    client = FakeArtifactClient({})
-    leases = FakeLeaseManager({})
+def test_resolve_training_config_artifacts_returns_none_when_absent(
+    client: FakeMlflowClient, empty_run: str
+) -> None:
+    leases = _leases(client, empty_run)
 
-    result = resolve_training_config_artifacts(client=client, run_id=RUN_ID, artifact_leases=leases)
+    result = resolve_training_config_artifacts(
+        client=client, run_id=empty_run, artifact_leases=leases
+    )
 
     assert result.config_dir is None
     assert leases.dir_calls == []
 
 
-def test_resolve_training_config_artifacts_uses_config_dir_when_present(tmp_path: Path) -> None:
-    config_dir = tmp_path / CONFIG_ARTIFACT_DIR
-    config_dir.mkdir()
-    (config_dir / CONFIG_FILE).write_text("run = {}", encoding="utf-8")
-    client = FakeArtifactClient(
-        {CONFIG_ARTIFACT_DIR: (FakeArtifact(f"{CONFIG_ARTIFACT_DIR}/{CONFIG_FILE}"),)}
+def test_resolve_training_config_artifacts_uses_config_dir_when_present(
+    client: FakeMlflowClient, empty_run: str
+) -> None:
+    client.add_run_artifact(empty_run, CONFIG_ARTIFACT_PATH, "run = {}")
+    leases = _leases(client, empty_run)
+
+    result = resolve_training_config_artifacts(
+        client=client, run_id=empty_run, artifact_leases=leases
     )
 
-    leases = FakeLeaseManager({CONFIG_ARTIFACT_DIR: config_dir})
-
-    result = resolve_training_config_artifacts(client=client, run_id=RUN_ID, artifact_leases=leases)
-
-    assert result.config_dir == config_dir
-    assert leases.dir_calls == [(RUN_ID, CONFIG_ARTIFACT_DIR)]
+    assert result.config_dir == client.artifact_path(empty_run, CONFIG_ARTIFACT_DIR)
+    assert leases.dir_calls == [(empty_run, CONFIG_ARTIFACT_DIR)]
 
 
-def test_resolve_training_evaluation_artifacts_resolves_all_required_paths(tmp_path: Path) -> None:
-    checkpoint_dir = tmp_path / CHECKPOINT_ARTIFACT_DIR
-    checkpoint_dir.mkdir()
-    checkpoint_file = checkpoint_dir / CHECKPOINT_FILE
-    checkpoint_file.write_bytes(WEIGHTS_PAYLOAD)
-    split_file = tmp_path / SPLIT_FILE
-    _write_split(split_file)
-    config_dir = tmp_path / CONFIG_ARTIFACT_DIR
-    config_dir.mkdir()
-    client = FakeArtifactClient(
-        {
-            CHECKPOINT_ARTIFACT_DIR: _checkpoint_listing(),
-            SPLIT_ARTIFACT_DIR: _split_listing(),
-            CONFIG_ARTIFACT_DIR: (FakeArtifact(f"{CONFIG_ARTIFACT_DIR}/{CONFIG_FILE}"),),
-        }
-    )
-
-    leases = FakeLeaseManager(
-        {
-            CHECKPOINT_ARTIFACT_DIR: checkpoint_dir,
-            f"{SPLIT_ARTIFACT_DIR}/{SPLIT_FILE}": split_file,
-            CONFIG_ARTIFACT_DIR: config_dir,
-        }
-    )
+def test_resolve_training_evaluation_artifacts_resolves_all_required_paths(
+    client: FakeMlflowClient, checkpoint_run: str
+) -> None:
+    client.add_run_artifact(checkpoint_run, SPLIT_ARTIFACT_PATH, SPLIT_PAYLOAD)
+    client.add_run_artifact(checkpoint_run, CONFIG_ARTIFACT_PATH, "run = {}")
 
     result = resolve_training_evaluation_artifacts(
         client=client,
-        run_id=RUN_ID,
-        artifact_leases=leases,
+        run_id=checkpoint_run,
+        artifact_leases=_leases(client, checkpoint_run),
         assignment_id=ASSIGNMENT_ID,
     )
 
-    assert result.checkpoint_path == checkpoint_file
-    assert result.split_file == split_file
-    assert result.split_artifact_path == f"{SPLIT_ARTIFACT_DIR}/{SPLIT_FILE}"
-    assert result.config_artifacts.config_dir == config_dir
+    assert result.checkpoint_path == client.artifact_path(
+        checkpoint_run, f"{CHECKPOINT_ARTIFACT_DIR}/{CHECKPOINT_FILE}"
+    )
+    assert result.split_file == client.artifact_path(checkpoint_run, SPLIT_ARTIFACT_PATH)
+    assert result.split_artifact_path == SPLIT_ARTIFACT_PATH
+    assert result.config_artifacts.config_dir == client.artifact_path(
+        checkpoint_run, CONFIG_ARTIFACT_DIR
+    )

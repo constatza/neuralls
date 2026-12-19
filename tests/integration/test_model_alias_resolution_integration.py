@@ -14,7 +14,6 @@ from mlflow.tracking import MlflowClient
 from neuralls.composition.assignments.model_resolution import resolve_model_ref
 from neuralls.platform.config.models.checkpoint_refs import (
     ByAlias,
-    LatestVersion,
     RegisteredModelRefConfig,
 )
 from neuralls.platform.config.models.preconditioner import (
@@ -109,56 +108,6 @@ def test_registered_alias_resolution_with_local_sqlite_tracking(
             spec=spec,
             tracking_uri=tracking_uri,
             artifact_leases=artifact_leases,
-        )
-    assert resolution.run_id == run_id
-    assert resolution.checkpoint_path.exists()
-    assert resolution.checkpoint_path.suffix == ".ckpt"
-    _assert_path_within(resolution.checkpoint_path, artifacts_dir)
-
-
-def test_experiment_id_registration_resolves_via_latest(
-    tmp_path: Path, mlflow_tracking_uri: str
-) -> None:
-    """register_logged_model under experiment_id resolves via latest=True without alias."""
-    tracking_uri = mlflow_tracking_uri
-    artifacts_dir = (tmp_path / "mlartifacts").resolve()
-    artifacts_dir.mkdir(parents=True, exist_ok=True)
-
-    experiment_name = f"experiment-id-registration-{tmp_path.name}"
-    client = MlflowClient(tracking_uri=tracking_uri)
-    experiment_id = client.create_experiment(
-        experiment_name,
-        artifact_location=_artifact_location(artifacts_dir),
-    )
-
-    checkpoint_file = tmp_path / "model.ckpt"
-    checkpoint_file.write_text("dummy-checkpoint", encoding="utf-8")
-
-    run_id = client.create_run(experiment_id, run_name="experiment-id-run").info.run_id
-    _log_checkpoint_run(client, run_id, checkpoint_file)
-
-    registered_name = "spectral-energy-integration"
-    record = register_logged_model(
-        run_id=run_id,
-        registered_model_name=registered_name,
-        tracking_uri=tracking_uri,
-        aliases=("candidate",),
-        tags={"model_class": "NormScaledLinearFFNN"},
-    )
-    assert record.name == registered_name
-    assert record.version == 1
-
-    spec = NeuralPreconditionerConfig(
-        type=PreconditionerType.NEURAL,
-        model_ref=RegisteredModelRefConfig(selector=LatestVersion()),
-    )
-
-    with MlflowArtifactLeaseManager(client=client) as artifact_leases:
-        resolution = resolve_model_ref(
-            spec=spec,
-            tracking_uri=tracking_uri,
-            artifact_leases=artifact_leases,
-            model_name=registered_name,
         )
     assert resolution.run_id == run_id
     assert resolution.checkpoint_path.exists()

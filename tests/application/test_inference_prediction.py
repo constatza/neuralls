@@ -8,30 +8,12 @@ import numpy as np
 import pytest
 import torch
 from numpy.testing import assert_array_equal
+from tests.fakes.inference_predictor import FakeInferencePredictor
 
 from neuralls.application.inference.models import DataSource, InferenceData
 from neuralls.application.inference.prediction import process_predictions, run_prediction
-from neuralls.domain.inference_ports import InferencePredictorPort
 
 _CPU = torch.device("cpu")
-
-
-class FakeInferencePredictor(InferencePredictorPort):
-    """Predictor port stub that returns pre-seeded numpy batches."""
-
-    def __init__(self, outputs: list[np.ndarray]) -> None:
-        self._outputs = list(outputs)
-        self.cleaned_up = False
-        self.seen_batches: list[dict[str, np.ndarray]] = []
-
-    def predict_batch(self, feature_batch: dict[str, np.ndarray]) -> np.ndarray:
-        self.seen_batches.append({name: values.copy() for name, values in feature_batch.items()})
-        if not self._outputs:
-            raise ValueError("No seeded prediction outputs remaining.")
-        return self._outputs.pop(0)
-
-    def cleanup(self) -> None:
-        self.cleaned_up = True
 
 
 @dataclass(frozen=True)
@@ -91,8 +73,8 @@ def empty_inference_data() -> InferenceData:
 def test_run_prediction_preserves_batch_order(
     multi_feature_inference_fixtures: InferenceFixtures,
 ) -> None:
-    predictor = FakeInferencePredictor(
-        outputs=[
+    predictor = FakeInferencePredictor.seeded(
+        [
             np.array([[10.0], [11.0]], dtype=np.float64),
             np.array([[12.0], [13.0]], dtype=np.float64),
             np.array([[14.0]], dtype=np.float64),
@@ -144,7 +126,7 @@ def test_process_predictions_rejects_inconsistent_batch_shapes(
 def test_run_prediction_rejects_empty_prediction_stream(
     empty_inference_data: InferenceData,
 ) -> None:
-    predictor = FakeInferencePredictor(outputs=[])
+    predictor = FakeInferencePredictor.seeded([])
 
     with pytest.raises(ValueError):
         run_prediction(predictor, empty_inference_data, batch_size=2, device=_CPU)

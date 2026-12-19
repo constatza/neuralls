@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 import torch
 from mlflow.tracking import MlflowClient
-from torchalg.preconditioners.ports import ExtraInputPredictorPort, PredictorAdapter
 
 from neuralls.composition.comparison._preconditioner_setup import (
     PreconditionerService,
@@ -45,45 +44,11 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import DatasetId
 from tests.composition.workload_support import matrix_bundle
+from tests.fakes.predictor import FakePredictor, RecordingAdapter
 from tests.loaders_support import CPU, cpu_loaders
 from tests.presentation_support import PreparedMethodFactory
 
 CHECKPOINT_DIR = Path("virtual/checkpoints")
-
-
-class FakePredictor(ExtraInputPredictorPort):
-    """Records how often it is released."""
-
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        self.cleanups = 0
-
-    @property
-    def required_inputs(self) -> tuple[str, ...]:
-        return ()
-
-    def apply(self, residual: torch.Tensor, **extra_inputs: torch.Tensor) -> torch.Tensor:
-        return residual
-
-    def cleanup(self) -> None:
-        self.cleanups += 1
-
-
-class RecordingAdapter(PredictorAdapter):
-    """Adapter double that remembers every checkpoint it was asked to load."""
-
-    def __init__(self) -> None:
-        self.created: list[FakePredictor] = []
-
-    def create_predictor(
-        self,
-        checkpoint_path: Path,
-        config_path: Path | None = None,
-        data_config_path: Path | None = None,
-    ) -> FakePredictor:
-        predictor = FakePredictor(checkpoint_path)
-        self.created.append(predictor)
-        return predictor
 
 
 @pytest.fixture

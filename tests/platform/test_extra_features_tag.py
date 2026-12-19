@@ -9,11 +9,12 @@ comparison time.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 from mlflow.tracking import MlflowClient
+from tests.fakes.mlflow_client import FakeMlflowClient
 
 from neuralls.platform.tracking.extra_features import (
     EXTRA_FEATURE_NAMES_TAG,
@@ -36,7 +37,7 @@ _RUN_ID: str = "run-abc-123"
     ids=["non-alphabetical", "alphabetical", "single", "empty"],
 )
 def test_names_round_trip_through_the_tag_in_declaration_order(
-    names: tuple[str, ...], tag: str
+    names: tuple[str, ...], tag: str, tmp_path: Path
 ) -> None:
     """The tag joins names in declaration order and fetching splits them back.
 
@@ -51,8 +52,6 @@ def test_names_round_trip_through_the_tag_in_declaration_order(
         log_extra_feature_names_tag(_TRACKING_URI, _RUN_ID, names)
     log_client.set_tag.assert_called_once_with(_RUN_ID, EXTRA_FEATURE_NAMES_TAG, tag)
 
-    fetch_client = MagicMock(spec=MlflowClient)
-    fetch_client.get_run.return_value = SimpleNamespace(
-        data=SimpleNamespace(tags={EXTRA_FEATURE_NAMES_TAG: tag})
-    )
-    assert fetch_extra_feature_names(_RUN_ID, client=fetch_client) == names
+    fetch_client = FakeMlflowClient(artifact_root=tmp_path)
+    run_id = fetch_client.add_run("training", checkpoints={}, tags={EXTRA_FEATURE_NAMES_TAG: tag})
+    assert fetch_extra_feature_names(run_id, client=fetch_client) == names

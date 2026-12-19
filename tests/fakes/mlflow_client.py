@@ -1,18 +1,23 @@
-"""In-memory stand-in for the ``MlflowClient`` calls model resolution makes.
+"""In-memory stand-in for the ``MlflowClient`` calls model resolution and artifact access make.
 
-Runs, registered model versions and aliases live in dicts. A run's checkpoint
+Runs, registered model versions and aliases live in dicts. A run's artifact
 files are written under ``artifact_root`` because the artifact bytes are what a
-resolution test asserts on (the ``file://`` artifact URI lets the real
-``MlflowArtifactLeaseManager`` lease them with no download).
+resolution test asserts on: with the default ``file://`` artifact URI the real
+``MlflowArtifactLeaseManager`` leases them in place with no download, and a run
+reported at a remote URI is downloaded by copying from that same directory.
+``list_artifacts`` lists that directory, as MLflow's file store does.
 """
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from enum import Enum, auto
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 
+from mlflow.entities import FileInfo
 from mlflow.exceptions import MlflowException
 from mlflow.protos.databricks_pb2 import RESOURCE_DOES_NOT_EXIST
 
@@ -21,6 +26,26 @@ from neuralls.platform.tracking.model_registry import CHECKPOINT_ARTIFACT_PATH_T
 FAKE_EXPERIMENT_NAME = "fake-experiment"
 FAKE_EXPERIMENT_ID = "1"
 _RUN_ID_FORMAT = "run-{:04d}"
+_HTTP_ARTIFACT_URI_FORMAT = "http://mlflow.test/artifacts/{run_id}"
+_PROXIED_ARTIFACT_URI_FORMAT = "mlflow-artifacts:/" + FAKE_EXPERIMENT_ID + "/{run_id}/artifacts"
+
+
+class ArtifactLocation(Enum):
+    """How a run reports where its artifacts live."""
+
+    FILE_URI = auto()
+    """A local ``file://`` URI, leased in place."""
+    PLAIN_PATH = auto()
+    """A local filesystem path with no scheme, leased in place."""
+    HTTP = auto()
+    """A remote HTTP artifact server, reached only by a download."""
+    PROXIED = auto()
+    """The tracking server's ``mlflow-artifacts:`` proxy, reached only by a download."""
+    MISSING = auto()
+    """No artifact URI at all, as a run created without an artifact store reports it."""
+
+
+_REMOTE_LOCATIONS = frozenset({ArtifactLocation.HTTP, ArtifactLocation.PROXIED})
 
 
 def _write_artifact(target: Path, text: str) -> None:
@@ -35,6 +60,22 @@ class _FakeRun:
     start_time_ms: int
     end_time_ms: int | None
     artifact_dir: Path
+    artifact_location: ArtifactLocation
+    tags: Mapping[str, str]
+
+    @property
+    def artifact_uri(self) -> str | None:
+        match self.artifact_location:
+            case ArtifactLocation.FILE_URI:
+                return self.artifact_dir.as_uri()
+            case ArtifactLocation.PLAIN_PATH:
+                return str(self.artifact_dir)
+            case ArtifactLocation.HTTP:
+                return _HTTP_ARTIFACT_URI_FORMAT.format(run_id=self.run_id)
+            case ArtifactLocation.PROXIED:
+                return _PROXIED_ARTIFACT_URI_FORMAT.format(run_id=self.run_id)
+            case ArtifactLocation.MISSING:
+                return None
 
     @property
     def info(self) -> SimpleNamespace:
@@ -43,12 +84,12 @@ class _FakeRun:
             run_name=self.run_name,
             start_time=self.start_time_ms,
             end_time=self.end_time_ms,
-            artifact_uri=self.artifact_dir.as_uri(),
+            artifact_uri=self.artifact_uri,
         )
 
     @property
     def data(self) -> SimpleNamespace:
-        return SimpleNamespace(tags={})
+        return SimpleNamespace(tags=dict(self.tags))
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,10 +102,15 @@ class _FakeModelVersion:
 
 @dataclass(slots=True)
 class FakeMlflowClient:
-    """Seed with ``add_run`` / ``register_model_version``; pass as the client factory."""
+    """Seed with ``add_run`` / ``register_model_version``; pass as the client factory.
+
+    ``list_calls`` and ``download_calls`` record every listing and download, in order.
+    """
 
     artifact_root: Path
     tracking_uri: str = "fake://mlflow"
+    list_calls: list[tuple[str, str]] = field(default_factory=list)
+    download_calls: list[tuple[str, str, str]] = field(default_factory=list)
     _runs: list[_FakeRun] = field(default_factory=list)
     _versions: dict[str, list[_FakeModelVersion]] = field(default_factory=dict)
     _aliases: dict[tuple[str, str], int] = field(default_factory=dict)
@@ -82,12 +128,15 @@ class FakeMlflowClient:
         start_time_ms: int | None = None,
         end_time_ms: int | None = None,
         checkpoints: Mapping[str, str] | None = None,
+        artifact_location: ArtifactLocation = ArtifactLocation.FILE_URI,
+        tags: Mapping[str, str] | None = None,
     ) -> str:
         """Add a run whose ``model/`` and ``checkpoints/`` hold checkpoints.
 
         ``checkpoints`` maps relative file name to content and defaults to a
-        single ``<marker>.ckpt`` containing ``marker``. A run without ``end_time_ms`` is
-        still running, as MLflow reports it.
+        single ``<marker>.ckpt`` containing ``marker``; pass ``{}`` for a run
+        with no artifacts. A run without ``end_time_ms`` is still running, as
+        MLflow reports it.
         """
         run_id = _RUN_ID_FORMAT.format(len(self._runs))
         artifact_dir = self.artifact_root / run_id
@@ -102,13 +151,19 @@ class FakeMlflowClient:
                 start_time_ms=len(self._runs) if start_time_ms is None else start_time_ms,
                 end_time_ms=end_time_ms,
                 artifact_dir=artifact_dir,
+                artifact_location=artifact_location,
+                tags=dict(tags or {}),
             )
         )
         return run_id
 
     def add_run_artifact(self, run_id: str, path: str, text: str) -> None:
         """Add one more artifact file to an existing run."""
-        _write_artifact(self._run(run_id).artifact_dir / path, text)
+        _write_artifact(self.artifact_path(run_id, path), text)
+
+    def artifact_path(self, run_id: str, path: str) -> Path:
+        """Where the run's artifact ``path`` is stored on disk."""
+        return self._run(run_id).artifact_dir / path
 
     def register_model_version(
         self,
@@ -169,9 +224,38 @@ class FakeMlflowClient:
             return []
         return sorted(self._runs, key=lambda run: -run.start_time_ms)[:max_results]
 
+    def list_artifacts(self, run_id: str, path: str = "") -> list[FileInfo]:
+        """The run's artifacts directly under ``path``, as MLflow lists them; none for a missing path."""
+        self.list_calls.append((run_id, path))
+        directory = self.artifact_path(run_id, path)
+        if not directory.is_dir():
+            return []
+        return [
+            FileInfo(
+                path=str(PurePosixPath(path, child.name)),
+                is_dir=child.is_dir(),
+                file_size=None if child.is_dir() else child.stat().st_size,
+            )
+            for child in sorted(directory.iterdir())
+        ]
+
     def download_artifacts(self, run_id: str, path: str, dst_path: str) -> str:
-        """Unreachable for ``file://`` artifacts: the lease manager reads them in place."""
-        raise AssertionError(f"unexpected download of {path!r} from {run_id}")
+        """Copy a remote run's artifact under ``dst_path``.
+
+        A local run's artifacts are leased in place, so downloading one is a bug in the caller.
+        """
+        self.download_calls.append((run_id, path, dst_path))
+        run = self._run(run_id)
+        if run.artifact_location not in _REMOTE_LOCATIONS:
+            raise AssertionError(f"unexpected download of {path!r} from {run_id}")
+        source = run.artifact_dir / path
+        destination = Path(dst_path) / path
+        if source.is_dir():
+            shutil.copytree(source, destination)
+        else:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+        return str(destination)
 
     def get_run(self, run_id: str) -> _FakeRun:
         if not any(run.run_id == run_id for run in self._runs):

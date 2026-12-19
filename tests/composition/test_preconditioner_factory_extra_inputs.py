@@ -11,45 +11,11 @@ from pathlib import Path
 import pytest
 import torch
 from torchalg.preconditioners.implementations.neural import NeuralPreconditioner
-from torchalg.preconditioners.ports import ExtraInputPredictorPort, PredictorAdapter
 
 from neuralls.composition.preconditioners.factory import create_preconditioner
 from neuralls.platform.config.models.preconditioner import NeuralPreconditionerConfig
+from tests.fakes.predictor import RecordingAdapter
 from tests.loaders_support import cpu_loaders
-
-# ==============================================================================
-# Mock Predictor and Adapter
-# ==============================================================================
-
-
-class MockPredictor(ExtraInputPredictorPort):
-    """Lightweight mock predictor for testing."""
-
-    @property
-    def required_inputs(self) -> tuple[str, ...]:
-        """Return empty tuple — this mock needs no extra inputs."""
-        return ()
-
-    def apply(self, residual: torch.Tensor, **extra_inputs: torch.Tensor) -> torch.Tensor:
-        """Mock apply: returns input unchanged."""
-        return residual.clone()
-
-    def cleanup(self) -> None:
-        """No-op cleanup."""
-
-
-class MockAdapter(PredictorAdapter):
-    """Lightweight mock adapter for testing."""
-
-    def create_predictor(
-        self,
-        checkpoint_path: Path,
-        config_path: Path | None = None,
-        data_config_path: Path | None = None,
-    ) -> ExtraInputPredictorPort:
-        """Create a mock predictor; the checkpoint path is never read."""
-        return MockPredictor()
-
 
 # ==============================================================================
 # Fixtures
@@ -69,9 +35,9 @@ def mock_checkpoint() -> Path:
 
 
 @pytest.fixture
-def mock_adapter() -> MockAdapter:
-    """Create mock adapter."""
-    return MockAdapter()
+def mock_adapter() -> RecordingAdapter:
+    """Create the recording adapter."""
+    return RecordingAdapter()
 
 
 # ==============================================================================
@@ -97,7 +63,7 @@ def test_factory_passes_extra_input_names_in_declaration_order(
     expected: tuple[str, ...],
     well_conditioned_matrix: torch.Tensor,
     mock_checkpoint: Path,
-    mock_adapter: MockAdapter,
+    mock_adapter: RecordingAdapter,
 ) -> None:
     """Factory forwards extra_input_names as declared, an empty tuple by default."""
     config = NeuralPreconditionerConfig(checkpoint_path=mock_checkpoint, **declared)

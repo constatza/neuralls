@@ -41,7 +41,6 @@ from neuralls.domain.solver.models import (
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.config import SolverParams
 from neuralls.domain.solver.models.figure_scope import DatasetScope, RecipeScope
-from neuralls.domain.solver.models.group_outcomes import GroupAggregated
 from neuralls.domain.solver.models.group_presentation import GroupPresentation
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
@@ -56,6 +55,7 @@ from neuralls.shared.scientific_description.models import (
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import ComputeDevice, DatasetId, MatrixId, PreconditionerName, SystemId
 from neuralls.shared.workflow_failures import ComparisonMatrixFailureContext, ComparisonMatrixPhase
+from tests.fakes.report_sink import RecordingReportSink
 from tests.loaders_support import CPU
 from tests.measurement_support import NO_REFERENCE
 from tests.observation_support import observations_of_workloads
@@ -280,7 +280,7 @@ def test_failed_setup_is_reported_from_the_prepared_state(
     workload = execute(method, matrix_bundles, prepared, solver_params, neuralls_settings)
 
     assert workload.presentation == ExecutedMethod(prepared, ())
-    sink = _RecordingSink()
+    sink = RecordingReportSink()
     report_all_levels(
         (workload,),
         sink,
@@ -306,21 +306,12 @@ def test_a_method_with_unrelated_prepared_identity_is_rejected(
         execute(method, matrix_bundles, prepared_method("other"), solver_params, neuralls_settings)
 
 
-@dataclass(slots=True)
-class _RecordingSink:
-    presentations: list[GroupPresentation] = field(default_factory=list)
-
-    def report(self, outcome: GroupAggregated, *, presentation: GroupPresentation) -> None:
-        del outcome
-        self.presentations.append(presentation)
-
-
 def test_group_reports_a_realized_fact_shared_by_every_matrix(
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
 ) -> None:
     prepared = prepared_method("jacobi")
-    sink = _RecordingSink()
+    sink = RecordingReportSink()
 
     workload = completed_workload(prepared, {1: 2, 2: 2})
     report_all_levels(
@@ -343,7 +334,7 @@ def test_group_does_not_claim_a_realized_fact_that_varies_by_matrix(
 ) -> None:
     prepared = prepared_method("jacobi")
     workload = completed_workload(prepared, {1: 2, 2: 3})
-    sink = _RecordingSink()
+    sink = RecordingReportSink()
 
     report_all_levels(
         (workload,),
@@ -393,7 +384,7 @@ def test_each_group_states_only_facts_invariant_over_its_own_systems(
         {1: 2, 2: 3},
         recipe_by_matrix={1: ALPHA, 2: BETA},
     )
-    sink = _RecordingSink()
+    sink = RecordingReportSink()
 
     report_all_levels(
         (workload,),
@@ -419,7 +410,7 @@ def test_a_group_with_an_unrealized_system_states_no_realized_fact(
     workload = completed_workload(
         prepared_method("jacobi"), {1: 2, 2: 2}, realized_matrices=frozenset({2})
     )
-    sink = _RecordingSink()
+    sink = RecordingReportSink()
 
     report_all_levels(
         (workload,),
@@ -438,7 +429,7 @@ def test_group_lists_only_methods_with_systems_in_that_group(
 ) -> None:
     alpha = completed_workload(prepared_method("jacobi_a"), {1: 2}, recipe_by_matrix={1: ALPHA})
     beta = completed_workload(prepared_method("jacobi_b"), {2: 2}, recipe_by_matrix={2: BETA})
-    sink = _RecordingSink()
+    sink = RecordingReportSink()
 
     report_all_levels(
         (alpha, beta),

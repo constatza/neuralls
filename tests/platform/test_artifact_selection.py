@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
+from tests.fakes.mlflow_client import FakeMlflowClient
 
 from neuralls.platform.tracking.artifact_selection import (
     SPLIT_ARTIFACT_DIR,
@@ -12,51 +13,31 @@ from neuralls.platform.tracking.artifact_selection import (
     list_artifact_files,
 )
 
-RUN_ID = "run-1"
 SPLIT_FILE_A = f"{SPLIT_ARTIFACT_DIR}/a.json"
-EMPTY_ARTIFACTS: tuple[()] = ()
+NESTED_SPLIT_FILE = f"{SPLIT_ARTIFACT_DIR}/nested/b.json"
+NO_ARTIFACTS: dict[str, str] = {}
 
 
-@dataclass(frozen=True)
-class FakeArtifact:
-    """Minimal MLflow FileInfo-shaped object."""
-
-    path: str
-    is_dir: bool = False
+@pytest.fixture
+def client(tmp_path: Path) -> FakeMlflowClient:
+    return FakeMlflowClient(artifact_root=tmp_path / "artifacts")
 
 
-class FakeMlflowClient:
-    """Minimal MLflow client double for artifact selection tests."""
+def test_list_artifact_files_filters_directories(client: FakeMlflowClient) -> None:
+    run_id = client.add_run("run", checkpoints=NO_ARTIFACTS)
+    client.add_run_artifact(run_id, SPLIT_FILE_A, "{}")
+    client.add_run_artifact(run_id, NESTED_SPLIT_FILE, "{}")
 
-    def __init__(self, listings: dict[str, tuple[FakeArtifact, ...]]) -> None:
-        self._listings = listings
-        self.list_calls: list[tuple[str, str]] = []
-
-    def list_artifacts(self, run_id: str, path: str) -> list[FakeArtifact]:
-        self.list_calls.append((run_id, path))
-        return list(self._listings.get(path, EMPTY_ARTIFACTS))
-
-
-def test_list_artifact_files_filters_directories() -> None:
-    client = FakeMlflowClient(
-        {
-            SPLIT_ARTIFACT_DIR: (
-                FakeArtifact(SPLIT_FILE_A),
-                FakeArtifact(f"{SPLIT_ARTIFACT_DIR}/nested", is_dir=True),
-            )
-        }
-    )
-
-    result = list_artifact_files(client, run_id=RUN_ID, artifact_dir=SPLIT_ARTIFACT_DIR)
+    result = list_artifact_files(client, run_id=run_id, artifact_dir=SPLIT_ARTIFACT_DIR)
 
     assert result == (SPLIT_FILE_A,)
-    assert client.list_calls == [(RUN_ID, SPLIT_ARTIFACT_DIR)]
+    assert client.list_calls == [(run_id, SPLIT_ARTIFACT_DIR)]
 
 
-def test_has_artifact_dir_rejects_unsafe_dir_before_listing() -> None:
-    client = FakeMlflowClient({})
+def test_has_artifact_dir_rejects_unsafe_dir_before_listing(client: FakeMlflowClient) -> None:
+    run_id = client.add_run("run", checkpoints=NO_ARTIFACTS)
 
     with pytest.raises(ValueError):
-        has_artifact_dir(client, run_id=RUN_ID, artifact_dir="../config")
+        has_artifact_dir(client, run_id=run_id, artifact_dir="../config")
 
     assert client.list_calls == []

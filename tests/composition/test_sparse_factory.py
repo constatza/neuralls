@@ -18,7 +18,7 @@ from torchalg.preconditioners.implementations import (
     Identity,
     NeuralPreconditioner,
 )
-from torchalg.preconditioners.ports import ExtraInputPredictorPort, PredictorAdapter
+from torchalg.preconditioners.ports import PredictorAdapter
 
 from neuralls.composition.preconditioners.builders import _lookup_builder
 from neuralls.composition.preconditioners.factory import create_preconditioner
@@ -34,41 +34,11 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.dlkit.predictor_adapter import _prepare_model_input
 from neuralls.shared.types import MatrixFormat
+from tests.fakes.predictor import RecordingAdapter
 from tests.loaders_support import cpu_loaders
 
 GRID_SIDE = 8
 """Side of the 2D Laplacian fixture; the system has GRID_SIDE**2 = 64 unknowns."""
-
-
-class _StubPredictor(ExtraInputPredictorPort):
-    """Predictor that returns its input unchanged; never touches a checkpoint."""
-
-    def apply(self, residual: torch.Tensor, **extra_inputs: torch.Tensor) -> torch.Tensor:
-        """Return the residual unchanged."""
-        del extra_inputs
-        return residual
-
-    @property
-    def required_inputs(self) -> tuple[str, ...]:
-        """The stub needs no extra inputs beyond the residual."""
-        return ()
-
-    def cleanup(self) -> None:
-        """Nothing to release."""
-
-
-class _StubAdapter(PredictorAdapter):
-    """Adapter that hands out `_StubPredictor` for any checkpoint."""
-
-    def create_predictor(
-        self,
-        checkpoint_path: Path,
-        config_path: Path | None = None,
-        data_config_path: Path | None = None,
-    ) -> ExtraInputPredictorPort:
-        """Return a stub predictor regardless of the checkpoint arguments."""
-        del checkpoint_path, config_path, data_config_path
-        return _StubPredictor()
 
 
 @pytest.fixture
@@ -89,7 +59,7 @@ def laplacian_dense(laplacian_csr: csr_array) -> torch.Tensor:
 @pytest.fixture
 def stub_adapter() -> PredictorAdapter:
     """Adapter that never loads a real checkpoint."""
-    return _StubAdapter()
+    return RecordingAdapter()
 
 
 @pytest.fixture
