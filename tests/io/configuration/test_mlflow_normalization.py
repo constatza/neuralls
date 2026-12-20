@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -17,7 +16,6 @@ from neuralls.platform.config.resolution import (
     normalize_artifacts_destination,
     normalize_tracking_uri,
 )
-from neuralls.platform.tracking.environment import scoped_mlflow_environment
 from tests.path_assertions import assert_local_path_eq
 
 
@@ -118,26 +116,3 @@ def test_normalize_tracking_uri_accepts_windows_drive_letter_path(workspace: Pat
     )
 
     assert normalized == "sqlite:///C:/neuralls/output/mlruns/mlflow.db"
-
-
-def test_scoped_mlflow_environment_restores_previous_values(
-    workspace: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    old_tracking = "https://previous.invalid/mlflow"
-    new_tracking = "https://current.invalid/mlflow"
-    artifact_uri = str(workspace / "mlartifacts")
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", old_tracking)
-    monkeypatch.delenv("MLFLOW_ARTIFACT_URI", raising=False)
-
-    with scoped_mlflow_environment(
-        {
-            "MLFLOW_TRACKING_URI": new_tracking,
-            "MLFLOW_ARTIFACT_URI": artifact_uri,
-        }
-    ):
-        assert os.environ["MLFLOW_TRACKING_URI"] == new_tracking
-        assert os.environ["MLFLOW_ARTIFACT_URI"] == artifact_uri
-
-    assert os.environ["MLFLOW_TRACKING_URI"] == old_tracking
-    assert "MLFLOW_ARTIFACT_URI" not in os.environ

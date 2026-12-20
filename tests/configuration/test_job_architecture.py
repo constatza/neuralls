@@ -11,6 +11,7 @@ from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.registry import resolve_assignment_binding
 from neuralls.shared.scientific_description.models import ValidatedLabel
 
+WORKSPACE = Path("workspace")
 TRAINING_TITLE = "Constant Width FFNN Optuna Search (ReLU, no bias)"
 
 
@@ -30,15 +31,15 @@ def test_an_invalid_architecture_fails_at_load_naming_the_job(bad: str) -> None:
         _case({"architecture": bad})
 
 
-def test_the_binding_carries_the_parsed_architecture_never_the_title(tmp_path: Path) -> None:
+def test_the_binding_carries_the_parsed_architecture_never_the_title() -> None:
     cfg = _case({"display_name": TRAINING_TITLE, "architecture": "Wide FFNN"})
 
-    binding = resolve_assignment_binding(cfg, tmp_path, cfg.assignments[0])
+    binding = resolve_assignment_binding(cfg, WORKSPACE, cfg.assignments[0])
 
     assert binding.architecture == ValidatedLabel("Wide FFNN")
 
 
-def test_the_binding_has_no_architecture_when_the_job_declares_none(tmp_path: Path) -> None:
+def test_the_binding_has_no_architecture_when_the_job_declares_none() -> None:
     cfg = _case({"display_name": "Wide FFNN"})
 
-    assert resolve_assignment_binding(cfg, tmp_path, cfg.assignments[0]).architecture is None
+    assert resolve_assignment_binding(cfg, WORKSPACE, cfg.assignments[0]).architecture is None

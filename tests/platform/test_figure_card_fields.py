@@ -31,7 +31,6 @@ from neuralls.domain.benchmarking.profiles import performance_series
 from neuralls.domain.benchmarking.uncertainty import (
     MIN_INTERVAL_MATRICES,
     BootstrapKind,
-    TooFewMatrices,
 )
 from neuralls.domain.presentation.methods import StandaloneMethodPresentation
 from neuralls.domain.solver.models.group_outcomes import RecipeProfileReport
@@ -46,10 +45,6 @@ from neuralls.platform.reporting.figure_card import (
     _setup_seed,
     card_payload,
     decode_figure_card,
-)
-from neuralls.platform.reporting.figure_evidence import (
-    intervals_of_means,
-    intervals_of_speed_ratios,
 )
 from neuralls.platform.reporting.figure_metadata import GroupFigureMetadata, Statistic
 from neuralls.platform.reporting.figure_planning import figure_plans
@@ -419,38 +414,6 @@ def test_a_card_resting_on_a_single_timing_repeat_carries_a_warning(
     single_repeat_payloads: dict[str, Payload], stem: str
 ) -> None:
     assert isinstance(single_repeat_payloads[stem].get("timing_warning"), str)
-
-
-@pytest.fixture
-def one_matrix_observations(profile_report: RecipeProfileReport) -> pl.DataFrame:
-    """The systems of the first matrix of ``profile_report`` only."""
-    first = profile_report.observations["matrix_id"].min()
-    return profile_report.observations.filter(pl.col("matrix_id") == first)
-
-
-def test_a_speed_ratio_over_one_matrix_has_too_few_matrices_for_an_interval(
-    one_matrix_observations: pl.DataFrame,
-) -> None:
-    intervals = intervals_of_speed_ratios(
-        one_matrix_observations, PreconditionerName("jacobi"), REFERENCE_METRIC
-    )
-
-    assert {entry.method: entry.interval for entry in intervals.methods} == {
-        PreconditionerName("amg"): TooFewMatrices(1),
-        PreconditionerName("broken"): TooFewMatrices(0),
-    }
-
-
-def test_means_over_one_matrix_have_too_few_matrices_for_an_interval(
-    one_matrix_observations: pl.DataFrame,
-) -> None:
-    intervals = intervals_of_means(one_matrix_observations, MetricId.ITERATIONS, Population.OWN)
-
-    assert {entry.method: entry.interval for entry in intervals.methods} == {
-        PreconditionerName("amg"): TooFewMatrices(1),
-        PreconditionerName("broken"): TooFewMatrices(0),
-        PreconditionerName("jacobi"): TooFewMatrices(1),
-    }
 
 
 def _per_method(*entries: object) -> dict[str, object]:

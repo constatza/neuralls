@@ -13,7 +13,8 @@ import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
 from tests.figure_support import GROUP_VARIANTS, no_offline_cost
-from tests.recipe_support import GAUSSIAN
+from tests.provenance_support import UNSCALED_CONTEXT
+from tests.recipe_support import ALPHA, BETA, GAUSSIAN
 
 from neuralls.domain.benchmarking.cost_curves import break_even_curves
 from neuralls.domain.benchmarking.paired import (
@@ -22,13 +23,17 @@ from neuralls.domain.benchmarking.paired import (
 )
 from neuralls.domain.benchmarking.profiles import ecdf_series, performance_series
 from neuralls.domain.benchmarking.selection import NoReferenceConfigured
+from neuralls.domain.presentation.provenance import DatasetPresentation
+from neuralls.domain.solver.models.figure_scope import AllDatasetsScope, RecipeScope
 from neuralls.domain.solver.models.group_outcomes import (
     RecipeProfileReport,
     WorkloadMixtureReport,
 )
 from neuralls.domain.solver.models.group_presentation import GroupPresentation
+from neuralls.domain.solver.models.labels import AllMatrixSetsLabel
 from neuralls.domain.solver.reporting.cohorts import (
     COHORT_COLUMN,
+    MixtureCohort,
     by_cohort,
 )
 from neuralls.domain.solver.reporting.matrix_breakdown import matrix_breakdown
@@ -45,9 +50,11 @@ from neuralls.platform.reporting.cohort_variants import CohortSplit, cohort_spli
 from neuralls.platform.reporting.figure_metadata import (
     GROUP_FIGURE_KINDS,
     TABLE_SCHEMAS,
+    FailureTreatment,
     FigureKind,
     TableKind,
 )
+from neuralls.platform.reporting.figure_planning import figure_plans
 from neuralls.platform.reporting.figure_recipes import (
     FigureVariant,
     group_recipe,
@@ -59,7 +66,7 @@ from neuralls.platform.reporting.figure_table import (
     build_group_table,
 )
 from neuralls.shared.rhs_recipe import recipe_key
-from neuralls.shared.types import PreconditionerName
+from neuralls.shared.types import DatasetId, GroupId, PreconditionerName
 
 JACOBI = PreconditionerName("jacobi")
 
@@ -272,3 +279,82 @@ def test_a_figure_kind_writes_its_recipes_table(
     kinds: tuple[FigureKind, ...], table: TableKind
 ) -> None:
     assert {group_recipe(kind).table for kind in kinds} == {table}
+
+
+def test_mixture_figure_plans_use_literal_population_and_metric_semantics(
+    group: RecipeProfileReport,
+) -> None:
+    mixture = WorkloadMixtureReport(
+        group_id=GroupId("all"),
+        label=AllMatrixSetsLabel((ALPHA, BETA)),
+        n_matrices=3,
+        n_planned_rhs=4,
+        observations=group.observations,
+        convergence=group.convergence,
+        summaries=group.summaries,
+        reference_selection=group.reference_selection,
+        recipe_membership=(ALPHA, BETA),
+        dataset_membership=(DatasetId("first"), DatasetId("second")),
+        recipe_counts=(1, 3),
+    )
+    context = UNSCALED_CONTEXT
+    presentation = GroupPresentation(
+        scope=AllDatasetsScope(),
+        plot_styles={},
+        methods={},
+        solver_contexts=(context,),
+    )
+
+    plans = figure_plans(mixture, presentation, "all", {})
+    online = next(plan for plan in plans if plan.stem.startswith("ecdf_online_amortized"))
+
+    assert online.metadata.dataset_ids == ("first", "second")
+    assert online.metadata.recipes == (ALPHA, BETA)
+    assert online.metadata.recipe_counts == (1, 3)
+    assert online.metadata.recipe_weights == (0.25, 0.75)
+    assert online.metadata.cohort == MixtureCohort()
+    assert online.metadata.metric is MetricId.ONLINE_AMORTIZED_S
+    assert online.metadata.failure_treatment is FailureTreatment.CENSORED
+    assert online.metadata.solver_contexts == (context,)
+
+
+def test_figure_plans_name_solve_and_online_ecdfs_by_metric(
+    group: RecipeProfileReport, dataset_presentation: DatasetPresentation
+) -> None:
+    """ECDF titles describe the timing metric being plotted."""
+    presentation = GroupPresentation(
+        scope=RecipeScope(dataset_presentation, GAUSSIAN), plot_styles={}, methods={}
+    )
+    plans = figure_plans(group, presentation, "matrix_set_rhs_ds_gaussian", {})
+
+    solve = next(
+        plan
+        for plan in plans
+        if plan.metadata.kind.value == "ecdf_time" and plan.metadata.metric is MetricId.SOLVE_S
+    )
+    online = next(
+        plan
+        for plan in plans
+        if plan.metadata.kind.value == "ecdf_time"
+        and plan.metadata.metric is MetricId.ONLINE_AMORTIZED_S
+    )
+
+    scope = RecipeScope(dataset_presentation, GAUSSIAN)
+    assert (solve.title, solve.metadata.scope) == ("Solve-only Time per Pair", scope)
+    assert (online.title, online.metadata.scope) == ("Amortized Online Time per Pair", scope)
+
+
+def test_paired_scatter_manifest_describes_axis_censored_pairs(
+    group: RecipeProfileReport, dataset_presentation: DatasetPresentation
+) -> None:
+    """Paired scatter metadata covers asymmetric failures, unlike ratio CDFs."""
+    presentation = GroupPresentation(
+        scope=RecipeScope(dataset_presentation, GAUSSIAN), plot_styles={}, methods={}
+    )
+    plans = figure_plans(group, presentation, "matrix_set_rhs_ds_gaussian", {})
+    paired = next(plan for plan in plans if plan.metadata.kind.value == "paired_time")
+    ratio = next(plan for plan in plans if plan.metadata.kind.value == "speed_ratio")
+
+    assert paired.metadata.failure_treatment is FailureTreatment.CENSORED
+    assert ratio.metadata.failure_treatment is FailureTreatment.OMITTED
+    assert ratio.metadata.metric_definition != paired.metadata.metric_definition

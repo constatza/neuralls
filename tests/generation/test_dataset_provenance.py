@@ -24,16 +24,6 @@ from neuralls.shared.system_scaling import NoScaling
 DATA_DIR = Path("datasets")
 
 
-def test_source_problem_name_must_be_a_plain_label() -> None:
-    from pydantic import ValidationError
-
-    assert SourceConfig(matrix_path="m.mtx", problem="Spectral 3D field").problem == (
-        "Spectral 3D field"
-    )
-    with pytest.raises(ValidationError):
-        SourceConfig(matrix_path="m.mtx", problem="spectral_3d_field")
-
-
 def _config(problem: str | None) -> DataConfigFile:
     """A resolved config; the matrix path and output directory are only stored, never opened."""
     return DataConfigFile(

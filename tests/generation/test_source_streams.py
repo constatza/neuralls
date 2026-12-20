@@ -7,18 +7,14 @@ per-source shape checks belong to ``source_streams``; ``bind_sources`` pairs the
 
 from __future__ import annotations
 
-import os
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import numpy as np
 import pytest
-from pydantic import ValidationError
 from scipy.sparse import csr_array
 
 from neuralls.domain.generation.bindings import bind_sources
@@ -35,8 +31,6 @@ from neuralls.domain.generation.source_streams import (
     open_matrix_stream,
     open_vector_stream,
 )
-from neuralls.platform.config.models.data_models import SourceConfig
-from neuralls.platform.storage.archive_source import FsArchiveSource
 from neuralls.platform.storage.matrix_readers import read_matrix
 from neuralls.shared.types import MatrixFormat
 from tests.fakes.archive_source import InMemoryArchiveSource
@@ -342,18 +336,6 @@ def test_factory_index_filters_require_a_glob_source(
         kind.open(str(path), readers=readers, archive_source=archive, **{option: (0,)})
 
 
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        pytest.param({"sample_id_regex": r"(\d+)", "enumerate_by": EnumerateBy.NAME}, id="regex"),
-        pytest.param({"include_indices": (0, 1), "exclude_indices": (2,)}, id="indices"),
-    ],
-)
-def test_source_config_rejects_conflicting_options(kwargs: dict[str, Any]) -> None:
-    with pytest.raises(ValidationError):
-        SourceConfig(**kwargs)
-
-
 # --- glob loading ----------------------------------------------------------------
 
 
@@ -619,25 +601,6 @@ def test_enumerate_breaks_timestamp_ties_by_name(archive: InMemoryArchiveSource)
         1: "file_b.txt",
         2: "file_c.txt",
     }
-
-
-@pytest.mark.skipif(
-    sys.platform == "win32", reason="Windows stat results always carry st_birthtime"
-)
-def test_creation_time_rejects_stat_without_birthtime() -> None:
-    """A stat result without st_birthtime (as on Linux) names the file and the alternatives."""
-    stat_without_birthtime = os.stat_result((0o100644, 1, 1, 1, 0, 0, 0, 1.0, 2.0, 3.0))
-
-    with (
-        patch.object(Path, "stat", return_value=stat_without_birthtime),
-        pytest.raises(ValueError) as excinfo,
-    ):
-        FsArchiveSource().creation_time(Path("a.txt"))
-
-    assert str(excinfo.value) == (
-        "enumerate_by='ctime' needs file creation times, which this platform does not "
-        "record (a.txt). Use enumerate_by='mtime' or 'name', or sample_id_regex."
-    )
 
 
 # --- binding ids -----------------------------------------------------------------

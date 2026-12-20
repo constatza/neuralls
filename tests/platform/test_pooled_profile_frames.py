@@ -14,12 +14,22 @@ from polars.testing import assert_frame_equal
 from tests.observation_support import JACOBI
 from tests.recipe_support import GAUSSIAN, SINE
 
-from neuralls.domain.benchmarking.paired import paired_systems, speed_ratio_summary
+from neuralls.domain.benchmarking.paired import (
+    REFERENCE_METRIC,
+    paired_systems,
+    speed_ratio_summary,
+)
 from neuralls.domain.benchmarking.profiles import ecdf_series, performance_series
-from neuralls.domain.solver.models.group_outcomes import WorkloadMixtureReport
+from neuralls.domain.benchmarking.uncertainty import TooFewMatrices
+from neuralls.domain.solver.models.group_outcomes import RecipeProfileReport, WorkloadMixtureReport
 from neuralls.domain.solver.reporting.metrics import MetricId
-from neuralls.platform.reporting.figure_evidence import intervals_of_speed_ratios
+from neuralls.domain.solver.reporting.summary import Population
+from neuralls.platform.reporting.figure_evidence import (
+    intervals_of_means,
+    intervals_of_speed_ratios,
+)
 from neuralls.shared.rhs_recipe import recipe_key
+from neuralls.shared.types import PreconditionerName
 
 _PROFILE_METRICS = (MetricId.ITERATIONS, MetricId.SOLVE_S, MetricId.ONLINE_AMORTIZED_S)
 
@@ -158,3 +168,35 @@ def test_the_speed_ratio_interval_clusters_by_matrix_across_the_recipes_that_sha
             shared_matrices, JACOBI, MetricId.ONLINE_AMORTIZED_S
         ).methods
     ] == interleaved["n_matrices"].to_list()
+
+
+@pytest.fixture
+def one_matrix_observations(profile_report: RecipeProfileReport) -> pl.DataFrame:
+    """The systems of the first matrix of ``profile_report`` only."""
+    first = profile_report.observations["matrix_id"].min()
+    return profile_report.observations.filter(pl.col("matrix_id") == first)
+
+
+def test_a_speed_ratio_over_one_matrix_has_too_few_matrices_for_an_interval(
+    one_matrix_observations: pl.DataFrame,
+) -> None:
+    intervals = intervals_of_speed_ratios(
+        one_matrix_observations, PreconditionerName("jacobi"), REFERENCE_METRIC
+    )
+
+    assert {entry.method: entry.interval for entry in intervals.methods} == {
+        PreconditionerName("amg"): TooFewMatrices(1),
+        PreconditionerName("broken"): TooFewMatrices(0),
+    }
+
+
+def test_means_over_one_matrix_have_too_few_matrices_for_an_interval(
+    one_matrix_observations: pl.DataFrame,
+) -> None:
+    intervals = intervals_of_means(one_matrix_observations, MetricId.ITERATIONS, Population.OWN)
+
+    assert {entry.method: entry.interval for entry in intervals.methods} == {
+        PreconditionerName("amg"): TooFewMatrices(1),
+        PreconditionerName("broken"): TooFewMatrices(0),
+        PreconditionerName("jacobi"): TooFewMatrices(1),
+    }

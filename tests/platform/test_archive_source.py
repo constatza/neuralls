@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -107,3 +110,22 @@ def test_caching_source_hands_out_read_only_arrays(
     vector = CachingArchiveSource(cached_inner).load_vector(tmp_path / "vec.txt")
     with pytest.raises(ValueError):
         vector[0] = 0.0
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows stat results always carry st_birthtime"
+)
+def test_creation_time_rejects_stat_without_birthtime() -> None:
+    """A stat result without st_birthtime (as on Linux) names the file and the alternatives."""
+    stat_without_birthtime = os.stat_result((0o100644, 1, 1, 1, 0, 0, 0, 1.0, 2.0, 3.0))
+
+    with (
+        patch.object(Path, "stat", return_value=stat_without_birthtime),
+        pytest.raises(ValueError) as excinfo,
+    ):
+        FsArchiveSource().creation_time(Path("a.txt"))
+
+    assert str(excinfo.value) == (
+        "enumerate_by='ctime' needs file creation times, which this platform does not "
+        "record (a.txt). Use enumerate_by='mtime' or 'name', or sample_id_regex."
+    )

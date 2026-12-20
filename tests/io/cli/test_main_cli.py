@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import tomllib
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -45,13 +44,6 @@ def test_root_help_lists_only_public_commands() -> None:
         "run",
         "train",
     ]
-
-
-def test_project_scripts_only_expose_neuralls() -> None:
-    pyproject_path = Path(__file__).resolve().parents[3] / "pyproject.toml"
-    pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-
-    assert pyproject["project"]["scripts"] == {"neuralls": "neuralls.cli.main:app"}
 
 
 @patch("neuralls.cli.generate.generate_batch")

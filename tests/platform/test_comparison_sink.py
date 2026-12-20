@@ -12,19 +12,17 @@ import pytest
 from tests.environment_support import SESSION_ENVIRONMENT
 from tests.fakes.run_tree import FakeRunTree
 from tests.fakes.run_writer import RecordedRun, RecordingRunWriter
-from tests.observation_support import solved_row, synthetic_observations, unconverged_row
 from tests.presentation_support import PreparedMethodFactory
-from tests.recipe_support import ALPHA, BETA, GAUSSIAN, SINE
+from tests.provenance_support import UNSCALED_CONTEXT
+from tests.recipe_support import GAUSSIAN, SINE
 
 from neuralls.composition.comparison.models import CompletedMethodWorkload
-from neuralls.domain.benchmarking.selection import ConfiguredReference, NoReferenceConfigured
+from neuralls.domain.benchmarking.selection import NoReferenceConfigured
 from neuralls.domain.presentation.methods import ExecutedMethod, PreparedComparisonPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.benchmark_events import SystemTag, UnknownPeakMemory
-from neuralls.domain.solver.models.convergence import ConvergenceSummary
 from neuralls.domain.solver.models.cost import NO_OFFLINE_COST
 from neuralls.domain.solver.models.figure_scope import (
-    AllDatasetsScope,
     FigureScope,
     MethodScope,
     RecipeScope,
@@ -38,27 +36,19 @@ from neuralls.domain.solver.models.group_outcomes import (
 from neuralls.domain.solver.models.group_presentation import (
     GroupMethodPresentation,
     GroupPresentation,
-    SolverTimingContext,
 )
 from neuralls.domain.solver.models.labels import (
-    AllMatrixSetsLabel,
     MatrixSetLabel,
-    MatrixSetRhsTypeLabel,
-    render_group_id,
 )
 from neuralls.domain.solver.models.plot_style import PreconditionerPlotStyle
 from neuralls.domain.solver.models.report_scope import System
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord
-from neuralls.domain.solver.models.statistics import IterationStats
 from neuralls.domain.solver.models.system_provenance import SystemProvenance
-from neuralls.domain.solver.models.workload import CompleteWorkloadSummary
-from neuralls.domain.solver.reporting.cohorts import MixtureCohort
 from neuralls.domain.solver.reporting.event_frames import (
     CONVERGENCE_SCHEMA,
     SETUP_EVENT_SCHEMA,
     SOLVE_ATTEMPT_SCHEMA,
 )
-from neuralls.domain.solver.reporting.metrics import MetricId
 from neuralls.domain.solver.reporting.report_levels import ReportLevelName
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.models.preconditioner import (
@@ -78,14 +68,12 @@ from neuralls.platform.reporting.figure_index import (
     IncompleteFigureRecordsError,
 )
 from neuralls.platform.reporting.figure_metadata import (
-    FailureTreatment,
     FigurePlan,
     MethodFigureMetadata,
     SiblingTable,
     StagedFigure,
     TableKind,
 )
-from neuralls.platform.reporting.figure_planning import figure_plans
 from neuralls.platform.reporting.figure_recipes import FigureKind, group_recipe
 from neuralls.platform.reporting.group_drawers import FigureData
 from neuralls.platform.reporting.stored_benchmark import StoredMethod
@@ -102,30 +90,13 @@ from neuralls.platform.tracking.report_sink import (
 )
 from neuralls.platform.tracking.split_records import SPLITS_ARTIFACT
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.system_scaling import NoScaling, RhsScaling
 from neuralls.shared.types import (
     DatasetId,
-    GroupId,
     MatrixId,
     NoFitDataEvidence,
     PreconditionerName,
     SystemId,
 )
-
-_CONTEXT = SolverTimingContext(
-    rtol=1e-6,
-    atol=1e-14,
-    max_iterations=20,
-    stopping_criterion="residual_norm",
-    m_max=5,
-    reference_precision_margin=2.0,
-    timing_repeats=1,
-    timing_warmup=0,
-    timing_statistic="median",
-    system_scaling=NoScaling(),
-    rhs_scaling=RhsScaling.NONE,
-)
-
 
 ROOT_RUN = "root-run"
 
@@ -187,81 +158,6 @@ def _figures(logged_artifacts: dict[str, str | None]) -> set[str]:
     return {name for name in logged_artifacts if name.endswith(".png")}
 
 
-AMG = PreconditionerName("amg")
-JACOBI = PreconditionerName("jacobi")
-NEVER = PreconditionerName("never")
-
-
-@pytest.fixture
-def group_observations() -> pl.DataFrame:
-    """Four systems on two matrices (7 holds s0 and s1, 8 holds s2 and s3).
-
-    ``amg`` and ``jacobi`` solve the first three, ``never`` none. The online time of a solved
-    system is its solve time plus 0.5.
-    """
-    matrix_of = {"s0": 7, "s1": 7, "s2": 8, "s3": 8}
-    solved = {
-        AMG: {"s0": (5, 1.0), "s1": (6, 2.0), "s2": (7, 4.0)},
-        JACOBI: {"s0": (50, 2.0), "s1": (60, 2.5), "s2": (70, 9.0)},
-        NEVER: {},
-    }
-    rows = []
-    for method, solves in solved.items():
-        for system, matrix in matrix_of.items():
-            if system in solves:
-                iterations, solve_s = solves[system]
-                rows.append(
-                    solved_row(
-                        method, system, matrix, solve_s, iterations, online_seconds=solve_s + 0.5
-                    )
-                )
-            else:
-                rows.append(unconverged_row(method, system, matrix))
-    return synthetic_observations(rows)
-
-
-@pytest.fixture
-def group(group_observations: pl.DataFrame) -> RecipeProfileReport:
-    label = MatrixSetRhsTypeLabel(dataset=DatasetId("ds"), recipe=GAUSSIAN)
-    return RecipeProfileReport(
-        group_id=render_group_id(label),
-        label=label,
-        n_matrices=2,
-        n_planned_rhs=4,
-        observations=group_observations,
-        convergence={
-            PreconditionerName("amg"): ConvergenceSummary(
-                n_planned_rhs=4,
-                n_attempted_rhs=4,
-                n_converged=3,
-                iterations=IterationStats(mean=6.0, median=6.0, std=1.0),
-            ),
-            PreconditionerName("never"): ConvergenceSummary(
-                n_planned_rhs=4,
-                n_attempted_rhs=4,
-                n_converged=0,
-            ),
-        },
-        summaries=(
-            CompleteWorkloadSummary(
-                method=PreconditionerName("amg"),
-                n_planned_rhs=4,
-                n_attempted_rhs=4,
-                n_converged=3,
-                workload_setup_s=2.0,
-                workload_setup_amortized_s=2.0,
-                workload_solve_s=7.0,
-                workload_failed_solve_s=1.0,
-                workload_online_s=9.0,
-                workload_online_amortized_s=9.0,
-                workload_peak_memory=UnknownPeakMemory(),
-            ),
-        ),
-        reference_selection=ConfiguredReference(PreconditionerName("amg")),
-        recipe_membership=(GAUSSIAN,),
-    )
-
-
 @pytest.fixture
 def presentation(
     prepared_cohort: Callable[..., PreparedComparisonPresentation],
@@ -303,7 +199,7 @@ def stored_methods(
             config=parse_preconditioner_config({"name": name, "type": "identity"}),
             presentation=ExecutedMethod(cohort.method(PreconditionerName(name)), ()),
             offline=NO_OFFLINE_COST,
-            systems=(SystemProvenance(tag, _CONTEXT, NoReferenceConfigured()),),
+            systems=(SystemProvenance(tag, UNSCALED_CONTEXT, NoReferenceConfigured()),),
             setup_events=pl.DataFrame(schema=SETUP_EVENT_SCHEMA),
             solve_attempts=pl.DataFrame(schema=SOLVE_ATTEMPT_SCHEMA),
             convergence=pl.DataFrame(schema=CONVERGENCE_SCHEMA),
@@ -451,85 +347,6 @@ def test_mixture_sink_draws_only_the_pooled_scale_free_figures(
     assert run.metrics == {}  # pooled counts and iteration statistics are logged per class
 
 
-def test_mixture_figure_plans_use_literal_population_and_metric_semantics(
-    group: RecipeProfileReport,
-) -> None:
-    mixture = WorkloadMixtureReport(
-        group_id=GroupId("all"),
-        label=AllMatrixSetsLabel((ALPHA, BETA)),
-        n_matrices=3,
-        n_planned_rhs=4,
-        observations=group.observations,
-        convergence=group.convergence,
-        summaries=group.summaries,
-        reference_selection=group.reference_selection,
-        recipe_membership=(ALPHA, BETA),
-        dataset_membership=(DatasetId("first"), DatasetId("second")),
-        recipe_counts=(1, 3),
-    )
-    context = _CONTEXT
-    presentation = GroupPresentation(
-        scope=AllDatasetsScope(),
-        plot_styles={},
-        methods={},
-        solver_contexts=(context,),
-    )
-
-    plans = figure_plans(mixture, presentation, "all", {})
-    online = next(plan for plan in plans if plan.stem.startswith("ecdf_online_amortized"))
-
-    assert online.metadata.dataset_ids == ("first", "second")
-    assert online.metadata.recipes == (ALPHA, BETA)
-    assert online.metadata.recipe_counts == (1, 3)
-    assert online.metadata.recipe_weights == (0.25, 0.75)
-    assert online.metadata.cohort == MixtureCohort()
-    assert online.metadata.metric is MetricId.ONLINE_AMORTIZED_S
-    assert online.metadata.failure_treatment is FailureTreatment.CENSORED
-    assert online.metadata.solver_contexts == (context,)
-
-
-def test_figure_plans_name_solve_and_online_ecdfs_by_metric(
-    group: RecipeProfileReport, dataset_presentation: DatasetPresentation
-) -> None:
-    """ECDF titles describe the timing metric being plotted."""
-    presentation = GroupPresentation(
-        scope=RecipeScope(dataset_presentation, GAUSSIAN), plot_styles={}, methods={}
-    )
-    plans = figure_plans(group, presentation, "matrix_set_rhs_ds_gaussian", {})
-
-    solve = next(
-        plan
-        for plan in plans
-        if plan.metadata.kind.value == "ecdf_time" and plan.metadata.metric is MetricId.SOLVE_S
-    )
-    online = next(
-        plan
-        for plan in plans
-        if plan.metadata.kind.value == "ecdf_time"
-        and plan.metadata.metric is MetricId.ONLINE_AMORTIZED_S
-    )
-
-    scope = RecipeScope(dataset_presentation, GAUSSIAN)
-    assert (solve.title, solve.metadata.scope) == ("Solve-only Time per Pair", scope)
-    assert (online.title, online.metadata.scope) == ("Amortized Online Time per Pair", scope)
-
-
-def test_paired_scatter_manifest_describes_axis_censored_pairs(
-    group: RecipeProfileReport, dataset_presentation: DatasetPresentation
-) -> None:
-    """Paired scatter metadata covers asymmetric failures, unlike ratio CDFs."""
-    presentation = GroupPresentation(
-        scope=RecipeScope(dataset_presentation, GAUSSIAN), plot_styles={}, methods={}
-    )
-    plans = figure_plans(group, presentation, "matrix_set_rhs_ds_gaussian", {})
-    paired = next(plan for plan in plans if plan.metadata.kind.value == "paired_time")
-    ratio = next(plan for plan in plans if plan.metadata.kind.value == "speed_ratio")
-
-    assert paired.metadata.failure_treatment is FailureTreatment.CENSORED
-    assert ratio.metadata.failure_treatment is FailureTreatment.OMITTED
-    assert ratio.metadata.metric_definition != paired.metadata.metric_definition
-
-
 @pytest.mark.parametrize("show_titles", [True, False])
 def test_method_figures_are_drawn_with_the_configured_title_switch(
     stored_methods: tuple[StoredMethod, ...],
@@ -595,7 +412,7 @@ def test_method_figures_are_uploaded_with_cards_naming_their_method_run(
     assert metadata.scope == MethodScope(jacobi.presentation.prepared.detailed)
     assert metadata.dataset_ids == ("ds",)
     assert metadata.recipes == (GAUSSIAN,)
-    assert metadata.solver_contexts == (_CONTEXT,)
+    assert metadata.solver_contexts == (UNSCALED_CONTEXT,)
     assert [(m.method_id, m.config_digest) for m in metadata.methods] == [
         (jacobi.name, jacobi.config_digest)
     ]

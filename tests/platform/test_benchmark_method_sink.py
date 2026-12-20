@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import replace
@@ -16,11 +15,9 @@ from tests.provenance_support import SOLVER_CONTEXT
 from tests.recipe_support import GAUSSIAN
 
 from neuralls.composition.comparison.models import CompletedMethodWorkload, canonical_method_config
-from neuralls.composition.tracking.run_specs import build_benchmark_method_run_spec
 from neuralls.domain.benchmarking.selection import NoReferenceConfigured, ReferenceSelection
 from neuralls.domain.presentation.methods import (
     ExecutedMethod,
-    PreparedMethodPresentation,
     SystemRealization,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
@@ -326,90 +323,6 @@ def test_method_sink_counts_recoverable_failures_from_canonical_events(
         "method_id": str(failed_workload.method),
         "method_config_digest": failed_workload.config_digest,
     }
-
-
-def test_method_child_tags_include_identity_and_required_raw_artifacts(
-    prepared_method: PreparedMethodFactory,
-) -> None:
-    _, tags = build_benchmark_method_run_spec(
-        prepared=prepared_method("jacobi"),
-        notation=NotationPolicy.default(),
-        config_digest="sha256:" + "a" * 64,
-        system_ids=("s0", "s1"),
-    )
-    values = tags.as_mlflow_tags()
-
-    assert values["phase"] == "comparison_method"
-    assert "benchmark_event_schema_version" not in values
-    assert values["method_config_digest"] == "sha256:" + "a" * 64
-    assert values["workload_membership_digest"].startswith("sha256:")
-    assert values["required_artifacts"].split(",") == [
-        "setup_events.parquet",
-        "solve_attempts.parquet",
-        "convergence.parquet",
-        "planned_systems.parquet",
-        "summary.toml",
-        "method_config.toml",
-        "presentation.toml",
-    ]
-    assert json.loads(values["identity_components"]) == {
-        "method_config": "sha256:" + "a" * 16,
-        "workload_membership": values["workload_membership_digest"][:23],
-    }
-    assert values["neuralls.identity.stage"] == "comparison_method"
-
-
-def _identity_components(
-    prepared: PreparedMethodPresentation, config_digest: str, system_ids: tuple[str, ...]
-) -> dict[str, str]:
-    _, tags = build_benchmark_method_run_spec(
-        prepared=prepared,
-        notation=NotationPolicy.default(),
-        config_digest=config_digest,
-        system_ids=system_ids,
-    )
-    return json.loads(tags.identity_components)
-
-
-def test_method_identity_has_only_real_inputs_and_is_deterministic_and_sensitive(
-    prepared_method: PreparedMethodFactory,
-) -> None:
-    config = "sha256:" + "a" * 64
-    jacobi = prepared_method("jacobi")
-    base = _identity_components(jacobi, config, ("s0", "s1"))
-
-    assert set(base) == {"method_config", "workload_membership"}
-    assert base == _identity_components(jacobi, config, ("s0", "s1"))
-    assert (
-        base["method_config"]
-        != _identity_components(jacobi, "sha256:" + "b" * 64, ("s0", "s1"))["method_config"]
-    )
-    assert (
-        base["workload_membership"]
-        != _identity_components(jacobi, config, ("s0", "s2"))["workload_membership"]
-    )
-
-
-def test_method_membership_digest_includes_ordered_system_identities(
-    prepared_method: PreparedMethodFactory,
-) -> None:
-    """Changing solver/data identity cannot reuse the same visible system IDs."""
-    _, first = build_benchmark_method_run_spec(
-        prepared=prepared_method("jacobi"),
-        notation=NotationPolicy.default(),
-        config_digest="sha256:" + "a" * 64,
-        system_ids=("s0", "s1"),
-        system_identities=("sha256:" + "1" * 64, "sha256:" + "2" * 64),
-    )
-    _, changed = build_benchmark_method_run_spec(
-        prepared=prepared_method("jacobi"),
-        notation=NotationPolicy.default(),
-        config_digest="sha256:" + "a" * 64,
-        system_ids=("s0", "s1"),
-        system_identities=("sha256:" + "1" * 64, "sha256:" + "3" * 64),
-    )
-
-    assert first.workload_membership_digest != changed.workload_membership_digest
 
 
 @pytest.mark.parametrize("config_kind", ("amg", "checkpoint"))

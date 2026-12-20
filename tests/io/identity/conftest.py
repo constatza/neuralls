@@ -90,7 +90,7 @@ def make_comparison(matrix_file: Path, snapshot_dir: Path) -> ComparisonFactory:
 
 
 @pytest.fixture
-def make_data_config(tmp_path: Path) -> DataConfigFactory:
+def make_identity_data_config(tmp_path: Path) -> DataConfigFactory:
     """Build a DataConfigFile, overriding selected fields."""
 
     def _make(

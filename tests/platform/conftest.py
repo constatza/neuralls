@@ -10,10 +10,16 @@ import polars as pl
 import pytest
 from tests.measurement_support import attempt_for
 from tests.observation_support import (
+    AMG,
+    JACOBI,
+    NEVER,
     PLANNED,
     RHS_PER_MATRIX,
     SECOND_RECIPE_MATRICES,
+    solved_row,
+    synthetic_observations,
     unbalanced_events,
+    unconverged_row,
     with_second_recipe,
 )
 from tests.presentation_support import PreparedMethodFactory
@@ -34,6 +40,8 @@ from neuralls.domain.solver.models import (
     SolveConverged,
     SystemTag,
 )
+from neuralls.domain.solver.models.benchmark_events import UnknownPeakMemory
+from neuralls.domain.solver.models.convergence import ConvergenceSummary
 from neuralls.domain.solver.models.cost import NO_OFFLINE_COST, OfflineStages
 from neuralls.domain.solver.models.figure_scope import FigureScope, RecipeScope
 from neuralls.domain.solver.models.group_outcomes import (
@@ -51,7 +59,8 @@ from neuralls.domain.solver.models.split_record import (
     MatrixDisjoint,
     SingleMatrixShared,
 )
-from neuralls.domain.solver.models.workload import MethodWorkloadSummary
+from neuralls.domain.solver.models.statistics import IterationStats
+from neuralls.domain.solver.models.workload import CompleteWorkloadSummary, MethodWorkloadSummary
 from neuralls.domain.solver.reporting.aggregation import summarize_method_workload
 from neuralls.domain.solver.reporting.cohorts import WholeGroup
 from neuralls.domain.solver.reporting.metrics import MetricId
@@ -399,4 +408,74 @@ def split_records() -> tuple[DatasetSplitRecord, ...]:
             (MatrixId(2),),
             MatrixDisjoint(),
         ),
+    )
+
+
+@pytest.fixture
+def group_observations() -> pl.DataFrame:
+    """Four systems on two matrices (7 holds s0 and s1, 8 holds s2 and s3).
+
+    ``amg`` and ``jacobi`` solve the first three, ``never`` none. The online time of a solved
+    system is its solve time plus 0.5.
+    """
+    matrix_of = {"s0": 7, "s1": 7, "s2": 8, "s3": 8}
+    solved = {
+        AMG: {"s0": (5, 1.0), "s1": (6, 2.0), "s2": (7, 4.0)},
+        JACOBI: {"s0": (50, 2.0), "s1": (60, 2.5), "s2": (70, 9.0)},
+        NEVER: {},
+    }
+    rows = []
+    for method, solves in solved.items():
+        for system, matrix in matrix_of.items():
+            if system in solves:
+                iterations, solve_s = solves[system]
+                rows.append(
+                    solved_row(
+                        method, system, matrix, solve_s, iterations, online_seconds=solve_s + 0.5
+                    )
+                )
+            else:
+                rows.append(unconverged_row(method, system, matrix))
+    return synthetic_observations(rows)
+
+
+@pytest.fixture
+def group(group_observations: pl.DataFrame) -> RecipeProfileReport:
+    label = MatrixSetRhsTypeLabel(dataset=DatasetId("ds"), recipe=GAUSSIAN)
+    return RecipeProfileReport(
+        group_id=render_group_id(label),
+        label=label,
+        n_matrices=2,
+        n_planned_rhs=4,
+        observations=group_observations,
+        convergence={
+            PreconditionerName("amg"): ConvergenceSummary(
+                n_planned_rhs=4,
+                n_attempted_rhs=4,
+                n_converged=3,
+                iterations=IterationStats(mean=6.0, median=6.0, std=1.0),
+            ),
+            PreconditionerName("never"): ConvergenceSummary(
+                n_planned_rhs=4,
+                n_attempted_rhs=4,
+                n_converged=0,
+            ),
+        },
+        summaries=(
+            CompleteWorkloadSummary(
+                method=PreconditionerName("amg"),
+                n_planned_rhs=4,
+                n_attempted_rhs=4,
+                n_converged=3,
+                workload_setup_s=2.0,
+                workload_setup_amortized_s=2.0,
+                workload_solve_s=7.0,
+                workload_failed_solve_s=1.0,
+                workload_online_s=9.0,
+                workload_online_amortized_s=9.0,
+                workload_peak_memory=UnknownPeakMemory(),
+            ),
+        ),
+        reference_selection=ConfiguredReference(PreconditionerName("amg")),
+        recipe_membership=(GAUSSIAN,),
     )

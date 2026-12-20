@@ -28,6 +28,7 @@ from neuralls.domain.solver.reporting.event_frames import (
     validate_decoded_solve_frame,
 )
 from neuralls.shared.device import Agreed, Diverged, RepeatAgreement, SingleRun, Unchecked
+from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.types import (
     ComputeDevice,
     DatasetId,
@@ -247,4 +248,29 @@ def test_cross_column_violations_name_the_system_and_the_rule(
     frame = _with_columns(build_solve_frame(one_system_per_solve_outcome), system_id, columns)
 
     with pytest.raises(ValueError, match=f"{system_id!r}.*{rule}"):
+        validate_decoded_solve_frame(frame)
+
+
+def test_failed_solve_frame_rejects_convergence_only_residual() -> None:
+    frame = pl.DataFrame(
+        {
+            "setup_event_id": ["setup"],
+            "system_id": ["system"],
+            "dataset": ["ds"],
+            "recipe": [recipe_key(GAUSSIAN)],
+            "matrix_id": [0],
+            "rhs_ordinal": [0],
+            "method": ["jacobi"],
+            "solve_s": [1.0],
+            "samples_s": [[1.0]],
+            "peak_memory_bytes": [None],
+            "memory_status": ["unknown"],
+            "solve_status": ["failed"],
+            "iterations": [1],
+            "final_relative_residual": [float("nan")],
+            "failure_reason": ["limit"],
+        }
+    )
+
+    with pytest.raises(ValueError):
         validate_decoded_solve_frame(frame)

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.models.data_models import DataConfigFile, OutputConfig
 from neuralls.platform.config.resolution import (
     resolve_path_context,
@@ -56,3 +59,10 @@ def test_resolve_path_context_honours_data_dir_override(
         data_dir_override=data_cfg.output.data_dir,
     )
     assert ctx.processed_root == processed_dir
+
+
+def test_rejects_a_relative_path() -> None:
+    relative = Path("case.toml")
+
+    with pytest.raises(ValueError, match="case.toml"):
+        CaseConfigPath(relative)

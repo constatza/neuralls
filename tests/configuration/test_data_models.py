@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from pydantic import ValidationError
 
+from neuralls.domain.generation.sample_ids import EnumerateBy
 from neuralls.platform.config.models.data_models import (
     DataConfigFile,
     GenerationConfig,
+    SourceConfig,
     SplitConfig,
 )
 
@@ -50,3 +54,23 @@ def test_data_config_checks_eigen_which_against_output_format(matrix_format: str
             DataConfigFile.model_validate(raw)
     else:
         DataConfigFile.model_validate(raw)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"sample_id_regex": r"(\d+)", "enumerate_by": EnumerateBy.NAME}, id="regex"),
+        pytest.param({"include_indices": (0, 1), "exclude_indices": (2,)}, id="indices"),
+    ],
+)
+def test_source_config_rejects_conflicting_options(kwargs: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        SourceConfig(**kwargs)
+
+
+def test_source_problem_name_must_be_a_plain_label() -> None:
+    assert SourceConfig(matrix_path="m.mtx", problem="Spectral 3D field").problem == (
+        "Spectral 3D field"
+    )
+    with pytest.raises(ValidationError):
+        SourceConfig(matrix_path="m.mtx", problem="spectral_3d_field")

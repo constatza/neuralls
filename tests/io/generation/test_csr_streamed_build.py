@@ -1,7 +1,7 @@
 """The streamed CSR build stores the same content across formats, in the ragged layout.
 
 The commit and stamp rules it shares with dense builds are tested in
-``test_identity_stamped_after_commit.py``. The matrix source and streamed spec fixtures come
+``test_staged_commit.py``. The matrix source and streamed spec fixtures come
 from ``tests/atomic_support.py`` through ``tests/io/generation/conftest.py``.
 """
 

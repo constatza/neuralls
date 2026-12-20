@@ -56,6 +56,7 @@ from tests.recipe_support import GAUSSIAN, SINE
 DATASET = DatasetId("ds")
 AMG = PreconditionerName("amg")
 JACOBI = PreconditionerName("jacobi")
+NEVER = PreconditionerName("never")
 BROKEN = PreconditionerName("broken")
 
 RHS_PER_MATRIX = {1: 3, 2: 3, 3: 2, 4: 1}

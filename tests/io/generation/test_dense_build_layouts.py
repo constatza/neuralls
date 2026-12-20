@@ -1,3 +1,5 @@
+"""Dense datasets built end to end: stored matrices, row metadata and index-filtered sources."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

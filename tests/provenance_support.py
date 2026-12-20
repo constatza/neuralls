@@ -9,7 +9,7 @@ from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.benchmark_events import SystemTag
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
 from neuralls.domain.solver.models.system_provenance import SystemProvenance
-from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
+from neuralls.shared.system_scaling import GershgorinScaling, NoScaling, RhsScaling
 from neuralls.shared.types import DatasetId
 
 SOLVER_CONTEXT = SolverTimingContext(
@@ -23,6 +23,21 @@ SOLVER_CONTEXT = SolverTimingContext(
     timing_warmup=1,
     timing_statistic="median",
     system_scaling=GershgorinScaling(),
+    rhs_scaling=RhsScaling.NONE,
+)
+
+
+UNSCALED_CONTEXT = SolverTimingContext(
+    rtol=1e-6,
+    atol=1e-14,
+    max_iterations=20,
+    stopping_criterion="residual_norm",
+    m_max=5,
+    reference_precision_margin=2.0,
+    timing_repeats=1,
+    timing_warmup=0,
+    timing_statistic="median",
+    system_scaling=NoScaling(),
     rhs_scaling=RhsScaling.NONE,
 )
 

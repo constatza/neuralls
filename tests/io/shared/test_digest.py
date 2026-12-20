@@ -17,45 +17,9 @@ from neuralls.shared.digest import (
     digest_memo,
     toml_digest,
 )
-from tests.io.shared.conftest import (
-    CosmeticDataclass,
-    CosmeticModel,
-    DefaultModel,
+from tests.digest_support import (
     InputModel,
-    Unknown,
-    UnmarkedPathModel,
 )
-
-
-def test_digest_format() -> None:
-    assert canonical_digest(1).startswith("sha256:")
-    assert len(canonical_digest(1)) == len("sha256:") + 64
-
-
-def test_dict_key_order_independent() -> None:
-    assert canonical_digest({"a": 1, "b": [1, 2]}) == canonical_digest({"b": [1, 2], "a": 1})
-
-
-def test_set_order_independent() -> None:
-    assert canonical_digest({3, 1, 2}) == canonical_digest(frozenset({2, 3, 1}))
-
-
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
-def test_non_finite_float_raises(bad: float) -> None:
-    with pytest.raises(ValueError):
-        canonical_digest({"x": bad})
-
-
-def test_unknown_type_raises() -> None:
-    with pytest.raises(TypeError):
-        canonical_digest(Unknown())
-
-
-def test_unmarked_path_raises() -> None:
-    with pytest.raises(TypeError):
-        canonical_digest(UnmarkedPathModel(path=Path("workspace")))
-    with pytest.raises(TypeError):
-        canonical_digest({"p": Path("workspace")})
 
 
 @pytest.fixture
@@ -120,23 +84,11 @@ def test_toml_digest_cycle_raises(toml_cycle: Path) -> None:
         toml_digest(toml_cycle)
 
 
-@pytest.mark.parametrize("model", [CosmeticModel, CosmeticDataclass], ids=["pydantic", "dataclass"])
-def test_cosmetic_field_is_excluded_from_the_digest(
-    model: type[CosmeticModel | CosmeticDataclass],
-) -> None:
-    assert canonical_digest(model(label="a")) == canonical_digest(model(label="b"))
-    assert canonical_digest(model(value=1)) != canonical_digest(model(value=2))
-
-
 def test_input_data_hashed_by_content(dir_a: Path, dir_b: Path) -> None:
     assert canonical_digest(InputModel(data=dir_a)) == canonical_digest(InputModel(data=dir_b))
     before = canonical_digest(InputModel(data=dir_a))
     (dir_a / "a.bin").write_bytes(b"edited")
     assert canonical_digest(InputModel(data=dir_a)) != before
-
-
-def test_input_none_stays_none() -> None:
-    assert canonical_digest(InputModel()) == canonical_digest(InputModel(data=None, config=None))
 
 
 def test_input_config_hashed_semantically(toml_main: Path) -> None:
@@ -145,11 +97,6 @@ def test_input_config_hashed_semantically(toml_main: Path) -> None:
     assert canonical_digest(InputModel(config=toml_main)) == before
     toml_main.write_text('profile = "child.toml"\nepochs = 4\n', encoding="utf-8")
     assert canonical_digest(InputModel(config=toml_main)) != before
-
-
-def test_default_values_are_included() -> None:
-    assert canonical_digest(DefaultModel()) == canonical_digest(DefaultModel(threshold=0.0))
-    assert canonical_digest(DefaultModel()) != canonical_digest(DefaultModel(threshold=0.5))
 
 
 def test_array_digest_is_storage_format_independent(

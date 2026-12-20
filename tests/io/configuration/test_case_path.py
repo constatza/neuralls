@@ -9,13 +9,6 @@ import pytest
 from neuralls.platform.config.case_path import CaseConfigPath
 
 
-def test_rejects_a_relative_path() -> None:
-    relative = Path("case.toml")
-
-    with pytest.raises(ValueError, match="case.toml"):
-        CaseConfigPath(relative)
-
-
 def test_resolve_makes_a_relative_path_absolute_against_the_cwd(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
