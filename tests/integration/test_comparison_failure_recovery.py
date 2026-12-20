@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import torch
 from mlflow.tracking import MlflowClient
-from tests.workflows.comparison_support import write_dataset_config
+from tests.comparison_support import write_dataset_config
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.composition.assignments import comparison_schedule

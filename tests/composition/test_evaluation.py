@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 from dlkit.common import ChildSuccess
+from dlkit.infrastructure.config.factories import load_job
 from dlkit.infrastructure.config.job_config import InferenceJobConfig, TrainingJobConfig
 
 from neuralls.composition.assignments.evaluation import (
@@ -45,9 +46,39 @@ from neuralls.platform.tracking.evaluation_artifacts import (
     TrainingEvaluationArtifacts,
 )
 from neuralls.platform.tracking.run_names import render_training_label
-from tests.workflows.conftest import _MINIMAL_TRAINING_JOB_TOML
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
+
+_MINIMAL_TRAINING_JOB_TOML = """
+[run]
+type = "train"
+
+[model]
+name = "ScaleEquivariantEmbeddedFactorizedFFNN"
+num_layers = 1
+activation = "gelu"
+
+[data]
+name = "FlexibleDataset"
+batch_size = 4
+
+[data.module]
+name = "ArrayDataModule"
+module_path = "dlkit.engine.adapters.lightning.datamodules"
+
+[training]
+"""
+
+
+@pytest.fixture
+def minimal_training_job(tmp_path: Path) -> TrainingJobConfig:
+    """Self-contained training job config, independent of any repo config file."""
+    job_path = tmp_path / "minimal-job.toml"
+    job_path.write_text(_MINIMAL_TRAINING_JOB_TOML, encoding="utf-8")
+    job = load_job(job_path)
+    assert isinstance(job, TrainingJobConfig)
+    return job
+
 
 SPLIT_ARTIFACT_PATH = "splits/split.json"
 

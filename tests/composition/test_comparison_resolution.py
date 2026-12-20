@@ -29,7 +29,7 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
 )
 from neuralls.platform.config.settings import NeurallsSettings
-from tests.workflows.comparison_support import (
+from tests.comparison_support import (
     write_dataset_config,
 )
 

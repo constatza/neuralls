@@ -57,17 +57,17 @@ from neuralls.shared.scientific_description.policy import (
     NotationPolicy,
     RenderTarget,
 )
-from tests.fakes.comparison_runs import RecordingTrackingServices
-from tests.fakes.fit_data import FakeFitData
-from tests.fakes.mlflow_client import FakeMlflowClient
-from tests.fakes.split_store import InMemorySplitStore
-from tests.presentation_support import datasets_by_dir, pod_spec, train_splits
-from tests.workflows.comparison_support import (
+from tests.comparison_support import (
     VIRTUAL_CASE,
     in_memory_case,
     mock_cfg,
     virtual_settings,
 )
+from tests.fakes.comparison_runs import RecordingTrackingServices
+from tests.fakes.fit_data import FakeFitData
+from tests.fakes.mlflow_client import FakeMlflowClient
+from tests.fakes.split_store import InMemorySplitStore
+from tests.presentation_support import datasets_by_dir, pod_spec, train_splits
 
 PLAIN = NotationPolicy.default()
 FIT_DIR = Path("pod-fit")

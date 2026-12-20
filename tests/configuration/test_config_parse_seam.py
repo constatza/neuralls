@@ -13,7 +13,7 @@ from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.config.context import ConfigContext
 from neuralls.platform.config.loaders import parse_case_config
 from neuralls.shared.types import MatrixId
-from tests.workflows.comparison_support import (
+from tests.comparison_support import (
     VIRTUAL_CASE_PATH,
     VIRTUAL_HOME,
     in_memory_case,

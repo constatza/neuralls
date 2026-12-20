@@ -48,12 +48,12 @@ from neuralls.platform.storage.manifest import MissingDatasetProvenanceError
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.scientific_description.models import ScientificDescription
+from tests.comparison_support import (
+    write_experiments_config,
+)
 from tests.dataset_support import build_test_dataset, strip_provenance
 from tests.fakes.comparison_runs import RecordingTrackingServices
 from tests.presentation_support import pod_spec
-from tests.workflows.comparison_support import (
-    write_experiments_config,
-)
 
 type ResolvedSpecs = Callable[[list[PreconditionerConfig]], list[int]]
 

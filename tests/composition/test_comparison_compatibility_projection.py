@@ -24,11 +24,11 @@ from neuralls.shared.types import (
     SetupEventId,
     SystemId,
 )
-from tests.presentation_support import PreparedMethodFactory
-from tests.recipe_support import GAUSSIAN
-from tests.workflows.comparison_support import (
+from tests.comparison_support import (
     identity_cg_result,
 )
+from tests.presentation_support import PreparedMethodFactory
+from tests.recipe_support import GAUSSIAN
 
 
 def test_compatibility_projection_carries_canonical_setup_measurement(

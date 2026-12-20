@@ -14,7 +14,7 @@ from neuralls.domain.benchmarking.selection import (
 from neuralls.platform.config.context import ConfigContext
 from neuralls.platform.config.models.comparison import parse_comparison_method_override
 from neuralls.shared.types import PreconditionerName
-from tests.workflows.comparison_support import virtual_settings
+from tests.comparison_support import virtual_settings
 
 
 def test_method_override_reference_is_explicit_and_can_clear_baseline() -> None:

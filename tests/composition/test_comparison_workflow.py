@@ -87,17 +87,17 @@ from neuralls.shared.types import (
     MatrixId,
     RowKind,
 )
-from tests.environment_support import SESSION_ENVIRONMENT
-from tests.fakes.comparison_runs import RecordingTrackingServices
-from tests.fakes.split_store import InMemorySplitStore
-from tests.presentation_support import NO_DATASET_READS
-from tests.solver_support import SINGLE_TIMED_RUN
-from tests.workflows.comparison_support import (
+from tests.comparison_support import (
     mock_cfg,
     planned_system,
     write_dataset_config,
     write_experiments_config,
 )
+from tests.environment_support import SESSION_ENVIRONMENT
+from tests.fakes.comparison_runs import RecordingTrackingServices
+from tests.fakes.split_store import InMemorySplitStore
+from tests.presentation_support import NO_DATASET_READS
+from tests.solver_support import SINGLE_TIMED_RUN
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
 

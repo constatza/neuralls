@@ -71,10 +71,10 @@ from neuralls.shared.scientific_description.models import (
 from neuralls.shared.scientific_description.policy import NotationPolicy, RenderTarget
 from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
 from neuralls.shared.types import DatasetId, GenerationStrategyKind, PreconditionerName, RowKind
+from tests.comparison_support import SETUP_TRACKING
 from tests.fakes.comparison_runs import RecordingTrackingServices
 from tests.fakes.mlflow_client import FakeMlflowClient
 from tests.solver_support import comparison_solver_params
-from tests.workflows.comparison_support import SETUP_TRACKING
 
 pytest_plugins = ("tests.io_guard", "tests.mlflow_store_fixtures")
 

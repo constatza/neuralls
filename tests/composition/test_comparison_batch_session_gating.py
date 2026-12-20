@@ -40,13 +40,13 @@ from neuralls.shared.workflow_failures import (
     ComparisonBatchFailureContext,
     ComparisonBatchPhase,
 )
-from tests.fakes.comparison_runs import RecordingTrackingServices
-from tests.workflows.comparison_support import (
+from tests.comparison_support import (
     VIRTUAL_CASE,
     in_memory_case,
     mock_cfg,
     virtual_settings,
 )
+from tests.fakes.comparison_runs import RecordingTrackingServices
 
 
 @pytest.mark.usefixtures("stub_input_gate", "stub_planning", "stub_setup_tracking")

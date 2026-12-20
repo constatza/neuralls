@@ -18,7 +18,7 @@ from neuralls.shared.types import (
     ComparisonRhsSourceKind,
     RowKind,
 )
-from tests.workflows.comparison_support import (
+from tests.comparison_support import (
     planned_system,
     write_dataset_config,
 )

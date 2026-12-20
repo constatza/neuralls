@@ -16,8 +16,8 @@ from neuralls.platform.config.models.preconditioner import (
     NeuralPreconditionerConfig,
     PreconditionerType,
 )
+from tests.comparison_support import mock_cfg
 from tests.presentation_support import NO_DATASET_READS
-from tests.workflows.comparison_support import mock_cfg
 
 _RESOLVE_MODELS = "neuralls.composition.assignments.comparison_resolution.resolve_preconditioner_models_with_warnings"
 

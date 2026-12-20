@@ -17,7 +17,7 @@ import pytest
 import tomli_w
 from mlflow.entities import Run
 from mlflow.tracking import MlflowClient
-from tests.workflows.comparison_support import (
+from tests.comparison_support import (
     write_dataset_config,
 )
 
