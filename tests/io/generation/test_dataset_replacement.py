@@ -1,7 +1,7 @@
 """Replacing an existing dataset directory is atomic: the old dataset survives any failed swap.
 
 A forced regeneration renames the old dataset aside, renames the staged dataset into place,
-and only then deletes the old copy. The fixtures live in ``tests/composition/conftest.py``.
+and only then deletes the old copy. The fixtures live in ``tests/io/generation/conftest.py``.
 """
 
 from __future__ import annotations

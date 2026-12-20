@@ -14,6 +14,7 @@ from neuralls.composition.assignments.assignment_subjects import (
     AssignmentInputs,
     IndistinguishableTrainingError,
     case_notation,
+    neural_spec_from_assignment,
     pod_spec_from_assignment,
     require_distinct_training_labels,
     training_presentations,
@@ -255,3 +256,13 @@ def test_only_an_energy_pod_method_states_its_inner_product(
 
     described = describe_configured_preconditioner(spec).facts
     assert tuple(fact for fact in described if fact.key == INNER_PRODUCT) == facts
+
+
+def test_auto_neural_stub_carries_only_the_explicit_job_architecture() -> None:
+    entry = AssignmentEntry(id="a1", dataset="d", job="j", display_name="Search (ReLU, bias)")
+    named = neural_spec_from_assignment(
+        entry, extra_input_names=(), architecture=ValidatedLabel("Graph Net")
+    )
+    unnamed = neural_spec_from_assignment(entry, extra_input_names=(), architecture=None)
+    assert named.architecture == "Graph Net"
+    assert unnamed.architecture is None

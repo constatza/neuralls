@@ -6,32 +6,12 @@ from pathlib import Path
 from typing import get_args
 
 import pytest
-import torch
 from pydantic import BaseModel
-from torchalg.preconditioners.base import Preconditioner
-from torchalg.preconditioners.implementations import (
-    Identity,
-    JacobiPreconditioner,
-    ScheduledPreconditioner,
-)
-from torchalg.preconditioners.implementations.amg import (
-    AdaptiveSAPreconditioner,
-    AggregationCoarsening,
-    AMGPreconditioner,
-    BootstrapAMGPreconditioner,
-    JacobiSmoother,
-    VCycle,
-)
-from torchalg.preconditioners.implementations.pod import PODCoarseningStrategy
-from torchalg.utils.spans import CoarseBasis
 
-from neuralls.composition.comparison._preconditioner_setup import setup_fingerprint
 from neuralls.composition.preconditioners.descriptions import (
     MissingArchitectureNameError,
     describe_configured_preconditioner,
-    describe_realized_preconditioner,
 )
-from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     CoarseningConfig,
@@ -53,10 +33,6 @@ from neuralls.platform.config.models.preconditioner import (
     StandardPreconditionerConfig,
 )
 from neuralls.shared.fact_binding import Fact, unbound_fields
-from neuralls.shared.scientific_description.catalog import (
-    COARSE_DIMENSION,
-    REALIZED_LEVELS,
-)
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import (
     NotationPolicy,
@@ -64,9 +40,6 @@ from neuralls.shared.scientific_description.policy import (
     RenderTarget,
 )
 from neuralls.shared.scientific_description.render import render
-from neuralls.shared.types import PreconditionerName
-from tests.composition.workload_support import matrix_bundle
-from tests.solver_support import tridiagonal_spd
 
 PLAIN = NotationPolicy.default(RenderTarget.PLAIN)
 PROFILE = RenderProfile(name="description", include_context=True)
@@ -277,83 +250,3 @@ def test_identity_and_provenance_fields_are_never_facts(model: type[BaseModel]) 
     for name in ("assignment", "checkpoint_path", "dataset_dir", "model_ref"):
         if name in model.model_fields:
             assert not any(isinstance(m, Fact) for m in model.model_fields[name].metadata)
-
-
-# --- realized facts ---------------------------------------------------------------
-
-
-@pytest.fixture
-def identity() -> Identity:
-    return Identity()
-
-
-@pytest.fixture
-def jacobi(tridiagonal: torch.Tensor) -> JacobiPreconditioner:
-    return JacobiPreconditioner().setup(tridiagonal)
-
-
-@pytest.fixture
-def aggregation_amg(tridiagonal: torch.Tensor) -> AMGPreconditioner:
-    cycle = VCycle(smoother=JacobiSmoother(omega=0.67), n_pre=2, n_post=2)
-    return AMGPreconditioner(
-        coarsening=AggregationCoarsening(omega=0.67), cycle=cycle, n_levels=2
-    ).setup(tridiagonal)
-
-
-@pytest.fixture
-def pod_amg(tridiagonal: torch.Tensor) -> AMGPreconditioner:
-    generator = torch.Generator().manual_seed(0)
-    ensemble = torch.randn(2, tridiagonal.shape[0], generator=generator, dtype=torch.float64)
-    coeffs = torch.randn(6, 2, generator=generator, dtype=torch.float64)
-    coarsening = PODCoarseningStrategy(CoarseBasis(compute_pod_basis(coeffs @ ensemble, 2)))
-    cycle = VCycle(smoother=JacobiSmoother(omega=0.67), n_pre=2, n_post=2)
-    return AMGPreconditioner(coarsening=coarsening, cycle=cycle, n_levels=2)
-
-
-def test_realized_pod_adds_no_fact_to_its_configured_rank(
-    pod_amg: AMGPreconditioner,
-) -> None:
-    """The configured rank is the coarse dimension, so setup realizes nothing new."""
-    assert describe_realized_preconditioner(pod_amg) == ()
-
-
-def test_realized_hierarchy_of_adaptive_sa_reports_levels_and_coarsest_size(
-    tridiagonal: torch.Tensor,
-) -> None:
-    precond = AdaptiveSAPreconditioner(max_levels=2, max_coarse=1, theta=0.0).setup(tridiagonal)
-    facts = {fact.key: fact.value for fact in describe_realized_preconditioner(precond)}
-    assert facts[REALIZED_LEVELS] == len(precond.result.matrices)
-    assert facts[COARSE_DIMENSION] == int(precond.result.matrices[-1].shape[0])
-
-
-def test_parameterless_and_scheduled_preconditioners_unwrap_correctly(
-    tridiagonal: torch.Tensor, aggregation_amg: AMGPreconditioner
-) -> None:
-    assert describe_realized_preconditioner(Identity()) == ()
-    assert describe_realized_preconditioner(JacobiPreconditioner().setup(tridiagonal)) == ()
-    scheduled: Preconditioner = ScheduledPreconditioner(aggregation_amg, start_iter=1)
-    assert describe_realized_preconditioner(scheduled) == describe_realized_preconditioner(
-        aggregation_amg
-    )
-
-
-@pytest.mark.parametrize(
-    ("built", "checked"),
-    [("identity", False), ("jacobi", False), ("pod_amg", False), ("aggregation_amg", True)],
-)
-def test_only_a_setup_with_realized_facts_gets_a_fingerprint(
-    request: pytest.FixtureRequest, built: str, checked: bool
-) -> None:
-    """With no realized facts a repeat could differ in, the repeats are left unchecked."""
-    preconditioner: Preconditioner = request.getfixturevalue(built)
-
-    fingerprint = setup_fingerprint(preconditioner, PreconditionerName(built), matrix_bundle(1))
-
-    assert (fingerprint is not None) is checked
-
-
-def test_realized_bootstrap_matches_its_hierarchy() -> None:
-    matrix = tridiagonal_spd(20)
-    precond = BootstrapAMGPreconditioner(max_coarse=5, seed=0).setup(matrix)
-    facts = {fact.key: fact.value for fact in describe_realized_preconditioner(precond)}
-    assert facts[REALIZED_LEVELS] == len(precond.result.matrices)

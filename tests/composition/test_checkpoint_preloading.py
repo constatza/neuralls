@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gc
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 import torch
@@ -19,11 +20,12 @@ from neuralls.composition.comparison.models import (
     MatrixWorkload,
     ResolvedMethod,
 )
-from neuralls.composition.preconditioners import preloading
+from neuralls.composition.preconditioners import checkpoint_store, preloading
 from neuralls.composition.preconditioners.builders import _BuildDeps, _create_predictor
 from neuralls.composition.preconditioners.checkpoint_store import (
     CheckpointLoaders,
     CheckpointStore,
+    MissingCheckpointLoadersError,
     PredictorKey,
 )
 from neuralls.composition.preconditioners.factory import create_preconditioner
@@ -39,7 +41,7 @@ from neuralls.platform.config.models.preconditioner import (
     StandardPreconditionerConfig,
 )
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.dlkit.predictor_adapter import OwningDLKitNeuralPreconditioner
+from neuralls.platform.dlkit.predictor_adapter import DLKitAdapter, OwningDLKitNeuralPreconditioner
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import DatasetId
@@ -255,3 +257,51 @@ def test_preload_runs_once_per_matrix_before_all_its_timed_builds(
     # Each matrix's repeats are timed twice: warm memos first (3 repeats plus its forced warm-up),
     # then fresh memos (3 repeats).
     assert events == ["preload", *["build"] * 7, "preload", *["build"] * 7]
+
+
+_DEVICE = torch.device("meta")
+_CHECKPOINT = Path("virtual/model.ckpt")
+
+
+@pytest.fixture
+def neural() -> NeuralPreconditionerConfig:
+    return NeuralPreconditionerConfig(type=PreconditionerType.NEURAL, checkpoint_path=_CHECKPOINT)
+
+
+def test_dlkit_loaders_open_inference_predictors_on_their_device(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened = MagicMock()
+    monkeypatch.setattr(checkpoint_store, "create_inference_predictor", opened)
+
+    loaders = CheckpointLoaders.dlkit(_DEVICE)
+    loaders.inference_predictor_factory(_CHECKPOINT)
+
+    assert (loaders.device, type(loaders.adapter), opened.call_args) == (
+        _DEVICE,
+        DLKitAdapter,
+        ((_CHECKPOINT,), {"device": _DEVICE}),
+    )
+
+
+def test_a_neural_preconditioner_without_loaders_is_rejected(
+    matrix: torch.Tensor, neural: NeuralPreconditionerConfig
+) -> None:
+    with pytest.raises(MissingCheckpointLoadersError):
+        create_preconditioner(matrix, neural)
+
+
+def test_preloading_a_config_without_a_checkpoint_needs_no_loaders(matrix: torch.Tensor) -> None:
+    with CheckpointStore() as store:
+        preload_checkpoints(
+            StandardPreconditionerConfig(type=PreconditionerType.JACOBI), matrix, store, None
+        )
+
+        assert store.predictor(PredictorKey(_CHECKPOINT)) is None
+
+
+def test_preloading_a_predictor_without_loaders_is_rejected(
+    matrix: torch.Tensor, neural: NeuralPreconditionerConfig
+) -> None:
+    with CheckpointStore() as store, pytest.raises(MissingCheckpointLoadersError):
+        preload_checkpoints(neural, matrix, store, None)

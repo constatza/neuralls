@@ -105,8 +105,3 @@ def test_a_split_is_current_only_when_it_is_pinned_and_equal(
     assert not split_is_current(_DATASET, split, store)
     store.write(_DATASET, split)
     assert split_is_current(_DATASET, split, store)
-
-
-def test_ratios_that_exceed_the_dataset_are_rejected() -> None:
-    with pytest.raises(ValueError):
-        SplitConfig(test_ratio=0.7, val_ratio=0.4)

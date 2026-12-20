@@ -25,27 +25,14 @@ from neuralls.composition.assignments.comparison_execute import (
 from neuralls.composition.assignments.comparison_prepare import (
     prepare_comparison_entry,
 )
-from neuralls.composition.assignments.comparison_prepared import (
-    PreparedComparisonBatch,
-    PreparedComparisonExecution,
-)
 from neuralls.composition.assignments.comparison_resolution import (
     ComparisonResolutionContext,
-)
-from neuralls.composition.assignments.comparison_schedule import (
-    method_major_schedule,
-)
-from neuralls.composition.comparison.method_data_origin import (
-    CheckpointBased,
-    NoFitData,
-    TrainingDataUnavailable,
 )
 from neuralls.composition.comparison.models import (
     CompletedMethodWorkload,
     MatrixWorkload,
     ResolvedMethod,
 )
-from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.methods import (
     ExecutedMethod,
     MethodPresentationCandidate,
@@ -58,23 +45,18 @@ from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import NamedRun
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.domain.solver.models import MeasuredPeakMemory
-from neuralls.domain.solver.models.config import SolverParams
 from neuralls.domain.solver.models.cost import NO_OFFLINE_COST
 from neuralls.domain.solver.models.workload import MethodWorkload, MethodWorkloadSummary
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.comparison import GaussianRhsSourceModel
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
-    NeuralPreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
 )
 from neuralls.platform.tracking.run_names import run_name_text
 from neuralls.shared.device import FitDeviceUnavailable
-from neuralls.shared.digest import canonical_digest
 from neuralls.shared.scientific_description.models import ScientificDescription
-from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import (
     DatasetId,
     FitDeviceSetting,
@@ -88,6 +70,7 @@ from neuralls.shared.workflow_failures import (
     ComparisonMethodFailureContext,
     WorkflowFailureContext,
 )
+from tests.composition.workload_support import prepared_batch_of, prepared_system_stub
 from tests.fakes.comparison_runs import (
     RecordedFailures,
     RecordedMethodRun,
@@ -95,167 +78,14 @@ from tests.fakes.comparison_runs import (
 )
 from tests.loaders_support import CPU
 from tests.presentation_support import NO_DATASET_READS, PreparedMethodFactory
-from tests.solver_support import SINGLE_TIMED_RUN
-
-
-def _system(dataset: str, matrix: int, entry_id: str = "system") -> MagicMock:
-    system = MagicMock(spec=PreparedComparisonExecution)
-    system.entry = MagicMock()
-    system.planned = MagicMock()
-    system.entry.matrix_dataset = dataset
-    system.entry.id = entry_id
-    system.planned.matrix.matrix_id = MatrixId(matrix)
-    system.__dict__["resolved"] = MagicMock()
-    system.resolved.checkpoint_digests = {}
-    system.origins_by_method = {"identity": NoFitData(), "jacobi": NoFitData()}
-    system.__dict__["cfg"] = MagicMock()
-    system.cfg.general.params = SolverParams(
-        rtol=1e-6,
-        atol=1e-10,
-        max_iterations=20,
-        stopping_criterion="residual_norm",
-        m_max=5,
-        timing=SINGLE_TIMED_RUN,
-    )
-    system.cfg.general.data.system_scaling = GershgorinScaling()
-    system.cfg.general.data.rhs_scaling = RhsScaling.NONE
-    system.__dict__["settings"] = MagicMock()
-    system.cfg.notation_policy = NotationPolicy.default()
-    system.__dict__["presentation"] = MagicMock()
-    system.presentation.method.side_effect = lambda name: PreparedMethodPresentation(
-        PreconditionerName(name),
-        StandaloneMethodPresentation(ScientificDescription("Jacobi")),
-        (),
-    )
-    system.__dict__["identity"] = StageIdentity.build(
-        "comparison", {"entry": canonical_digest(entry_id)}
-    )
-    return system
-
-
-def _batch(systems: list[MagicMock]) -> PreparedComparisonBatch:
-    """Wrap fake prepared executions in the batch type execution requires."""
-    return PreparedComparisonBatch(
-        items=tuple(systems),
-        planned=tuple(system.planned for system in systems),
-        split_records=(),
-    )
-
-
-def test_method_major_schedule_nests_matrix_and_rhs_in_plan_order() -> None:
-    identity = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-    jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
-    pending = [
-        _system("ds", 1, "m1-r0"),
-        _system("ds", 1, "m1-r1"),
-        _system("ds", 2, "m2-r0"),
-        _system("ds", 2, "m2-r1"),
-    ]
-    for system in pending:
-        system.resolved.specs = [identity, jacobi]
-
-    schedule = method_major_schedule(pending)
-    trace = [
-        (method.name, matrix_id, tuple(system.entry.id for system in systems))
-        for method, matrices in schedule
-        for (_, matrix_id), systems in matrices
-    ]
-
-    assert trace == [
-        ("identity", MatrixId(1), ("m1-r0", "m1-r1")),
-        ("identity", MatrixId(2), ("m2-r0", "m2-r1")),
-        ("jacobi", MatrixId(1), ("m1-r0", "m1-r1")),
-        ("jacobi", MatrixId(2), ("m2-r0", "m2-r1")),
-    ]
-
-
-def test_method_schedule_does_not_share_same_name_with_different_identity() -> None:
-    first = _system("a", 0, "a-0")
-    second = _system("b", 0, "b-0")
-    first.resolved.specs = [StandardPreconditionerConfig(type=PreconditionerType.JACOBI)]
-    second.resolved.specs = [
-        StandardPreconditionerConfig(type=PreconditionerType.JACOBI, start_iter=5)
-    ]
-
-    with pytest.raises(ValueError):
-        method_major_schedule((first, second))
-
-
-def test_method_schedule_ignores_checkpoint_lease_paths_but_checks_training_runs() -> None:
-    first = _system("ds", 0, "r0")
-    second = _system("ds", 0, "r1")
-    at_a = NeuralPreconditionerConfig(
-        assignment="pod-run",
-        resolved_checkpoint_path=Path("tmp/a/model.ckpt"),
-        resolved_run_id="run-one",
-    )
-    at_b = NeuralPreconditionerConfig(
-        assignment="pod-run",
-        resolved_checkpoint_path=Path("tmp/b/model.ckpt"),
-        resolved_run_id="run-one",
-    )
-    for system, config in ((first, at_a), (second, at_b)):
-        system.resolved.specs = [config]
-        system.resolved.checkpoint_digests = {"0:ckpt0": "sha256:same"}
-        system.origins_by_method = {
-            config.name: CheckpointBased(
-                (config,), TrainingDataUnavailable("training run has no dataset identity")
-            )
-        }
-
-    assert len(method_major_schedule((first, second))) == 1
-
-    other_run = at_b.model_copy(update={"resolved_run_id": "run-two"})
-    second.resolved.specs = [other_run]
-    second.origins_by_method = {
-        other_run.name: CheckpointBased(
-            (other_run,), TrainingDataUnavailable("training run has no dataset identity")
-        )
-    }
-    with pytest.raises(ValueError, match="different data origins"):
-        method_major_schedule((first, second))
-
-
-def test_method_schedule_rejects_mixed_matrix_and_solver_semantics() -> None:
-    first = _system("ds", 0, "r0")
-    second = _system("ds", 0, "r1")
-    config = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
-    for system in (first, second):
-        system.resolved.specs = [config]
-        system.cfg.general.params = SolverParams(
-            rtol=1e-6,
-            atol=1e-10,
-            max_iterations=20,
-            stopping_criterion="residual_norm",
-            m_max=5,
-            timing=SINGLE_TIMED_RUN,
-        )
-        system.cfg.general.data.system_scaling = GershgorinScaling()
-        system.cfg.general.data.rhs_scaling = RhsScaling.NONE
-    second.cfg.general.data.rhs_scaling = RhsScaling.UNIT
-
-    with pytest.raises(ValueError):
-        method_major_schedule((first, second))
-
-
-def test_method_schedule_rejects_different_method_membership_on_siblings() -> None:
-    first = _system("ds", 0, "r0")
-    second = _system("ds", 0, "r1")
-    identity = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-    jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
-    first.resolved.specs = [identity, jacobi]
-    second.resolved.specs = [identity]
-
-    with pytest.raises(ValueError):
-        method_major_schedule((first, second))
 
 
 def test_matrix_loader_releases_prepared_system_before_next_matrix_load(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The producer helper must not retain its prior prepared system at ``next()``."""
-    first = _system("ds", 0, "r0")
-    second = _system("ds", 1, "r1")
+    first = prepared_system_stub("ds", 0, "r0")
+    second = prepared_system_stub("ds", 1, "r1")
     for system, matrix_id in ((first, 0), (second, 1)):
         system.cfg.general.data.matrix_path = Path("workspace") / f"matrix-{matrix_id}"
         system.cfg.general.data.matrix_index = 0
@@ -397,16 +227,16 @@ def test_each_method_runs_all_its_matrices_and_releases_before_the_next(
     identity = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
     jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
     pending = [
-        _system("a", 0, "a-0-0"),
-        _system("a", 0, "a-0-1"),
-        _system("a", 1, "a-1-0"),
-        _system("b", 0, "b-0-0"),
+        prepared_system_stub("a", 0, "a-0-0"),
+        prepared_system_stub("a", 0, "a-0-1"),
+        prepared_system_stub("a", 1, "a-1-0"),
+        prepared_system_stub("b", 0, "b-0-0"),
     ]
     for system in pending:
         system.resolved.specs = [identity, jacobi]
 
     workloads = execute_all(
-        _batch(pending),
+        prepared_batch_of(pending),
         session=session,
         training_runs=training_runs,
         device=CPU,
@@ -433,7 +263,7 @@ def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basi
     monkeypatch: pytest.MonkeyPatch, fits_pod: bool
 ) -> None:
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    system = _system("a", 0)
+    system = prepared_system_stub("a", 0)
     system.cfg.general.params = replace(system.cfg.general.params, fit_device=FitDeviceSetting.CUDA)
     system.resolved.specs = [
         AMGPreconditionerConfig(coarsening=PODCoarseningConfig(dataset_dir=Path("pod"), rank=2))
@@ -443,10 +273,10 @@ def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basi
 
     if fits_pod:
         with pytest.raises(FitDeviceUnavailable) as refused:
-            batch_fit_device(_batch([system]), solver_device=CPU)
+            batch_fit_device(prepared_batch_of([system]), solver_device=CPU)
         assert refused.value.requested is FitDeviceSetting.CUDA
     else:
-        assert batch_fit_device(_batch([system]), solver_device=CPU) == CPU
+        assert batch_fit_device(prepared_batch_of([system]), solver_device=CPU) == CPU
 
 
 def test_method_failure_reraises_original_when_failure_sink_also_fails(
@@ -455,7 +285,7 @@ def test_method_failure_reraises_original_when_failure_sink_also_fails(
     session = _EventSession(
         run=MagicMock(), tags={}, events=events, method_failures=_FailingFailures()
     )
-    pending = [_system("a", 0, "a-0-0")]
+    pending = [prepared_system_stub("a", 0, "a-0-0")]
     pending[0].resolved.specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
     original = RuntimeError("method exploded")
     monkeypatch.setattr(
@@ -463,7 +293,7 @@ def test_method_failure_reraises_original_when_failure_sink_also_fails(
     )
     with pytest.raises(RuntimeError) as raised:
         execute_all(
-            _batch(pending),
+            prepared_batch_of(pending),
             session=session,
             training_runs=training_runs,
             device=CPU,
@@ -483,7 +313,7 @@ def test_matrix_loading_failure_records_exact_matrix_context_once_in_child(
     monkeypatch: pytest.MonkeyPatch,
     training_runs: MlflowClient,
 ) -> None:
-    pending = [_system("dataset-a", 7, "system-7")]
+    pending = [prepared_system_stub("dataset-a", 7, "system-7")]
     pending[0].resolved.specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
     original = RuntimeError("matrix input broke")
     monkeypatch.setattr(
@@ -505,7 +335,7 @@ def test_matrix_loading_failure_records_exact_matrix_context_once_in_child(
 
     with pytest.raises(RuntimeError) as raised:
         execute_all(
-            _batch(pending),
+            prepared_batch_of(pending),
             session=session,
             training_runs=training_runs,
             device=CPU,
@@ -576,7 +406,7 @@ def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
             scope=ComparisonScopePresentation(dataset_presentation),
         )
     )
-    system = _system("a", 0, "a-0-0")
+    system = prepared_system_stub("a", 0, "a-0-0")
     system.resolved.specs = [
         StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
         StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
@@ -610,7 +440,7 @@ def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
     monkeypatch.setattr(comparison_execute, "execute_method_workload", execute)
 
     execute_all(
-        _batch([system]),
+        prepared_batch_of([system]),
         session=session,
         training_runs=training_runs,
         device=CPU,
@@ -626,11 +456,11 @@ def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
 def test_method_child_is_named_by_its_presentation_and_wraps_facts_execution_and_persistence(
     events: list[str], session: _EventSession, training_runs: MlflowClient
 ) -> None:
-    pending = [_system("a", 0, "a-0-0")]
+    pending = [prepared_system_stub("a", 0, "a-0-0")]
     pending[0].resolved.specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
 
     execute_all(
-        _batch(pending),
+        prepared_batch_of(pending),
         session=session,
         training_runs=training_runs,
         device=CPU,

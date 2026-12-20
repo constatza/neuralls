@@ -7,13 +7,11 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
-from pydantic import ValidationError
 
 from neuralls.domain.generation.allocation import archive_units, split_remainder
 from neuralls.domain.generation.binding_allocation import _resolve_binding_strategy_counts
 from neuralls.domain.generation.bindings import SystemBinding
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec
-from neuralls.platform.config.models.data_models import GenerationConfig
 from tests.fakes.archive_source import InMemoryArchiveSource
 
 GENERATED_STRATEGY = "gaussian_forward"
@@ -144,16 +142,6 @@ def test_archive_units_rejects_invalid_arguments(
     """Zero matrices, zero files or a negative count are rejected with ValueError."""
     with pytest.raises(ValueError):
         archive_units(num_matrices=num_matrices, num_files=num_files, count=count)
-
-
-def test_replacement_true_is_rejected_by_config_validation() -> None:
-    """replacement = true fails config validation.
-
-    The config model does not know each strategy's kind, so the rejection covers
-    generated and archive strategies alike.
-    """
-    with pytest.raises(ValidationError):
-        GenerationConfig(replacement=True)
 
 
 @pytest.mark.parametrize(

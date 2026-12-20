@@ -29,7 +29,6 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.shared.device import (
     CPU_ALLOCATION_FAILURE,
-    FitDeviceUnavailable,
     fit_torch_device,
 )
 from neuralls.shared.timing import TimingRepeatPolicy
@@ -195,23 +194,6 @@ def test_a_pod_fit_reads_once_and_times_every_repeat_on_its_device(
     assert fit.cost.device is fit_device
     assert fit.basis.device.type == fit_device.value
     assert len(fit_data.dense_reads) == 1
-
-
-@pytest.mark.parametrize(
-    ("setting", "resolved"),
-    [(FitDeviceSetting.AUTO, CPU), (FitDeviceSetting.CPU, CPU), (FitDeviceSetting.CUDA, None)],
-)
-def test_without_cuda_auto_fits_on_the_cpu_and_an_explicit_cuda_is_refused(
-    monkeypatch: pytest.MonkeyPatch, setting: FitDeviceSetting, resolved: torch.device | None
-) -> None:
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-
-    if resolved is not None:
-        assert fit_torch_device(setting) == resolved
-        return
-    with pytest.raises(FitDeviceUnavailable) as refused:
-        fit_torch_device(setting)
-    assert refused.value.requested is setting
 
 
 @pytest.mark.parametrize(

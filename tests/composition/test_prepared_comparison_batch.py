@@ -253,3 +253,12 @@ def test_execution_accepts_an_editorial_title_regardless_of_scope(
     editorial = EditorialPresentation("Spectral study")
 
     assert replace(base, title=editorial).title == editorial
+
+
+def test_prepared_batch_item_count_must_match_the_plan() -> None:
+    from neuralls.composition.assignments.comparison_prepared import (
+        PreparedComparisonBatch,
+    )
+
+    with pytest.raises(ValueError, match="one item per planned system"):
+        PreparedComparisonBatch(items=(), planned=(object(),), split_records=())  # type: ignore[arg-type]

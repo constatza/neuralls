@@ -5,18 +5,22 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import numpy as np
 import tomli_w
 
+from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
+from neuralls.domain.solver.models.cg_result import CGComparisonResult
+from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.context import ConfigContext
 from neuralls.platform.config.loaders import parse_case_config
-from neuralls.platform.config.models.experiments import CaseConfig
+from neuralls.platform.config.models.experiments import CaseConfig, ComparisonRegistryEntry
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.resolution import build_sqlite_tracking_uri
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
-from neuralls.shared.types import ComparisonRhsSourceKind, RowKind
+from neuralls.shared.types import ComparisonRhsSourceKind, ComputeDevice, MatrixId, RowKind
 
 SETUP_TRACKING = "neuralls.composition.assignments.comparison_batch.ensure_experiment"
 
@@ -133,3 +137,34 @@ def mock_cfg(
     cfg.preconditioners = tuple(preconditioners or [])
     cfg.notation_policy = NotationPolicy.default()
     return cfg
+
+
+def identity_cg_result() -> CGComparisonResult:
+    return CGComparisonResult(
+        x=np.array([1.0, 2.0]),
+        converged=True,
+        iterations=2,
+        residual=1.0e-8,
+        residual_abs=1.0e-9,
+        residual_history_rel=[1.0, 1.0e-8],
+        residual_history_abs=[1.0, 1.0e-9],
+        preconditioner="identity",
+        initial_guess=np.zeros(2),
+        exact_error=None,
+        rhs_norm=1.0,
+        breakdown=False,
+        solve_device=ComputeDevice.CPU,
+    )
+
+
+def planned_system(
+    entry: ComparisonRegistryEntry, *, matrix_row: int = 0, rhs_row: int | None = None
+) -> PlannedSystem:
+    """Bind an entry to the dataset's one shared matrix, as the planner does for [[comparisons]]."""
+    return PlannedSystem(
+        entry=entry,
+        matrix=MatrixRef(matrix_id=MatrixId(0), row=matrix_row),
+        rhs_row=rhs_row,
+        rhs_ordinal=0,
+        provenance=SharedSingleMatrix(raw_matrix_index=matrix_row),
+    )

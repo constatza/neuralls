@@ -12,8 +12,11 @@ from torchalg.preconditioners.implementations import Identity, JacobiPreconditio
 
 from neuralls.domain.solver.reporting.observations import MethodFrames, observations_of_methods
 from neuralls.shared.types import PreconditionerName
-from tests import observation_support
+from tests import densify_support, observation_support
 from tests.observation_support import MethodEvents
+
+# Re-exported so the sparse-scaling tests share the densify counter with tests/io/generation.
+toarray_calls = densify_support.toarray_calls
 
 
 @pytest.fixture

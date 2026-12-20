@@ -21,6 +21,7 @@ from neuralls.platform.dlkit.predictor_adapter import (
     DLKitAdapter,
     DLKitNeuralPreconditioner,
     DLKitPredictor,
+    _prepare_model_input,
 )
 
 CPU = torch.device("cpu")
@@ -437,3 +438,13 @@ def test_dlkit_loads_on_the_device_its_caller_decided(
     load(checkpoint_path)
 
     assert captured["device"] == "meta"
+
+
+def test_prepare_model_input_returns_float64_batched_tensor() -> None:
+    """The model input is float64 with a leading batch axis."""
+    value = torch.arange(6, dtype=torch.float32)
+
+    tensor = _prepare_model_input(value, "cpu")
+
+    assert tensor.dtype == torch.float64
+    assert tuple(tensor.shape) == (1, 6)

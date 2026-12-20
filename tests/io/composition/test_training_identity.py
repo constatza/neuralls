@@ -16,9 +16,7 @@ from neuralls.composition.identity.training import (
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.digest import canonical_digest
 from neuralls.shared.errors import StageInputsStale
-from tests.composition.conftest import JobWriter
-
-pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
+from tests.io.composition.conftest import JobWriter
 
 
 @pytest.fixture(autouse=True)

@@ -17,7 +17,7 @@ from torchalg.placement import PlacementProblem, choose_device
 from torchalg.preconditioners.base import Placement
 
 from neuralls.composition.solvers import torchalg_runner
-from neuralls.composition.solvers.torchalg_runner import solve_pcg_block
+from neuralls.composition.solvers.torchalg_runner import _to_torch_operator, solve_pcg_block
 from neuralls.domain.generation.interfaces import FinalIterates
 from neuralls.domain.generation.trajectory import TrajectoryShortfallError, cg_final_errors
 from neuralls.shared.types import SystemMatrix
@@ -127,3 +127,21 @@ def test_a_non_finite_matrix_is_refused_once_for_the_block(
 
     with pytest.raises(ValueError, match="non-finite"):
         solve_pcg_block(poisoned, tracing_rhs, iterations=_STEPS)
+
+
+def test_to_torch_operator_builds_csr_layout_for_csr_input(laplacian_csr: csr_array) -> None:
+    """A CSR input becomes a sparse CSR tensor with the same nnz and shape."""
+    operator = _to_torch_operator(laplacian_csr)
+
+    assert operator.layout == torch.sparse_csr
+    assert operator.dtype == torch.float64
+    assert tuple(operator.shape) == laplacian_csr.shape
+    assert operator._nnz() == laplacian_csr.nnz
+
+
+def test_to_torch_operator_keeps_dense_input_dense(laplacian_csr: csr_array) -> None:
+    """A dense input stays a dense float64 tensor."""
+    operator = _to_torch_operator(laplacian_csr.toarray())
+
+    assert operator.layout == torch.strided
+    assert operator.dtype == torch.float64

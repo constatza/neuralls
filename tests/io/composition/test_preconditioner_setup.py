@@ -25,8 +25,6 @@ from neuralls.platform.storage.manifest_io import make_dataset_manifest, save_da
 from neuralls.shared.constants import PARAMETERS_ZARR_PREFIX
 from neuralls.shared.system_scaling import NoScaling
 
-pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
-
 
 class _StubBindable(Preconditioner, BindableInputs):
     """Minimal preconditioner stub that declares extra inputs in a fixed order."""

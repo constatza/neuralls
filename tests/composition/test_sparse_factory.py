@@ -32,7 +32,6 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
-from neuralls.platform.dlkit.predictor_adapter import _prepare_model_input
 from neuralls.shared.types import MatrixFormat
 from tests.fakes.predictor import RecordingAdapter
 from tests.loaders_support import cpu_loaders
@@ -129,13 +128,3 @@ def test_missing_type_format_pair_raises_value_error() -> None:
     """A (type, format) pair with no registered builder raises."""
     with pytest.raises(ValueError):
         _lookup_builder(PreconditionerType.NEURAL, MatrixFormat.CSR)
-
-
-def test_prepare_model_input_returns_float64_batched_tensor() -> None:
-    """The model input is float64 with a leading batch axis."""
-    value = torch.arange(6, dtype=torch.float32)
-
-    tensor = _prepare_model_input(value, "cpu")
-
-    assert tensor.dtype == torch.float64
-    assert tuple(tensor.shape) == (1, 6)

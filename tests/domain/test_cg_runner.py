@@ -8,7 +8,6 @@ Follows project testing principles:
 - Use fixtures for all test data (no inline data creation)
 - No file IO: every input is built in memory
 - Type hints throughout
-- Mirror source structure (tests/workflows/ mirrors src/neuralls/workflows/)
 """
 
 from __future__ import annotations

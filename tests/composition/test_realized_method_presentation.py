@@ -27,23 +27,18 @@ from neuralls.composition.comparison.models import (
 from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
 from neuralls.domain.presentation.methods import (
     ExecutedMethod,
-    MissingMethodPresentationError,
-    PreparedComparisonPresentation,
     PreparedMethodPresentation,
     SystemRealization,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.config import SolverParams
-from neuralls.domain.solver.models.figure_scope import DatasetScope, RecipeScope
-from neuralls.domain.solver.models.group_presentation import GroupPresentation
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
 )
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.shared.scientific_description.catalog import REALIZED_LEVELS
 from neuralls.shared.scientific_description.models import (
     ScientificFact,
 )
@@ -57,7 +52,6 @@ from tests.measurement_support import NO_REFERENCE
 from tests.observation_support import observations_of_workloads
 from tests.presentation_support import PreparedMethodFactory
 from tests.realized_support import completed_workload, levels
-from tests.recipe_support import ALPHA, BETA
 
 BUILDS_PER_MATRIX = 3
 """With one repeat and no warm-up, a matrix is built once for its fresh-memo timing and twice for
@@ -264,58 +258,6 @@ def test_a_method_with_unrelated_prepared_identity_is_rejected(
         execute(method, matrix_bundles, prepared_method("other"), solver_params, neuralls_settings)
 
 
-def test_group_reports_a_realized_fact_shared_by_every_matrix(
-    prepared_method: PreparedMethodFactory,
-    group_datasets: dict[DatasetId, DatasetPresentation],
-) -> None:
-    prepared = prepared_method("jacobi")
-    sink = RecordingReportSink()
-
-    workload = completed_workload(prepared, {1: 2, 2: 2})
-    report_all_levels(
-        (workload,),
-        sink,
-        observations=observations_of_workloads((workload,)),
-        datasets=group_datasets,
-        notation=NotationPolicy.default(),
-    )
-
-    group_method = sink.presentations[0].methods[PreconditionerName("jacobi")]
-    assert group_method.invariant_facts == levels(2)
-    assert levels(2)[0] in group_method.compact_facts
-    assert levels(2)[0] in group_method.detailed_facts
-
-
-def test_group_does_not_claim_a_realized_fact_that_varies_by_matrix(
-    prepared_method: PreparedMethodFactory,
-    group_datasets: dict[DatasetId, DatasetPresentation],
-) -> None:
-    prepared = prepared_method("jacobi")
-    workload = completed_workload(prepared, {1: 2, 2: 3})
-    sink = RecordingReportSink()
-
-    report_all_levels(
-        (workload,),
-        sink,
-        observations=observations_of_workloads((workload,)),
-        datasets=group_datasets,
-        notation=NotationPolicy.default(),
-    )
-
-    group_method = sink.presentations[0].methods[PreconditionerName("jacobi")]
-    assert group_method.invariant_facts == ()
-    assert all(fact.key != REALIZED_LEVELS for fact in group_method.compact_facts)
-    assert [s.facts for s in workload.presentation.systems] == [levels(2), levels(3)]
-
-
-def test_cohort_returns_the_prepared_presentation_of_a_known_method(
-    prepared_presentation: PreparedComparisonPresentation,
-) -> None:
-    assert prepared_presentation.method(PreconditionerName("jacobi")).method_id == "jacobi"
-    with pytest.raises(MissingMethodPresentationError):
-        prepared_presentation.method(PreconditionerName("absent"))
-
-
 def test_a_workload_rejects_a_presentation_of_another_method(
     prepared_method: PreparedMethodFactory,
 ) -> None:
@@ -323,85 +265,6 @@ def test_a_workload_rejects_a_presentation_of_another_method(
 
     with pytest.raises(ValueError, match="presentation belongs to method"):
         replace(workload, presentation=ExecutedMethod(prepared_method("other"), ()))
-
-
-def _depth_shown(group: GroupPresentation, method: str) -> list[int]:
-    return [
-        int(fact.value)
-        for fact in group.methods[PreconditionerName(method)].invariant_facts
-        if fact.key == REALIZED_LEVELS and isinstance(fact.value, int)
-    ]
-
-
-def test_each_group_states_only_facts_invariant_over_its_own_systems(
-    prepared_method: PreparedMethodFactory,
-    group_datasets: dict[DatasetId, DatasetPresentation],
-) -> None:
-    workload = completed_workload(
-        prepared_method("jacobi"),
-        {1: 2, 2: 3},
-        recipe_by_matrix={1: ALPHA, 2: BETA},
-    )
-    sink = RecordingReportSink()
-
-    report_all_levels(
-        (workload,),
-        sink,
-        observations=observations_of_workloads((workload,)),
-        datasets=group_datasets,
-        notation=NotationPolicy.default(),
-    )
-
-    dataset = group_datasets[DatasetId("ds")]
-    by_scope = [(group.scope, _depth_shown(group, "jacobi")) for group in sink.presentations]
-    assert by_scope == [
-        (RecipeScope(dataset, ALPHA), [2]),
-        (RecipeScope(dataset, BETA), [3]),
-        (DatasetScope(dataset), []),
-    ]
-
-
-def test_a_group_with_an_unrealized_system_states_no_realized_fact(
-    prepared_method: PreparedMethodFactory,
-    group_datasets: dict[DatasetId, DatasetPresentation],
-) -> None:
-    workload = completed_workload(
-        prepared_method("jacobi"), {1: 2, 2: 2}, realized_matrices=frozenset({2})
-    )
-    sink = RecordingReportSink()
-
-    report_all_levels(
-        (workload,),
-        sink,
-        observations=observations_of_workloads((workload,)),
-        datasets=group_datasets,
-        notation=NotationPolicy.default(),
-    )
-
-    assert all(_depth_shown(group, "jacobi") == [] for group in sink.presentations)
-
-
-def test_group_lists_only_methods_with_systems_in_that_group(
-    prepared_method: PreparedMethodFactory,
-    group_datasets: dict[DatasetId, DatasetPresentation],
-) -> None:
-    alpha = completed_workload(prepared_method("jacobi_a"), {1: 2}, recipe_by_matrix={1: ALPHA})
-    beta = completed_workload(prepared_method("jacobi_b"), {2: 2}, recipe_by_matrix={2: BETA})
-    sink = RecordingReportSink()
-
-    report_all_levels(
-        (alpha, beta),
-        sink,
-        observations=observations_of_workloads((alpha, beta)),
-        datasets=group_datasets,
-        notation=NotationPolicy.default(),
-    )
-
-    dataset = group_datasets[DatasetId("ds")]
-    methods_by_scope = {group.scope: set(group.methods) for group in sink.presentations}
-    assert methods_by_scope[RecipeScope(dataset, ALPHA)] == {"jacobi_a"}
-    assert methods_by_scope[RecipeScope(dataset, BETA)] == {"jacobi_b"}
-    assert methods_by_scope[DatasetScope(dataset)] == {"jacobi_a", "jacobi_b"}
 
 
 def test_partial_setup_failure_keeps_only_the_successful_matrix_systems(

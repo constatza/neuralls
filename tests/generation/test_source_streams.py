@@ -19,6 +19,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 from pydantic import ValidationError
+from scipy.sparse import csr_array
 
 from neuralls.domain.generation.bindings import bind_sources
 from neuralls.domain.generation.file_sources import MatrixReaders
@@ -37,6 +38,7 @@ from neuralls.domain.generation.source_streams import (
 from neuralls.platform.config.models.data_models import SourceConfig
 from neuralls.platform.storage.archive_source import FsArchiveSource
 from neuralls.platform.storage.matrix_readers import read_matrix
+from neuralls.shared.types import MatrixFormat
 from tests.fakes.archive_source import InMemoryArchiveSource
 
 ARCHIVE_DIR = Path("archive")
@@ -693,3 +695,29 @@ def test_bind_sources_pairs_ids(
 def test_bind_sources_rejects_mismatched_ids(kwargs: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         bind_sources(**kwargs)
+
+
+def test_dense_npy_source_requested_as_csr_converts_explicitly(
+    archive: InMemoryArchiveSource, readers: MatrixReaders
+) -> None:
+    dense = _marker_matrix(3.0)
+    source = archive.add(ARCHIVE_DIR / "system.npy", dense)
+    stream = open_matrix_stream(str(source), readers=readers, archive_source=archive)
+
+    loaded = stream.load_sample(0, MatrixFormat.CSR)
+
+    assert isinstance(loaded, csr_array)
+    np.testing.assert_array_equal(loaded.toarray(), dense)
+
+
+def test_dense_format_returns_ndarray(
+    archive: InMemoryArchiveSource, readers: MatrixReaders
+) -> None:
+    sparse = csr_array(_marker_matrix(3.0))
+    source = archive.add(ARCHIVE_DIR / "system.mtx", sparse)
+    stream = open_matrix_stream(str(source), readers=readers, archive_source=archive)
+
+    loaded = stream.load_sample(0, MatrixFormat.DENSE)
+
+    assert isinstance(loaded, np.ndarray)
+    np.testing.assert_array_equal(loaded, sparse.toarray())

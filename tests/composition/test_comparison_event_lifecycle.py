@@ -10,6 +10,8 @@ import pytest
 import torch
 from mlflow.tracking import MlflowClient
 
+from neuralls.composition.comparison import comparison_run
+from neuralls.composition.comparison._preconditioner_setup import PreconditionerService
 from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.comparison.models import (
     MatrixWorkload,
@@ -49,7 +51,7 @@ from neuralls.platform.config.models.preconditioner import (
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import ComputeDevice, DatasetId
-from tests.composition.workload_support import matrix_bundle
+from tests.composition.workload_support import DIAGONAL, matrix_bundle
 from tests.loaders_support import CPU
 from tests.measurement_support import NO_REFERENCE
 from tests.presentation_support import PreparedMethodFactory
@@ -354,20 +356,6 @@ def test_repeat_samples_are_retained_but_totals_use_one_representative(
     )
 
 
-def test_workload_memory_observer_does_not_reset_operation_peak_counters(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from neuralls.shared import device
-
-    samples = iter((100, 130))
-    monkeypatch.setattr(device, "_sample_peak_rss_kib", lambda: next(samples))
-
-    observer = device.WorkloadMemoryObserver.start(torch.device("cpu"))
-    observer.observe_operation(5_000)
-
-    assert observer.finish() == 30 * 1024
-
-
 def test_io_reference_and_reporting_stay_outside_online_timers(
     monkeypatch: pytest.MonkeyPatch,
     one_system_bundle: MatrixWorkload,
@@ -639,3 +627,58 @@ def test_a_non_finite_iterate_is_stored_as_a_solver_error_beside_a_good_solve(
     validate_decoded_solve_frame(build_solve_frame(workload.solve_attempts))
     convergence = build_convergence_frame(workload.method, workload.diagnostics)
     assert set(convergence["system_id"]) == {str(good.system_id)}
+
+
+FAILING_MATRIX_ID = 1
+HEALTHY_MATRIX_ID = 2
+BUILD_ERROR = KeyError("checkpoint key missing")
+
+
+@pytest.fixture
+def fail_build_on_first_matrix(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the service raise a non-Runtime/Value error while building for the first matrix."""
+    real = PreconditionerService.create_preconditioner
+
+    def create(self: PreconditionerService, matrix, config):
+        if float(matrix[0, 0]) == DIAGONAL[0] * FAILING_MATRIX_ID:
+            raise BUILD_ERROR
+        return real(self, matrix, config)
+
+    monkeypatch.setattr(PreconditionerService, "create_preconditioner", create)
+
+
+def test_unexpected_build_error_is_a_setup_failure_and_later_matrices_still_run(
+    fail_build_on_first_matrix: None,
+    solver_params: SolverParams,
+    neuralls_settings: NeurallsSettings,
+    prepared_method: PreparedMethodFactory,
+    group_datasets: dict[DatasetId, DatasetPresentation],
+    training_runs: MlflowClient,
+) -> None:
+    method = ResolvedMethod(StandardPreconditionerConfig(type=PreconditionerType.IDENTITY))
+    failing_bundle = matrix_bundle(FAILING_MATRIX_ID)
+    healthy_bundle = matrix_bundle(HEALTHY_MATRIX_ID)
+
+    workload = comparison_run.execute_method_workload(
+        method,
+        (failing_bundle, healthy_bundle),
+        datasets=group_datasets,
+        notation=NotationPolicy.default(),
+        params=solver_params,
+        settings=neuralls_settings,
+        prepared=prepared_method(str(method.name)),
+        origin=NoFitData(),
+        training_runs=training_runs,
+        device=CPU,
+        fit_device=CPU,
+    )
+
+    failed, completed = workload.setup_events
+    assert isinstance(failed.outcome, SetupFailed)
+    assert isinstance(completed.outcome, SetupCompleted)
+    assert [attempt.matrix_id for attempt in workload.solve_attempts] == [healthy_bundle.matrix_id]
+    breakdowns = {system_id: result.breakdown for system_id, result in workload.diagnostics}
+    assert breakdowns == {
+        failing_bundle.members[0].tag.system_id: True,
+        healthy_bundle.members[0].tag.system_id: False,
+    }

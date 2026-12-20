@@ -9,7 +9,6 @@ import numpy as np
 import pytest
 from dlkit.infrastructure.types.split import IndexSplit
 
-from neuralls.composition.assignments.assignment_subjects import neural_spec_from_assignment
 from neuralls.composition.assignments.presentation_preflight import (
     compose_comparison_title,
     describe_method,
@@ -40,7 +39,6 @@ from neuralls.platform.config.models.coarsening import (
     LocalPODSACoarseningConfig,
     PODCoarseningConfig,
 )
-from neuralls.platform.config.models.experiments import AssignmentEntry
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     NeuralPreconditionerConfig,
@@ -48,7 +46,6 @@ from neuralls.platform.config.models.preconditioner import (
 from neuralls.platform.reporting.figure_text import method_legend, scope_label
 from neuralls.platform.storage.manifest import MissingDatasetProvenanceError
 from neuralls.platform.tracking.run_names import run_name_text
-from neuralls.shared.scientific_description.models import ValidatedLabel
 from neuralls.shared.scientific_description.policy import LEGEND_PROFILE, NotationPolicy
 from tests.fakes.fit_data import FakeFitData
 from tests.fakes.split_store import InMemorySplitStore
@@ -273,22 +270,3 @@ def test_invalid_editorial_titles_are_rejected(
 ) -> None:
     with pytest.raises(ValueError):
         compose_comparison_title(name, dataset_presentation)
-
-
-def test_auto_neural_stub_carries_only_the_explicit_job_architecture() -> None:
-    entry = AssignmentEntry(id="a1", dataset="d", job="j", display_name="Search (ReLU, bias)")
-    named = neural_spec_from_assignment(
-        entry, extra_input_names=(), architecture=ValidatedLabel("Graph Net")
-    )
-    unnamed = neural_spec_from_assignment(entry, extra_input_names=(), architecture=None)
-    assert named.architecture == "Graph Net"
-    assert unnamed.architecture is None
-
-
-def test_prepared_batch_item_count_must_match_the_plan() -> None:
-    from neuralls.composition.assignments.comparison_prepared import (
-        PreparedComparisonBatch,
-    )
-
-    with pytest.raises(ValueError, match="one item per planned system"):
-        PreparedComparisonBatch(items=(), planned=(object(),), split_records=())  # type: ignore[arg-type]

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,15 +12,12 @@ from neuralls.composition.assignments.presentation_preflight import (
     prepare_comparison_presentation,
 )
 from neuralls.domain.presentation.methods import (
-    ConfiguredMethodPresentation,
     DatasetQualifiedMethodPresentation,
     MissingMethodPresentationError,
     PreparedComparisonPresentation,
-    StandaloneMethodPresentation,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.render import (
-    IndistinguishableMethodsError,
     render_distinct_methods,
 )
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
@@ -39,17 +35,13 @@ from neuralls.platform.reporting import figure_text
 from neuralls.platform.reporting.figure_text import (
     Legend,
     method_legend,
-    wrap_at_boundaries,
 )
-from neuralls.shared.scientific_description.catalog import DROP_TOLERANCE, make_fact
-from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import (
     LEGEND_PROFILE,
     NotationPolicy,
     RenderProfile,
     RenderTarget,
 )
-from neuralls.shared.scientific_description.render import RenderedScientificDescription
 from tests.fakes.fit_data import FakeFitData
 from tests.fakes.split_store import InMemorySplitStore
 from tests.presentation_support import datasets_by_dir, fixture_origins, pod_spec, train_splits
@@ -180,30 +172,6 @@ def test_a_method_without_a_presentation_raises_instead_of_using_its_key(
     assert raised.value.method_id == stray
 
 
-def _ilut(tolerance: float) -> ConfiguredMethodPresentation:
-    return StandaloneMethodPresentation(
-        ScientificDescription("ILUT", facts=(make_fact(DROP_TOLERANCE, tolerance),))
-    )
-
-
-def test_values_that_round_alike_are_rendered_with_more_digits_until_distinct() -> None:
-    methods = {"a": _ilut(0.0012), "b": _ilut(0.0014)}
-    at_catalog_precision = {
-        name: method_legend({name: method}, PLAIN).label(name) for name, method in methods.items()
-    }
-    assert at_catalog_precision["a"] == at_catalog_precision["b"]  # one digit: both 0.001
-
-    legend = method_legend(methods, PLAIN)
-
-    assert legend.label("a") == "ILUT (τ=0.0012)"
-    assert legend.label("b") == "ILUT (τ=0.0014)"
-
-
-def test_values_that_stay_identical_at_full_precision_are_rejected() -> None:
-    with pytest.raises(IndistinguishableMethodsError):
-        render_distinct_methods({"a": _ilut(0.5), "b": _ilut(0.5)}, LEGEND_PROFILE, PLAIN)
-
-
 def test_the_length_limit_wraps_lines_and_never_drops_a_fact(
     monkeypatch: pytest.MonkeyPatch,
     acceptance_cohort: PreparedComparisonPresentation,
@@ -226,16 +194,6 @@ def test_the_length_limit_wraps_lines_and_never_drops_a_fact(
     assert all(len(line) <= narrow.max_length for line in wrapped.split("\n"))
 
 
-def test_wrapping_breaks_only_at_the_given_boundaries() -> None:
-    drawn = RenderedScientificDescription("$a=1$, $b=2$, $c=3$", (7, 14))
-    visible = RenderedScientificDescription("a=1, b=2, c=3", (5, 10))
-
-    assert wrap_at_boundaries(drawn, visible, limit=7) == "$a=1$,\n$b=2$,\n$c=3$"
-    assert wrap_at_boundaries(drawn, visible, limit=100) == drawn.text
-    with pytest.raises(ValueError):
-        wrap_at_boundaries(drawn, RenderedScientificDescription("a=1, b=2", (5,)), limit=3)
-
-
 def test_a_long_legend_wraps_into_columns_and_keeps_every_fact(
     acceptance_cohort: PreparedComparisonPresentation,
 ) -> None:
@@ -249,7 +207,3 @@ def test_a_long_legend_wraps_into_columns_and_keeps_every_fact(
     for method in acceptance_cohort.methods:
         flat = legend.label(method.method_id).replace(",\n", ", ").replace("\n", " ")
         assert flat == facts_of[method.method_id].text
-
-
-def test_a_short_legend_takes_one_column(legend_of: Callable[..., Legend]) -> None:
-    assert legend_of("a", "b").columns == 1

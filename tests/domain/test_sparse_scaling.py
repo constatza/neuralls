@@ -129,3 +129,10 @@ def test_gershgorin_one_scale_factor_is_the_bound(
 
 def test_no_scaling_scale_factor_is_one(csr_matrix: csr_array) -> None:
     assert scale_factor(csr_matrix, NoScaling()) == 1.0
+
+
+def test_csr_scaling_never_densifies(csr_matrix: csr_array, toarray_calls: list[int]) -> None:
+    scaled = scale_matrix(csr_matrix, scale_factor(csr_matrix, GershgorinScaling()))
+    matrix_norm(scaled, MatrixNormType.INF)
+    assert isinstance(scaled, csr_array)
+    assert toarray_calls == []

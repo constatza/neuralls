@@ -11,9 +11,7 @@ from neuralls.composition.comparison._input_resolution import resolve_comparison
 from neuralls.composition.comparison.models import ResolvedComparisonInput
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.shared.types import ComparisonRhsSourceKind, RowKind
-from tests.composition.conftest import Hdf5DatasetBuilder
-
-pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
+from tests.io.composition.conftest import Hdf5DatasetBuilder
 
 DIM = 40
 SEED = 17

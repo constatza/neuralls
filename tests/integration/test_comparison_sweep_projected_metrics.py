@@ -17,6 +17,9 @@ import pytest
 import tomli_w
 from mlflow.entities import Run
 from mlflow.tracking import MlflowClient
+from tests.workflows.comparison_support import (
+    write_dataset_config,
+)
 
 from neuralls.composition.assignments.comparison_batch import (
     run_comparison_batch,
@@ -26,11 +29,6 @@ from neuralls.composition.comparison.models import ComparisonCompleted, Comparis
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.tracking.report_sink import GROUP_REPORT_ARTIFACT_DIR, SYSTEM_ARTIFACT_DIR
-from tests.workflows.comparison_support import (
-    write_dataset_config,
-)
-
-pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
 
 _N_PLANNED_RHS = 4
 """2 held-out matrices x `rhs_count` 2."""

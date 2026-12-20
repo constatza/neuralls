@@ -16,7 +16,6 @@ from neuralls.domain.generation.helpers import (
 )
 from neuralls.domain.generation.matrix_operator import EigenWhich, MatrixOperator, _FactorKind
 from neuralls.domain.generation.strategy_configs import SolveConfig
-from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.shared.types import EigenvectorSelection, MatrixFormat
 
 FIXTURE_SEED = 7
@@ -186,22 +185,3 @@ def test_dense_random_selection_uses_full_spectrum(spd_dense: np.ndarray) -> Non
     )
     np.testing.assert_array_equal(indices_a, indices_b)
     np.testing.assert_allclose(np.abs(selected_a), np.abs(selected_b), atol=EIGEN_TOLERANCE)
-
-
-@pytest.mark.parametrize("matrix_format", ["csr", "dense"])
-def test_data_config_checks_eigen_which_against_output_format(matrix_format: str) -> None:
-    """The data config file rejects random selection only for CSR datasets."""
-    raw = {
-        "id": "eigen-check",
-        "output": {"matrix_format": matrix_format},
-        "generation": {
-            "strategy": [
-                {"name": "eigenvector_forward", "samples": 2, "which": "random"},
-            ]
-        },
-    }
-    if matrix_format == "csr":
-        with pytest.raises(ValueError):
-            DataConfigFile.model_validate(raw)
-    else:
-        DataConfigFile.model_validate(raw)

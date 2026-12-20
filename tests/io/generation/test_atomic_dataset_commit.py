@@ -1,7 +1,7 @@
 """A streamed dense dataset appears at its final path only as one completed commit.
 
 Interruption is injected through the SampleWriter seam in ``dense_streaming``; the fixtures
-live in ``tests/composition/conftest.py``.
+live in ``tests/io/generation/conftest.py``.
 """
 
 from __future__ import annotations

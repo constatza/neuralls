@@ -21,9 +21,7 @@ from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import ComparisonRhsSourceKind, RowKind
-from tests.composition.conftest import Hdf5DatasetBuilder
-
-pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
+from tests.io.composition.conftest import Hdf5DatasetBuilder
 
 
 @pytest.fixture

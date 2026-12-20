@@ -7,6 +7,8 @@ from collections.abc import Callable
 import pytest
 
 from neuralls.domain.presentation.methods import (
+    MissingMethodPresentationError,
+    PreparedComparisonPresentation,
     PreparedMethodPresentation,
     StandaloneMethodPresentation,
     SystemRealization,
@@ -110,3 +112,11 @@ def test_presentation_carriers_reject_a_repeated_fact_key(
 ) -> None:
     with pytest.raises(DuplicateFactKeyError):
         build(amg)
+
+
+def test_cohort_returns_the_prepared_presentation_of_a_known_method(
+    prepared_presentation: PreparedComparisonPresentation,
+) -> None:
+    assert prepared_presentation.method(PreconditionerName("jacobi")).method_id == "jacobi"
+    with pytest.raises(MissingMethodPresentationError):
+        prepared_presentation.method(PreconditionerName("absent"))

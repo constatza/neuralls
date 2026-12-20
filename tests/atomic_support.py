@@ -1,4 +1,4 @@
-"""Seeded dense-generation fixtures shared by composition and io/generation conftests."""
+"""Seeded dense-generation fixtures shared by io/composition and io/generation conftests."""
 
 from __future__ import annotations
 

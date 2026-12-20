@@ -13,11 +13,8 @@ from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpe
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import ComparisonRhsSourceKind, RowKind
-from tests.composition.conftest import Hdf5DatasetBuilder
 from tests.dataset_support import build_test_dataset
-
-pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
-
+from tests.io.composition.conftest import Hdf5DatasetBuilder
 
 SMALL_SPD = np.array([[4.0, -1.0], [-1.0, 3.0]], dtype=np.float64)
 

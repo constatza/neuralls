@@ -11,11 +11,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
-from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from tests.dataset_support import build_test_dataset
 
-pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
+from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 
 
 def test_npy_generation_is_refused_with_supported_formats_named(
