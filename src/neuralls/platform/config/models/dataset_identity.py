@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Literal
 
 from neuralls.platform.config.models.data_models import DataConfigFile
@@ -59,17 +58,14 @@ def _read_legacy_dataset_name(value: Any) -> str | None:
 def _require_dataset_name(
     configured_dataset: str | None,
     *,
-    config_path: Path | str | None,
     legacy_dataset: Any = None,
 ) -> str:
-    """Resolve dataset identity from top-level id, legacy section, or filename."""
+    """Resolve dataset identity from top-level id or legacy section."""
     if configured_dataset is not None:
         return configured_dataset
     legacy_name = _read_legacy_dataset_name(legacy_dataset)
     if legacy_name is not None:
         return legacy_name
-    if config_path is not None:
-        return Path(config_path).stem
     raise ValueError(
         "Missing required top-level 'id' in data config. Dataset name must be explicitly defined."
     )
@@ -78,13 +74,11 @@ def _require_dataset_name(
 def resolve_dataset_identity(
     *,
     data_cfg: DataConfigFile,
-    config_path: Path | str | None = None,
 ) -> DatasetIdentity:
-    """Resolve dataset identity from validated data config + config path."""
+    """Resolve dataset identity from a validated data config."""
     configured = _coerce_non_empty_str(getattr(data_cfg, "id", None))
     dataset_name = _require_dataset_name(
         configured,
-        config_path=config_path,
         legacy_dataset=getattr(data_cfg, "dataset", None),
     )
     return DatasetIdentity(
@@ -97,15 +91,13 @@ def resolve_dataset_identity(
 def resolve_dataset_identity_from_mapping(
     *,
     config: Mapping[str, Any],
-    config_path: Path | str | None = None,
 ) -> DatasetIdentity:
     """Resolve dataset identity from a raw config mapping.
 
     Raw mappings stay strict: callers must provide an explicit top-level ``id``.
     """
-    _ = config_path
     configured = _coerce_non_empty_str(config.get("id"))
-    dataset_name = _require_dataset_name(configured, config_path=None)
+    dataset_name = _require_dataset_name(configured)
     return DatasetIdentity(
         name=dataset_name,
         registry_alias=normalize_registry_id(dataset_name),

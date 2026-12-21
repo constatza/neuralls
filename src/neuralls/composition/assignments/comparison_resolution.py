@@ -31,7 +31,10 @@ from neuralls.composition.assignments.model_resolution import (
 from neuralls.composition.assignments.presentation_preflight import (
     DatasetPresentationLoader,
 )
-from neuralls.composition.identity.training import training_identity
+from neuralls.composition.identity.training import (
+    assignment_dataset_dir,
+    dataset_training_identity,
+)
 from neuralls.composition.tracking.services import TrackingServices
 from neuralls.domain.identity import StageIdentity
 from neuralls.platform.config.loaders import load_data_config
@@ -141,12 +144,15 @@ def _assignment_training_identity(
     """Derive an assignment's training identity, or ``None`` if its dataset is not ready.
 
     ``None`` makes strict model resolution fail for that assignment with a
-    clear message (never a silent match against an unverifiable dataset).
+    clear message (never a silent match against an unverifiable dataset). Only the
+    generated dataset can be not ready: a missing or invalid dataset config (or sweep
+    spec) raises with its own cause.
     """
+    dataset_dir = assignment_dataset_dir(data_source, settings)
     try:
-        return training_identity(
+        return dataset_training_identity(
             job_config_path=job_config_path,
-            data_source=data_source,
+            dataset_dir=dataset_dir,
             settings=settings,
         )
     except FileNotFoundError, StageInputsStale:

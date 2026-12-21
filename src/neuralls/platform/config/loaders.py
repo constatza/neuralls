@@ -49,8 +49,8 @@ def read_dataset_source(source: DatasetSource, read: DatasetConfigReader) -> Map
     match source:
         case DatasetFile(path=path):
             return read(path)
-        case SweepMember(spec=spec, value=value):
-            return sweep_member_raw(read(spec), value)
+        case SweepMember(sweep=sweep, value=value):
+            return sweep_member_raw(read(sweep), value)
 
 
 def parse_data_config(raw: Mapping[str, Any], ctx: ConfigContext) -> DataConfigFile:
@@ -93,7 +93,8 @@ def _dataset_entry(
         raise ValueError(
             f"[[datasets]] entry {entry} sets 'id': a dataset's id is the one its config declares."
         )
-    source = parse_dataset_source(entry, ctx)
+    source_keys = {key: value for key, value in entry.items() if key in DATASET_SOURCE_KEYS}
+    source = parse_dataset_source(source_keys, ctx)
     dataset_id = _declared_dataset_id(read_dataset_source(source, read_dataset_config), source)
     rest = {key: value for key, value in entry.items() if key not in DATASET_SOURCE_KEYS}
     return {**rest, "id": dataset_id, "source": source}
@@ -134,8 +135,9 @@ def _resolve_dataset_entries(
     """Parse `[[datasets]]` and expand `[[dataset_sweeps]]` into them; return each sweep's ids.
 
     Mutates `raw`: pops `dataset_sweeps` and rewrites `datasets` as entries holding their
-    parsed source and their config's id. Malformed containers (not a list, entries not
-    tables) are left for `CaseConfig`'s own validation to reject.
+    parsed source and their config's id. A malformed `datasets` container is left for
+    `CaseConfig`'s own validation to reject; `dataset_sweeps` never reaches it, so a
+    malformed one is rejected here.
     """
     datasets = raw.get("datasets", [])
     if isinstance(datasets, list):
@@ -143,19 +145,21 @@ def _resolve_dataset_entries(
             _dataset_entry(entry, ctx, read_dataset_config) if isinstance(entry, dict) else entry
             for entry in datasets
         ]
-    sweeps = raw.pop("dataset_sweeps", None)
-    if not isinstance(sweeps, list):
-        return {}
     sweep_ids: dict[str, list[str]] = {}
-    for sweep in sweeps:
-        if not isinstance(sweep, dict):
-            continue
+    for sweep in _tables(raw.pop("dataset_sweeps", []), "dataset_sweeps"):
         label, entries = _sweep_entries(sweep, ctx, read_dataset_config)
         if label in sweep_ids:
             raise ValueError(f"Duplicate [[dataset_sweeps]] label: '{label}'.")
         raw.setdefault("datasets", []).extend(entries)
         sweep_ids[label] = [entry["id"] for entry in entries]
     return sweep_ids
+
+
+def _tables(value: object, name: str) -> list[dict[str, Any]]:
+    """A popped `[[name]]` array of tables, rejected when it is anything else."""
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise ValueError(f"'{name}' must be an array of tables ([[{name}]]), got {value!r}.")
+    return value
 
 
 def _require_assignment_sweep_jobs(sweep: dict[str, Any], dataset_sweep: str) -> list[str]:
@@ -179,17 +183,15 @@ def _require_assignment_sweep_jobs(sweep: dict[str, Any], dataset_sweep: str) ->
 def _expand_assignment_sweeps(raw: dict[str, Any], sweep_ids: Mapping[str, list[str]]) -> None:
     """Expand raw["assignment_sweeps"] into raw["assignments"] entries.
 
-    `sweep_ids` maps each `[[dataset_sweeps]]` label to the ids of its datasets. Malformed
-    containers are left for CaseConfig's own Pydantic validation.
+    `sweep_ids` maps each `[[dataset_sweeps]]` label to the ids of its datasets. A malformed
+    `assignments` container is left for CaseConfig's own Pydantic validation.
     """
-    sweeps = raw.pop("assignment_sweeps", None)
-    if not isinstance(sweeps, list) or not sweeps:
+    sweeps = _tables(raw.pop("assignment_sweeps", []), "assignment_sweeps")
+    if not sweeps:
         return
 
     assignments = raw.setdefault("assignments", [])
     for sweep in sweeps:
-        if not isinstance(sweep, dict):
-            continue
         dataset_sweep = sweep.get("dataset_sweep")
         if not isinstance(dataset_sweep, str) or not dataset_sweep.strip():
             raise ValueError("[[assignment_sweeps]] entry is missing a non-blank 'dataset_sweep'.")

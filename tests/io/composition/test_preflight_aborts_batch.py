@@ -37,6 +37,7 @@ from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.models.checkpoint_refs import TrainedAssignmentRefConfig
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
@@ -202,7 +203,11 @@ def case_cfg_and_path(tmp_path: Path, atomic_source: SourceSpec) -> tuple[CaseCo
     with (config_dir / "datasets" / f"{DATASET_ID}.toml").open("wb") as handle:
         tomli_w.dump(dataset_config, handle)
     cfg = CaseConfig.model_validate(
-        {"datasets": [{"id": DATASET_ID, "path": f"datasets/{DATASET_ID}.toml"}]}
+        {
+            "datasets": [
+                {"id": DATASET_ID, "source": DatasetFile(Path(f"datasets/{DATASET_ID}.toml"))}
+            ]
+        }
     )
     return cfg, config_dir / "case.toml"
 

@@ -55,7 +55,7 @@ def _write_case(
                 {"name": "jacobi", "type": "jacobi"},
             ],
         },
-        "datasets": [{"id": "solutions", "path": "datasets/solutions.toml"}],
+        "datasets": [{"path": "datasets/solutions.toml"}],
         "comparison_sweeps": [
             {
                 "id_prefix": "task12",

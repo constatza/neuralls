@@ -8,6 +8,7 @@ from typing import TypeIs
 
 import numpy as np
 import torch
+from pydantic import BaseModel
 
 from neuralls.domain.presentation.methods import (
     ExecutedMethod,
@@ -31,6 +32,11 @@ from neuralls.domain.solver.models.provenance import (
     SharedSingleMatrix,
 )
 from neuralls.platform.config.models.comparison import RHS_SOURCE_MODEL_BY_KIND
+from neuralls.platform.config.models.dataset_source import (
+    DatasetFile,
+    SweepMember,
+    dataset_source_to_toml,
+)
 from neuralls.platform.config.models.experiments import ComparisonRegistryEntry
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.models.preconditioner_family import PreconditionerFamilyKey
@@ -76,13 +82,31 @@ def canonical_method_config(config: PreconditionerConfig) -> dict[str, Json]:
     Pydantic's JSON dump contains resolved lease-local checkpoint paths. The
     shared canonicalizer instead applies the config field markers: checkpoint
     inputs become content digests and cosmetic/runtime fields are omitted.
-    The derived method name remains useful artifact metadata.
+    A dataset source is the exception: the report parses this payload back into a
+    config, so a source keeps the TOML form ``parse_dataset_source`` reads rather than
+    the content digest that is its identity. The derived method name remains useful
+    artifact metadata.
     """
     payload = canonical(config)
     if not isinstance(payload, dict):
         raise TypeError("preconditioner config must canonicalize to an object")
+    payload = _with_persisted_sources(config, payload)
     payload["name"] = config.name
     return _without_none(payload)
+
+
+def _with_persisted_sources(model: BaseModel, payload: dict[str, Json]) -> dict[str, Json]:
+    """Replace each dataset source's identity digest in ``payload`` by its TOML form."""
+    out = dict(payload)
+    for name, written in payload.items():
+        if name not in type(model).model_fields:
+            continue
+        match getattr(model, name):
+            case DatasetFile() | SweepMember() as source:
+                out[name] = dict(dataset_source_to_toml(source))
+            case BaseModel() as nested if isinstance(written, dict):
+                out[name] = _with_persisted_sources(nested, written)
+    return out
 
 
 def _without_none(value: dict[str, Json]) -> dict[str, Json]:

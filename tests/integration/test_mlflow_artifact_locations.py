@@ -270,14 +270,12 @@ def _write_experiments_config(
     path: Path,
     *,
     dataset_dir: Path | None = None,
-    method_config_path: Path | None = None,
 ) -> None:
     """Write a case config whose comparisons run the identity preconditioner.
 
     Args:
         path: Output path for the experiments TOML.
         dataset_dir: Optional dataset directory for registry dataset configs.
-        method_config_path: Optional method override TOML path for [[comparisons]].
     """
     payload: dict[str, object] = {
         "comparison_baseline": {
@@ -294,26 +292,17 @@ def _write_experiments_config(
         datasets_dir = path.parent / "datasets"
         datasets_dir.mkdir(exist_ok=True)
         _write_dataset_config(datasets_dir / "benchmark.toml", "benchmark", dataset_dir.parent)
-        payload["datasets"] = [{"id": "benchmark", "path": "datasets/benchmark.toml"}]
-        comparison_entry: dict[str, object] = {
-            "id": "benchmark-comparison",
-            "matrix_dataset": "benchmark",
-            "rhs_source": {"kind": "gaussian"},
-            "rhs_count": 2,
-        }
-        if method_config_path is not None:
-            comparison_entry["method"] = method_config_path.relative_to(path.parent).as_posix()
-        payload["comparisons"] = [comparison_entry]
+        payload["datasets"] = [{"path": "datasets/benchmark.toml"}]
+        payload["comparisons"] = [
+            {
+                "id": "benchmark-comparison",
+                "matrix_dataset": "benchmark",
+                "rhs_source": {"kind": "gaussian"},
+                "rhs_count": 2,
+            }
+        ]
     with path.open("wb") as fh:
         tomli_w.dump(payload, fh)
-
-
-def _write_method_config(path: Path) -> None:
-    """Write a minimal comparison method override config."""
-    path.write_text(
-        '[general]\n\n[general.params]\nrtol = 1e-6\natol = 1e-14\nmax_iterations = 20\nstopping_criterion = "residual_norm"\nm_max = 5\n\n[[preconditioners]]\nname = "identity"\ntype = "identity"\n',
-        encoding="utf-8",
-    )
 
 
 @pytest.mark.usefixtures("stub_input_gate")
@@ -349,16 +338,11 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
         dataset_format="hdf5",
     )
 
-    # Write a method config to test that config artifacts are logged under config/.
-    method_config = tmp_path / "method.toml"
-    _write_method_config(method_config)
-
     experiments_config = tmp_path / "experiments.toml"
     tracking_uri = mlflow_tracking_uri
     _write_experiments_config(
         experiments_config,
         dataset_dir=dataset_dir,
-        method_config_path=method_config,
     )
 
     # Ensure comparison experiment uses a deterministic local artifact root.

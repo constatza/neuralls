@@ -77,10 +77,37 @@ def training_identity(
         the effective job settings change.
 
     Raises:
-        FileNotFoundError: If the assignment's dataset has not been generated.
+        FileNotFoundError: If the dataset config is missing or the dataset has not been
+            generated.
         StageInputsStale: If generation has not pinned the dataset's split.
     """
-    dataset_dir = assignment_dataset_dir(data_source, settings)
+    return dataset_training_identity(
+        job_config_path=job_config_path,
+        dataset_dir=assignment_dataset_dir(data_source, settings),
+        settings=settings,
+    )
+
+
+def dataset_training_identity(
+    *,
+    job_config_path: Path,
+    dataset_dir: Path,
+    settings: NeurallsSettings,
+) -> StageIdentity:
+    """Derive the identity of a model trained by a job on an already located dataset.
+
+    Args:
+        job_config_path (Path): Job TOML.
+        dataset_dir (Path): Generated dataset directory (``assignment_dataset_dir``).
+        settings (NeurallsSettings): Runtime settings.
+
+    Returns:
+        StageIdentity: As ``training_identity``.
+
+    Raises:
+        FileNotFoundError: If the dataset has not been generated.
+        StageInputsStale: If generation has not pinned the dataset's split.
+    """
     dataset_digest = current_dataset_digest(dataset_dir)
     split_path = dataset_dir / SPLIT_FILENAME
     if not split_path.exists():

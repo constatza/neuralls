@@ -392,6 +392,26 @@ def toml_digest(path: Path) -> Digest:
     return canonical_digest(_toml_structure(path, frozenset()))
 
 
+def toml_data_digest(data: Mapping[str, Any], origin: Path) -> Digest:
+    """Semantic digest of a TOML mapping read from (or rendered from) ``origin``.
+
+    Equal to ``toml_digest`` of a file holding ``data`` at ``origin``: references to other
+    ``*.toml`` files are inlined relative to ``origin``'s directory.
+
+    Args:
+        data: Parsed TOML mapping.
+        origin: The file the mapping's relative references are anchored at.
+
+    Returns:
+        ``"sha256:<hex>"`` digest.
+
+    Raises:
+        ValueError: If TOML references form a cycle.
+    """
+    resolved = origin.resolve()
+    return canonical_digest(_inline_references(data, resolved.parent, frozenset({resolved})))
+
+
 def _toml_structure(path: Path, chain: frozenset[Path]) -> Json:
     resolved = path.resolve()
     if resolved in chain:

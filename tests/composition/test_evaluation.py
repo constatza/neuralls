@@ -260,7 +260,7 @@ def test_materialize_inference_settings_uses_staged_config_paths(
             job_config_path=current_job,
             data_source=DatasetFile(current_data),
             staged_job_config_path=staged_job,
-            staged_data_source=DatasetFile(staged_data),
+            staged_data_file=staged_data,
         ),
     )
 

@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import CaseConfig
 
 
@@ -20,7 +21,7 @@ def dataset_entry_gaussian() -> dict[str, object]:
     """Registry entry for Gaussian CG-1 45x15 dataset."""
     return {
         "id": "gaussian-cg0-45x15",
-        "path": Path("fake/gaussian.toml"),
+        "source": DatasetFile(Path("fake/gaussian.toml")),
         "display_name": "Gaussian CG-1 45x15",
     }
 

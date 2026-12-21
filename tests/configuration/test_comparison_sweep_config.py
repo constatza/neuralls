@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import (
     CaseConfig,
     ComparisonSweepEntry,
@@ -22,7 +25,7 @@ def _raw_case_config(**sweep_overrides: object) -> dict[str, object]:
     }
     sweep.update(sweep_overrides)
     return {
-        "datasets": [{"id": "solutions", "path": "datasets/solutions.toml"}],
+        "datasets": [{"id": "solutions", "source": DatasetFile(Path("datasets/solutions.toml"))}],
         "comparison_sweeps": [sweep],
     }
 

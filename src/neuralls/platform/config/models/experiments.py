@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 
 from neuralls.platform.config.context import ConfigContext, expand_config_path
 from neuralls.platform.config.models.comparison import ComparisonRhsSourceModel
-from neuralls.platform.config.models.dataset_source import DATASET_SOURCE_KEYS, DatasetSourceField
+from neuralls.platform.config.models.dataset_source import DatasetSourceField
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.models.id_generation import (
     _infer_assignment_id,
@@ -78,7 +78,8 @@ class DatasetEntry(BaseModel):
     """One ``[[datasets]]`` entry: where its dataset config is read from, under that config's id.
 
     The TOML names the source with ``path = ...`` or ``sweep = ..., value = ...``; the case
-    loader fills ``id`` from the dataset config the source names, so it is never written.
+    loader parses those keys into ``source`` and fills ``id`` from the dataset config the
+    source names, so the model holds only ``id``, ``source`` and ``display_name``.
 
     Attributes:
         id: The ``id`` the dataset config declares; the case's lookup key for the dataset.
@@ -91,17 +92,6 @@ class DatasetEntry(BaseModel):
     display_name: str | None = None
 
     model_config = ConfigDict(extra="forbid", frozen=True)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _gather_source(cls, data: object) -> object:
-        """Gather the TOML source keys (``path``, ``sweep``, ``value``) into ``source``."""
-        if not isinstance(data, dict) or "source" in data:
-            return data
-        raw = cast("dict[str, object]", data)
-        source = {key: value for key, value in raw.items() if key in DATASET_SOURCE_KEYS}
-        rest = {key: value for key, value in raw.items() if key not in DATASET_SOURCE_KEYS}
-        return {**rest, "source": source}
 
 
 class JobEntry(RegistryEntry):

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.registry import resolve_assignment_binding
 from neuralls.shared.scientific_description.models import ValidatedLabel
@@ -18,7 +19,7 @@ TRAINING_TITLE = "Constant Width FFNN Optuna Search (ReLU, no bias)"
 def _case(job: dict[str, str]) -> CaseConfig:
     return CaseConfig.model_validate(
         {
-            "datasets": [{"id": "d", "path": "datasets/d.toml"}],
+            "datasets": [{"id": "d", "source": DatasetFile(Path("datasets/d.toml"))}],
             "jobs": [{"id": "j", "path": "jobs/j.toml", **job}],
             "assignments": [{"id": "a", "dataset": "d", "job": "j"}],
         }

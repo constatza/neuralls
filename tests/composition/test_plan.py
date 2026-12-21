@@ -19,6 +19,7 @@ from neuralls.platform.config.models.comparison import (
     RandomMask,
     RhsSourceModelBase,
 )
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
 from neuralls.shared.types import MatrixId
@@ -113,7 +114,9 @@ def _case(
 ) -> CaseConfig:
     return CaseConfig.model_validate(
         {
-            "datasets": [{"id": name, "path": f"{name}.toml"} for name in datasets],
+            "datasets": [
+                {"id": name, "source": DatasetFile(Path(f"{name}.toml"))} for name in datasets
+            ],
             "comparisons": comparisons or [],
             "comparison_sweeps": sweeps or [],
         }

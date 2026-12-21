@@ -21,6 +21,8 @@ from neuralls.platform.config.models.dataset_source import (
     DatasetSourceError,
     DatasetSourceErrorReason,
     SweepMember,
+    parse_dataset_source,
+    sweep_member_digest,
 )
 from neuralls.platform.config.sweep_expansion import SweepValueNotListed
 from neuralls.shared.types import MatrixId
@@ -105,15 +107,53 @@ def test_a_sweep_member_equals_its_hand_written_config(
     assert parse_data_config(rendered, ctx) == parse_data_config(member, ctx)
 
 
-def test_a_sweep_value_the_spec_does_not_list_is_rejected(ctx: ConfigContext) -> None:
+def _spec_listing(samples: list[Any]) -> dict[str, Any]:
+    strategy = {"name": "cg_errors", "samples": samples, "stop": 5}
+    return {**_SWEEP_SPEC, "generation": {"seed": 1, "strategy": [strategy]}}
+
+
+@pytest.mark.parametrize(
+    ("listed", "value"),
+    [([10, 20], 30), ([280.0, 1120.0], 1120)],
+    ids=["absent", "int-for-listed-float"],
+)
+def test_a_sweep_value_the_spec_does_not_list_is_rejected(
+    ctx: ConfigContext, listed: list[Any], value: int
+) -> None:
     raw: dict[str, Any] = {
-        "dataset_sweeps": [{"label": "samples", "sweep": "datasets/ds.sweep.toml", "values": [30]}]
+        "dataset_sweeps": [
+            {"label": "samples", "sweep": "datasets/ds.sweep.toml", "values": [value]}
+        ]
     }
 
     with pytest.raises(SweepValueNotListed) as error:
-        parse_case_config(raw, ctx, {SPEC_PATH: _SWEEP_SPEC}.__getitem__)
+        parse_case_config(raw, ctx, {SPEC_PATH: _spec_listing(listed)}.__getitem__)
 
-    assert (error.value.value, error.value.field, error.value.listed) == (30, "samples", (10, 20))
+    assert (error.value.value, error.value.field, error.value.listed) == (
+        value,
+        "samples",
+        tuple(listed),
+    )
+
+
+@pytest.mark.parametrize(
+    ("spec", "error"),
+    [
+        ({key: value for key, value in _SWEEP_SPEC.items() if key != "id"}, ValueError),
+        ({**_SWEEP_SPEC, "id_template": "ds-fixed"}, ValueError),
+        (_spec_listing([True, False]), TypeError),
+    ],
+    ids=["no-id", "template-without-value", "bool-values"],
+)
+def test_a_malformed_sweep_spec_is_rejected(spec: dict[str, Any], error: type[Exception]) -> None:
+    with pytest.raises(error):
+        read_dataset_source(SweepMember(SPEC_PATH, 10), {SPEC_PATH: spec}.__getitem__)
+
+
+def test_listing_another_value_leaves_a_members_identity_unchanged() -> None:
+    before = sweep_member_digest(_spec_listing([10, 20]), 20, SPEC_PATH)
+
+    assert sweep_member_digest(_spec_listing([10, 20, 80]), 20, SPEC_PATH) == before
 
 
 @pytest.mark.parametrize(
@@ -133,6 +173,26 @@ def test_a_dataset_entry_names_exactly_one_source(
 ) -> None:
     with pytest.raises(DatasetSourceError) as error:
         parse_case_config({"datasets": [entry]}, ctx, {SPEC_PATH: _SWEEP_SPEC}.__getitem__)
+
+    assert error.value.reason == reason
+
+
+@pytest.mark.parametrize(
+    ("raw", "reason"),
+    [
+        (
+            {"path": "datasets/solutions.toml", "display_name": "x"},
+            DatasetSourceErrorReason.UNKNOWN_KEY,
+        ),
+        ({"path": "datasets/solutions.toml"}, DatasetSourceErrorReason.RELATIVE_PATH),
+    ],
+    ids=["unknown-key", "relative-without-context"],
+)
+def test_a_persisted_source_is_exactly_its_keys_with_absolute_paths(
+    raw: dict[str, Any], reason: DatasetSourceErrorReason
+) -> None:
+    with pytest.raises(DatasetSourceError) as error:
+        parse_dataset_source(raw, None)
 
     assert error.value.reason == reason
 

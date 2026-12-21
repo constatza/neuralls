@@ -22,6 +22,7 @@ from neuralls.composition.assignments.presentation_preflight import (
 from neuralls.composition.comparison.method_data_origin import fold_rows
 from neuralls.composition.generation.ports import SplitStore
 from neuralls.composition.generation.split_pinning import require_pinned_split
+from neuralls.composition.identity.training import assignment_dataset_dir
 from neuralls.composition.preconditioners.descriptions import describe_configured_preconditioner
 from neuralls.domain.presentation.methods import (
     qualify_method,
@@ -33,13 +34,11 @@ from neuralls.domain.presentation.run_names import (
 )
 from neuralls.domain.presentation.titles import EditorialPresentation
 from neuralls.domain.solver.models.cost import FitFolds
-from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.checkpoint_refs import TrainedAssignmentRefConfig
 from neuralls.platform.config.models.coarsening import (
     LocalPODSACoarseningConfig,
     PODCoarseningConfig,
 )
-from neuralls.platform.config.models.dataset_identity import resolve_dataset_identity
 from neuralls.platform.config.models.experiments import AssignmentEntry, CaseConfig
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.models.pod_job import (
@@ -79,10 +78,10 @@ def resolve_assignment_inputs(
     """Load one assignment's declared job and resolve its dataset directory."""
     binding = resolve_assignment_binding(cfg, config_dir, entry)
     job = load_experiment_job(binding.job_config_path, settings)
-    data_cfg = load_data_config(binding.data_source, settings)
-    dataset_id = resolve_dataset_identity(data_cfg=data_cfg).name
     return AssignmentInputs(
-        binding=binding, job=job, dataset_dir=settings.processed_dir / dataset_id
+        binding=binding,
+        job=job,
+        dataset_dir=assignment_dataset_dir(binding.data_source, settings),
     )
 
 

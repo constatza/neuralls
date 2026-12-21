@@ -97,10 +97,11 @@ def read_stored_method(
     artifacts = MethodBenchmarkArtifacts()
     setup_path = directory / artifacts.setup_events
     stored_config = tomllib.loads((directory / artifacts.method_config).read_text(encoding="utf-8"))
-    config = parse_preconditioner_config(stored_config)
     # The stored config holds input digests in place of paths, so a name derived from an
-    # input path (a POD fit dataset) is read as recorded, never re-derived from it.
-    name = PreconditionerName(str(stored_config["name"]))
+    # input path (a POD fit dataset) is read as recorded, never re-derived from it; the
+    # recorded name is metadata beside the config's own fields, not one of them.
+    name = PreconditionerName(str(stored_config.pop("name")))
+    config = parse_preconditioner_config(stored_config)
     stored = read_presentation(directory / artifacts.presentation)
     systems = read_planned_systems(directory / artifacts.planned_systems)
     setup_events = read_setup_events(setup_path)

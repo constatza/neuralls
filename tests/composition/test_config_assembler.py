@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from neuralls.composition.comparison.config_assembler import resolve_comparison_config
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import (
     CaseConfig,
     ComparisonRegistryEntry,
@@ -73,7 +74,7 @@ def test_resolve_comparison_config_binds_the_planned_rows_and_rhs_source(
     write_dataset_config(datasets_dir / "matrix.toml", "matrix")
     case_cfg = CaseConfig.model_validate(
         {
-            "datasets": [{"id": "matrix", "path": "datasets/matrix.toml"}],
+            "datasets": [{"id": "matrix", "source": DatasetFile(Path("datasets/matrix.toml"))}],
             "comparison_baseline": {"preconditioners": [{"name": "identity", "type": "identity"}]},
         }
     )

@@ -45,7 +45,7 @@ def _write_sweep_config(path: Path, tmp_path: Path) -> None:
             "system_scaling": {"kind": "none"},
             "preconditioners": [{"name": "identity", "type": "identity"}],
         },
-        "datasets": [{"id": "solutions", "path": "datasets/solutions.toml"}],
+        "datasets": [{"path": "datasets/solutions.toml"}],
         "comparison_sweeps": [
             {
                 "matrix_dataset": "solutions",

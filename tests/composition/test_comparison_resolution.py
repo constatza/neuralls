@@ -19,6 +19,7 @@ from neuralls.platform.config.models.checkpoint_refs import (
     TrainedAssignmentRefConfig,
 )
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
@@ -73,7 +74,9 @@ def _case_config_with_assignment(
 
     cfg = CaseConfig.model_validate(
         {
-            "datasets": [{"id": dataset_id, "path": f"datasets/{dataset_id}.toml"}],
+            "datasets": [
+                {"id": dataset_id, "source": DatasetFile(Path(f"datasets/{dataset_id}.toml"))}
+            ],
             "jobs": [{"id": job_id, "path": f"jobs/{job_id}.toml"}],
             "assignments": [{"id": assignment_id, "dataset": dataset_id, "job": job_id}],
         }

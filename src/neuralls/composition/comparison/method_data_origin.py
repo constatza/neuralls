@@ -276,5 +276,5 @@ def _training_directory(
         return _Unverified("training dataset path is unavailable")
     try:
         return training_dataset_dir(ref.data_source)
-    except OSError, ValueError:
-        return _Unverified("training dataset config is unavailable or invalid")
+    except FileNotFoundError:
+        return _Unverified("training dataset config is unavailable")

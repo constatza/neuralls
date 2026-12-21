@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from neuralls.platform.config.models.data_models import DataConfigFile
@@ -22,7 +20,6 @@ def test_resolve_dataset_identity_requires_top_level_id_in_mapping() -> None:
                 "generation": {},
                 "output": {"data_dir": "tests/fixtures/data/datasets"},
             },
-            config_path=Path("datasets/solutions.toml"),
         )
 
 
@@ -36,10 +33,7 @@ def test_resolve_dataset_identity_uses_explicit_id() -> None:
             "test": {},
         }
     )
-    identity = resolve_dataset_identity(
-        data_cfg=data_cfg,
-        config_path=Path("datasets/solutions.toml"),
-    )
+    identity = resolve_dataset_identity(data_cfg=data_cfg)
     assert identity.name == "solutions"
     assert identity.registry_alias == "solutions"
     assert identity.source == "id"

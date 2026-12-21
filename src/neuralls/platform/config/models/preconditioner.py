@@ -259,6 +259,8 @@ class NeuralPreconditionerConfig(BasePreconditionerConfig, NeuralCheckpointRef):
         ),
     )
 
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
     @field_validator("extra_input_names", mode="before")
     @classmethod
     def _coerce_extra_names_to_tuple(cls, v: object) -> tuple[str, ...] | object:
@@ -632,6 +634,8 @@ class NeuralTransferConfig(NeuralCheckpointRef):
     ``ExtraInputPredictorPort.required_inputs``, which is populated by the adapter
     from the model config.  This eliminates duplication with the DLKit TOML.
     """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class NeuralAMGPreconditionerConfig(BasePreconditionerConfig):

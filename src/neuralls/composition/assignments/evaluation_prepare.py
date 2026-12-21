@@ -57,14 +57,19 @@ DEFAULT_EVAL_BATCH_SIZE = 32
 class EvaluationConfigPaths:
     """Resolved case and staged configs for one eval assignment.
 
-    The staged dataset source reads the file the training run staged under the name of
-    its source's own file (the dataset config or the sweep spec).
+    ``staged_data_file`` is the file the training run staged under the name of its
+    source's own file (the dataset config or the sweep spec).
     """
 
     job_config_path: Path
     data_source: DatasetSource
     staged_job_config_path: Path
-    staged_data_source: DatasetSource
+    staged_data_file: Path
+
+    @property
+    def staged_data_source(self) -> DatasetSource:
+        """The case's dataset source, read from the staged copy of its file."""
+        return map_source_file(self.data_source, lambda _: self.staged_data_file)
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +200,7 @@ def _resolve_eval_config_paths(
         job_config_path=job_config_path,
         data_source=data_source,
         staged_job_config_path=staged_job_config_path,
-        staged_data_source=map_source_file(data_source, lambda _: staged_data_file),
+        staged_data_file=staged_data_file,
     )
 
 

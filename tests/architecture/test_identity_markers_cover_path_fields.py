@@ -1,4 +1,8 @@
-"""Every path field of a hashed config model carries exactly one identity marker."""
+"""Every path field of a hashed config model carries exactly one identity marker.
+
+A type with its own ``canonical`` registration (a dataset source) defines its identity
+itself, so its fields are not walked.
+"""
 
 from __future__ import annotations
 
@@ -21,7 +25,7 @@ from neuralls.platform.config.models.preconditioner import (
     ConcretePreconditionerConfig,
     NeuralTransferConfig,
 )
-from neuralls.shared.digest import MARKER_TYPES
+from neuralls.shared.digest import MARKER_TYPES, canonical
 
 ROOTS: list[object] = [
     pytest.param(ComparisonConfig, id="ComparisonConfig"),
@@ -76,6 +80,11 @@ def _is_model(member: object) -> bool:
     )
 
 
+def _owns_identity(member: type) -> bool:
+    """Whether ``canonical`` has a registration for this type itself."""
+    return member in canonical.registry
+
+
 def _reachable_models(root: object) -> dict[type, None]:
     """Collect every model/dataclass type reachable from ``root`` (ordered set)."""
     seen: dict[type, None] = {}
@@ -85,6 +94,8 @@ def _reachable_models(root: object) -> dict[type, None]:
         if not _is_model(member) or member in seen:
             continue
         assert isinstance(member, type)
+        if _owns_identity(member):
+            continue
         seen[member] = None
         for _, annotation, _ in _fields(member):
             stack.extend(_members(annotation))

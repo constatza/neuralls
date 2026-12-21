@@ -3,23 +3,27 @@
 A case names a dataset either by its config file (``path = "..."``) or by a ``*.sweep.toml``
 spec and the swept value (``sweep = "...", value = N``). Both forms are written the same way
 wherever a source is persisted, through ``parse_dataset_source`` and ``dataset_source_to_toml``.
+
+A source's identity (its ``canonical`` form, so the digest of any config holding it) is the
+content of the dataset config it names: the file's, or the rendered member's. A member's
+identity therefore changes only when its own rendered config changes, never when its spec
+lists another value.
 """
 
 from __future__ import annotations
 
+import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import BeforeValidator, PlainSerializer, ValidationInfo
 
 from neuralls.platform.config.context import ConfigContext, anchor
-from neuralls.shared.digest import InputConfig
-
-type SweepValue = int | float | str
-"""One value of a sweep spec's swept field, as TOML writes it."""
+from neuralls.platform.config.sweep_expansion import SweepValue, sweep_member_raw
+from neuralls.shared.digest import Digest, Json, canonical, toml_data_digest, toml_digest
 
 PATH_KEY = "path"
 SWEEP_KEY = "sweep"
@@ -32,14 +36,14 @@ DATASET_SOURCE_KEYS = frozenset({PATH_KEY, SWEEP_KEY, VALUE_KEY})
 class DatasetFile:
     """A dataset config read from its own TOML file."""
 
-    path: Annotated[Path, InputConfig()]
+    path: Path
 
 
 @dataclass(frozen=True, slots=True)
 class SweepMember:
     """One member of a ``*.sweep.toml`` spec: the spec with its swept field set to ``value``."""
 
-    spec: Annotated[Path, InputConfig()]
+    sweep: Path
     value: SweepValue
 
 
@@ -53,6 +57,8 @@ class DatasetSourceErrorReason(StrEnum):
     NO_SOURCE = "no_source"
     INCOMPLETE_SWEEP = "incomplete_sweep"
     BAD_VALUE = "bad_value"
+    UNKNOWN_KEY = "unknown_key"
+    RELATIVE_PATH = "relative_path"
 
 
 class DatasetSourceError(ValueError):
@@ -68,8 +74,8 @@ def source_file(source: DatasetSource) -> Path:
     match source:
         case DatasetFile(path=path):
             return path
-        case SweepMember(spec=spec):
-            return spec
+        case SweepMember(sweep=sweep):
+            return sweep
 
 
 def map_source_file(source: DatasetSource, move: Callable[[Path], Path]) -> DatasetSource:
@@ -77,8 +83,8 @@ def map_source_file(source: DatasetSource, move: Callable[[Path], Path]) -> Data
     match source:
         case DatasetFile(path=path):
             return DatasetFile(move(path))
-        case SweepMember(spec=spec, value=value):
-            return SweepMember(move(spec), value)
+        case SweepMember(sweep=sweep, value=value):
+            return SweepMember(move(sweep), value)
 
 
 def sweep_value(value: object) -> SweepValue:
@@ -92,26 +98,40 @@ def sweep_value(value: object) -> SweepValue:
 
 
 def _source_path(value: object, key: str, ctx: ConfigContext | None) -> Path:
-    """Anchor one path key at ``ctx``; without a context the path is taken as anchored."""
-    if isinstance(value, Path) and ctx is None:
-        return value
+    """Anchor one path key at ``ctx``; without a context the path must already be absolute."""
     if not isinstance(value, str | Path):
         raise DatasetSourceError(
             DatasetSourceErrorReason.BAD_VALUE, f"Dataset '{key}' must be a path, got {value!r}."
         )
-    return Path(value) if ctx is None else anchor(str(value), ctx)
+    if ctx is not None:
+        return anchor(str(value), ctx)
+    path = Path(value)
+    if not path.is_absolute():
+        raise DatasetSourceError(
+            DatasetSourceErrorReason.RELATIVE_PATH,
+            f"Dataset '{key}' {value!r} is relative and no config file anchors it.",
+        )
+    return path
 
 
 def parse_dataset_source(raw: Mapping[str, object], ctx: ConfigContext | None) -> DatasetSource:
-    """Read ``{path = ...}`` or ``{sweep = ..., value = ...}``; other keys are ignored.
+    """Read ``{path = ...}`` or ``{sweep = ..., value = ...}``.
 
     Args:
-        raw: The mapping holding the source keys.
-        ctx: Context anchoring a relative path at its config file; ``None`` keeps paths as given.
+        raw: The mapping holding only the source keys.
+        ctx: Context anchoring a relative path at its config file; without one (a persisted
+            source) every path must be absolute.
 
     Raises:
-        DatasetSourceError: The mapping names both forms, neither, half a sweep, or a bad value.
+        DatasetSourceError: The mapping holds another key, names both forms, neither, half a
+            sweep, a bad value, or a relative path without a context.
     """
+    unknown = sorted(str(key) for key in raw if key not in DATASET_SOURCE_KEYS)
+    if unknown:
+        raise DatasetSourceError(
+            DatasetSourceErrorReason.UNKNOWN_KEY,
+            f"A dataset source holds only 'path', or 'sweep' and 'value'; got {unknown}.",
+        )
     has_path, has_sweep, has_value = (key in raw for key in (PATH_KEY, SWEEP_KEY, VALUE_KEY))
     if has_path and (has_sweep or has_value):
         raise DatasetSourceError(
@@ -140,8 +160,34 @@ def dataset_source_to_toml(source: DatasetSource) -> dict[str, str | int | float
     match source:
         case DatasetFile(path=path):
             return {PATH_KEY: str(path)}
-        case SweepMember(spec=spec, value=value):
-            return {SWEEP_KEY: str(spec), VALUE_KEY: value}
+        case SweepMember(sweep=sweep, value=value):
+            return {SWEEP_KEY: str(sweep), VALUE_KEY: value}
+
+
+def sweep_member_digest(spec: Mapping[str, Any], value: SweepValue, sweep: Path) -> Digest:
+    """The content digest of the member at ``value`` of the spec read from ``sweep``.
+
+    The member is digested as if it were a file beside the spec, so it equals the digest of
+    the same config written out as its own file, and no other listed value enters it.
+    """
+    return toml_data_digest(sweep_member_raw(spec, value), sweep)
+
+
+def dataset_source_digest(source: DatasetSource) -> Digest:
+    """The content digest of the dataset config a source names: its file, or its member."""
+    match source:
+        case DatasetFile(path=path):
+            return toml_digest(path)
+        case SweepMember(sweep=sweep, value=value):
+            with sweep.open("rb") as handle:
+                return sweep_member_digest(tomllib.load(handle), value, sweep)
+
+
+@canonical.register(DatasetFile)
+@canonical.register(SweepMember)
+def _canonical_source(source: DatasetFile | SweepMember) -> Json:
+    """A source's identity is its dataset config's content, never its location."""
+    return dataset_source_digest(source)
 
 
 def _validate_source_field(value: object, info: ValidationInfo) -> object:

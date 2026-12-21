@@ -8,6 +8,7 @@ fields (each config's ``slug()``).
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
 from neuralls.platform.config.models.checkpoint_refs import (
     ByAlias,
@@ -312,17 +313,23 @@ def test_neural_slug_prefers_logical_ref_over_resolved_local_path() -> None:
     [
         lambda: StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
         lambda: IC0PreconditionerConfig(),
-        lambda: NeuralPreconditionerConfig(
-            model_ref=RegisteredModelRefConfig(name="FFNN", selector=ByAlias(alias="best"))
-        ),
         lambda: AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig()),
         lambda: AdaptiveSAPreconditionerConfig(),
         lambda: BootstrapAMGPreconditionerConfig(),
     ],
-    ids=["identity", "ic0", "neural", "amg", "asa", "bamg"],
+    ids=["identity", "ic0", "amg", "asa", "bamg"],
 )
 def test_name_ignores_a_legacy_name_field(build) -> None:
     """A stray `name=` key (old TOML files) never changes the derived name."""
     cfg = build()
     with_legacy_name = type(cfg).model_validate({**cfg.model_dump(), "name": "some-legacy-name"})
     assert with_legacy_name.name == cfg.name
+
+
+def test_a_checkpoint_ref_rejects_a_key_it_does_not_declare() -> None:
+    """A removed key such as `data_config_path` fails instead of degrading data origin."""
+    with pytest.raises(ValidationError) as error:
+        NeuralPreconditionerConfig.model_validate(
+            {"assignment": "a", "data_config_path": "data.toml"}
+        )
+    assert [item["type"] for item in error.value.errors()] == ["extra_forbidden"]

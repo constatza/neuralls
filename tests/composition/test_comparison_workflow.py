@@ -432,12 +432,10 @@ def test_prepare_does_not_require_split_artifacts(
     assert isinstance(pending, PreparedComparisonExecution)
 
 
-@pytest.fixture(params=["missing", "invalid"])
-def unavailable_training_config(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
-    path = tmp_path / "training-data.toml"
-    if request.param == "invalid":
-        path.write_text("id = [", encoding="utf-8")
-    return path
+@pytest.fixture
+def unavailable_training_config(tmp_path: Path) -> Path:
+    """A training data config that does not exist; an invalid one raises instead."""
+    return tmp_path / "training-data.toml"
 
 
 def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
@@ -482,7 +480,7 @@ def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
         origin = prepared.origins_by_method[method.name]
         assert isinstance(origin, CheckpointBased)
         assert origin.training_data == TrainingDataUnavailable(
-            "training dataset config is unavailable or invalid"
+            "training dataset config is unavailable"
         )
         offline = resolve_offline_cost(
             origin,
@@ -491,9 +489,7 @@ def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
             measured_fit=NotApplicable(),
             run_costs=prepared.training_run_costs,
         )
-        assert offline.generation == Unavailable(
-            "training dataset config is unavailable or invalid"
-        )
+        assert offline.generation == Unavailable("training dataset config is unavailable")
         assert offline.fit == Known(3.0, None, CostProvenance.HISTORICAL)
         tracking.client.return_value.get_run.assert_called_once_with("training-run")
     finally:
