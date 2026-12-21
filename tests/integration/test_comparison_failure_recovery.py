@@ -39,11 +39,9 @@ def _artifact_names(client: MlflowClient, run_id: str, path: str | None) -> set[
 def _write_case(
     path: Path,
     *,
-    tracking_uri: str,
     max_iterations: int = 20,
 ) -> None:
     payload = {
-        "mlflow": {"tracking_uri": tracking_uri},
         "comparison_baseline": {
             "rtol": 1e-6,
             "atol": 1e-14,
@@ -94,7 +92,7 @@ def test_failed_report_finalization_is_retried_on_the_next_call(
     datasets_dir.mkdir()
     write_dataset_config(datasets_dir / "solutions.toml", "solutions")
     case_path = tmp_path / "report-recovery.toml"
-    _write_case(case_path, tracking_uri=mlflow_tracking_uri)
+    _write_case(case_path)
     original_finalize = MLflowReportSink.finalize
     finalizations = 0
 
@@ -155,7 +153,7 @@ def test_blocking_matrix_load_failure_marks_child_and_parent_with_exact_diagnost
     datasets_dir.mkdir()
     write_dataset_config(datasets_dir / "solutions.toml", "solutions")
     case_path = tmp_path / "matrix-load-failure.toml"
-    _write_case(case_path, tracking_uri=mlflow_tracking_uri)
+    _write_case(case_path)
     original = RuntimeError("injected matrix input failure")
 
     def fail_matrix_load(*args: object, **kwargs: object) -> None:
@@ -216,7 +214,7 @@ def test_recoverable_setup_failure_warns_persists_and_allows_later_method(
     datasets_dir.mkdir()
     write_dataset_config(datasets_dir / "solutions.toml", "solutions")
     case_path = tmp_path / "recoverable-setup.toml"
-    _write_case(case_path, tracking_uri=mlflow_tracking_uri)
+    _write_case(case_path)
     original_build = comparison_run._build_scheduled
 
     def fail_identity(

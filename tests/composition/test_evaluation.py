@@ -41,7 +41,6 @@ from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.dataset_entries import entry_from_path
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.models.experiments import AssignmentEntry
-from neuralls.platform.config.resolution import build_sqlite_tracking_uri
 from neuralls.platform.tracking.artifact_access import NoopArtifactLeaseManager
 from neuralls.platform.tracking.evaluation_artifacts import (
     TrainingConfigArtifacts,
@@ -269,7 +268,6 @@ def test_materialize_inference_settings_uses_staged_config_paths(
         settings=MagicMock(),
         assignment=AssignmentEntry(id="a1", dataset="d1", job="j1"),
         output_root=tmp_path,
-        case_config_path=tmp_path / "case.toml",
         context=context,
     )
 
@@ -307,7 +305,6 @@ def test_eval_child_settings_track_to_the_session_store(
             assignment=AssignmentEntry(id="a1", dataset="d1", job="j1"),
             presentation=training_presentation,
             output_root=Path("output"),
-            case_config_path=Path("case.toml"),
             experiment_name="case/config",
             tracking_store=FAKE_STORE,
             artifact_leases=NoopArtifactLeaseManager(),
@@ -318,47 +315,41 @@ def test_eval_child_settings_track_to_the_session_store(
     assert (tracking.backend, tracking.uri) == ("mlflow", FAKE_STORE.uri)
 
 
+_TWO_ASSIGNMENT_CASE_TOML = """\
+[[jobs]]
+id = "ffnn"
+path = "jobs/ffnn.toml"
+
+[[jobs]]
+id = "pod"
+path = "jobs/pod.toml"
+
+[[datasets]]
+id = "test-solutions"
+path = "datasets/test-solutions.toml"
+
+[[assignments]]
+id = "assign-ok"
+job = "ffnn"
+dataset = "test-solutions"
+
+[[assignments]]
+id = "assign-fail"
+job = "ffnn"
+dataset = "test-solutions"
+
+[[assignments]]
+id = "assign-pod"
+job = "pod"
+dataset = "test-solutions"
+"""
+
+
 @pytest.fixture
 def two_assignment_case_config(tmp_path: Path) -> Path:
     """Case config TOML with two eval assignments and a POD one eval leaves out."""
     path = tmp_path / "case.toml"
-    path.write_text(
-        "\n".join(
-            [
-                "[mlflow]",
-                f'tracking_uri = "{build_sqlite_tracking_uri(tmp_path / "mlruns" / "mlflow.db")}"',
-                "",
-                "[[jobs]]",
-                'id = "ffnn"',
-                'path = "jobs/ffnn.toml"',
-                "",
-                "[[jobs]]",
-                'id = "pod"',
-                'path = "jobs/pod.toml"',
-                "",
-                "[[datasets]]",
-                'id = "test-solutions"',
-                'path = "datasets/test-solutions.toml"',
-                "",
-                "[[assignments]]",
-                'id = "assign-ok"',
-                'job = "ffnn"',
-                'dataset = "test-solutions"',
-                "",
-                "[[assignments]]",
-                'id = "assign-fail"',
-                'job = "ffnn"',
-                'dataset = "test-solutions"',
-                "",
-                "[[assignments]]",
-                'id = "assign-pod"',
-                'job = "pod"',
-                'dataset = "test-solutions"',
-                "",
-            ]
-        ),
-        encoding="utf-8",
-    )
+    path.write_text(_TWO_ASSIGNMENT_CASE_TOML, encoding="utf-8")
     (tmp_path / "jobs").mkdir()
     (tmp_path / "jobs" / "ffnn.toml").write_text(_MINIMAL_TRAINING_JOB_TOML, encoding="utf-8")
     (tmp_path / "jobs" / "pod.toml").write_text(

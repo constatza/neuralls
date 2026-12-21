@@ -21,7 +21,6 @@ from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation
 from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.config.resolution import build_sqlite_tracking_uri
 from neuralls.shared.constants import EXIT_FAILURE
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
@@ -342,11 +341,7 @@ def test_compare_invokes_batch_workflow(
     comparison_run: NamedRun,
 ) -> None:
     config = tmp_path / "case.toml"
-    config.write_text(
-        "[mlflow]\n"
-        f'tracking_uri = "{build_sqlite_tracking_uri(tmp_path / "mlruns" / "mlflow.db")}"\n',
-        encoding="utf-8",
-    )
+    config.write_text("", encoding="utf-8")
     settings = MagicMock()
     mock_load_settings.return_value = settings
     mock_run_comparison_batch.return_value = [

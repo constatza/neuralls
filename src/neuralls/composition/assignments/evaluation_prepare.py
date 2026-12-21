@@ -36,10 +36,6 @@ from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
 )
-from neuralls.platform.config.resolution import (
-    derive_output_root_from_tracking_uri,
-    is_sqlite_tracking_uri,
-)
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.tracking.artifact_access import ArtifactLeaseManager
@@ -244,7 +240,6 @@ def _materialize_inference_settings(
     settings: NeurallsSettings,
     assignment: AssignmentEntry,
     output_root: Path,
-    case_config_path: Path,
     context: EvaluationAssignmentContext,
 ) -> InferenceJobConfig:
     runnable = load_assignment(
@@ -253,7 +248,6 @@ def _materialize_inference_settings(
         neuralls_settings=settings,
         output_root=output_root,
         mode="inference",
-        case_config_path=case_config_path,
         identity=AssignmentIdentity(
             assignment_id=assignment.id,
             dataset_registry_id=assignment.dataset_id,
@@ -296,7 +290,6 @@ def prepare_evaluation_settings(
     assignment: AssignmentEntry,
     presentation: TrainingPresentation,
     output_root: Path,
-    case_config_path: Path,
     experiment_name: str,
     tracking_store: TrackingStore,
     artifact_leases: ArtifactLeaseManager,
@@ -325,7 +318,6 @@ def prepare_evaluation_settings(
         settings=settings,
         assignment=assignment,
         output_root=output_root,
-        case_config_path=case_config_path,
         context=context,
     )
     data_settings = inference_settings.data
@@ -360,23 +352,6 @@ def to_eval_run_spec(prepared: PreparedEvaluation) -> RunSpec:
     )
 
 
-def resolve_base_output(
-    cfg: CaseConfig,
-    settings: NeurallsSettings,
-    output_root: Path | None,
-    configs_dir: Path,
-) -> Path:
-    if output_root is not None:
-        return output_root
-    tracking_uri = cfg.mlflow.tracking_uri
-    if tracking_uri is not None and is_sqlite_tracking_uri(tracking_uri):
-        derived = derive_output_root_from_tracking_uri(tracking_uri, base_dir=configs_dir)
-        if derived is None:
-            raise ValueError("MLflow tracking_uri must resolve to a local sqlite database path.")
-        return derived
-    return settings.output_dir
-
-
 def prepare_eval_run_specs(
     *,
     assignments: list[AssignmentEntry],
@@ -385,7 +360,6 @@ def prepare_eval_run_specs(
     configs_dir: Path,
     settings: NeurallsSettings,
     output_root: Path,
-    case_config_path: Path,
     experiment_name: str,
     tracking: TrackingServices,
     tracking_store: TrackingStore,
@@ -403,7 +377,6 @@ def prepare_eval_run_specs(
                 assignment=assignment,
                 presentation=presentations[assignment.id],
                 output_root=output_root,
-                case_config_path=case_config_path,
                 experiment_name=experiment_name,
                 tracking=tracking,
                 tracking_store=tracking_store,

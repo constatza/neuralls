@@ -24,10 +24,7 @@ from neuralls.platform.config.models.workspace import (
     RunnableAssignment,
 )
 from neuralls.platform.config.registry import list_assignment_bindings
-from neuralls.platform.config.resolution import (
-    derive_output_root_from_tracking_uri,
-    resolve_path_context,
-)
+from neuralls.platform.config.resolution import resolve_path_context
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.workspaces import WorkspaceFactory
 
@@ -103,43 +100,12 @@ def load_validated_case_config(
     return cfg, config_dir
 
 
-def _load_case_config(
-    case_config_path: Path | None,
-    neuralls_settings: NeurallsSettings,
-) -> CaseConfig | None:
-    """Load case topology when a case config path is given."""
-    if case_config_path is None:
-        return None
-    cfg, _ = load_validated_case_config(case_config_path, neuralls_settings)
-    return cfg
-
-
-def _resolve_output_override(
-    *,
-    output_root: Path | None,
-    case_cfg: CaseConfig | None,
-    case_config_path: Path | None,
-    neuralls_settings: NeurallsSettings,
-) -> Path | None:
-    """Resolve output root from explicit override or case config."""
-    if output_root is not None:
-        return output_root
-    if case_cfg is None or case_config_path is None:
-        return neuralls_settings.output_dir
-
-    tracking_uri = case_cfg.mlflow.tracking_uri
-    if tracking_uri is None:
-        return neuralls_settings.output_dir
-    return derive_output_root_from_tracking_uri(tracking_uri, base_dir=case_config_path.parent)
-
-
 def load_assignment(
     job_config_path: Path,
     data_config_path: Path,
     neuralls_settings: NeurallsSettings,
     output_root: Path | None = None,
     mode: str = "training",
-    case_config_path: Path | None = None,
     identity: AssignmentIdentity | None = None,
 ) -> RunnableAssignment:
     """Load a single assignment configuration.
@@ -150,7 +116,6 @@ def load_assignment(
         neuralls_settings: Resolved project settings.
         output_root: Output root override for this assignment's workspace.
         mode: Either "training" or "inference".
-        case_config_path: Case config that bound this assignment, if any.
         identity: Registry identity declared for this assignment by its case
             config. `dataset_registry_id` is required; everything else is
             defaulted here when unset.
@@ -161,20 +126,12 @@ def load_assignment(
     identity = identity or AssignmentIdentity()
     if mode not in ("training", "inference"):
         raise ValueError(f"Invalid mode: {mode!r}. Expected 'training' or 'inference'.")
-    case_cfg = _load_case_config(case_config_path, neuralls_settings)
-
     data_cfg = load_data_config(data_config_path, neuralls_settings)
-    resolved_output_root = _resolve_output_override(
-        output_root=output_root,
-        case_cfg=case_cfg,
-        case_config_path=case_config_path,
-        neuralls_settings=neuralls_settings,
-    )
     path_ctx = resolve_path_context(
         processed_root=neuralls_settings.processed_dir,
         output_root=neuralls_settings.output_dir,
         data_dir_override=data_cfg.output.data_dir,
-        output_override=resolved_output_root,
+        output_override=output_root,
     )
     job_cfg = load_dlkit_job(job_config_path, neuralls_settings)
 
@@ -260,7 +217,6 @@ def load_assignment_batch(
             data_config_path=binding.data_config_path,
             neuralls_settings=neuralls_settings,
             output_root=output_root,
-            case_config_path=case_config_path,
             identity=AssignmentIdentity(
                 assignment_id=binding.assignment_id,
                 dataset_registry_id=binding.dataset_id,

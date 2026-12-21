@@ -22,7 +22,6 @@ from neuralls.platform.config.models.data_models import (
     SourceConfig,
     StrategyConfig,
 )
-from neuralls.platform.config.models.experiments import MlflowTopologyConfig
 from neuralls.platform.config.settings import NeurallsSettings
 
 CONFIG_DIR = Path("cfg")
@@ -182,15 +181,6 @@ def test_uri_path_matches_the_path_dlkit_extracts(uri: str) -> None:
     )
 
     assert _uri_path(uri) == extract(url)
-
-
-def test_the_tracking_uri_only_substitutes_placeholders(ctx: ConfigContext) -> None:
-    config = MlflowTopologyConfig.model_validate(
-        {"tracking_uri": "sqlite:///${NEURALLS_OUTPUT_DIR}/mlflow.db"},
-        context=ctx.as_pydantic_context(),
-    )
-
-    assert config.tracking_uri == f"sqlite:///{ctx.settings.output_dir}/mlflow.db"
 
 
 def test_an_unset_raw_dir_is_an_unknown_placeholder() -> None:

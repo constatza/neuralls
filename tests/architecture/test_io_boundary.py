@@ -209,10 +209,6 @@ _PATH_RESOLVERS = frozenset(
         "resolve_case_config_path",
         "resolve_env_file_path",
         "resolve_registry_path",
-        "normalize_tracking_uri",
-        "build_sqlite_uri",
-        "build_sqlite_tracking_uri",
-        "derive_output_root_from_tracking_uri",
     }
 )
 _PATH_PURE_SCOPES = (*_PURE_LAYERS, "platform/config/models")
@@ -268,7 +264,7 @@ def test_pure_layers_and_config_models_read_no_ambient_paths() -> None:
         "from os.path import realpath",
         "import dlkit.infrastructure.io.url_resolver as ur",
         "from neuralls.platform.config.resolution import resolve_user_path",
-        "resolution.normalize_tracking_uri(u, base_dir=d)",
+        "resolution.resolve_local_path(u, base_dir=d)",
     ],
 )
 def test_the_ambient_path_lint_catches(tmp_path: Path, source: str) -> None:

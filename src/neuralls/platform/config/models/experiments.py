@@ -9,11 +9,7 @@ from typing import Annotated, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
-from neuralls.platform.config.context import (
-    ConfigContext,
-    expand_config_path,
-    substitute_placeholders,
-)
+from neuralls.platform.config.context import ConfigContext, expand_config_path
 from neuralls.platform.config.models.comparison import ComparisonRhsSourceModel
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.models.id_generation import (
@@ -27,44 +23,6 @@ from neuralls.shared.scientific_description.models import ValidatedLabel
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling, SystemScaling
 from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import FitDeviceSetting
-
-
-class MlflowTopologyConfig(BaseModel):
-    """MLflow topology configuration.
-
-    Attributes:
-        tracking_uri: MLflow tracking URI.
-        artifacts_destination: Optional artifacts root for local sqlite tracking.
-    """
-
-    tracking_uri: str | None = None
-    artifacts_destination: str | None = None
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    @field_validator("tracking_uri", mode="before")
-    @classmethod
-    def _substitute_tracking_uri(cls, v: str | None, info: ValidationInfo) -> str | None:
-        """Substitute ${NEURALLS_*} placeholders only: a URI is never anchored as a path."""
-        if v is None or info.context is None or "${" not in v:
-            return v
-        return substitute_placeholders(v, ConfigContext.from_pydantic_context(info.context))
-
-    @field_validator("artifacts_destination", mode="before")
-    @classmethod
-    def _anchor_artifacts_destination(cls, v: str | None, info: ValidationInfo) -> str | None:
-        """Anchor the artifacts root when it contains a ${NEURALLS_*} placeholder."""
-        if v is None or info.context is None or "${" not in v:
-            return v
-        return expand_config_path(v, ConfigContext.from_pydantic_context(info.context))
-
-    @model_validator(mode="after")
-    def validate_topology(self) -> MlflowTopologyConfig:
-        """Reject ambiguous partial topology definitions."""
-        if self.artifacts_destination is not None and self.tracking_uri is None:
-            raise ValueError(
-                "Case config [mlflow] cannot set artifacts_destination without tracking_uri."
-            )
-        return self
 
 
 class SharedTrackingSettings(BaseModel):
@@ -435,7 +393,6 @@ class CaseConfig(BaseModel):
         comparison_sweeps: Sweep entries, each expanded at batch time into
             many ``ComparisonRegistryEntry`` objects via a ``TestSetSelector``.
         assignments: Assignment entries referencing registry ids.
-        mlflow: MLflow topology config (tracking URI, etc.).
         comparison_baseline: Shared solver params and preconditioner list applied to
             all comparisons unless overridden by a per-entry ``method`` file.
     """
@@ -445,10 +402,9 @@ class CaseConfig(BaseModel):
     comparisons: list[ComparisonRegistryEntry] = Field(default_factory=list)
     comparison_sweeps: list[ComparisonSweepEntry] = Field(default_factory=list)
     assignments: list[AssignmentEntry] = Field(default_factory=list)
-    mlflow: MlflowTopologyConfig = Field(default_factory=MlflowTopologyConfig)
     comparison_baseline: ComparisonBaseline | None = None
 
-    model_config = ConfigDict(extra="allow", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     @model_validator(mode="before")
     @classmethod
@@ -514,32 +470,6 @@ class CaseConfig(BaseModel):
             comp_dict["id"] = _infer_comparison_id(matrix_id, rhs_id, user_id, user_dn)
 
         return data
-
-    @model_validator(mode="before")
-    @classmethod
-    def reject_unsupported_case_config_tables(cls, data: object) -> object:
-        """Reject unsupported case-config table names."""
-        if not isinstance(data, dict):
-            return data
-        raw = dict(data)
-        if "experiment" in raw:
-            raise ValueError(
-                "Unsupported '[[experiment]]' table. Use '[[assignments]]' entries in case config."
-            )
-        if "experiments" in raw:
-            raise ValueError(
-                "Unsupported '[[experiments]]' table. Use '[[assignments]]' entries in case config."
-            )
-        if "models" in raw:
-            raise ValueError(
-                "Unsupported '[[models]]' table. Use '[[jobs]]' entries in case config."
-            )
-        if "comparison_profiles" in raw:
-            raise ValueError(
-                "Unsupported 'comparison_profiles' table. "
-                "Use [[comparisons]] entries in case config."
-            )
-        return raw
 
     @model_validator(mode="after")
     def validate_unique_ids(self) -> CaseConfig:

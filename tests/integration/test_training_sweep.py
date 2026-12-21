@@ -195,8 +195,6 @@ def test_run_assignments_full_flow(
     master_config_path = configs_dir / "experiments.toml"
     tracking_uri = mlflow_tracking_uri
     with open(master_config_path, "w", encoding="utf-8") as f:
-        f.write("[mlflow]\n")
-        f.write(f'tracking_uri = "{tracking_uri}"\n\n')
         f.write("[[datasets]]\n")
         f.write('id = "test_data_gen"\n')
         f.write('path = "datasets/test_data_gen.toml"\n\n')

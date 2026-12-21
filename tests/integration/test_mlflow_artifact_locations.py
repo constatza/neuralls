@@ -268,23 +268,18 @@ def _write_dataset_config(path: Path, dataset_id: str, data_dir: Path) -> None:
 
 def _write_experiments_config(
     path: Path,
-    tracking_uri: str,
     *,
     dataset_dir: Path | None = None,
     method_config_path: Path | None = None,
 ) -> None:
-    """Write a sqlite-only experiments topology tracking to ``tracking_uri``.
+    """Write a case config whose comparisons run the identity preconditioner.
 
     Args:
         path: Output path for the experiments TOML.
-        tracking_uri: SQLite tracking URI the case config names.
         dataset_dir: Optional dataset directory for registry dataset configs.
         method_config_path: Optional method override TOML path for [[comparisons]].
     """
     payload: dict[str, object] = {
-        "mlflow": {
-            "tracking_uri": tracking_uri,
-        },
         "comparison_baseline": {
             "rtol": 1e-6,
             "atol": 1e-14,
@@ -362,7 +357,6 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
     tracking_uri = mlflow_tracking_uri
     _write_experiments_config(
         experiments_config,
-        tracking_uri,
         dataset_dir=dataset_dir,
         method_config_path=method_config,
     )

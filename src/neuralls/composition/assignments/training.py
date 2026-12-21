@@ -294,7 +294,6 @@ def prepare_training_settings(
     config_path: str | Path,
     data_config_path: str | Path,
     settings: NeurallsSettings,
-    case_config_path: str | Path | None = None,
     identity: AssignmentIdentity,
     presentation: TrainingPresentation,
     experiment_name: str,
@@ -332,8 +331,6 @@ def prepare_training_settings(
         PreparedTraining ready to pass to ``execute()`` and then
         ``finalize_prepared_training()``.
     """
-    resolved_case_config_path = Path(case_config_path) if case_config_path else None
-
     tmp_path = Path(tempfile.mkdtemp(prefix="neuralls_train_"))
     try:
         config_path = Path(config_path)
@@ -343,7 +340,6 @@ def prepare_training_settings(
             job_config_path=config_path,
             data_config_path=resolved_data_config_path,
             neuralls_settings=settings,
-            case_config_path=resolved_case_config_path,
             output_root=tmp_path,
             identity=identity,
         )

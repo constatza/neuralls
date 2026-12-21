@@ -16,7 +16,6 @@ from neuralls.platform.config.context import ConfigContext
 from neuralls.platform.config.loaders import parse_case_config
 from neuralls.platform.config.models.experiments import CaseConfig, ComparisonRegistryEntry
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
-from neuralls.platform.config.resolution import build_sqlite_tracking_uri
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
@@ -38,7 +37,6 @@ def experiments_payload(
 ) -> dict[str, object]:
     """The raw case-config mapping that `path` would hold; reads and writes no file."""
     payload: dict[str, object] = {
-        "mlflow": {"tracking_uri": build_sqlite_tracking_uri(path.parent / "mlruns" / "mlflow.db")},
         "comparison_baseline": {
             "rtol": 1.0e-6,
             "atol": 1.0e-14,

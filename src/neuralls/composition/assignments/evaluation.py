@@ -24,7 +24,6 @@ from neuralls.composition.assignments.evaluation_prepare import (
     EvaluationPreparationBatch,
     PreparedEvaluation,
     prepare_eval_run_specs,
-    resolve_base_output,
 )
 from neuralls.composition.assignments.job_loader import is_pod_recipe
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
@@ -295,7 +294,7 @@ def eval_batch(
         load_dataset=load_dataset_presentation,
         splits=FS_SPLIT_STORE,
     )
-    base_output = resolve_base_output(cfg, settings, output_root, configs_dir)
+    base_output = output_root or settings.output_dir
     store = resolve_session_tracking(settings).store
     experiment_name = case_config_path.experiment_name
 
@@ -323,7 +322,6 @@ def eval_batch(
                 configs_dir=configs_dir,
                 settings=settings,
                 output_root=base_output,
-                case_config_path=case_config_path.path,
                 experiment_name=experiment_name,
                 tracking=tracking,
                 tracking_store=store,

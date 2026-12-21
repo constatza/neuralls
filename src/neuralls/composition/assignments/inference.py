@@ -63,7 +63,6 @@ def _validated_checkpoint_path(config: InferenceConfig) -> Path:
 def _load_assignment_settings(
     config: InferenceConfig,
     settings: NeurallsSettings,
-    case_config_path: Path | None = None,
 ) -> tuple[Any, Any, str]:
     """Load assignment configuration in inference mode.
 
@@ -85,7 +84,6 @@ def _load_assignment_settings(
         config.config_path,
         config.data_config_path,
         settings,
-        case_config_path=case_config_path,
         output_root=config.output_root,
         mode="inference",
         identity=AssignmentIdentity(dataset_registry_id=dataset_registry_id),
@@ -179,7 +177,6 @@ def run_inference(
     *,
     config_path: str | Path,
     settings: NeurallsSettings,
-    case_config_path: str | Path | None = None,
     data_config_path: str | Path | None = None,
     checkpoint_path: str | Path | None = None,
     features_path: str | Path | None = None,
@@ -210,7 +207,6 @@ def run_inference(
         ValueError: If no checkpoint path or no data available
         FileNotFoundError: If required files don't exist
     """
-    resolved_case_config_path = Path(case_config_path) if case_config_path else None
     # Build config object to replace 11 parameters
     config = InferenceConfig(
         config_path=Path(config_path),
@@ -227,11 +223,7 @@ def run_inference(
     checkpoint = _validated_checkpoint_path(config)
 
     # 2. Load assignment settings
-    assignment_settings, workspace, dataset_id = _load_assignment_settings(
-        config,
-        settings,
-        case_config_path=resolved_case_config_path,
-    )
+    assignment_settings, workspace, dataset_id = _load_assignment_settings(config, settings)
 
     # 3. Execute inference pipeline
     predictions, metrics = _execute_inference_pipeline(

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from neuralls.composition.comparison.config_assembler import bind_comparison_config
 from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
@@ -44,6 +45,17 @@ def test_a_dataset_entry_without_an_id_takes_the_id_of_its_dataset_config(
 
     assert [entry.id for entry in case.datasets] == ["from-the-dataset-config"]
     assert read == [DATASET_CONFIG_PATH]
+
+
+def test_an_unknown_top_level_case_table_is_rejected(ctx: ConfigContext) -> None:
+    raw: dict[str, Any] = {"mlflow": {"tracking_uri": "http://localhost:5000"}}
+
+    with pytest.raises(ValidationError) as error:
+        parse_case_config(raw, ctx)
+
+    assert [(detail["loc"], detail["type"]) for detail in error.value.errors()] == [
+        (("mlflow",), "extra_forbidden")
+    ]
 
 
 def test_generated_dataset_configs_are_materialized_once_sweeps_are_expanded(

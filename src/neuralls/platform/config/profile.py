@@ -36,7 +36,7 @@ class ProfileConfig(BaseModel):
             (``_PROFILE_FIELDS``) leaves it alone.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, validate_by_name=True)
 
     raw_dir: Path | None = Field(default=None, description="Raw matrices and archives root.")
     processed_dir: Path = Field(..., description="Processed datasets root.")

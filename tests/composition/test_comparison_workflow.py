@@ -74,7 +74,6 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
-from neuralls.platform.config.resolution import build_sqlite_tracking_uri
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.digest import canonical_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
@@ -587,10 +586,7 @@ def test_prepare_ignores_unrelated_broken_experiments(
         encoding="utf-8",
     )
     experiments_config.write_text(
-        f"""
-[mlflow]
-tracking_uri = "{build_sqlite_tracking_uri(tmp_path / "mlflow.db")}"
-
+        """
 [[datasets]]
 id = "valid-dataset"
 path = "datasets/valid-dataset.toml"
@@ -674,7 +670,6 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
 
     experiments_config = tmp_path / "experiments.toml"
     payload: dict[str, object] = {
-        "mlflow": {"tracking_uri": build_sqlite_tracking_uri(tmp_path / "mlruns" / "mlflow.db")},
         "comparison_baseline": {
             "rtol": 1.0e-6,
             "atol": 1.0e-14,
@@ -819,7 +814,6 @@ def test_an_external_rhs_of_the_wrong_length_fails_only_its_own_system(
 
     experiments_config = tmp_path / "experiments.toml"
     payload: dict[str, object] = {
-        "mlflow": {"tracking_uri": build_sqlite_tracking_uri(tmp_path / "mlruns" / "mlflow.db")},
         "comparison_baseline": {
             "rtol": 1.0e-6,
             "atol": 1.0e-14,

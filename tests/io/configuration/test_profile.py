@@ -20,6 +20,7 @@ from neuralls.platform.config.profile import (
     save_profile,
 )
 from neuralls.platform.config.settings import NeurallsSettings, get_settings
+from neuralls.platform.config.tracking_store import ServerStore
 
 
 def _configure_profile_path(monkeypatch: pytest.MonkeyPatch, config_file: Path) -> None:
@@ -285,6 +286,16 @@ def test_profile_config_rejects_missing_required_fields(tmp_path: Path) -> None:
         {"processed_dir": str(tmp_path / "processed"), "output_dir": str(tmp_path / "output")}
     )
     assert config.raw_dir is None
+
+
+def test_profile_config_keeps_a_store_given_by_field_name() -> None:
+    store = ServerStore("http://tracking.test")
+
+    config = ProfileConfig(
+        processed_dir=Path("processed"), output_dir=Path("output"), tracking_store=store
+    )
+
+    assert config.tracking_store == store
 
 
 def test_profile_config_rejects_blank_or_whitespace_paths(tmp_path: Path) -> None:

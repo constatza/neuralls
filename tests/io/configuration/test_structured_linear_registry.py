@@ -19,11 +19,7 @@ def _write_master_registry(
     experiments: list[tuple[str, str, str]],
 ) -> Path:
     """Write a minimal case config with explicit tables."""
-    lines = [
-        "[mlflow]",
-        'tracking_uri = "http://127.0.0.1:5000"',
-        "",
-    ]
+    lines: list[str] = []
 
     for dataset_id, dataset_path in datasets:
         lines.extend(

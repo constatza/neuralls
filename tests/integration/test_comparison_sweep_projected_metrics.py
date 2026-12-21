@@ -34,9 +34,8 @@ _N_PLANNED_RHS = 4
 """2 held-out matrices x `rhs_count` 2."""
 
 
-def _write_sweep_config(path: Path, tmp_path: Path, tracking_uri: str) -> None:
+def _write_sweep_config(path: Path, tmp_path: Path) -> None:
     payload: dict[str, object] = {
-        "mlflow": {"tracking_uri": tracking_uri},
         "comparison_baseline": {
             "rtol": 1.0e-6,
             "atol": 1.0e-14,
@@ -78,7 +77,7 @@ def test_real_sweep_execution_logs_group_metrics_and_reports(
     sparse_id_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1, 2, 3))
     experiments_config = tmp_path / "experiments.toml"
-    _write_sweep_config(experiments_config, tmp_path, mlflow_tracking_uri)
+    _write_sweep_config(experiments_config, tmp_path)
 
     outcomes = run_comparison_batch(
         CaseConfigPath.resolve(experiments_config), ComparisonParams(), tracked_settings
