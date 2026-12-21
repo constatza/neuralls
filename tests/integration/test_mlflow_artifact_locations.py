@@ -41,6 +41,7 @@ from neuralls.domain.solver.models.figure_scope import SystemScope
 from neuralls.domain.solver.reporting.report_levels import ReportLevelName
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import parse_tracking_store
 from neuralls.platform.reporting.benchmark_events import MethodBenchmarkArtifacts
 from neuralls.platform.reporting.figure_card import read_figure_card
 from neuralls.platform.reporting.figure_index import (
@@ -205,7 +206,7 @@ def test_training_logs_diagnostics_artifact_to_mlflow_with_sqlite(
     client.set_terminated(run_id)
 
     _log_training_evaluation(
-        tracking_uri=tracking_uri,
+        tracking_store=parse_tracking_store(tracking_uri),
         run_id=run_id,
         numpy_payload=normalized_payload,
         metrics_dir=tmp_path / "metrics",

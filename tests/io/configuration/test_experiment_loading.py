@@ -190,7 +190,6 @@ class TestTrainingPipelineWithMLflow:
             identity=AssignmentIdentity(dataset_registry_id=data_config_path.stem),
         )
 
-        assert experiment.settings.tracking.backend == "mlflow"
         assert custom_output_root in experiment.workspace.root_dir.parents
 
 

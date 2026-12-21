@@ -87,6 +87,7 @@ from neuralls.platform.config.models.experiments import (
 )
 from neuralls.platform.config.registry import resolve_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.storage.dataset_digest import current_dataset_digest
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.platform.tracking.run_duration import run_wall_seconds_from_run
@@ -199,7 +200,7 @@ def prepare_comparison_entry(
 
     with contextlib.ExitStack() as local_stack:
         artifact_leases = context.artifact_leases or local_stack.enter_context(
-            context.tracking.lease_manager(context.topology.model_store_tracking_uri)
+            context.tracking.lease_manager(context.topology.store)
         )
         try:
             resolved = resolve_comparison_specs(cfg, context, artifact_leases)
@@ -212,9 +213,7 @@ def prepare_comparison_entry(
             len(resolved.warnings),
         )
         run_records = context.training_run_records
-        run_tags = _cached_run_tags(
-            run_records, context.tracking.client(context.topology.model_store_tracking_uri)
-        )
+        run_tags = _cached_run_tags(run_records, context.tracking.client(context.topology.store))
         origins_by_method = {
             spec.name: resolve_method_data_origin(
                 spec,
@@ -371,9 +370,7 @@ def prepare_comparison_batch(
         load_dataset=load_dataset_presentation,
         tracking=tracking,
         master_cfg=master_cfg,
-        artifact_leases=stack.enter_context(
-            tracking.lease_manager(topology.model_store_tracking_uri)
-        ),
+        artifact_leases=stack.enter_context(tracking.lease_manager(topology.store)),
     )
     pending: list[PendingComparison] = []
     planned_systems = plan_comparisons(master_cfg, config_dir, settings)
@@ -385,7 +382,7 @@ def prepare_comparison_batch(
             config_dir=config_dir,
             settings=settings,
             tracking=tracking,
-            tracking_uri=topology.model_store_tracking_uri,
+            tracking_store=topology.store,
             experiment_name=topology.experiment_name,
         )
         prepared = prepare_comparison_entry(cfg, planned, context)
@@ -406,7 +403,7 @@ def _with_assignment_preconditioners(
     config_dir: Path,
     settings: NeurallsSettings,
     tracking: TrackingServices,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     experiment_name: str,
 ) -> ComparisonConfig:
     """Append the auto-generated preconditioners of the assignments no explicit one claims."""
@@ -420,7 +417,7 @@ def _with_assignment_preconditioners(
         assignment_entries,
         existing_assignment_ids(cfg.preconditioners),
         tracking=tracking,
-        tracking_uri=tracking_uri,
+        tracking_store=tracking_store,
         experiment_name=experiment_name,
         cfg=master_cfg,
         config_dir=config_dir,

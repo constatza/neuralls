@@ -97,7 +97,7 @@ def _run_session(
         revision=environment.revision,
     )
     runs = tracking.comparison_runs(
-        topology.tracking_uri,
+        topology.store,
         experiment_id,
         MethodRecordContext(
             batch_dataset_presentations(executions),
@@ -119,7 +119,7 @@ def _run_session(
             workloads = execute_all(
                 batch,
                 session=session,
-                training_runs=tracking.client(topology.model_store_tracking_uri),
+                training_runs=tracking.client(topology.store),
                 device=device,
                 fit_device=fit_device,
             )

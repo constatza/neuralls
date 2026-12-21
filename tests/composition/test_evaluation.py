@@ -30,6 +30,7 @@ from neuralls.composition.assignments.evaluation_prepare import (
     _as_inference_job,
     _materialize_inference_settings,
     _with_eval_runtime_dataset,
+    prepare_evaluation_settings,
     to_eval_run_spec,
 )
 from neuralls.composition.assignments.runtime_dataset_contract import (
@@ -41,11 +42,13 @@ from neuralls.platform.config.dataset_entries import entry_from_path
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.models.experiments import AssignmentEntry
 from neuralls.platform.config.resolution import build_sqlite_tracking_uri
+from neuralls.platform.tracking.artifact_access import NoopArtifactLeaseManager
 from neuralls.platform.tracking.evaluation_artifacts import (
     TrainingConfigArtifacts,
     TrainingEvaluationArtifacts,
 )
 from neuralls.platform.tracking.run_names import render_training_label
+from tests.fakes.mlflow_client import FAKE_STORE
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
 
@@ -176,7 +179,7 @@ def test_write_eval_metric_report_accepts_plain_and_prefixed_metric(
         ],
         label_map={},
         output_dir=tmp_path,
-        tracking_uri=f"sqlite:///{(tmp_path / 'db.sqlite').as_posix()}",
+        tracking_store=FAKE_STORE,
         parent_run_id="parent-run-1",
     )
 
@@ -274,6 +277,47 @@ def test_materialize_inference_settings_uses_staged_config_paths(
     assert load_assignment.call_args.kwargs["data_config_path"] == staged_data
 
 
+def test_eval_child_settings_track_to_the_session_store(
+    minimal_training_job: TrainingJobConfig, training_presentation: TrainingPresentation
+) -> None:
+    """Each eval child's dlkit settings name the session's store: dlkit reads no other."""
+    context = SimpleNamespace(
+        training_run_id="train-1",
+        client=MagicMock(),
+        artifacts=SimpleNamespace(
+            split_file=Path("split.json"), split_artifact_path=SPLIT_ARTIFACT_PATH
+        ),
+    )
+    with (
+        patch(
+            "neuralls.composition.assignments.evaluation_prepare._build_eval_context",
+            return_value=context,
+        ),
+        patch(
+            "neuralls.composition.assignments.evaluation_prepare._materialize_inference_settings",
+            return_value=_as_inference_job(
+                minimal_training_job.patch({"model": {"checkpoint": "model.ckpt"}})
+            ),
+        ),
+    ):
+        prepared = prepare_evaluation_settings(
+            cfg=MagicMock(),
+            configs_dir=Path("configs"),
+            settings=MagicMock(),
+            assignment=AssignmentEntry(id="a1", dataset="d1", job="j1"),
+            presentation=training_presentation,
+            output_root=Path("output"),
+            case_config_path=Path("case.toml"),
+            experiment_name="case/config",
+            tracking_store=FAKE_STORE,
+            artifact_leases=NoopArtifactLeaseManager(),
+            tracking=MagicMock(),
+        )
+
+    tracking = prepared.inference_settings.tracking
+    assert (tracking.backend, tracking.uri) == ("mlflow", FAKE_STORE.uri)
+
+
 @pytest.fixture
 def two_assignment_case_config(tmp_path: Path) -> Path:
     """Case config TOML with two eval assignments and a POD one eval leaves out."""
@@ -367,7 +411,6 @@ def test_eval_batch_continues_after_one_assignment_fails(
     fake_result = SimpleNamespace(mlflow_run_id="eval-1", metrics={"mae": 0.1}, figures={})
     sweep_result = SimpleNamespace(
         parent_run_id="parent-run-1",
-        tracking_uri=cfg.mlflow.tracking_uri,
         children=(
             ChildSuccess(
                 child_id="assign-ok", label="assign-ok", run_id="eval-1", result=fake_result
@@ -523,7 +566,7 @@ def test_eval_report_labels_bars_and_label_map_by_training_presentation(
         results=results,
         label_map=_make_label_map(results),
         output_dir=tmp_path,
-        tracking_uri="sqlite:///unused.db",
+        tracking_store=FAKE_STORE,
         parent_run_id="parent-run-1",
     )
 

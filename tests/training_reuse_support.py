@@ -19,7 +19,7 @@ from neuralls.composition.tracking.services import TrackingServices
 from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.models.workspace import AssignmentSpec
-from neuralls.platform.tracking.store import SqliteStore, TrackingStore
+from neuralls.platform.config.tracking_store import ServerStore, TrackingStore
 from neuralls.shared.digest import canonical_digest
 
 OUTPUT_ROOT = Path("workspace/output")
@@ -27,7 +27,7 @@ OUTPUT_ROOT = Path("workspace/output")
 
 EXPERIMENT = "Train"
 
-TRACKING_STORE = SqliteStore(db=Path("workspace/tracking.db"))
+TRACKING_STORE = ServerStore(url="http://tracking.test")
 """Never opened by the in-memory tests: their tracking services are mocks."""
 
 IDENTITY = StageIdentity.build("training", {"dataset": canonical_digest("d")})

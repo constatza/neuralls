@@ -39,13 +39,16 @@ from neuralls.domain.presentation.run_names import (
 )
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.tracking.store import ServerStore
+from neuralls.platform.config.tracking_store import ServerStore
 from neuralls.shared.constants import (
     TRAINING_CHILD_DURATION_METRIC_KEY,
     TRAINING_CHILD_PEAK_MEMORY_METRIC_KEY,
 )
 from neuralls.shared.device import ResourceUsage, ResourceUsageToken
 from neuralls.shared.runtime_environment import Unreported
+
+TRACKING_STORE = ServerStore(url="http://tracking.test:5000")
+"""The session's store; no test contacts it."""
 
 
 def _patch_sweep_collaborators(
@@ -76,7 +79,7 @@ def _patch_sweep_collaborators(
     stack.enter_context(
         patch(
             "neuralls.composition.assignments.training_batch.resolve_session_tracking",
-            return_value=MagicMock(store=ServerStore(url="http://tracking.test:5000")),
+            return_value=MagicMock(store=TRACKING_STORE),
         )
     )
     stack.enter_context(
@@ -121,9 +124,7 @@ def _patch_sweep_collaborators(
     run_multirun_spec = stack.enter_context(
         patch(
             "neuralls.composition.assignments.training_batch.run_multirun_spec",
-            return_value=MagicMock(
-                children=(child_outcome,), tracking_uri="tracking-uri", parent_run_id="parent-1"
-            ),
+            return_value=MagicMock(children=(child_outcome,), parent_run_id="parent-1"),
         )
     )
     return run_multirun_spec
@@ -180,7 +181,7 @@ class TestChildTimingTracker:
     """Unit tests for `_ChildTimingTracker`, independent of the sweep wiring."""
 
     def _tracker(self) -> _ChildTimingTracker:
-        return _ChildTimingTracker(tracking_uri="tracking-uri")
+        return _ChildTimingTracker(TRACKING_STORE)
 
     def _patched(self, stack: ExitStack, *, usage: ResourceUsage) -> dict[str, MagicMock]:
         mocks = {
@@ -224,10 +225,10 @@ class TestChildTimingTracker:
 
         mocks["end"].assert_called_once()
         mocks["log_metric"].assert_any_call(
-            "run-123", TRAINING_CHILD_DURATION_METRIC_KEY, 1.5, "tracking-uri"
+            "run-123", TRAINING_CHILD_DURATION_METRIC_KEY, 1.5, TRACKING_STORE.uri
         )
         mocks["log_metric"].assert_any_call(
-            "run-123", TRAINING_CHILD_PEAK_MEMORY_METRIC_KEY, 2048, "tracking-uri"
+            "run-123", TRAINING_CHILD_PEAK_MEMORY_METRIC_KEY, 2048, TRACKING_STORE.uri
         )
         mocks["release"].assert_called_once()
 

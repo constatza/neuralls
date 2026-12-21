@@ -1,11 +1,13 @@
-"""Where MLflow tracking lives: a parsed store, and the one rule that picks it per session.
+"""Where MLflow tracking lives: a store value, and the one rule that picks it per session.
 
-A tracking URI arrives as text from the ``MLFLOW_TRACKING_URI`` variable or the stored
-profile. `parse_tracking_store` turns it into a `TrackingStore` once, at that boundary, and
-rejects every other form: a ``file:`` store, a relative sqlite path (it would move with the
-working directory) and an in-memory database. `resolve_tracking` then picks the store of a
-session: the variable, else the profile, else a sqlite database under the output root. No
-case config names a store, so one machine tracks every case in the place its profile names.
+A `TrackingStore` holds its own invariants: a `SqliteStore` names an absolute database file,
+and a `ServerStore` an ``http`` or ``https`` URL with a host and no trailing slash. Building
+one that breaks them raises `TrackingUriError`, so every store in memory is usable. A tracking
+URI arrives as text from the ``MLFLOW_TRACKING_URI`` variable or the stored profile;
+`parse_tracking_store` picks its variant once, at that boundary, and rejects every other form,
+a ``file:`` store included. `resolve_tracking` then picks the store of a session: the
+variable, else the profile, else a sqlite database under the output root. No case config
+names a store, so one machine tracks every case in the place its profile names.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from dlkit.infrastructure.io import url_resolver
-from pydantic import BeforeValidator, PlainSerializer
+from pydantic import PlainSerializer, PlainValidator
 
 TRACKING_URI_ENV_VAR = "MLFLOW_TRACKING_URI"
 """Process variable that overrides the profile's store for one shell or launcher."""
@@ -37,15 +39,54 @@ _SQLITE_PATH_PREFIX = "///"
 _IN_MEMORY_DATABASE = ":memory:"
 
 
+class TrackingUriRejection(StrEnum):
+    """Why a tracking URI names no usable store."""
+
+    UNSUPPORTED_SCHEME = "only http://, https:// and sqlite:/// stores are supported"
+    MISSING_HOST = "a server URL needs a host"
+    TRAILING_SLASH = "a server URL must not end with a slash"
+    MISSING_DATABASE_PATH = "a sqlite store needs a database file path after sqlite:///"
+    IN_MEMORY_DATABASE = "an in-memory sqlite database keeps no runs"
+    RELATIVE_DATABASE_PATH = "a sqlite database path must be absolute"
+
+
+class TrackingUriError(ValueError):
+    """A tracking URI that names no usable store.
+
+    Attributes:
+        uri: The rejected URI, without surrounding whitespace.
+        reason: Why it was rejected.
+    """
+
+    def __init__(self, uri: str, reason: TrackingUriRejection) -> None:
+        super().__init__(f"MLflow tracking URI {uri!r} is not usable: {reason}.")
+        self.uri = uri
+        self.reason = reason
+
+
 @dataclass(frozen=True, slots=True)
 class SqliteStore:
     """A local sqlite tracking database.
 
     Attributes:
         db: Absolute path of the database file.
+
+    Raises:
+        TrackingUriError: When ``db`` is relative (it would move with the working
+            directory) or names the in-memory database.
     """
 
     db: Path
+
+    def __post_init__(self) -> None:
+        """Reject a relative or in-memory database."""
+        if self.db.as_posix() == _IN_MEMORY_DATABASE:
+            raise TrackingUriError(self._text(), TrackingUriRejection.IN_MEMORY_DATABASE)
+        if not self.db.is_absolute():
+            raise TrackingUriError(self._text(), TrackingUriRejection.RELATIVE_DATABASE_PATH)
+
+    def _text(self) -> str:
+        return f"{_SQLITE_SCHEME}:{_SQLITE_PATH_PREFIX}{self.db.as_posix()}"
 
     @property
     def uri(self) -> str:
@@ -69,10 +110,23 @@ class ServerStore:
     """An MLflow tracking server; it decides where artifacts go.
 
     Attributes:
-        url: ``http`` or ``https`` URL of the server, without a trailing slash.
+        url: ``http`` or ``https`` URL of the server with a host and without a trailing slash.
+
+    Raises:
+        TrackingUriError: When ``url`` breaks one of those rules.
     """
 
     url: str
+
+    def __post_init__(self) -> None:
+        """Reject a URL that is not ``http``/``https``, has no host or ends with a slash."""
+        parts = urlsplit(self.url)
+        if parts.scheme.lower() not in _SERVER_SCHEMES:
+            raise TrackingUriError(self.url, TrackingUriRejection.UNSUPPORTED_SCHEME)
+        if not parts.hostname:
+            raise TrackingUriError(self.url, TrackingUriRejection.MISSING_HOST)
+        if self.url.endswith("/"):
+            raise TrackingUriError(self.url, TrackingUriRejection.TRAILING_SLASH)
 
     @property
     def uri(self) -> str:
@@ -83,31 +137,11 @@ class ServerStore:
 TrackingStore = SqliteStore | ServerStore
 
 
-class TrackingUriRejection(StrEnum):
-    """Why a tracking URI names no usable store."""
-
-    UNSUPPORTED_SCHEME = "only http://, https:// and sqlite:/// stores are supported"
-    MISSING_HOST = "a server URL needs a host"
-    MISSING_DATABASE_PATH = "a sqlite store needs a database file path after sqlite:///"
-    RELATIVE_DATABASE_PATH = "a sqlite database path must be absolute"
-
-
-class TrackingUriError(ValueError):
-    """A tracking URI that names no usable store.
-
-    Attributes:
-        uri: The rejected URI, without surrounding whitespace.
-        reason: Why it was rejected.
-    """
-
-    def __init__(self, uri: str, reason: TrackingUriRejection) -> None:
-        super().__init__(f"MLflow tracking URI {uri!r} is not usable: {reason}.")
-        self.uri = uri
-        self.reason = reason
-
-
 def parse_tracking_store(uri: str) -> TrackingStore:
     """Parse a tracking URI from the environment or the profile into its store.
+
+    Picks the variant from the scheme; the store itself checks the rest. A rejection names
+    the URI as written, so the message points at the text to fix.
 
     Example:
         >>> parse_tracking_store("http://localhost:5000/")
@@ -117,29 +151,23 @@ def parse_tracking_store(uri: str) -> TrackingStore:
         TrackingUriError: When the URI names no usable store; ``reason`` says why.
     """
     text = uri.strip()
+    try:
+        return _store_variant(text)
+    except TrackingUriError as rejected:
+        raise TrackingUriError(text, rejected.reason) from None
+
+
+def _store_variant(text: str) -> TrackingStore:
     scheme = urlsplit(text).scheme.lower()
     if scheme in _SERVER_SCHEMES:
-        return _server_store(text)
-    if scheme == _SQLITE_SCHEME:
-        return _sqlite_store(text)
-    raise TrackingUriError(text, TrackingUriRejection.UNSUPPORTED_SCHEME)
-
-
-def _server_store(text: str) -> ServerStore:
-    if not urlsplit(text).hostname:
-        raise TrackingUriError(text, TrackingUriRejection.MISSING_HOST)
-    return ServerStore(url=text.rstrip("/"))
-
-
-def _sqlite_store(text: str) -> SqliteStore:
+        return ServerStore(url=text.rstrip("/"))
+    if scheme != _SQLITE_SCHEME:
+        raise TrackingUriError(text, TrackingUriRejection.UNSUPPORTED_SCHEME)
     _, _, rest = text.partition(":")
     database = rest.removeprefix(_SQLITE_PATH_PREFIX)
-    if not rest.startswith(_SQLITE_PATH_PREFIX) or database in ("", _IN_MEMORY_DATABASE):
+    if not rest.startswith(_SQLITE_PATH_PREFIX) or not database:
         raise TrackingUriError(text, TrackingUriRejection.MISSING_DATABASE_PATH)
-    db = Path(database)
-    if not db.is_absolute():
-        raise TrackingUriError(text, TrackingUriRejection.RELATIVE_DATABASE_PATH)
-    return SqliteStore(db=db)
+    return SqliteStore(db=Path(database))
 
 
 class TrackingSource(StrEnum):
@@ -187,13 +215,21 @@ def resolve_tracking(
     return ResolvedTracking(fallback_store(output_root), TrackingSource.FALLBACK)
 
 
-def _store_from_config(value: object) -> object:
-    """Parse a URI read from a config file; a store built in memory passes through."""
+def _store_from_config(value: object) -> TrackingStore:
+    """Parse a URI read from a config file; a store built in memory passes through.
+
+    Nothing else is a store: a table such as ``{db = "..."}`` is rejected instead of being
+    built field by field.
+    """
     match value:
         case str():
             return parse_tracking_store(value)
-        case _:
+        case SqliteStore() | ServerStore():
             return value
+        case _:
+            raise ValueError(
+                f"a tracking store is written as its URI text, got {type(value).__name__}"
+            )
 
 
 def _store_uri(store: TrackingStore) -> str:
@@ -202,7 +238,7 @@ def _store_uri(store: TrackingStore) -> str:
 
 TrackingUri = Annotated[
     TrackingStore,
-    BeforeValidator(_store_from_config),
+    PlainValidator(_store_from_config),
     PlainSerializer(_store_uri, return_type=str),
 ]
 """A store in a config model: parsed from its URI text, written back as that text."""

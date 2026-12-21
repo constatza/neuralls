@@ -9,6 +9,7 @@ from neuralls.platform.config.loaders import (
 )
 from neuralls.platform.config.profile import (
     PROFILE_ENV_VAR as PROFILE_ENV_VAR,
+    TRACKING_URI_KEY as TRACKING_URI_KEY,
     USER_CONFIG_FILE as USER_CONFIG_FILE,
     ProfileConfig as ProfileConfig,
     delete_profile as delete_profile,

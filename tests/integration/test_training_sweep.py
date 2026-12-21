@@ -17,7 +17,7 @@ from neuralls.composition.generation.process_data import process_data_from_confi
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.tracking.store import SqliteStore
+from neuralls.platform.config.tracking_store import SqliteStore
 
 
 def _fake_prepared_training(

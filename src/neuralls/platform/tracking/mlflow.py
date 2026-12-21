@@ -7,6 +7,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import assert_never
 
 from dlkit.infrastructure.io import url_resolver
 from loguru import logger
@@ -14,16 +15,17 @@ from mlflow.tracking import MlflowClient
 
 from neuralls.domain.presentation.run_names import NamedRun
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.tracking.run_names import run_name_text
-from neuralls.platform.tracking.run_writer import RunStatus
-from neuralls.platform.tracking.store import (
+from neuralls.platform.config.tracking_store import (
     TRACKING_URI_ENV_VAR,
     ResolvedTracking,
     ServerStore,
     SqliteStore,
+    TrackingSource,
     TrackingStore,
     resolve_tracking,
 )
+from neuralls.platform.tracking.run_names import run_name_text
+from neuralls.platform.tracking.run_writer import RunStatus
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,25 +57,45 @@ def resolve_runtime_tracking(settings: NeurallsSettings, *, output_root: Path) -
     """The store this process tracks to: ``MLFLOW_TRACKING_URI``, else the profile, else sqlite.
 
     Args:
-        settings: Settings whose ``tracking_uri`` is the active profile's store.
+        settings: Settings whose ``tracking_store`` is the active profile's store.
         output_root: Root of the sqlite fallback, ``<output_root>/mlruns/mlflow.db``.
     """
     return resolve_tracking(
         env_uri=os.environ.get(TRACKING_URI_ENV_VAR),
-        profile_store=settings.tracking_uri,
+        profile_store=settings.tracking_store,
         output_root=output_root,
     )
 
 
-def resolve_session_tracking(settings: NeurallsSettings, *, output_root: Path) -> ResolvedTracking:
-    """`resolve_runtime_tracking` for a session, which logs the store and its source once."""
-    resolved = resolve_runtime_tracking(settings, output_root=output_root)
-    logger.info("MLflow tracking store: {}", resolved.describe())
+def resolve_session_tracking(settings: NeurallsSettings) -> ResolvedTracking:
+    """`resolve_runtime_tracking` for a session, which logs the store and its source once.
+
+    Every stage falls back to the same database, under ``settings.output_dir``. The fallback
+    is logged as a warning that names the fix: a machine meant to share one store across
+    stages and cases should name it in its profile.
+    """
+    resolved = resolve_runtime_tracking(settings, output_root=settings.output_dir)
+    match resolved.source:
+        case TrackingSource.FALLBACK:
+            logger.warning(
+                "MLflow tracking store: {}. No MLFLOW_TRACKING_URI and no profile store; set "
+                "this machine's store with `neuralls config set tracking-uri <uri>`.",
+                resolved.describe(),
+            )
+        case TrackingSource.FROM_ENV | TrackingSource.FROM_PROFILE:
+            logger.info("MLflow tracking store: {}", resolved.describe())
+        case _ as unreachable:
+            assert_never(unreachable)
     return resolved
 
 
 def mlflow_environment(store: TrackingStore) -> dict[str, str]:
-    """The process variables that point MLflow, and dlkit through it, at *store*."""
+    """The process variable that points MLflow's default store at *store*.
+
+    It covers library code that opens MLflow without naming a URI. dlkit does not read it:
+    a dlkit job tracks to its settings' ``tracking.uri``, which the stages patch from the
+    same store.
+    """
     return {TRACKING_URI_ENV_VAR: store.uri}
 
 
@@ -89,6 +111,8 @@ def experiment_artifact_location(store: TrackingStore) -> str | None:
             return url_resolver.build_uri(store.artifact_root, scheme="file")
         case ServerStore():
             return None
+        case _ as unreachable:
+            assert_never(unreachable)
 
 
 def _assert_remote_artifact_location(
@@ -107,10 +131,16 @@ def _assert_remote_artifact_location(
     before any run/upload happens, instead of letting it recreate hashed
     local directories.
     """
-    if isinstance(store, SqliteStore) or artifact_location is None:
-        return
-    if url_resolver.scheme(artifact_location) != _LOCAL_ARTIFACT_SCHEME:
-        return
+    match store:
+        case SqliteStore():
+            return
+        case ServerStore():
+            if artifact_location is None:
+                return
+            if url_resolver.scheme(artifact_location) != _LOCAL_ARTIFACT_SCHEME:
+                return
+        case _ as unreachable:
+            assert_never(unreachable)
     raise RuntimeError(
         f"MLflow experiment {experiment_name!r} has a local artifact_location "
         f"({artifact_location!r}) despite using remote tracking at {store.uri!r}. "
@@ -182,6 +212,6 @@ def create_session_parent_run(
     return parent_run.info.run_id
 
 
-def finalize_session_parent_run(*, tracking_uri: str, run_id: str, status: RunStatus) -> None:
+def finalize_session_parent_run(*, store: TrackingStore, run_id: str, status: RunStatus) -> None:
     """Terminate a session parent run created via ``create_session_parent_run``."""
-    MlflowClient(tracking_uri=tracking_uri).set_terminated(run_id, status=status)
+    MlflowClient(tracking_uri=store.uri).set_terminated(run_id, status=status)

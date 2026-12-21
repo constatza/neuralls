@@ -26,7 +26,6 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
 )
 from neuralls.composition.assignments.runtime_dataset_patcher import patch_runtime_dataset
-from neuralls.composition.assignments.runtime_tracking_patcher import patch_training_tracking
 from neuralls.composition.assignments.runtime_workspace_patcher import (
     patch_dataloader_runtime,
     patch_runtime_workspace,
@@ -260,16 +259,6 @@ def test_patch_dataloader_runtime_clamps_workers_only_for_zarr(
     assert (updated is training_settings) is expected_unchanged
     assert (updated.data.num_workers, updated.data.pin_memory) == (expected_num_workers, True)
     assert training_settings.data.num_workers == 2
-
-
-def test_patch_training_tracking_returns_new_settings(
-    training_settings: TrainingJobConfig,
-) -> None:
-    updated = patch_training_tracking(training_settings, uri="http://localhost:5000")
-
-    assert updated is not training_settings
-    assert updated.tracking.backend == "mlflow"
-    assert updated.tracking.uri == "http://localhost:5000"
 
 
 def test_contract_override_drives_injection_and_validation(

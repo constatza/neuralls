@@ -176,9 +176,7 @@ def _construct_profile(raw: str, processed: str, output: str) -> Roots:
 
 
 def _construct_settings(raw: str, processed: str, output: str) -> Roots:
-    settings = NeurallsSettings(
-        _env_file=[], raw_dir=raw, processed_dir=processed, output_dir=output
-    )
+    settings = NeurallsSettings(raw_dir=raw, processed_dir=processed, output_dir=output)
     return (settings.raw_dir, settings.processed_dir, settings.output_dir)
 
 

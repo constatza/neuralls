@@ -1,4 +1,4 @@
-"""Port for the tracking collaborators composition builds from a tracking URI."""
+"""Port for the tracking collaborators composition builds from a tracking store."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from mlflow.tracking import MlflowClient
 
 from neuralls.composition.tracking.comparison_runs import ComparisonRuns
 from neuralls.domain.identity_ports import IdentityStore
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.tracking.artifact_access import ArtifactLeaseManager
 from neuralls.platform.tracking.comparison_runs import MethodRecordContext
 from neuralls.platform.tracking.services import MlflowTrackingServices
@@ -21,24 +22,26 @@ class TrackingServices(Protocol):
     entry point picks the backend once and tests substitute fakes.
     """
 
-    def client(self, tracking_uri: str) -> MlflowClient:
-        """Return a client bound to ``tracking_uri``."""
+    def client(self, tracking_store: TrackingStore) -> MlflowClient:
+        """Return a client bound to ``tracking_store``."""
         ...
 
     def identity_store(
-        self, *, tracking_uri: str, experiment: str, require_checkpoint: bool = False
+        self, *, tracking_store: TrackingStore, experiment: str, require_checkpoint: bool = False
     ) -> IdentityStore:
         """Return the reuse lookup over one experiment (``require_checkpoint`` for training runs)."""
         ...
 
-    def lease_manager(self, tracking_uri: str) -> AbstractContextManager[ArtifactLeaseManager]:
-        """Return a lease manager that resolves artifacts of ``tracking_uri``."""
+    def lease_manager(
+        self, tracking_store: TrackingStore
+    ) -> AbstractContextManager[ArtifactLeaseManager]:
+        """Return a lease manager that resolves artifacts of ``tracking_store``."""
         ...
 
     def comparison_runs(
-        self, tracking_uri: str, experiment_id: str, methods: MethodRecordContext
+        self, tracking_store: TrackingStore, experiment_id: str, methods: MethodRecordContext
     ) -> ComparisonRuns:
-        """Return the session and method runs of comparisons in one experiment of ``tracking_uri``."""
+        """Return the session and method runs of comparisons in one experiment of the store."""
         ...
 
 

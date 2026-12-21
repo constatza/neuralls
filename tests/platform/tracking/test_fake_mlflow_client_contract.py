@@ -9,7 +9,7 @@ from typing import Protocol
 
 import pytest
 from mlflow.tracking import MlflowClient
-from tests.fakes.mlflow_client import FAKE_EXPERIMENT_NAME, FakeMlflowClient
+from tests.fakes.mlflow_client import FAKE_EXPERIMENT_NAME, FAKE_STORE, FakeMlflowClient
 
 from neuralls.composition.assignments.model_resolution import resolve_model_ref
 from neuralls.platform.config.models.checkpoint_refs import (
@@ -23,6 +23,7 @@ from neuralls.platform.config.models.preconditioner import (
     NeuralPreconditionerConfig,
     PreconditionerType,
 )
+from neuralls.platform.config.tracking_store import TrackingStore, parse_tracking_store
 from neuralls.platform.tracking.artifact_access import MlflowArtifactLeaseManager
 from neuralls.platform.tracking.model_registry import register_logged_model
 from neuralls.platform.tracking.services import MlflowTrackingServices
@@ -43,7 +44,7 @@ REAL_EXPERIMENT_NAME = "contract-experiment"
 class Store:
     """One MLflow-like store: seed it, then resolve model refs against it."""
 
-    tracking_uri: str
+    tracking_store: TrackingStore
     experiment_name: str
     client_factory: Callable[..., MlflowClient]
     add_run: Callable[[str, int], str]
@@ -60,7 +61,7 @@ def _fake_store(tmp_path: Path) -> Store:
         return run_id
 
     return Store(
-        tracking_uri=fake.tracking_uri,
+        tracking_store=FAKE_STORE,
         experiment_name=FAKE_EXPERIMENT_NAME,
         client_factory=fake,
         add_run=add_run,
@@ -88,7 +89,13 @@ def _real_store(tmp_path: Path, mlflow_tracking_uri: str) -> Store:
             run_id=run_id, registered_model_name=name, tracking_uri=mlflow_tracking_uri
         ).version
 
-    return Store(mlflow_tracking_uri, REAL_EXPERIMENT_NAME, MlflowClient, add_run, register)
+    return Store(
+        parse_tracking_store(mlflow_tracking_uri),
+        REAL_EXPERIMENT_NAME,
+        MlflowClient,
+        add_run,
+        register,
+    )
 
 
 @pytest.fixture(params=["fake", "real"])
@@ -103,7 +110,7 @@ def store(request: pytest.FixtureRequest, tmp_path: Path, mlflow_tracking_uri: s
 def resolve(store: Store) -> Iterator[Resolve]:
     """Resolve a model ref to ``(run_id, checkpoint content)`` against the store."""
     with MlflowArtifactLeaseManager(
-        client=store.client_factory(tracking_uri=store.tracking_uri)
+        client=store.client_factory(tracking_uri=store.tracking_store.uri)
     ) as leases:
 
         def _resolve(
@@ -114,7 +121,7 @@ def resolve(store: Store) -> Iterator[Resolve]:
                     type=PreconditionerType.NEURAL,
                     model_ref=model_ref,
                 ),
-                tracking_uri=store.tracking_uri,
+                tracking_store=store.tracking_store,
                 artifact_leases=leases,
                 model_name=model_name,
                 tracking=MlflowTrackingServices(client_factory=store.client_factory),

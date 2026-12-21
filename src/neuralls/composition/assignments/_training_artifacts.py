@@ -17,6 +17,7 @@ from neuralls.composition.assignments.runtime_dataset_contract import RuntimeDat
 from neuralls.composition.tracking.run_specs import build_training_run_spec, training_run_name
 from neuralls.composition.tracking.services import TrackingServices
 from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.reporting.training_diagnostics import (
     compute_diagnostics,
 )
@@ -50,12 +51,12 @@ class MlflowCoordinates:
     """The three values that together address one MLflow run.
 
     Attributes:
-        tracking_uri: MLflow tracking URI the run lives under.
+        tracking_store: MLflow tracking store the run lives in.
         experiment_id: MLflow experiment id owning the run.
         run_id: MLflow run id.
     """
 
-    tracking_uri: str
+    tracking_store: TrackingStore
     experiment_id: str
     run_id: str
 
@@ -107,16 +108,19 @@ def _resolve_mlflow_run_ids(
     *,
     tracking: TrackingServices,
     training_result: Any,
-    fallback_tracking_uri: str | None,
+    tracking_store: TrackingStore,
     experiment_name: str,
     run: NamedRun,
 ) -> MlflowCoordinates | None:
-    """Resolve MLflow tracking URI, experiment ID, and run ID for a training run.
+    """Resolve the experiment ID and run ID of a training run in the session's store.
+
+    The store is the session's, not the URI dlkit reports in its metrics: the session
+    patched that same store into the job's settings, so it is the one the run lives in.
 
     Args:
         tracking: Source of the client that looks the run up.
         training_result: DLKit training result object.
-        fallback_tracking_uri: Tracking URI to use when not found in result metrics.
+        tracking_store: The session's store, which the job tracked to.
         experiment_name: MLflow experiment name for fallback lookup.
         run: Typed MLflow run name for fallback lookup.
 
@@ -124,28 +128,24 @@ def _resolve_mlflow_run_ids(
         The run's `MlflowCoordinates`, or None if unresolvable.
     """
     metrics = getattr(training_result, "metrics", {}) or {}
-    tracking_uri = metrics.get("mlflow_tracking_uri") or fallback_tracking_uri
     experiment_id = metrics.get("mlflow_experiment_id")
     run_id = metrics.get("mlflow_run_id")
-    if isinstance(tracking_uri, str) and isinstance(experiment_id, str) and isinstance(run_id, str):
-        return MlflowCoordinates(tracking_uri, experiment_id, run_id)
-
-    if not isinstance(tracking_uri, str):
-        return None
+    if isinstance(experiment_id, str) and isinstance(run_id, str):
+        return MlflowCoordinates(tracking_store, experiment_id, run_id)
 
     direct_run_id = getattr(training_result, "run_id", None)
     if isinstance(direct_run_id, str) and direct_run_id:
         try:
             resolved_experiment_id = (
-                tracking.client(tracking_uri).get_run(direct_run_id).info.experiment_id
+                tracking.client(tracking_store).get_run(direct_run_id).info.experiment_id
             )
         except Exception:  # noqa: BLE001
             resolved_experiment_id = None
         if isinstance(resolved_experiment_id, str) and resolved_experiment_id:
-            return MlflowCoordinates(tracking_uri, resolved_experiment_id, direct_run_id)
+            return MlflowCoordinates(tracking_store, resolved_experiment_id, direct_run_id)
 
     found = find_mlflow_run(
-        tracking_uri=tracking_uri,
+        tracking_uri=tracking_store.uri,
         experiment_name=experiment_name,
         run_name=run_name_text(run),
     )
@@ -153,20 +153,20 @@ def _resolve_mlflow_run_ids(
         return None
 
     fallback_experiment_id, fallback_run_id = found
-    return MlflowCoordinates(tracking_uri, fallback_experiment_id, fallback_run_id)
+    return MlflowCoordinates(tracking_store, fallback_experiment_id, fallback_run_id)
 
 
 def create_fallback_training_run(
     *,
     tracking: TrackingServices,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     experiment_name: str,
     run: NamedRun,
     tags: Mapping[str, str],
     checkpoint_path: Path,
 ) -> tuple[str, str]:
     """Create a training run directly through MlflowClient when DLKit leaves none behind."""
-    client = tracking.client(tracking_uri)
+    client = tracking.client(tracking_store)
     experiment = client.get_experiment_by_name(experiment_name)
     experiment_id = (
         experiment.experiment_id
@@ -184,7 +184,7 @@ def create_fallback_training_run(
 def _log_training_context(
     *,
     tracking: TrackingServices,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     run_id: str,
     assignment_id: str | None,
     presentation: TrainingPresentation,
@@ -196,7 +196,7 @@ def _log_training_context(
 
     Args:
         tracking: Source of the client that logs the parameters.
-        tracking_uri: MLflow tracking URI.
+        tracking_store: MLflow tracking store of the run.
         run_id: Target MLflow run ID.
         assignment_id: Registry assignment ID, or None.
         presentation: What the run trains; rendered as the ``assignment_label`` param.
@@ -206,7 +206,7 @@ def _log_training_context(
         dataset_registry_id: Registry dataset ID, or None.
         job_registry_id: Registry job ID, or None.
     """
-    client = tracking.client(tracking_uri)
+    client = tracking.client(tracking_store)
     params: dict[str, str] = {
         "dataset_id": resolved_dataset_id,
         "dataset": render_training_dataset(presentation.subject, presentation.notation),
@@ -317,7 +317,7 @@ def _get_normalized_training_numpy_payload(
 
 
 def _log_training_evaluation(
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     run_id: str,
     numpy_payload: Mapping[str, Any] | None,
     metrics_dir: Path,
@@ -330,7 +330,7 @@ def _log_training_evaluation(
     ``[plots]`` callbacks.
 
     Args:
-        tracking_uri: MLflow tracking URI (HTTP or SQLite).
+        tracking_store: MLflow tracking store of the run.
         run_id: Existing MLflow run ID to reopen.
         numpy_payload: Normalized DLKit prediction/target payload.
         metrics_dir: Directory the diagnostics JSON is written into.
@@ -346,7 +346,7 @@ def _log_training_evaluation(
     y_pred, y_true = selected
     try:
         diagnostics = compute_diagnostics(y_pred, y_true)
-        log_diagnostics_to_mlflow(tracking_uri, run_id, diagnostics)
+        log_diagnostics_to_mlflow(tracking_store.uri, run_id, diagnostics)
         metrics_dir.mkdir(parents=True, exist_ok=True)
         (metrics_dir / "training_diagnostics.json").write_text(
             json.dumps({k: float(v) for k, v in diagnostics.metrics.items()}, indent=2),

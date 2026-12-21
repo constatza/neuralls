@@ -30,6 +30,7 @@ from neuralls.platform.config.models.checkpoint_refs import (
 )
 from neuralls.platform.config.models.dataset_identity import normalize_registry_id
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.tracking.artifact_access import ArtifactLeaseManager
 from neuralls.platform.tracking.artifact_selection import (
     CHECKPOINT_ARTIFACT_DIR,
@@ -320,8 +321,8 @@ class _ModelRefRequest:
 
     Attributes:
         ref: The `model_ref` config being resolved.
-        tracking_uri: MLflow tracking URI to read metadata from.
-        client: MLflow client bound to `tracking_uri`.
+        tracking_store: MLflow tracking store to read metadata from.
+        client: MLflow client bound to `tracking_store`.
         tracking: Source of the clients and reuse lookups for collaborators.
         artifact_leases: Lease manager owning artifact materialization.
         dataset_alias: Alias substituted for the `@dataset` placeholder.
@@ -330,7 +331,7 @@ class _ModelRefRequest:
     """
 
     ref: ModelRefConfig
-    tracking_uri: str
+    tracking_store: TrackingStore
     client: MlflowClient
     tracking: TrackingServices
     artifact_leases: ArtifactLeaseManager
@@ -508,7 +509,7 @@ def _resolve_trained_assignment_ref(request: _ModelRefRequest) -> ModelResolutio
             "can be verified against it. Run the generation stage first."
         )
     reused = request.tracking.identity_store(
-        tracking_uri=request.tracking_uri,
+        tracking_store=request.tracking_store,
         experiment=training.experiment_name,
         require_checkpoint=True,
     ).find(training.identity)
@@ -544,7 +545,7 @@ _MODEL_REF_RESOLVERS: Mapping[type, Callable[[_ModelRefRequest], ModelResolution
 def resolve_model_ref(
     *,
     spec: NeuralCheckpointRef,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     artifact_leases: ArtifactLeaseManager,
     dataset_alias: str | None = None,
     model_name: str | None = None,
@@ -554,7 +555,7 @@ def resolve_model_ref(
     """Resolve one checkpoint ref's `model_ref` to a concrete checkpoint."""
     ref = spec.model_ref
     _validate_artifact_lease_tracking_uri(
-        tracking_uri=tracking_uri,
+        tracking_store=tracking_store,
         artifact_leases=artifact_leases,
     )
     resolve = None if ref is None else _MODEL_REF_RESOLVERS.get(type(ref))
@@ -564,8 +565,8 @@ def resolve_model_ref(
     return resolve(
         _ModelRefRequest(
             ref=ref,
-            tracking_uri=tracking_uri,
-            client=tracking.client(tracking_uri),
+            tracking_store=tracking_store,
+            client=tracking.client(tracking_store),
             tracking=tracking,
             artifact_leases=artifact_leases,
             dataset_alias=dataset_alias,
@@ -577,22 +578,22 @@ def resolve_model_ref(
 
 def _validate_artifact_lease_tracking_uri(
     *,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     artifact_leases: ArtifactLeaseManager,
 ) -> None:
     lease_tracking_uri = artifact_leases.tracking_uri
-    if lease_tracking_uri is None or lease_tracking_uri == tracking_uri:
+    if lease_tracking_uri is None or lease_tracking_uri == tracking_store.uri:
         return
     raise ValueError(
         "Model metadata tracking URI and artifact lease tracking URI must match: "
-        f"{tracking_uri!r} != {lease_tracking_uri!r}."
+        f"{tracking_store.uri!r} != {lease_tracking_uri!r}."
     )
 
 
 def resolve_preconditioner_models(
     *,
     specs: list[PreconditionerConfig],
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     artifact_leases: ArtifactLeaseManager,
     dataset_alias: str | None = None,
     assignment_contexts: dict[str, AssignmentModelContext] | None = None,
@@ -601,7 +602,7 @@ def resolve_preconditioner_models(
     """Resolve all neural preconditioners to concrete checkpoint paths."""
     return resolve_preconditioner_models_with_warnings(
         specs=specs,
-        tracking_uri=tracking_uri,
+        tracking_store=tracking_store,
         artifact_leases=artifact_leases,
         dataset_alias=dataset_alias,
         assignment_contexts=assignment_contexts,
@@ -614,7 +615,7 @@ def _resolve_checkpoint_ref(
     *,
     name: str,
     label: str,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     artifact_leases: ArtifactLeaseManager,
     dataset_alias: str | None,
     assignment_contexts: dict[str, AssignmentModelContext] | None,
@@ -645,7 +646,7 @@ def _resolve_checkpoint_ref(
     try:
         resolution = resolve_model_ref(
             spec=ref,
-            tracking_uri=tracking_uri,
+            tracking_store=tracking_store,
             artifact_leases=artifact_leases,
             dataset_alias=context.dataset_alias if context is not None else dataset_alias,
             model_name=context.model_name if context is not None else None,
@@ -679,7 +680,7 @@ def _resolve_checkpoint_ref(
 def resolve_preconditioner_models_with_warnings(
     *,
     specs: list[PreconditionerConfig],
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     artifact_leases: ArtifactLeaseManager,
     dataset_alias: str | None = None,
     assignment_contexts: dict[str, AssignmentModelContext] | None = None,
@@ -710,7 +711,7 @@ def resolve_preconditioner_models_with_warnings(
                 ref,
                 name=spec.name,
                 label=label,
-                tracking_uri=tracking_uri,
+                tracking_store=tracking_store,
                 artifact_leases=artifact_leases,
                 dataset_alias=dataset_alias,
                 assignment_contexts=assignment_contexts,

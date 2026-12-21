@@ -37,7 +37,7 @@ from neuralls.platform.storage.manifest_io import make_dataset_manifest, save_da
 from neuralls.platform.tracking.services import MlflowTrackingServices
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import CostProvenance
-from tests.fakes.mlflow_client import FakeMlflowClient
+from tests.fakes.mlflow_client import FAKE_STORE, FakeMlflowClient
 from tests.fakes.split_store import InMemorySplitStore
 
 GENERATION_SECONDS = 12.5
@@ -55,7 +55,7 @@ def fake_store(tmp_path: Path) -> FakeMlflowClient:
 
 @pytest.fixture
 def runs(fake_store: FakeMlflowClient) -> MlflowClient:
-    return MlflowTrackingServices(client_factory=fake_store).client(fake_store.tracking_uri)
+    return MlflowTrackingServices(client_factory=fake_store).client(FAKE_STORE)
 
 
 @pytest.fixture

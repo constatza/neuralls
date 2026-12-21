@@ -32,11 +32,9 @@ from neuralls.platform.config.settings import NeurallsSettings
 from tests.comparison_support import (
     write_dataset_config,
 )
+from tests.fakes.mlflow_client import FAKE_STORE
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
-
-
-TRACKING_URI = "sqlite:///unused"
 
 
 def _write_train_job_config(path: Path) -> None:
@@ -131,7 +129,7 @@ def test_neural_specs_from_assignments_uses_strict_assignment_ref(
         [entry],
         claimed_ids=set(),
         tracking=MagicMock(),
-        tracking_uri=TRACKING_URI,
+        tracking_store=FAKE_STORE,
         experiment_name="case/config",
         cfg=cfg,
         config_dir=config_dir,
@@ -157,7 +155,7 @@ def test_neural_specs_from_assignments_skips_claimed_ids(
         [entry],
         claimed_ids={"ffnn_solutions"},
         tracking=MagicMock(),
-        tracking_uri=TRACKING_URI,
+        tracking_store=FAKE_STORE,
         experiment_name="case/config",
         cfg=cfg,
         config_dir=config_dir,
@@ -191,7 +189,7 @@ def test_neural_specs_from_assignments_dispatches_a_pod_recipe_to_a_pod_method(
         [entry],
         claimed_ids=set(),
         tracking=tracking,
-        tracking_uri=TRACKING_URI,
+        tracking_store=FAKE_STORE,
         experiment_name="case/config",
         cfg=cfg,
         config_dir=config_dir,

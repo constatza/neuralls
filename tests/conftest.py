@@ -47,13 +47,13 @@ from neuralls.domain.solver.models.config import SolverParams
 from neuralls.domain.solver.models.figure_scope import AllDatasetsScope
 from neuralls.domain.solver.reporting.cohorts import WholeGroup
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import parse_tracking_store
 from neuralls.platform.reporting.distribution_mode import RowLimits
 from neuralls.platform.reporting.figure_evidence import NoSharedSetup, SetupSharing
 from neuralls.platform.reporting.figure_text import Legend, method_legend
 from neuralls.platform.reporting.group_style import GroupStyle
 from neuralls.platform.storage.dataset_readers import resolve_dataset_artifacts
 from neuralls.platform.tracking.services import MlflowTrackingServices
-from neuralls.platform.tracking.store import parse_tracking_store
 from neuralls.shared.constants import (
     DEFAULT_LABEL_ROTATION_DEG,
     DEFAULT_MIN_BOX_SAMPLES,
@@ -74,7 +74,7 @@ from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
 from neuralls.shared.types import DatasetId, GenerationStrategyKind, PreconditionerName, RowKind
 from tests.comparison_support import SETUP_TRACKING
 from tests.fakes.comparison_runs import RecordingTrackingServices
-from tests.fakes.mlflow_client import FakeMlflowClient
+from tests.fakes.mlflow_client import FAKE_STORE, FakeMlflowClient
 from tests.solver_support import comparison_solver_params
 
 pytest_plugins = ("tests.io_guard", "tests.mlflow_store_fixtures")
@@ -243,7 +243,6 @@ def neuralls_settings(
 ) -> NeurallsSettings:
     """Resolved settings fixture backed by per-test temporary roots."""
     return NeurallsSettings(
-        _env_file=[],
         processed_dir=processed_root,
         output_dir=output_root,
     )
@@ -255,7 +254,7 @@ def tracked_settings(
 ) -> NeurallsSettings:
     """`neuralls_settings` whose profile names the per-test `mlflow_tracking_uri` store."""
     return neuralls_settings.model_copy(
-        update={"tracking_uri": parse_tracking_store(mlflow_tracking_uri)}
+        update={"tracking_store": parse_tracking_store(mlflow_tracking_uri)}
     )
 
 
@@ -269,7 +268,7 @@ def solver_params() -> SolverParams:
 def training_runs(tmp_path: Path) -> MlflowClient:
     """An empty in-memory MLflow store: the training runs a method without checkpoints never reads."""
     fake = FakeMlflowClient(artifact_root=tmp_path / "training-artifacts")
-    return MlflowTrackingServices(client_factory=fake).client(fake.tracking_uri)
+    return MlflowTrackingServices(client_factory=fake).client(FAKE_STORE)
 
 
 @pytest.fixture

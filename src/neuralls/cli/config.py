@@ -8,6 +8,7 @@ import typer
 
 from neuralls.composition.config import (
     PROFILE_ENV_VAR,
+    TRACKING_URI_KEY,
     USER_CONFIG_FILE,
     ProfileConfig,
     delete_profile,
@@ -29,8 +30,11 @@ _FIELD_MAP = {
     "raw-dir": "raw_dir",
     "processed-dir": "processed_dir",
     "output-dir": "output_dir",
-    "tracking-uri": "tracking_uri",
+    "tracking-uri": TRACKING_URI_KEY,
 }
+"""CLI field name to profile TOML key."""
+_UNSET = "(unset)"
+"""Shown for a profile that names no tracking store."""
 _TEMPLATE = """# neuralls machine profile configuration
 # Edit this file directly or use `uv run neuralls config create ...`.
 #
@@ -104,10 +108,12 @@ def list_cmd() -> None:
     The active profile is determined by the ``NEURALLS_PROFILE`` environment
     variable, falling back to ``"default"``.
 
+    A profile that fails to load is listed with the reason it fails.
+
     Example:
         $ uv run neuralls config list
-          name         raw_dir                      processed_dir                output_dir
-        * default      /home/archer/raw            /home/archer/processed       /home/archer/outputs
+          name         raw_dir                      processed_dir                output_dir                   tracking_uri
+        * default      /home/archer/raw             /home/archer/processed       /home/archer/outputs         http://localhost:5000
     """
     names = list_profiles()
     if not names:
@@ -119,21 +125,27 @@ def list_cmd() -> None:
 
     active = _active_profile()
     typer.echo(
-        "  name         raw_dir                      processed_dir                output_dir"
+        f"  {'name':<12} {'raw_dir':<28} {'processed_dir':<28} {'output_dir':<28} {TRACKING_URI_KEY}"
     )
     for name in names:
+        marker = "*" if name == active else " "
         try:
             profile = load_profile(name)
-        except ValueError:
-            profile = None
-        marker = "*" if name == active else " "
-        if profile is not None:
-            typer.echo(
-                f"{marker} {name:<12} {profile.raw_dir!s:<28} "
-                f"{profile.processed_dir!s:<28} {profile.output_dir!s}"
-            )
-        else:
-            typer.echo(f"{marker} {name:<12} (unreadable)")
+        except ValueError as exc:  # pydantic's ValidationError is a ValueError
+            typer.echo(f"{marker} {name:<12} unreadable: {exc}")
+            continue
+        if profile is None:
+            typer.echo(f"{marker} {name:<12} unreadable: profile not found")
+            continue
+        typer.echo(
+            f"{marker} {name:<12} {profile.raw_dir!s:<28} {profile.processed_dir!s:<28} "
+            f"{profile.output_dir!s:<28} {_stored_uri(profile)}"
+        )
+
+
+def _stored_uri(profile: ProfileConfig) -> str:
+    """The profile's tracking store as written in its file, or ``(unset)``."""
+    return profile.tracking_store.uri if profile.tracking_store is not None else _UNSET
 
 
 @app.command()
@@ -172,8 +184,7 @@ def show(
     typer.echo(f"  raw_dir:       {profile.raw_dir}")
     typer.echo(f"  processed_dir: {profile.processed_dir}")
     typer.echo(f"  output_dir:    {profile.output_dir}")
-    stored_uri = profile.tracking_uri.uri if profile.tracking_uri is not None else "(unset)"
-    typer.echo(f"  tracking_uri:  {stored_uri}")
+    typer.echo(f"  {TRACKING_URI_KEY}:  {_stored_uri(profile)}")
     try:
         settings = load_case_settings(profile=resolved)
         tracking = resolve_runtime_tracking(settings, output_root=settings.output_dir)
@@ -218,7 +229,7 @@ def create(
                     "raw_dir": raw_dir,
                     "processed_dir": processed_dir,
                     "output_dir": output_dir,
-                    "tracking_uri": tracking_uri,
+                    TRACKING_URI_KEY: tracking_uri,
                 }
             )
         )
@@ -271,16 +282,18 @@ def set_cmd(
         typer.echo(f"Profile '{resolved_name}' not found.", err=True)
         raise typer.Exit(code=1)
 
-    attr = _FIELD_MAP[field]
-    updated_data = existing.model_dump()
-    updated_data[attr] = value
+    key = _FIELD_MAP[field]
+    updated_data = existing.model_dump(by_alias=True)
+    updated_data[key] = value
     try:
         updated = resolve_typed_profile(ProfileConfig.model_validate(updated_data))
     except ValueError as exc:  # pydantic's ValidationError is a ValueError
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     save_profile(resolved_name, updated, overwrite=True)
-    typer.echo(f"Profile '{resolved_name}' updated: {attr} = {updated.model_dump()[attr]}")
+    typer.echo(
+        f"Profile '{resolved_name}' updated: {key} = {updated.model_dump(by_alias=True)[key]}"
+    )
 
 
 @app.command()

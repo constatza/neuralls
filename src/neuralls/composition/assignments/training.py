@@ -45,6 +45,7 @@ from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.loaders import load_tracking_config
 from neuralls.platform.config.models.workspace import AssignmentWorkspace, RunnableAssignment
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.tracking.artifact_access import (
     ArtifactLeaseManager,
     NoopArtifactLeaseManager,
@@ -57,7 +58,6 @@ from neuralls.platform.tracking.mlflow_client import (
 )
 from neuralls.platform.tracking.model_registry import ensure_checkpoint_artifact
 from neuralls.platform.tracking.run_names import render_training_subject, run_name_text
-from neuralls.platform.tracking.store import TrackingStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,13 +103,13 @@ def _unwrap_execution_result(
 def _training_artifact_lease_scope(
     *,
     tracking: TrackingServices,
-    tracking_uri: str | None,
+    tracking_store: TrackingStore,
     run_id: str | None,
 ) -> AbstractContextManager[ArtifactLeaseManager]:
     """Return an MLflow-backed lease scope, or a no-op one with no source run."""
-    if not tracking_uri or not run_id:
+    if not run_id:
         return NoopArtifactLeaseManager()
-    return tracking.lease_manager(tracking_uri)
+    return tracking.lease_manager(tracking_store)
 
 
 def _resolve_finalization_checkpoint(
@@ -142,11 +142,12 @@ def _finalize_existing_mlflow_run(
     checkpoint_path: Path,
 ) -> MlflowCoordinates:
     """Make an existing DLKit MLflow run durable."""
-    tracking_uri = mlflow_coords.tracking_uri
+    tracking_store = mlflow_coords.tracking_store
+    tracking_uri = tracking_store.uri
     run_id = mlflow_coords.run_id
     _log_training_context(
         tracking=context.tracking,
-        tracking_uri=tracking_uri,
+        tracking_store=tracking_store,
         run_id=run_id,
         assignment_id=context.assignment.spec.assignment_id,
         presentation=context.presentation,
@@ -176,7 +177,7 @@ def _finalize_existing_mlflow_run(
         data_config_path=context.resolved_data_config_path,
     )
     _log_training_evaluation(
-        tracking_uri,
+        tracking_store,
         run_id,
         normalized_numpy,
         context.workspace.root_dir / "metrics",
@@ -200,7 +201,7 @@ def _finalize_fallback_mlflow_run(
     try:
         fallback_exp_id, fallback_run_id = create_fallback_training_run(
             tracking=context.tracking,
-            tracking_uri=context.fallback_tracking_uri or "",
+            tracking_store=context.tracking_store,
             experiment_name=context.run_config.experiment_name,
             run=context.run_config.name,
             tags=dict(context.run_config.tags),
@@ -210,7 +211,7 @@ def _finalize_fallback_mlflow_run(
         logger.warning("Could not create fallback MLflow run: {}", exc)
         return None
     return MlflowCoordinates(
-        tracking_uri=context.fallback_tracking_uri or "",
+        tracking_store=context.tracking_store,
         experiment_id=fallback_exp_id,
         run_id=fallback_run_id,
     )
@@ -247,8 +248,7 @@ class _TrainingFinalizationContext:
         contract: Runtime dataset contract for array/key resolution.
         config_path: Path to the job TOML config.
         resolved_data_config_path: Path to the dataset TOML config.
-        fallback_tracking_uri: URI of the session's store, used as the starting point
-            before ``_resolve_mlflow_run_ids`` may override it.
+        tracking_store: The session's store, which the job tracked to.
     """
 
     tracking: TrackingServices
@@ -263,7 +263,7 @@ class _TrainingFinalizationContext:
     contract: RuntimeDatasetContract
     config_path: Path
     resolved_data_config_path: Path | None
-    fallback_tracking_uri: str | None
+    tracking_store: TrackingStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -464,7 +464,7 @@ def finalize_prepared_training(
         contract=prepared.contract,
         config_path=prepared.config_path,
         resolved_data_config_path=prepared.resolved_data_config_path,
-        fallback_tracking_uri=prepared.tracking_store.uri,
+        tracking_store=prepared.tracking_store,
     )
     return _finalize_training_run(context)
 
@@ -492,18 +492,16 @@ def _finalize_training_run(context: _TrainingFinalizationContext) -> MlflowCoord
         RuntimeError: If no MLflow run could be established for the assignment.
     """
     resolved_run_id: str | None = None
-    resolved_tracking_uri: str | None = context.fallback_tracking_uri
     try:
         # Step 6: Resolve MLflow run metadata and retrieve the checkpoint
         mlflow_coords = _resolve_mlflow_run_ids(
             tracking=context.tracking,
             training_result=context.training_result,
-            fallback_tracking_uri=context.fallback_tracking_uri,
+            tracking_store=context.tracking_store,
             experiment_name=context.run_config.experiment_name,
             run=context.run_config.name,
         )
         if mlflow_coords is not None:
-            resolved_tracking_uri = mlflow_coords.tracking_uri
             resolved_run_id = mlflow_coords.run_id
         else:
             resolved_run_id = getattr(context.training_result, "mlflow_run_id", None) or getattr(
@@ -511,7 +509,7 @@ def _finalize_training_run(context: _TrainingFinalizationContext) -> MlflowCoord
             )
         with _training_artifact_lease_scope(
             tracking=context.tracking,
-            tracking_uri=resolved_tracking_uri,
+            tracking_store=context.tracking_store,
             run_id=resolved_run_id,
         ) as artifact_leases:
             local_checkpoint = _resolve_finalization_checkpoint(
@@ -538,6 +536,6 @@ def _finalize_training_run(context: _TrainingFinalizationContext) -> MlflowCoord
             )
         return mlflow_coords
     except Exception:
-        if resolved_run_id is not None and resolved_tracking_uri is not None:
-            mark_run_failed(run_id=resolved_run_id, tracking_uri=resolved_tracking_uri)
+        if resolved_run_id is not None:
+            mark_run_failed(run_id=resolved_run_id, tracking_uri=context.tracking_store.uri)
         raise

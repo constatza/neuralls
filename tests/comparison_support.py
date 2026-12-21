@@ -21,6 +21,7 @@ from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import ComparisonRhsSourceKind, ComputeDevice, MatrixId, RowKind
+from tests.fakes.mlflow_client import FAKE_STORE
 
 SETUP_TRACKING = "neuralls.composition.assignments.comparison_batch.ensure_experiment"
 
@@ -86,11 +87,15 @@ VIRTUAL_HOME = Path("virtual/home")
 
 
 def virtual_settings() -> NeurallsSettings:
-    """Settings whose roots are never touched."""
+    """Settings whose roots are never touched and whose profile names a store never contacted.
+
+    A relative output root has no fallback store (a sqlite path must be absolute), so the
+    profile names the fake server every recorded-tracking test stands in for.
+    """
     return NeurallsSettings(
-        _env_file=[],
         processed_dir=VIRTUAL_CASE_PATH.parent / "processed",
         output_dir=VIRTUAL_CASE_PATH.parent / "output",
+        tracking_store=FAKE_STORE,
     )
 
 

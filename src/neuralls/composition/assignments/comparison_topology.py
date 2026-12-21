@@ -10,23 +10,23 @@ from loguru import logger
 
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.tracking.mlflow import resolve_session_tracking
-from neuralls.platform.tracking.store import TrackingStore
 from neuralls.shared.workflow_failures import WorkflowFailureContext, WorkflowFailureSink
 
 
 @dataclass(frozen=True, slots=True)
 class ComparisonTopology:
-    """Shared MLflow topology for comparison execution."""
+    """Shared MLflow topology for comparison execution.
+
+    Attributes:
+        store: The session's store: its runs are written there and the training runs
+            the methods resolve checkpoints from are read there.
+        experiment_name: The case config's experiment.
+    """
 
     store: TrackingStore
     experiment_name: str
-    model_store_tracking_uri: str
-
-    @property
-    def tracking_uri(self) -> str:
-        """URI of the store the session runs are written to."""
-        return self.store.uri
 
 
 def resolve_comparison_topology(
@@ -34,11 +34,9 @@ def resolve_comparison_topology(
     settings: NeurallsSettings,
 ) -> ComparisonTopology:
     """Resolve the session's store (logged once) and the case config's experiment."""
-    store = resolve_session_tracking(settings, output_root=settings.output_dir).store
     return ComparisonTopology(
-        store=store,
+        store=resolve_session_tracking(settings).store,
         experiment_name=case_config_path.experiment_name,
-        model_store_tracking_uri=store.uri,
     )
 
 

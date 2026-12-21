@@ -21,7 +21,7 @@ from neuralls.application.models import AssignmentSucceeded
 from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.run_names import TrainingPresentation
-from neuralls.platform.tracking.store import parse_tracking_store
+from neuralls.platform.config.tracking_store import parse_tracking_store
 
 
 @dataclass(frozen=True, slots=True)

@@ -21,6 +21,7 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
 )
 from neuralls.platform.config.resolution import resolve_local_path
+from neuralls.platform.config.tracking_store import parse_tracking_store
 from neuralls.platform.tracking.artifact_access import MlflowArtifactLeaseManager
 from neuralls.platform.tracking.model_registry import (
     assign_dataset_alias_to_registered_model,
@@ -106,7 +107,7 @@ def test_registered_alias_resolution_with_local_sqlite_tracking(
     with MlflowArtifactLeaseManager(client=client) as artifact_leases:
         resolution = resolve_model_ref(
             spec=spec,
-            tracking_uri=tracking_uri,
+            tracking_store=parse_tracking_store(tracking_uri),
             artifact_leases=artifact_leases,
         )
     assert resolution.run_id == run_id

@@ -40,9 +40,8 @@ from neuralls.platform.tracking.model_registry import (
 from neuralls.platform.tracking.services import MlflowTrackingServices
 from neuralls.shared.digest import canonical_digest
 from tests.fakes.checkpoint_lease_manager import CheckpointLeaseManager
+from tests.fakes.mlflow_client import FAKE_STORE
 
-# Never opened: every test patches the MLflow-facing collaborators.
-TRACKING_URI = "sqlite:///workspace/mlflow.db"
 WORKSPACE = Path("workspace")
 
 
@@ -59,7 +58,7 @@ def test_resolve_preconditioner_models_keeps_non_neural_specs(
     jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
     resolved = resolve_preconditioner_models(
         specs=[jacobi],
-        tracking_uri=TRACKING_URI,
+        tracking_store=FAKE_STORE,
         artifact_leases=noop_artifact_leases,
     )
     assert resolved == [jacobi]
@@ -85,7 +84,7 @@ def test_resolve_preconditioner_models_sets_resolved_checkpoint(
 
     resolved = resolve_preconditioner_models(
         specs=[neural],
-        tracking_uri=TRACKING_URI,
+        tracking_store=FAKE_STORE,
         artifact_leases=noop_artifact_leases,
     )
     assert len(resolved) == 1
@@ -110,7 +109,7 @@ def test_resolve_preconditioner_models_keeps_explicit_checkpoint(
 
     resolved = resolve_preconditioner_models(
         specs=[neural],
-        tracking_uri=TRACKING_URI,
+        tracking_store=FAKE_STORE,
         artifact_leases=noop_artifact_leases,
     )
 
@@ -133,7 +132,7 @@ def test_resolve_preconditioner_models_requires_model_source(
     with pytest.raises(ValueError):
         resolve_preconditioner_models(
             specs=[neural],
-            tracking_uri=TRACKING_URI,
+            tracking_store=FAKE_STORE,
             artifact_leases=noop_artifact_leases,
         )
 
@@ -152,7 +151,7 @@ def test_resolve_model_ref_dataset_placeholder_requires_dataset_alias(
     with pytest.raises(ValueError):
         resolve_model_ref(
             spec=neural,
-            tracking_uri=TRACKING_URI,
+            tracking_store=FAKE_STORE,
             artifact_leases=noop_artifact_leases,
             tracking=MlflowTrackingServices(client_factory=MagicMock()),
         )
@@ -174,7 +173,7 @@ def test_resolve_model_ref_rejects_mismatched_artifact_lease_store() -> None:
     with pytest.raises(ValueError):
         resolve_model_ref(
             spec=neural,
-            tracking_uri=TRACKING_URI,
+            tracking_store=FAKE_STORE,
             artifact_leases=MismatchedLeaseManager(),
         )
 
@@ -197,7 +196,7 @@ def test_resolve_model_ref_normalizes_explicit_at_alias() -> None:
     )
     resolve_model_ref(
         spec=neural,
-        tracking_uri=TRACKING_URI,
+        tracking_store=FAKE_STORE,
         artifact_leases=artifact_leases,
         tracking=MlflowTrackingServices(client_factory=MagicMock(return_value=client)),
     )
@@ -263,7 +262,7 @@ def _resolve(ref: TrainedAssignmentRefConfig, lookup: TrainingLookup | None, tra
         spec=NeuralPreconditionerConfig(
             type=PreconditionerType.NEURAL, assignment=ASSIGNMENT_ID, model_ref=ref
         ),
-        tracking_uri="sqlite:///unused",
+        tracking_store=FAKE_STORE,
         artifact_leases=NoopArtifactLeaseManager(),
         training=lookup,
         tracking=tracking,
@@ -284,7 +283,7 @@ def test_lookup_is_scoped_to_experiment_and_exact_identity(
         resolution = _resolve(ref, lookup, tracking)
 
     tracking.identity_store.assert_called_once_with(
-        tracking_uri="sqlite:///unused",
+        tracking_store=FAKE_STORE,
         experiment="Train-Case",
         require_checkpoint=True,
     )
@@ -328,7 +327,7 @@ def test_tracking_errors_skip_one_model_instead_of_aborting(
     tracking.identity_store.return_value.find.side_effect = MlflowException("server down")
     result = resolve_preconditioner_models_with_warnings(
         specs=[neural_spec, path_spec],
-        tracking_uri="sqlite:///unused",
+        tracking_store=FAKE_STORE,
         artifact_leases=NoopArtifactLeaseManager(),
         assignment_contexts={ASSIGNMENT_ID: AssignmentModelContext(training=lookup)},
         skip_unresolved=True,

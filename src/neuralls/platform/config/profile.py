@@ -10,15 +10,17 @@ from typing import Any
 
 import tomli_w
 from platformdirs import user_config_dir
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from neuralls.platform.config.resolution import require_absolute_user_path, resolve_user_path
-from neuralls.platform.tracking.store import TrackingUri
+from neuralls.platform.config.tracking_store import TrackingUri
 
 PROFILE_ENV_VAR = "NEURALLS_PROFILE"
 USER_CONFIG_DIR = Path(user_config_dir("neuralls"))
 USER_CONFIG_FILE = USER_CONFIG_DIR / "config.toml"
 _PROFILE_FIELDS = ("raw_dir", "processed_dir", "output_dir")
+TRACKING_URI_KEY = "tracking_uri"
+"""Profile TOML key of the tracking store, written as its URI."""
 
 
 class ProfileConfig(BaseModel):
@@ -28,18 +30,21 @@ class ProfileConfig(BaseModel):
         raw_dir: Raw matrices and archives root.
         processed_dir: Processed datasets root.
         output_dir: Outputs (MLflow, checkpoints) root.
-        tracking_uri: MLflow tracking store of this machine; unset, sessions track to a
-            sqlite database under ``output_dir``. It is a URI, not a root, so the root path
-            handling (``_PROFILE_FIELDS``) leaves it alone.
+        tracking_store: MLflow tracking store of this machine, written as the
+            ``tracking_uri`` key; unset, sessions track to a sqlite database under
+            ``output_dir``. It is a URI, not a root, so the root path handling
+            (``_PROFILE_FIELDS``) leaves it alone.
     """
 
-    model_config = {"frozen": True}
+    model_config = ConfigDict(frozen=True)
 
     raw_dir: Path | None = Field(default=None, description="Raw matrices and archives root.")
     processed_dir: Path = Field(..., description="Processed datasets root.")
     output_dir: Path = Field(..., description="Outputs (MLflow, checkpoints) root.")
-    tracking_uri: TrackingUri | None = Field(
-        default=None, description="MLflow tracking store (http(s):// or sqlite:///)."
+    tracking_store: TrackingUri | None = Field(
+        default=None,
+        alias=TRACKING_URI_KEY,
+        description="MLflow tracking store (http(s):// or sqlite:///).",
     )
 
     @field_validator("raw_dir", "processed_dir", "output_dir", mode="before")
@@ -183,8 +188,8 @@ def save_profile(
         for field in _PROFILE_FIELDS
         if getattr(config, field) is not None
     }
-    if config.tracking_uri is not None:
-        section["tracking_uri"] = config.tracking_uri.uri
+    if config.tracking_store is not None:
+        section[TRACKING_URI_KEY] = config.tracking_store.uri
 
     if name == "default":
         if "default" in raw and not overwrite:

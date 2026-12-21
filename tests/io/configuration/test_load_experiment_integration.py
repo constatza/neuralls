@@ -198,7 +198,7 @@ def test_settings_integration(
     tmp_path: Path,
     neuralls_settings: NeurallsSettings,
 ) -> None:
-    """Training settings are patched with workspace and tracking defaults."""
+    """Training settings are patched with the workspace root."""
     output_root = tmp_path / "output"
     output_root.mkdir()
 
@@ -213,4 +213,3 @@ def test_settings_integration(
     assert (
         Path(experiment.settings.training.trainer.default_root_dir) == experiment.workspace.root_dir
     )
-    assert experiment.settings.tracking.backend == "mlflow"

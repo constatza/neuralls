@@ -41,6 +41,7 @@ from neuralls.platform.config.resolution import (
     is_sqlite_tracking_uri,
 )
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.tracking.artifact_access import ArtifactLeaseManager
 from neuralls.platform.tracking.evaluation_artifacts import (
     TrainingEvaluationArtifacts,
@@ -129,7 +130,7 @@ def _with_eval_runtime_dataset(
 def _resolve_training_run_id(
     *,
     tracking: TrackingServices,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     experiment_name: str,
     assignment_id: str,
     identity: StageIdentity,
@@ -138,7 +139,7 @@ def _resolve_training_run_id(
 
     Args:
         tracking: Source of the training-run lookup.
-        tracking_uri: MLflow tracking URI.
+        tracking_store: MLflow tracking store holding the training runs.
         experiment_name: Training experiment.
         assignment_id: Assignment label, for the error message only.
         identity: The assignment's training identity (dataset content,
@@ -151,7 +152,7 @@ def _resolve_training_run_id(
         RuntimeError: If no FINISHED run with a checkpoint carries the identity.
     """
     reused = tracking.identity_store(
-        tracking_uri=tracking_uri, experiment=experiment_name, require_checkpoint=True
+        tracking_store=tracking_store, experiment=experiment_name, require_checkpoint=True
     ).find(identity)
     if reused is None or reused.run_id is None:
         raise RuntimeError(
@@ -198,7 +199,7 @@ def _build_eval_context(
     configs_dir: Path,
     assignment: AssignmentEntry,
     experiment_name: str,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     tracking: TrackingServices,
     artifact_leases: ArtifactLeaseManager,
     settings: NeurallsSettings,
@@ -206,7 +207,7 @@ def _build_eval_context(
     job_config_path, data_config_path = _resolve_config_paths(assignment, configs_dir, cfg)
     training_run_id = _resolve_training_run_id(
         tracking=tracking,
-        tracking_uri=tracking_uri,
+        tracking_store=tracking_store,
         experiment_name=experiment_name,
         assignment_id=assignment.id,
         identity=training_identity(
@@ -215,7 +216,7 @@ def _build_eval_context(
             settings=settings,
         ),
     )
-    client = tracking.client(tracking_uri)
+    client = tracking.client(tracking_store)
     artifacts = resolve_training_evaluation_artifacts(
         client=client,
         run_id=training_run_id,
@@ -297,7 +298,7 @@ def prepare_evaluation_settings(
     output_root: Path,
     case_config_path: Path,
     experiment_name: str,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     artifact_leases: ArtifactLeaseManager,
     tracking: TrackingServices = MLFLOW_TRACKING,
 ) -> PreparedEvaluation:
@@ -305,14 +306,16 @@ def prepare_evaluation_settings(
 
     Building a distinct InferenceJobConfig per assignment (vs. one settings
     object shared across the sweep) is what lets each child evaluate against
-    the dataset it was actually trained on.
+    the dataset it was actually trained on. Each child tracks to ``tracking_store``
+    through its settings' ``tracking.uri``, the only store dlkit reads, and the
+    sweep's parent run takes its tracking from the first child.
     """
     context = _build_eval_context(
         cfg=cfg,
         configs_dir=configs_dir,
         assignment=assignment,
         experiment_name=experiment_name,
-        tracking_uri=tracking_uri,
+        tracking_store=tracking_store,
         tracking=tracking,
         artifact_leases=artifact_leases,
         settings=settings,
@@ -330,7 +333,10 @@ def prepare_evaluation_settings(
         data_settings.batch_size if data_settings is not None else None
     ) or DEFAULT_EVAL_BATCH_SIZE
     inference_settings = inference_settings.patch(
-        {"tracking": {"backend": "mlflow"}, "data": {"batch_size": batch_size}}
+        {
+            "tracking": {"backend": "mlflow", "uri": tracking_store.uri},
+            "data": {"batch_size": batch_size},
+        }
     )
     return PreparedEvaluation(
         inference_settings=inference_settings,
@@ -382,7 +388,7 @@ def prepare_eval_run_specs(
     case_config_path: Path,
     experiment_name: str,
     tracking: TrackingServices,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     artifact_leases: ArtifactLeaseManager,
 ) -> EvaluationPreparationBatch:
     prepared_by_child_id: dict[str, PreparedEvaluation] = {}
@@ -400,7 +406,7 @@ def prepare_eval_run_specs(
                 case_config_path=case_config_path,
                 experiment_name=experiment_name,
                 tracking=tracking,
-                tracking_uri=tracking_uri,
+                tracking_store=tracking_store,
                 artifact_leases=artifact_leases,
             )
         except Exception as exc:  # noqa: BLE001

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 import pytest
 
@@ -15,18 +14,18 @@ def test_scoped_mlflow_environment_restores_previous_values(
 ) -> None:
     old_tracking = "https://previous.invalid/mlflow"
     new_tracking = "https://current.invalid/mlflow"
-    artifact_uri = str(Path("workspace") / "mlartifacts")
+    timeout = "30"
     monkeypatch.setenv("MLFLOW_TRACKING_URI", old_tracking)
-    monkeypatch.delenv("MLFLOW_ARTIFACT_URI", raising=False)
+    monkeypatch.delenv("MLFLOW_HTTP_REQUEST_TIMEOUT", raising=False)
 
     with scoped_mlflow_environment(
         {
             "MLFLOW_TRACKING_URI": new_tracking,
-            "MLFLOW_ARTIFACT_URI": artifact_uri,
+            "MLFLOW_HTTP_REQUEST_TIMEOUT": timeout,
         }
     ):
         assert os.environ["MLFLOW_TRACKING_URI"] == new_tracking
-        assert os.environ["MLFLOW_ARTIFACT_URI"] == artifact_uri
+        assert os.environ["MLFLOW_HTTP_REQUEST_TIMEOUT"] == timeout
 
     assert os.environ["MLFLOW_TRACKING_URI"] == old_tracking
-    assert "MLFLOW_ARTIFACT_URI" not in os.environ
+    assert "MLFLOW_HTTP_REQUEST_TIMEOUT" not in os.environ

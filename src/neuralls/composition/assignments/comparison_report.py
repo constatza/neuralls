@@ -98,7 +98,7 @@ def run_comparison_report(
     topology = resolve_comparison_topology(case_config_path, settings)
     notation = case_notation(master_cfg)
     figure_style = case_figure_style(master_cfg)
-    client = tracking.client(topology.tracking_uri)
+    client = tracking.client(topology.store)
     session = session_run_id or latest_session_run_id(client, topology.experiment_name)
     session_run = client.get_run(session)
     notation_digest = canonical_digest(notation).split(":", 1)[1][:NOTATION_DIGEST_LENGTH]

@@ -5,8 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from pydantic import Field, computed_field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from neuralls.platform.config import resolution
 from neuralls.platform.config.profile import load_profile, map_roots
@@ -14,7 +13,7 @@ from neuralls.platform.config.resolution import (
     require_absolute_user_path,
     resolve_env_file_path,
 )
-from neuralls.platform.tracking.store import TrackingUri
+from neuralls.platform.config.tracking_store import TrackingUri
 
 CASE_CONFIG_ENV_VAR = resolution.CASE_CONFIG_ENV_VAR
 ENV_FILE_ENV_VAR = resolution.ENV_FILE_ENV_VAR
@@ -25,30 +24,27 @@ _ENV_TO_FIELD = {
 }
 
 
-class NeurallsSettings(BaseSettings):
+class NeurallsSettings(BaseModel):
     """Runtime roots for processed and output filesystem state, and the profile's tracking store.
 
-    Construction is pure: the loaders (`get_settings`, `load_case_settings`) expand ``~``
-    and require absolute roots; a model built in memory keeps its paths as given. Code
-    that writes under these roots (`resolve_path_context`, `WorkspaceFactory`) trusts them
-    to be absolute, so production settings come from a loader; in-memory relative roots
-    are for tests that write nothing.
+    Construction is pure: it reads no environment variable and no file. The loaders
+    (`get_settings`, `load_case_settings`) read the root variables (`_ENV_TO_FIELD`), the
+    env file and the profile, expand ``~`` and require absolute roots; a model built in
+    memory keeps its paths as given. Code that writes under these roots
+    (`resolve_path_context`, `WorkspaceFactory`) trusts them to be absolute, so production
+    settings come from a loader; in-memory relative roots are for tests that write nothing.
     """
 
-    model_config = SettingsConfigDict(
-        env_prefix="NEURALLS_",
-        extra="forbid",
-        frozen=True,
-    )
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     raw_dir: Path | None = Field(default=None, description="Raw matrices and archives root")
     processed_dir: Path = Field(..., description="Generated datasets root")
     output_dir: Path = Field(..., description="MLflow artifacts, checkpoints, figures root")
-    tracking_uri: TrackingUri | None = Field(
+    tracking_store: TrackingUri | None = Field(
         default=None,
         description=(
-            "MLflow tracking store the active profile names. Only the profile sets it: "
-            "every loader passes it explicitly, so no NEURALLS_ variable ever supplies it."
+            "MLflow tracking store the active profile names. Only `load_case_settings` sets "
+            "it, from the profile: no NEURALLS_ variable supplies it."
         ),
     )
 
@@ -121,10 +117,11 @@ def _absolute_roots(settings: NeurallsSettings) -> NeurallsSettings:
 
 
 def get_settings(env_file: Path | None = None) -> NeurallsSettings:
-    """Load settings from one explicit env file or from process env only."""
-    return _absolute_roots(
-        NeurallsSettings(_env_file=resolve_env_file_path(env_file), tracking_uri=None)
+    """Load the roots from one explicit env file and the process env, without a profile."""
+    root_mapping = _build_case_root_mapping(
+        env_file=resolve_env_file_path(env_file), profile_values={}
     )
+    return _absolute_roots(NeurallsSettings.model_validate(root_mapping))
 
 
 def load_case_settings(
@@ -134,7 +131,7 @@ def load_case_settings(
     """Resolve settings using strict profile < env file < process env precedence.
 
     The tracking store comes from the profile alone; `MLFLOW_TRACKING_URI` overrides it per
-    session (`platform.tracking.store.resolve_tracking`), not here.
+    session (`tracking_store.resolve_tracking`), not here.
 
     Args:
         env_file: Optional path to an explicit .env file with root overrides.
@@ -151,7 +148,7 @@ def load_case_settings(
         env_file=env_file_path,
         profile_values=profile_values,
     )
-    tracking_uri = profile_config.tracking_uri if profile_config else None
+    tracking_store = profile_config.tracking_store if profile_config else None
     return _absolute_roots(
-        NeurallsSettings.model_validate({**root_mapping, "tracking_uri": tracking_uri})
+        NeurallsSettings.model_validate({**root_mapping, "tracking_store": tracking_store})
     )

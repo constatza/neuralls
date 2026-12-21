@@ -34,7 +34,7 @@ from neuralls.platform.tracking.artifact_access import (
 )
 from neuralls.platform.tracking.services import MlflowTrackingServices
 from tests.fakes.checkpoint_lease_manager import CheckpointLeaseManager
-from tests.fakes.mlflow_client import FakeMlflowClient
+from tests.fakes.mlflow_client import FAKE_STORE, FakeMlflowClient
 
 
 @pytest.fixture
@@ -195,7 +195,7 @@ def test_resolve_preconditioner_models_with_warnings_skips_unresolved_and_contin
 
     result = resolve_preconditioner_models_with_warnings(
         specs=[resolvable, unresolvable],
-        tracking_uri=fake_client.tracking_uri,
+        tracking_store=FAKE_STORE,
         artifact_leases=artifact_leases,
         tracking=MlflowTrackingServices(client_factory=fake_client),
         skip_unresolved=True,
@@ -211,7 +211,7 @@ def test_resolve_preconditioner_models_with_warnings_skips_unresolved_and_contin
     with pytest.raises(ValueError):
         resolve_preconditioner_models_with_warnings(
             specs=[resolvable, unresolvable],
-            tracking_uri=fake_client.tracking_uri,
+            tracking_store=FAKE_STORE,
             artifact_leases=artifact_leases,
             tracking=MlflowTrackingServices(client_factory=fake_client),
         )
@@ -245,7 +245,7 @@ def test_resolve_registered_ref_uses_pinned_checkpoint_without_rescanning(
 
     resolution = resolve_model_ref(
         spec=spec,
-        tracking_uri=fake_client.tracking_uri,
+        tracking_store=FAKE_STORE,
         artifact_leases=artifact_leases,
         tracking=MlflowTrackingServices(client_factory=fake_client),
     )
@@ -271,7 +271,7 @@ def test_resolve_registered_ref_without_pinned_tag_is_rejected(
     with pytest.raises(ValueError):
         resolve_model_ref(
             spec=spec,
-            tracking_uri=fake_client.tracking_uri,
+            tracking_store=FAKE_STORE,
             artifact_leases=artifact_leases,
             tracking=MlflowTrackingServices(client_factory=fake_client),
         )
@@ -304,7 +304,7 @@ def test_resolve_preconditioner_models_resolves_neural_pod_coarsening_ref(
 
     resolved = resolve_preconditioner_models(
         specs=[spec],
-        tracking_uri=fake_client.tracking_uri,
+        tracking_store=FAKE_STORE,
         artifact_leases=artifact_leases,
         tracking=MlflowTrackingServices(client_factory=fake_client),
     )
@@ -344,7 +344,7 @@ def test_resolve_preconditioner_models_resolves_neural_amg_prolongation_and_rest
 
     resolved = resolve_preconditioner_models(
         specs=[spec],
-        tracking_uri=fake_client.tracking_uri,
+        tracking_store=FAKE_STORE,
         artifact_leases=artifact_leases,
         tracking=MlflowTrackingServices(client_factory=fake_client),
     )
@@ -382,7 +382,7 @@ def test_resolve_preconditioner_models_with_warnings_skips_failed_nested_ref(
 
     result = resolve_preconditioner_models_with_warnings(
         specs=[spec],
-        tracking_uri=fake_client.tracking_uri,
+        tracking_store=FAKE_STORE,
         artifact_leases=artifact_leases,
         tracking=MlflowTrackingServices(client_factory=fake_client),
         skip_unresolved=True,

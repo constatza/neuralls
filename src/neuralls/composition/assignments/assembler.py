@@ -11,7 +11,6 @@ from loguru import logger
 from neuralls.composition.assignments._job_types import DlkitJobConfig, TrainLikeJobConfig
 from neuralls.composition.assignments.job_loader import is_pod_recipe, load_dlkit_job
 from neuralls.composition.assignments.job_materializer import materialize_inference_job
-from neuralls.composition.assignments.runtime_tracking_patcher import patch_training_tracking
 from neuralls.composition.assignments.runtime_workspace_patcher import patch_runtime_workspace
 from neuralls.platform.config.loaders import (
     load_case_config,
@@ -31,8 +30,6 @@ from neuralls.platform.config.resolution import (
 )
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.workspaces import WorkspaceFactory
-from neuralls.platform.tracking.environment import scoped_mlflow_environment
-from neuralls.platform.tracking.mlflow import mlflow_environment, resolve_runtime_tracking
 
 
 def _base_name_from_settings(settings: DlkitJobConfig, job_config_path: Path) -> str:
@@ -179,12 +176,7 @@ def load_assignment(
         data_dir_override=data_cfg.output.data_dir,
         output_override=resolved_output_root,
     )
-    tracking_store = resolve_runtime_tracking(
-        neuralls_settings, output_root=path_ctx.output_root
-    ).store
-
-    with scoped_mlflow_environment(mlflow_environment(tracking_store)):
-        job_cfg = load_dlkit_job(job_config_path, neuralls_settings)
+    job_cfg = load_dlkit_job(job_config_path, neuralls_settings)
 
     if identity.dataset_registry_id is None:
         raise ValueError(
@@ -216,7 +208,6 @@ def load_assignment(
     else:
         trainable_job = _require_trainable_job(job_cfg)
         settings = patch_runtime_workspace(trainable_job, output_dir=workspace.root_dir)
-        settings = patch_training_tracking(settings, uri=tracking_store.uri)
         logger.debug("Loaded training settings")
 
     return RunnableAssignment(

@@ -42,6 +42,7 @@ from neuralls.platform.config.models.experiments import (
 )
 from neuralls.platform.config.registry import resolve_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.platform.tracking.environment import scoped_mlflow_environment
 from neuralls.platform.tracking.mlflow import (
@@ -52,7 +53,6 @@ from neuralls.platform.tracking.mlflow import (
 )
 from neuralls.platform.tracking.run_names import render_training_label, run_name_text
 from neuralls.platform.tracking.runtime_environment import neuralls_revision
-from neuralls.platform.tracking.store import TrackingStore
 
 EVAL_OUTPUT_DIR_NAME = "eval"
 
@@ -78,7 +78,7 @@ class EvaluationBatchResult:
     results: list[EvaluationRunResult]
     label_map: dict[str, dict[str, str | None]]
     output_dir: Path
-    tracking_uri: str
+    tracking_store: TrackingStore
     parent_run_id: str
 
 
@@ -218,19 +218,18 @@ def _resolve_eval_parent_run(
     run: NamedRun,
     tags: dict[str, str],
     experiment_name: str,
-) -> tuple[str, str]:
+) -> str:
+    """The session's parent run: the sweep's, else one created in the session's store."""
     match sweep_result:
         case None:
-            parent_run_id = create_session_parent_run(
+            return create_session_parent_run(
                 store=store,
                 run=run,
                 tags=tags,
                 experiment_name=experiment_name,
             )
-            return parent_run_id, store.uri
         case _:
-            resolved_tracking_uri = sweep_result.tracking_uri or store.uri
-            return sweep_result.parent_run_id, resolved_tracking_uri
+            return sweep_result.parent_run_id
 
 
 def _trained_assignments(
@@ -297,7 +296,7 @@ def eval_batch(
         splits=FS_SPLIT_STORE,
     )
     base_output = resolve_base_output(cfg, settings, output_root, configs_dir)
-    store = resolve_session_tracking(settings, output_root=base_output).store
+    store = resolve_session_tracking(settings).store
     experiment_name = case_config_path.experiment_name
 
     with scoped_mlflow_environment(mlflow_environment(store)):
@@ -316,7 +315,7 @@ def eval_batch(
         )
         session_tag_map = dict(session_tags.as_mlflow_tags())
 
-        with tracking.lease_manager(store.uri) as artifact_leases:
+        with tracking.lease_manager(store) as artifact_leases:
             preparation = prepare_eval_run_specs(
                 assignments=assignments,
                 presentations=presentations,
@@ -327,7 +326,7 @@ def eval_batch(
                 case_config_path=case_config_path.path,
                 experiment_name=experiment_name,
                 tracking=tracking,
-                tracking_uri=store.uri,
+                tracking_store=store,
                 artifact_leases=artifact_leases,
             )
             sweep_result, results, any_failed = _run_prepared_eval_sweep(
@@ -337,7 +336,7 @@ def eval_batch(
                 parent_tags=session_tag_map,
             )
 
-        parent_run_id, tracking_uri = _resolve_eval_parent_run(
+        parent_run_id = _resolve_eval_parent_run(
             sweep_result=sweep_result,
             store=store,
             run=session_run,
@@ -346,7 +345,7 @@ def eval_batch(
         )
 
         finalize_session_parent_run(
-            tracking_uri=tracking_uri,
+            store=store,
             run_id=parent_run_id,
             status="FAILED" if any_failed else "FINISHED",
         )
@@ -355,6 +354,6 @@ def eval_batch(
         results=results,
         label_map=_make_label_map(results),
         output_dir=base_output / EVAL_OUTPUT_DIR_NAME,
-        tracking_uri=tracking_uri,
+        tracking_store=store,
         parent_run_id=parent_run_id,
     )

@@ -52,6 +52,7 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.config.registry import get_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.tracking.artifact_access import ArtifactLeaseManager
 from neuralls.platform.tracking.extra_features import fetch_extra_feature_names
 from neuralls.platform.tracking.model_registry import build_registered_model_name
@@ -199,7 +200,7 @@ def _extra_input_names_of_training_run(
     *,
     experiment_name: str,
     tracking: TrackingServices,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
 ) -> tuple[str, ...]:
     """Read extra input names from the very run strict resolution will select.
 
@@ -209,11 +210,11 @@ def _extra_input_names_of_training_run(
     if training is None:
         return ()
     reused = tracking.identity_store(
-        tracking_uri=tracking_uri, experiment=experiment_name, require_checkpoint=True
+        tracking_store=tracking_store, experiment=experiment_name, require_checkpoint=True
     ).find(training)
     if reused is None or reused.run_id is None:
         return ()
-    return fetch_extra_feature_names(reused.run_id, client=tracking.client(tracking_uri))
+    return fetch_extra_feature_names(reused.run_id, client=tracking.client(tracking_store))
 
 
 def neural_specs_from_assignments(
@@ -221,7 +222,7 @@ def neural_specs_from_assignments(
     claimed_ids: set[str],
     *,
     tracking: TrackingServices,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     experiment_name: str,
     cfg: CaseConfig,
     config_dir: Path,
@@ -242,7 +243,7 @@ def neural_specs_from_assignments(
         entries: Assignment entries to convert.
         claimed_ids: Assignment ids already covered by explicit preconditioners.
         tracking: Source of the clients and reuse lookups for the training runs.
-        tracking_uri: Tracking store holding the training runs.
+        tracking_store: Tracking store holding the training runs.
         experiment_name: The case config's experiment, holding the training runs.
         cfg: The assignments' owning case config, for job/dataset resolution.
         config_dir: Directory `cfg`'s registry paths resolve relative to.
@@ -272,7 +273,7 @@ def neural_specs_from_assignments(
                             training,
                             experiment_name=experiment_name,
                             tracking=tracking,
-                            tracking_uri=tracking_uri,
+                            tracking_store=tracking_store,
                         ),
                         architecture=inputs.binding.architecture,
                     )
@@ -397,7 +398,7 @@ def _resolve_specs(
         )
     resolution = resolve_preconditioner_models_with_warnings(
         specs=specs,
-        tracking_uri=context.topology.model_store_tracking_uri,
+        tracking_store=context.topology.store,
         artifact_leases=artifact_leases,
         dataset_alias=cfg.general.data.dataset_alias,
         assignment_contexts=assignment_contexts,

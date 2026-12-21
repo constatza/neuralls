@@ -69,6 +69,7 @@ from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.dataset_identity import resolve_dataset_identity
 from neuralls.platform.config.models.workspace import AssignmentSpec, RunnableAssignment
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.storage.dataset_readers import resolve_dataset_artifacts
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.platform.tracking.environment import scoped_mlflow_environment
@@ -83,7 +84,6 @@ from neuralls.platform.tracking.mlflow_client import (
 )
 from neuralls.platform.tracking.run_names import render_training_label, run_name_text
 from neuralls.platform.tracking.runtime_environment import neuralls_revision
-from neuralls.platform.tracking.store import TrackingStore
 from neuralls.shared.constants import (
     TRAINING_CHILD_DURATION_METRIC_KEY,
     TRAINING_CHILD_PEAK_MEMORY_METRIC_KEY,
@@ -194,7 +194,7 @@ def run_assignment(
         # those inputs changes the key, so training reruns automatically.
         existing = reuse_lookup(
             tracking,
-            tracking_uri=tracking_store.uri,
+            tracking_store=tracking_store,
             experiment=experiment_name,
             identity=identity,
             force=force,
@@ -269,7 +269,7 @@ def _finalize_assignment_child(
     try:
         coords = finalize_prepared_training(prepared, execution_result, tracking)
         if not dataset_unchanged_since(prepared.run_config.tags, spec.data_config_path, settings):
-            mark_run_failed(run_id=coords.run_id, tracking_uri=coords.tracking_uri)
+            mark_run_failed(run_id=coords.run_id, tracking_uri=coords.tracking_store.uri)
             raise RuntimeError(
                 f"Dataset for assignment '{spec.assignment_id}' changed while it was training; "
                 "the run was marked FAILED. Re-run training."
@@ -313,8 +313,8 @@ class _ChildTimingTracker:
     failure into a cascade of identical-looking ones.
     """
 
-    def __init__(self, tracking_uri: str) -> None:
-        self._tracking_uri = tracking_uri
+    def __init__(self, tracking_store: TrackingStore) -> None:
+        self._tracking_store = tracking_store
         self._tokens: dict[str, ResourceUsageToken] = {}
 
     def on_planned(self, event: ChildPlannedEvent) -> None:
@@ -337,13 +337,13 @@ class _ChildTimingTracker:
                 outcome.run_id,
                 TRAINING_CHILD_DURATION_METRIC_KEY,
                 usage.wall_time_seconds,
-                self._tracking_uri,
+                self._tracking_store.uri,
             )
             log_metric_to_run(
                 outcome.run_id,
                 TRAINING_CHILD_PEAK_MEMORY_METRIC_KEY,
                 usage.peak_memory_bytes,
-                self._tracking_uri,
+                self._tracking_store.uri,
             )
         except Exception as exc:  # noqa: BLE001
             # A metrics failure must never turn a real training success/failure
@@ -424,7 +424,7 @@ def run_assignment_sweep(
         load_dataset=load_dataset_presentation,
         splits=FS_SPLIT_STORE,
     )
-    store = resolve_session_tracking(settings, output_root=batch.output_root).store
+    store = resolve_session_tracking(settings).store
     experiment_name = case_config_path.experiment_name
 
     with scoped_mlflow_environment(mlflow_environment(store)):
@@ -462,7 +462,7 @@ def run_assignment_sweep(
             experiment_name=experiment_name,
             parent_run_name=run_name_text(session_run),
             parent_tags=dict(session_tags.as_mlflow_tags()),
-            tracking_uri=store.uri,
+            tracking_store=store,
         )
         results_by_id = resolved | {
             child.child_id: _child_result(
@@ -470,16 +470,15 @@ def run_assignment_sweep(
             )
             for child in sweep_result.children
         }
-        sweep_tracking_uri = sweep_result.tracking_uri or store.uri
         finalize_session_parent_run(
-            tracking_uri=sweep_tracking_uri,
+            store=store,
             run_id=sweep_result.parent_run_id,
             status="FINISHED" if all(r.is_success for r in results_by_id.values()) else "FAILED",
         )
 
     return AssignmentSweepResult(
         results=[results_by_id[assignment.spec.assignment_id] for assignment in assignments],
-        tracking_uri=sweep_tracking_uri,
+        tracking_uri=store.uri,
         parent_run_id=sweep_result.parent_run_id,
     )
 
@@ -531,10 +530,10 @@ def _run_training_sweep(
     experiment_name: str,
     parent_run_name: str,
     parent_tags: dict[str, str],
-    tracking_uri: str,
+    tracking_store: TrackingStore,
 ) -> MultiRunResult[ChildOutcome[WorkflowResult]]:
     """Dispatch every prepared assignment as one dlkit multirun sweep."""
-    child_timing = _ChildTimingTracker(tracking_uri)
+    child_timing = _ChildTimingTracker(tracking_store)
     return run_multirun_spec(
         MultiRunSpec(
             experiment_name=experiment_name,

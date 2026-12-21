@@ -21,8 +21,11 @@ from mlflow.entities import FileInfo
 from mlflow.exceptions import MlflowException
 from mlflow.protos.databricks_pb2 import RESOURCE_DOES_NOT_EXIST
 
+from neuralls.platform.config.tracking_store import ServerStore
 from neuralls.platform.tracking.model_registry import CHECKPOINT_ARTIFACT_PATH_TAG
 
+FAKE_STORE = ServerStore(url="http://fake-mlflow.test")
+"""The store every fake client answers for; no server is ever contacted."""
 FAKE_EXPERIMENT_NAME = "fake-experiment"
 FAKE_EXPERIMENT_ID = "1"
 _RUN_ID_FORMAT = "run-{:04d}"
@@ -108,7 +111,7 @@ class FakeMlflowClient:
     """
 
     artifact_root: Path
-    tracking_uri: str = "fake://mlflow"
+    tracking_uri: str = FAKE_STORE.uri
     list_calls: list[tuple[str, str]] = field(default_factory=list)
     download_calls: list[tuple[str, str, str]] = field(default_factory=list)
     _runs: list[_FakeRun] = field(default_factory=list)

@@ -189,7 +189,7 @@ def has_complete_reusable_session(
     schedule = method_major_schedule(batch.items)
     if not schedule:
         return False
-    client = tracking.client(topology.tracking_uri)
+    client = tracking.client(topology.store)
     parent_ids: set[str] = set()
     for method, matrices in schedule:
         first = matrices[0][1][0]
@@ -199,7 +199,7 @@ def has_complete_reusable_session(
             system.identity.key for _, systems in matrices for system in systems
         )
         reused = find_reusable_benchmark_method(
-            tracking_uri=topology.tracking_uri,
+            tracking_uri=topology.store.uri,
             experiment=topology.experiment_name,
             method=str(method.name),
             config_digest=method.identity_digest or canonical_digest(method.config),

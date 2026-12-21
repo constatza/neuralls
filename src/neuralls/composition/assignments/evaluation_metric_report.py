@@ -79,7 +79,7 @@ def write_eval_metric_report(
         )
 
         log_batch_artifacts_to_mlflow(
-            tracking_uri=batch.tracking_uri,
+            tracking_uri=batch.tracking_store.uri,
             run_id=batch.parent_run_id,
             work_root=work_root,
             flat_files=(*figure_files(plot_stem), "batch_eval_labels.json"),

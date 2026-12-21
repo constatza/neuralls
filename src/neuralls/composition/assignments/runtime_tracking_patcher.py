@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from neuralls.composition.assignments._job_types import DlkitJobConfig, TrainLikeJobConfig
+from neuralls.composition.assignments._job_types import DlkitJobConfig
 
 
 def ensure_runtime_tracking(settings: DlkitJobConfig) -> DlkitJobConfig:
@@ -10,12 +10,3 @@ def ensure_runtime_tracking(settings: DlkitJobConfig) -> DlkitJobConfig:
     if settings.tracking is not None:
         return settings
     return settings.patch({"tracking": {}})
-
-
-def patch_training_tracking[T: TrainLikeJobConfig](
-    settings: T,
-    *,
-    uri: str | None,
-) -> T:
-    """Enable MLflow tracking with the resolved tracking URI for training jobs."""
-    return settings.patch({"tracking": {"backend": "mlflow", "uri": uri}})

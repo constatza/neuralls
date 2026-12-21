@@ -11,6 +11,7 @@ from dlkit.infrastructure.io import url_resolver
 from mlflow.tracking import MlflowClient
 
 import neuralls.platform.tracking.mlflow as tracking_mlflow
+from neuralls.platform.config.tracking_store import ServerStore, SqliteStore
 from neuralls.platform.tracking.mlflow import (
     ensure_experiment,
     quote_filter_value,
@@ -21,7 +22,6 @@ from neuralls.platform.tracking.mlflow_client import (
     log_artifacts_to_mlflow,
     log_batch_artifacts_to_mlflow,
 )
-from neuralls.platform.tracking.store import ServerStore, SqliteStore
 
 SERVER = ServerStore(url="http://localhost:5000")
 

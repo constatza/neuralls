@@ -2,27 +2,27 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel, ValidationError
 
-from neuralls.platform.tracking.store import (
+from neuralls.platform.config.tracking_store import (
     ResolvedTracking,
     ServerStore,
     SqliteStore,
     TrackingSource,
+    TrackingStore,
+    TrackingUri,
     TrackingUriError,
     TrackingUriRejection,
     parse_tracking_store,
     resolve_tracking,
 )
 
-OUTPUT_ROOT = Path("workspace/output")
-"""Only names the fallback database; nothing is opened."""
-
 ENV_STORE = ServerStore(url="http://env.test:5000")
 PROFILE_STORE = ServerStore(url="http://profile.test:5000")
-FALLBACK_STORE = SqliteStore(db=OUTPUT_ROOT / "mlruns" / "mlflow.db")
 
 
 @pytest.mark.parametrize(
@@ -31,18 +31,28 @@ FALLBACK_STORE = SqliteStore(db=OUTPUT_ROOT / "mlruns" / "mlflow.db")
         (ENV_STORE.url, PROFILE_STORE, ResolvedTracking(ENV_STORE, TrackingSource.FROM_ENV)),
         (None, PROFILE_STORE, ResolvedTracking(PROFILE_STORE, TrackingSource.FROM_PROFILE)),
         ("  ", PROFILE_STORE, ResolvedTracking(PROFILE_STORE, TrackingSource.FROM_PROFILE)),
-        (None, None, ResolvedTracking(FALLBACK_STORE, TrackingSource.FALLBACK)),
     ],
-    ids=["env-beats-profile", "profile", "blank-env-defers", "sqlite-fallback"],
+    ids=["env-beats-profile", "profile", "blank-env-defers"],
 )
-def test_resolve_tracking_prefers_env_then_profile_then_the_output_root(
-    env_uri: str | None, profile_store: ServerStore | None, expected: ResolvedTracking
+def test_resolve_tracking_prefers_env_then_profile(
+    env_uri: str | None,
+    profile_store: ServerStore | None,
+    expected: ResolvedTracking,
+    tmp_path: Path,
 ) -> None:
-    resolved = resolve_tracking(
-        env_uri=env_uri, profile_store=profile_store, output_root=OUTPUT_ROOT
-    )
+    resolved = resolve_tracking(env_uri=env_uri, profile_store=profile_store, output_root=tmp_path)
 
     assert resolved == expected
+
+
+def test_with_no_env_or_profile_store_the_session_falls_back_to_the_output_root(
+    tmp_path: Path,
+) -> None:
+    resolved = resolve_tracking(env_uri=None, profile_store=None, output_root=tmp_path)
+
+    assert resolved == ResolvedTracking(
+        SqliteStore(db=tmp_path / "mlruns" / "mlflow.db"), TrackingSource.FALLBACK
+    )
 
 
 @pytest.mark.parametrize(
@@ -69,7 +79,7 @@ def test_a_sqlite_store_round_trips_through_its_uri(tmp_path: Path) -> None:
         ("file:///srv/mlruns", TrackingUriRejection.UNSUPPORTED_SCHEME),
         ("localhost:5000", TrackingUriRejection.UNSUPPORTED_SCHEME),
         ("http://", TrackingUriRejection.MISSING_HOST),
-        ("sqlite:///:memory:", TrackingUriRejection.MISSING_DATABASE_PATH),
+        ("sqlite:///:memory:", TrackingUriRejection.IN_MEMORY_DATABASE),
         ("sqlite://", TrackingUriRejection.MISSING_DATABASE_PATH),
         ("sqlite:///mlruns/mlflow.db", TrackingUriRejection.RELATIVE_DATABASE_PATH),
     ],
@@ -82,3 +92,56 @@ def test_an_unusable_uri_is_rejected_with_its_reason(
         parse_tracking_store(uri)
 
     assert (rejected.value.uri, rejected.value.reason) == (uri, reason)
+
+
+@pytest.mark.parametrize(
+    ("build", "uri", "reason"),
+    [
+        (
+            lambda: ServerStore(url="http://tracking.test/"),
+            "http://tracking.test/",
+            TrackingUriRejection.TRAILING_SLASH,
+        ),
+        (
+            lambda: ServerStore(url="ftp://host"),
+            "ftp://host",
+            TrackingUriRejection.UNSUPPORTED_SCHEME,
+        ),
+        (lambda: ServerStore(url="http://"), "http://", TrackingUriRejection.MISSING_HOST),
+        (
+            lambda: SqliteStore(db=Path(":memory:")),
+            "sqlite:///:memory:",
+            TrackingUriRejection.IN_MEMORY_DATABASE,
+        ),
+        (
+            lambda: SqliteStore(db=Path("mlruns/mlflow.db")),
+            "sqlite:///mlruns/mlflow.db",
+            TrackingUriRejection.RELATIVE_DATABASE_PATH,
+        ),
+    ],
+    ids=["trailing-slash", "server-scheme", "no-host", "in-memory", "relative-path"],
+)
+def test_a_store_built_in_memory_keeps_the_same_rules(
+    build: Callable[[], TrackingStore], uri: str, reason: TrackingUriRejection
+) -> None:
+    with pytest.raises(TrackingUriError) as rejected:
+        build()
+
+    assert (rejected.value.uri, rejected.value.reason) == (uri, reason)
+
+
+class _StoreHolder(BaseModel):
+    store: TrackingUri
+
+
+@pytest.mark.parametrize(
+    "raw", [{"db": "rel.db"}, {"url": "ftp://nohost"}], ids=["sqlite-table", "server-table"]
+)
+def test_a_config_store_is_only_ever_its_uri_text(raw: dict[str, str]) -> None:
+    """A table is not built field by field, which would skip the URI's parse."""
+    with pytest.raises(ValidationError) as rejected:
+        _StoreHolder.model_validate({"store": raw})
+
+    assert [(error["loc"], error["type"]) for error in rejected.value.errors()] == [
+        (("store",), "value_error")
+    ]

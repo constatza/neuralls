@@ -13,6 +13,7 @@ from neuralls.domain.presentation.methods import PreparedMethodPresentation
 from neuralls.domain.presentation.run_names import NamedRun
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord
 from neuralls.domain.solver.models.workload import MethodWorkload, MethodWorkloadSummary
+from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.tracking.artifact_access import MlflowArtifactLeaseManager
 from neuralls.platform.tracking.comparison_runs import MethodRecordContext
 from neuralls.platform.tracking.mlflow_store import MlflowIdentityStore
@@ -94,22 +95,22 @@ class RecordingTrackingServices:
     services: MlflowTrackingServices
     runs: RecordingComparisonRuns = field(default_factory=RecordingComparisonRuns)
 
-    def client(self, tracking_uri: str) -> MlflowClient:
-        return self.services.client(tracking_uri)
+    def client(self, tracking_store: TrackingStore) -> MlflowClient:
+        return self.services.client(tracking_store)
 
     def identity_store(
-        self, *, tracking_uri: str, experiment: str, require_checkpoint: bool = False
+        self, *, tracking_store: TrackingStore, experiment: str, require_checkpoint: bool = False
     ) -> MlflowIdentityStore:
         return self.services.identity_store(
-            tracking_uri=tracking_uri,
+            tracking_store=tracking_store,
             experiment=experiment,
             require_checkpoint=require_checkpoint,
         )
 
-    def lease_manager(self, tracking_uri: str) -> MlflowArtifactLeaseManager:
-        return self.services.lease_manager(tracking_uri)
+    def lease_manager(self, tracking_store: TrackingStore) -> MlflowArtifactLeaseManager:
+        return self.services.lease_manager(tracking_store)
 
     def comparison_runs(
-        self, tracking_uri: str, experiment_id: str, methods: MethodRecordContext
+        self, tracking_store: TrackingStore, experiment_id: str, methods: MethodRecordContext
     ) -> RecordingComparisonRuns:
         return self.runs

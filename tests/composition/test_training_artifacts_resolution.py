@@ -35,8 +35,12 @@ from neuralls.composition.assignments.training import (
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
+from neuralls.platform.config.tracking_store import ServerStore
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import run_name_text
+
+TRACKING_STORE = ServerStore(url="http://tracking.test:5000")
+"""The session's store; no test contacts it."""
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -107,7 +111,7 @@ def finalization_context(
         contract=default_training_dataset_contract(),
         config_path=config_path,
         resolved_data_config_path=None,
-        fallback_tracking_uri="sqlite:///fallback.db",
+        tracking_store=TRACKING_STORE,
     )
 
 
@@ -202,13 +206,13 @@ def test_finalize_existing_mlflow_run_returns_the_coordinates_it_was_given(
     ):
         coords = _finalize_existing_mlflow_run(
             context=finalization_context,
-            mlflow_coords=MlflowCoordinates("sqlite:///resolved.db", "mlflow-exp-1", "run-123"),
+            mlflow_coords=MlflowCoordinates(TRACKING_STORE, "mlflow-exp-1", "run-123"),
             checkpoint_path=checkpoint_path,
         )
 
-    assert coords == MlflowCoordinates("sqlite:///resolved.db", "mlflow-exp-1", "run-123")
+    assert coords == MlflowCoordinates(TRACKING_STORE, "mlflow-exp-1", "run-123")
     assert log_context.call_args.kwargs["run_id"] == "run-123"
-    assert log_context.call_args.kwargs["tracking_uri"] == "sqlite:///resolved.db"
+    assert log_context.call_args.kwargs["tracking_store"] == TRACKING_STORE
     assert ensure_checkpoint.call_args.kwargs["checkpoint_path"] == checkpoint_path
     assert log_artifacts.call_args.kwargs["run_id"] == "run-123"
 
@@ -216,7 +220,7 @@ def test_finalize_existing_mlflow_run_returns_the_coordinates_it_was_given(
 def test_finalize_fallback_mlflow_run_returns_the_freshly_created_run(
     finalization_context: _TrainingFinalizationContext,
 ) -> None:
-    """The fallback branch reports the tracking URI it was configured with, plus the new run."""
+    """The fallback branch reports the session's store, plus the new run."""
     checkpoint_path = Path("ws/checkpoints/model.ckpt")
 
     with patch(
@@ -228,7 +232,7 @@ def test_finalize_fallback_mlflow_run_returns_the_freshly_created_run(
             checkpoint_path=checkpoint_path,
         )
 
-    assert coords == MlflowCoordinates("sqlite:///fallback.db", "fallback-exp", "fallback-run")
+    assert coords == MlflowCoordinates(TRACKING_STORE, "fallback-exp", "fallback-run")
 
 
 def test_finalize_fallback_mlflow_run_returns_none_when_run_creation_fails(
