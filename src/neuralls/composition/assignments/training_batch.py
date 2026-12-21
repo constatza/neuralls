@@ -25,6 +25,7 @@ Note:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import assert_never
 
 from dlkit.common import ChildFailure, ChildOutcome, ChildPlannedEvent, ChildSuccess, LifecycleHooks
@@ -38,8 +39,6 @@ from neuralls.application.models import (
     AssignmentFailed,
     AssignmentResult,
     AssignmentSucceeded,
-    AssignmentSweepResult,
-    TrackedSession,
 )
 from neuralls.composition.assignments.assembler import (
     AssignmentIdentity,
@@ -96,6 +95,33 @@ from neuralls.shared.device import (
     release_device_memory,
     resolve_device,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class TrackedSession:
+    """The MLflow session parent run a sweep trained under, and the store holding it.
+
+    Attributes:
+        store: Tracking store that holds the run.
+        parent_run_id: The session parent run's id.
+    """
+
+    store: TrackingStore
+    parent_run_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class AssignmentSweepResult:
+    """Outcome of running every assignment in one case config as a sweep.
+
+    Args:
+        results: Per-assignment outcomes, in case-config declaration order.
+        session: The session parent run the sweep trained under, or None when
+            nothing needed training, so no session run was opened.
+    """
+
+    results: list[AssignmentResult]
+    session: TrackedSession | None
 
 
 def run_assignment(
@@ -478,7 +504,7 @@ def run_assignment_sweep(
 
     return AssignmentSweepResult(
         results=[results_by_id[assignment.spec.assignment_id] for assignment in assignments],
-        session=TrackedSession(tracking_uri=store.uri, parent_run_id=sweep_result.parent_run_id),
+        session=TrackedSession(store=store, parent_run_id=sweep_result.parent_run_id),
     )
 
 

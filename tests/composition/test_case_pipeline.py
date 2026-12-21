@@ -9,8 +9,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from neuralls.application.models import AssignmentSweepResult
 from neuralls.composition.assignments.case_pipeline import ForcePolicy, run_case_pipeline
+from neuralls.composition.assignments.training_batch import AssignmentSweepResult
 from neuralls.composition.comparison.models import ComparisonParams
 from neuralls.platform.config.case_path import CaseConfigPath
 

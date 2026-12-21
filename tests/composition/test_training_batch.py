@@ -25,9 +25,10 @@ from unittest.mock import MagicMock, patch
 from dlkit.common import ChildFailure, ChildPlannedEvent, ChildSuccess, LifecycleHooks
 from dlkit.common.results import EvaluationResult
 
-from neuralls.application.models import AssignmentFailed, AssignmentSweepResult
+from neuralls.application.models import AssignmentFailed
 from neuralls.composition.assignments.training import PreparedTraining
 from neuralls.composition.assignments.training_batch import (
+    AssignmentSweepResult,
     _child_result,
     _ChildTimingTracker,
     run_assignment_sweep,

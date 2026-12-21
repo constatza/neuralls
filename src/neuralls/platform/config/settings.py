@@ -28,7 +28,7 @@ class NeurallsSettings(BaseModel):
     """Runtime roots for processed and output filesystem state, and the profile's tracking store.
 
     Construction is pure: it reads no environment variable and no file. The loaders
-    (`get_settings`, `load_case_settings`) read the root variables (`_ENV_TO_FIELD`), the
+    (`load_case_settings`) read the root variables (`_ENV_TO_FIELD`), the
     env file and the profile, expand ``~`` and require absolute roots; a model built in
     memory keeps its paths as given. Code that writes under these roots
     (`resolve_path_context`, `WorkspaceFactory`) trusts them to be absolute, so production
@@ -114,14 +114,6 @@ def _absolute_roots(settings: NeurallsSettings) -> NeurallsSettings:
         env_of,
         lambda field, value: require_absolute_user_path(value, name=env_of[field]),
     )
-
-
-def get_settings(env_file: Path | None = None) -> NeurallsSettings:
-    """Load the roots from one explicit env file and the process env, without a profile."""
-    root_mapping = _build_case_root_mapping(
-        env_file=resolve_env_file_path(env_file), profile_values={}
-    )
-    return _absolute_roots(NeurallsSettings.model_validate(root_mapping))
 
 
 def load_case_settings(

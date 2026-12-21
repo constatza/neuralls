@@ -29,11 +29,11 @@ def materialize_training_job[T: TrainLikeJobConfig](
 ) -> tuple[T, AssignmentWorkspace]:
     """Apply runtime dataset, split-pinning, and workspace stages in order.
 
-    Tracking is already fully resolved by ``load_assignment()`` before this
-    runs; re-patching it here would silently drop the resolved URI. Split
-    pinning runs right after the dataset is wired in, before dataloader/
-    workspace patching, so every job kind trains, searches, or evaluates
-    against the same persisted held-out partition for this dataset.
+    Tracking is left alone: the stage that runs the job points it at the session
+    store (``prepare_training_settings`` for training). Split pinning runs right
+    after the dataset is wired in, before dataloader/workspace patching, so every
+    job kind trains, searches, or evaluates against the same persisted held-out
+    partition for this dataset.
     """
     settings = patch_runtime_dataset(
         settings,

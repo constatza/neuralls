@@ -17,7 +17,11 @@ from neuralls.composition.assignments.runtime_dataset_contract import RuntimeDat
 from neuralls.composition.tracking.run_specs import build_training_run_spec, training_run_name
 from neuralls.composition.tracking.services import TrackingServices
 from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation
-from neuralls.platform.config.tracking_store import TrackingStore
+from neuralls.platform.config.tracking_store import (
+    TrackingStore,
+    TrackingUriError,
+    parse_tracking_store,
+)
 from neuralls.platform.reporting.training_diagnostics import (
     compute_diagnostics,
 )
@@ -44,6 +48,27 @@ from neuralls.platform.tracking.run_names import (
 BEST_CHECKPOINT_ARTIFACT_KEY = "best_checkpoint"
 LAST_CHECKPOINT_ARTIFACT_KEY = "last_checkpoint"
 RETAINED_CHECKPOINTS_DIR_NAME = "retained-checkpoints"
+REPORTED_TRACKING_URI_METRIC = "mlflow_tracking_uri"
+"""Key of the tracking URI dlkit reports in a training result's ``metrics``."""
+
+
+class TrackingStoreMismatchError(RuntimeError):
+    """dlkit reports tracking a run to a store other than the session's.
+
+    The session patched its store into the job's settings, so a different reported URI means
+    the run landed where neither the reuse check nor the report will look for it.
+
+    Attributes:
+        reported_uri: The URI dlkit reported.
+        session_uri: The URI of the session's store.
+    """
+
+    def __init__(self, reported_uri: str, session_uri: str) -> None:
+        super().__init__(
+            f"dlkit tracked the run to {reported_uri!r}, not to the session store {session_uri!r}."
+        )
+        self.reported_uri = reported_uri
+        self.session_uri = session_uri
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +129,16 @@ def _build_training_run_config(
     )
 
 
+def _names_store(uri: object, store: TrackingStore) -> bool:
+    """Whether *uri* parses to *store*; equal stores may be spelled differently."""
+    if not isinstance(uri, str):
+        return False
+    try:
+        return parse_tracking_store(uri) == store
+    except TrackingUriError:
+        return False
+
+
 def _resolve_mlflow_run_ids(
     *,
     tracking: TrackingServices,
@@ -114,8 +149,9 @@ def _resolve_mlflow_run_ids(
 ) -> MlflowCoordinates | None:
     """Resolve the experiment ID and run ID of a training run in the session's store.
 
-    The store is the session's, not the URI dlkit reports in its metrics: the session
-    patched that same store into the job's settings, so it is the one the run lives in.
+    The store is the session's: the session patched it into the job's settings, so it is
+    the one the run lives in. A tracking URI dlkit reports in its metrics must name that
+    same store.
 
     Args:
         tracking: Source of the client that looks the run up.
@@ -126,8 +162,14 @@ def _resolve_mlflow_run_ids(
 
     Returns:
         The run's `MlflowCoordinates`, or None if unresolvable.
+
+    Raises:
+        TrackingStoreMismatchError: dlkit reports a tracking URI of another store.
     """
     metrics = getattr(training_result, "metrics", {}) or {}
+    reported_uri = metrics.get(REPORTED_TRACKING_URI_METRIC)
+    if reported_uri is not None and not _names_store(reported_uri, tracking_store):
+        raise TrackingStoreMismatchError(str(reported_uri), tracking_store.uri)
     experiment_id = metrics.get("mlflow_experiment_id")
     run_id = metrics.get("mlflow_run_id")
     if isinstance(experiment_id, str) and isinstance(run_id, str):

@@ -14,7 +14,8 @@ from pathlib import Path
 
 from loguru import logger
 
-from neuralls.application.models import AssignmentResult, AssignmentSweepResult
+from neuralls.application.models import AssignmentResult
+from neuralls.composition.assignments.training_batch import TrackedSession
 from neuralls.platform.reporting.figure_formats import FigureTarget, figure_files
 from neuralls.platform.reporting.figure_text import Legend, training_legend
 from neuralls.platform.reporting.metric_bars import plot_method_bars
@@ -141,7 +142,9 @@ def _upload_metric_report(
         )
 
 
-def write_metric_report(sweep_result: AssignmentSweepResult, *, metric: str) -> bool:
+def write_metric_report(
+    results: Sequence[AssignmentResult], session: TrackedSession, *, metric: str
+) -> bool:
     """Build the sweep's aggregate metric plot and label map, and upload both to MLflow.
 
     Stages the bar chart and label map in a scratch directory and uploads them
@@ -150,22 +153,17 @@ def write_metric_report(sweep_result: AssignmentSweepResult, *, metric: str) -> 
     produces, which all live under MLflow rather than a local output directory.
 
     Args:
-        sweep_result: Completed `run_assignment_sweep()` result.
+        results: The sweep's per-assignment outcomes, in case-config order.
+        session: The session parent run the sweep trained under; a sweep that reused
+            every assignment opened none and has no report.
         metric: Metric key to plot across assignments.
 
     Returns:
         True if a comparison plot was produced (metric present for >=1 result).
     """
-    session = sweep_result.session
-    if session is None:
-        logger.warning(
-            "No MLflow session parent run for this sweep; skipping metric report upload."
-        )
-        return False
-
     report = _build_metric_report(
-        sweep_result.results,
-        _fetch_assignment_metrics(sweep_result.results, session.tracking_uri),
+        results,
+        _fetch_assignment_metrics(results, session.store.uri),
         metric=metric,
     )
     if report.missing:
@@ -173,7 +171,7 @@ def write_metric_report(sweep_result: AssignmentSweepResult, *, metric: str) -> 
     _upload_metric_report(
         report,
         metric=metric,
-        tracking_uri=session.tracking_uri,
+        tracking_uri=session.store.uri,
         parent_run_id=session.parent_run_id,
     )
     return report.has_plot

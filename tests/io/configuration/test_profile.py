@@ -13,13 +13,14 @@ from pydantic import ValidationError
 import neuralls.platform.config.profile as profile_module
 from neuralls.platform.config.profile import (
     PROFILE_ENV_VAR,
+    TRACKING_URI_KEY,
     ProfileConfig,
     delete_profile,
     list_profiles,
     load_profile,
     save_profile,
 )
-from neuralls.platform.config.settings import NeurallsSettings, get_settings
+from neuralls.platform.config.settings import NeurallsSettings, load_case_settings
 from neuralls.platform.config.tracking_store import ServerStore
 
 
@@ -195,8 +196,9 @@ def _load_profile_roots(
 def _load_settings_roots(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raw: str, processed: str, output: str
 ) -> Roots:
+    _configure_profile_path(monkeypatch, tmp_path / "absent.toml")
     _set_root_env(monkeypatch, raw, processed, output)
-    settings = get_settings()
+    settings = load_case_settings()
     return (settings.raw_dir, settings.processed_dir, settings.output_dir)
 
 
@@ -288,14 +290,18 @@ def test_profile_config_rejects_missing_required_fields(tmp_path: Path) -> None:
     assert config.raw_dir is None
 
 
-def test_profile_config_keeps_a_store_given_by_field_name() -> None:
+def test_a_profile_reads_its_store_from_the_tracking_uri_key_only() -> None:
+    roots = {"processed_dir": "processed", "output_dir": "output"}
     store = ServerStore("http://tracking.test")
 
-    config = ProfileConfig(
-        processed_dir=Path("processed"), output_dir=Path("output"), tracking_store=store
-    )
+    config = ProfileConfig.model_validate({**roots, TRACKING_URI_KEY: store})
+    with pytest.raises(ValidationError) as rejected:
+        ProfileConfig.model_validate({**roots, "tracking_store": store.uri})
 
     assert config.tracking_store == store
+    assert [(error["loc"], error["type"]) for error in rejected.value.errors()] == [
+        (("tracking_store",), "extra_forbidden")
+    ]
 
 
 def test_profile_config_rejects_blank_or_whitespace_paths(tmp_path: Path) -> None:

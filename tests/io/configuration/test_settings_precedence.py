@@ -8,8 +8,8 @@ import pytest
 from pydantic import ValidationError
 
 import neuralls.platform.config.profile as profile_module
-from neuralls.platform.config.profile import ProfileConfig, save_profile
-from neuralls.platform.config.settings import ENV_FILE_ENV_VAR, get_settings, load_case_settings
+from neuralls.platform.config.profile import PROFILE_ENV_VAR, ProfileConfig, save_profile
+from neuralls.platform.config.settings import ENV_FILE_ENV_VAR, load_case_settings
 
 
 def _write_case_config(path: Path) -> None:
@@ -19,6 +19,13 @@ def _write_case_config(path: Path) -> None:
 def _configure_profile_path(monkeypatch: pytest.MonkeyPatch, config_file: Path) -> None:
     monkeypatch.setattr(profile_module, "USER_CONFIG_DIR", config_file.parent)
     monkeypatch.setattr(profile_module, "USER_CONFIG_FILE", config_file)
+
+
+@pytest.fixture(autouse=True)
+def no_stored_profile(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Point the user config at a missing file, so only the env file and env vars give roots."""
+    monkeypatch.delenv(PROFILE_ENV_VAR, raising=False)
+    _configure_profile_path(monkeypatch, tmp_path / "absent" / "config.toml")
 
 
 def test_precedence_env_var_over_env_file_over_profile(
@@ -67,13 +74,13 @@ def test_no_env_files_required_env_vars_only(
     }.items():
         monkeypatch.setenv(key, str(value))
 
-    settings = get_settings()
+    settings = load_case_settings()
 
     assert settings.processed_dir == processed.resolve()
     assert settings.output_dir == output.resolve()
 
 
-def test_get_settings_does_not_scan_cwd_env_files(
+def test_settings_do_not_scan_cwd_env_files(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -89,7 +96,7 @@ def test_get_settings_does_not_scan_cwd_env_files(
     monkeypatch.chdir(project)
 
     with pytest.raises(ValidationError):
-        get_settings()
+        load_case_settings()
 
 
 def test_settings_custom_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -103,7 +110,7 @@ def test_settings_custom_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         encoding="utf-8",
     )
 
-    settings = get_settings(env_file)
+    settings = load_case_settings(env_file)
 
     assert settings.processed_dir == (tmp_path / "custom/processed").resolve()
     assert settings.output_dir == (tmp_path / "custom/output").resolve()
@@ -123,7 +130,7 @@ def test_settings_uses_neuralls_env_file_env_var(
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv(ENV_FILE_ENV_VAR, str(env_file))
 
-    settings = get_settings()
+    settings = load_case_settings()
 
     assert settings.processed_dir == (tmp_path / "custom/processed").resolve()
     assert settings.output_dir == (tmp_path / "custom/output").resolve()

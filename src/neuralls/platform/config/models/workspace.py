@@ -93,9 +93,7 @@ class AssignmentBatch:
     """Complete definition of a batch workload.
 
     Attributes:
-        output_root: Master output root for all assignments.
         assignments: List of runnable assignments.
     """
 
-    output_root: Path
     assignments: list[RunnableAssignment]

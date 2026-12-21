@@ -20,8 +20,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from neuralls.composition.assignments._training_artifacts import (
+    REPORTED_TRACKING_URI_METRIC,
     MlflowCoordinates,
+    TrackingStoreMismatchError,
     _build_training_run_config,
+    _resolve_mlflow_run_ids,
 )
 from neuralls.composition.assignments.assembler import AssignmentIdentity
 from neuralls.composition.assignments.runtime_dataset_contract import (
@@ -251,3 +254,50 @@ def test_finalize_fallback_mlflow_run_returns_none_when_run_creation_fails(
         )
 
     assert coords is None
+
+
+# ---------------------------------------------------------------------------
+# _resolve_mlflow_run_ids: the store dlkit reports
+# ---------------------------------------------------------------------------
+
+
+def _reported(uri: str) -> SimpleNamespace:
+    return SimpleNamespace(
+        metrics={
+            REPORTED_TRACKING_URI_METRIC: uri,
+            "mlflow_experiment_id": "e1",
+            "mlflow_run_id": "r1",
+        }
+    )
+
+
+def test_a_reported_uri_naming_the_session_store_resolves_the_run(
+    training_presentation: TrainingPresentation,
+) -> None:
+    coordinates = _resolve_mlflow_run_ids(
+        tracking=MagicMock(),
+        training_result=_reported("http://tracking.test:5000/"),
+        tracking_store=TRACKING_STORE,
+        experiment_name="Training",
+        run=training_run_name(training_presentation, include_timestamp=False),
+    )
+
+    assert coordinates == MlflowCoordinates(TRACKING_STORE, "e1", "r1")
+
+
+def test_a_reported_uri_of_another_store_is_an_error_naming_both(
+    training_presentation: TrainingPresentation,
+) -> None:
+    with pytest.raises(TrackingStoreMismatchError) as mismatch:
+        _resolve_mlflow_run_ids(
+            tracking=MagicMock(),
+            training_result=_reported("http://elsewhere.test:5000"),
+            tracking_store=TRACKING_STORE,
+            experiment_name="Training",
+            run=training_run_name(training_presentation, include_timestamp=False),
+        )
+
+    assert (mismatch.value.reported_uri, mismatch.value.session_uri) == (
+        "http://elsewhere.test:5000",
+        TRACKING_STORE.uri,
+    )

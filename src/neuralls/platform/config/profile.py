@@ -30,13 +30,14 @@ class ProfileConfig(BaseModel):
         raw_dir: Raw matrices and archives root.
         processed_dir: Processed datasets root.
         output_dir: Outputs (MLflow, checkpoints) root.
-        tracking_store: MLflow tracking store of this machine, written as the
-            ``tracking_uri`` key; unset, sessions track to a sqlite database under
-            ``output_dir``. It is a URI, not a root, so the root path handling
+        tracking_store: MLflow tracking store of this machine, read and written only as the
+            ``tracking_uri`` key, so a profile is built with
+            ``model_validate({TRACKING_URI_KEY: ...})``; unset, sessions track to a sqlite
+            database under ``output_dir``. It is a URI, not a root, so the root path handling
             (``_PROFILE_FIELDS``) leaves it alone.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_by_name=True)
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     raw_dir: Path | None = Field(default=None, description="Raw matrices and archives root.")
     processed_dir: Path = Field(..., description="Processed datasets root.")

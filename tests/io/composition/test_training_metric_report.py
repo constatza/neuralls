@@ -12,15 +12,11 @@ from unittest.mock import patch
 
 import pytest
 
-from neuralls.application.models import (
-    AssignmentFailed,
-    AssignmentResult,
-    AssignmentSucceeded,
-    AssignmentSweepResult,
-    TrackedSession,
-)
+from neuralls.application.models import AssignmentFailed, AssignmentResult, AssignmentSucceeded
+from neuralls.composition.assignments.training_batch import TrackedSession
 from neuralls.composition.assignments.training_metric_report import write_metric_report
 from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.platform.config.tracking_store import ServerStore
 from neuralls.platform.reporting.figure_formats import figure_files
 from neuralls.platform.tracking.run_names import render_training_label
 
@@ -29,13 +25,7 @@ TRAINING = "neuralls.composition.assignments.training_metric_report"
 type CapturedLog = Callable[[str], list[str]]
 
 
-_SESSION = TrackedSession(tracking_uri="sqlite:///t.db", parent_run_id="parent-1")
-
-
-def _sweep_result(
-    *results: AssignmentResult, session: TrackedSession | None = _SESSION
-) -> AssignmentSweepResult:
-    return AssignmentSweepResult(results=list(results), session=session)
+_SESSION = TrackedSession(store=ServerStore(url="http://tracking.test"), parent_run_id="parent-1")
 
 
 @pytest.fixture
@@ -59,31 +49,16 @@ def result_of(
     return build
 
 
-def test_returns_false_and_skips_upload_when_no_session_parent_run(
-    result_of: Callable[..., AssignmentResult],
-) -> None:
-    sweep = _sweep_result(result_of("a", "Alpha", run="run-a"), session=None)
-    with (
-        patch(f"{TRAINING}.fetch_mlflow_metrics") as fetch,
-        patch(f"{TRAINING}.log_batch_artifacts_to_mlflow") as upload,
-    ):
-        plotted = write_metric_report(sweep, metric="eval/mae")
-
-    assert plotted is False
-    fetch.assert_not_called()
-    upload.assert_not_called()
-
-
 def test_no_assignment_with_the_metric_uploads_labels_only_and_warns_by_presentation(
     result_of: Callable[..., AssignmentResult], captured_log: CapturedLog
 ) -> None:
     messages = captured_log("WARNING")
-    sweep = _sweep_result(result_of("a-17", "Alpha", run="run-a"))
+    results = [result_of("a-17", "Alpha", run="run-a")]
     with (
         patch(f"{TRAINING}.fetch_mlflow_metrics", return_value={}),
         patch(f"{TRAINING}.log_batch_artifacts_to_mlflow") as upload,
     ):
-        plotted = write_metric_report(sweep, metric="eval/mae")
+        plotted = write_metric_report(results, _SESSION, metric="eval/mae")
 
     assert plotted is False
     upload.assert_called_once()  # the label map is still uploaded even with nothing to plot
@@ -95,7 +70,7 @@ def test_no_assignment_with_the_metric_uploads_labels_only_and_warns_by_presenta
 def test_plots_and_uploads_when_metric_present_for_at_least_one_assignment(
     result_of: Callable[..., AssignmentResult],
 ) -> None:
-    sweep = _sweep_result(result_of("a", "Alpha", run="run-a"), result_of("b", "Beta", run="run-b"))
+    results = [result_of("a", "Alpha", run="run-a"), result_of("b", "Beta", run="run-b")]
 
     def _fetch(run_id: str, tracking_uri: str) -> dict[str, float]:
         return {"eval/mae": 0.1} if run_id == "run-a" else {}
@@ -105,7 +80,7 @@ def test_plots_and_uploads_when_metric_present_for_at_least_one_assignment(
         patch(f"{TRAINING}.plot_method_bars") as plot_fn,
         patch(f"{TRAINING}.log_batch_artifacts_to_mlflow") as upload,
     ):
-        plotted = write_metric_report(sweep, metric="eval/mae")
+        plotted = write_metric_report(results, _SESSION, metric="eval/mae")
 
     assert plotted is True
     plot_fn.assert_called_once()
@@ -113,21 +88,20 @@ def test_plots_and_uploads_when_metric_present_for_at_least_one_assignment(
     assert plot_fn.call_args.args[2] == (0.1,)
     upload.assert_called_once()
     assert upload.call_args.kwargs["run_id"] == "parent-1"
-    assert upload.call_args.kwargs["tracking_uri"] == "sqlite:///t.db"
+    assert upload.call_args.kwargs["tracking_uri"] == "http://tracking.test"
 
 
 def test_bars_are_labelled_with_the_rendered_training_presentation_not_the_assignment_id(
     result_of: Callable[..., AssignmentResult],
 ) -> None:
     alpha = result_of("a-17", "Alpha", run="run-a")
-    sweep = _sweep_result(alpha)
 
     with (
         patch(f"{TRAINING}.fetch_mlflow_metrics", return_value={"eval/mae": 0.1}),
         patch(f"{TRAINING}.plot_method_bars") as plot_fn,
         patch(f"{TRAINING}.log_batch_artifacts_to_mlflow"),
     ):
-        write_metric_report(sweep, metric="eval/mae")
+        write_metric_report([alpha], _SESSION, metric="eval/mae")
 
     legend = plot_fn.call_args.args[0]
     assert legend.label("a-17") == render_training_label(alpha.presentation)
@@ -137,10 +111,10 @@ def test_bars_are_labelled_with_the_rendered_training_presentation_not_the_assig
 def test_label_map_includes_every_result_regardless_of_metric_presence(
     result_of: Callable[..., AssignmentResult],
 ) -> None:
-    sweep = _sweep_result(
+    results = [
         result_of("a", "Alpha", run="run-a"),
         result_of("b", "Beta", run=None, error="boom"),
-    )
+    ]
     staged_files: list[Sequence[str]] = []
     captured_label_map: dict[str, dict[str, str | None]] = {}
 
@@ -157,18 +131,18 @@ def test_label_map_includes_every_result_regardless_of_metric_presence(
         patch(f"{TRAINING}.fetch_mlflow_metrics", return_value={}),
         patch(f"{TRAINING}.log_batch_artifacts_to_mlflow", side_effect=_capture_upload),
     ):
-        write_metric_report(sweep, metric="eval/mae")
+        write_metric_report(results, _SESSION, metric="eval/mae")
 
     assert staged_files == [(*figure_files("batch_metric_eval_mae"), "batch_training_labels.json")]
     assert captured_label_map == {
         "a": {
             "assignment_id": "a",
-            "assignment_label": render_training_label(sweep.results[0].presentation),
+            "assignment_label": render_training_label(results[0].presentation),
             "mlflow_run_id": "run-a",
         },
         "b": {
             "assignment_id": "b",
-            "assignment_label": render_training_label(sweep.results[1].presentation),
+            "assignment_label": render_training_label(results[1].presentation),
             "mlflow_run_id": None,
         },
     }

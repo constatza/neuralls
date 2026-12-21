@@ -187,7 +187,7 @@ def show(
     typer.echo(f"  {TRACKING_URI_KEY}:  {_stored_uri(profile)}")
     try:
         settings = load_case_settings(profile=resolved)
-        tracking = resolve_runtime_tracking(settings, output_root=settings.output_dir)
+        tracking = resolve_runtime_tracking(settings)
     except ValueError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc

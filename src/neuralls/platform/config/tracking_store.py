@@ -1,7 +1,8 @@
 """Where MLflow tracking lives: a store value, and the one rule that picks it per session.
 
-A `TrackingStore` holds its own invariants: a `SqliteStore` names an absolute database file,
-and a `ServerStore` an ``http`` or ``https`` URL with a host and no trailing slash. Building
+A `TrackingStore` holds its own invariants: a `SqliteStore` names an absolute database file
+with no query string, and a `ServerStore` an ``http`` or ``https`` URL with a host, no
+trailing slash and no surrounding whitespace. Building
 one that breaks them raises `TrackingUriError`, so every store in memory is usable. A tracking
 URI arrives as text from the ``MLFLOW_TRACKING_URI`` variable or the stored profile;
 `parse_tracking_store` picks its variant once, at that boundary, and rejects every other form,
@@ -37,6 +38,7 @@ _SERVER_SCHEMES = frozenset({"http", "https"})
 _SQLITE_SCHEME = "sqlite"
 _SQLITE_PATH_PREFIX = "///"
 _IN_MEMORY_DATABASE = ":memory:"
+_QUERY_SEPARATOR = "?"
 
 
 class TrackingUriRejection(StrEnum):
@@ -45,9 +47,12 @@ class TrackingUriRejection(StrEnum):
     UNSUPPORTED_SCHEME = "only http://, https:// and sqlite:/// stores are supported"
     MISSING_HOST = "a server URL needs a host"
     TRAILING_SLASH = "a server URL must not end with a slash"
+    SURROUNDING_WHITESPACE = "a server URL must not start or end with whitespace"
     MISSING_DATABASE_PATH = "a sqlite store needs a database file path after sqlite:///"
     IN_MEMORY_DATABASE = "an in-memory sqlite database keeps no runs"
     RELATIVE_DATABASE_PATH = "a sqlite database path must be absolute"
+    ROOT_DATABASE_PATH = "a sqlite database path must name a file, not a filesystem root"
+    SQLITE_QUERY = "a sqlite store takes no query string"
 
 
 class TrackingUriError(ValueError):
@@ -72,16 +77,21 @@ class SqliteStore:
         db: Absolute path of the database file.
 
     Raises:
-        TrackingUriError: When ``db`` is relative (it would move with the working
-            directory) or names the in-memory database.
+        TrackingUriError: When ``db`` names the in-memory database, carries a ``?`` query
+            (MLflow would read it as connection options, not as part of the file name), is a
+            filesystem root, or is relative (it would move with the working directory).
     """
 
     db: Path
 
     def __post_init__(self) -> None:
-        """Reject a relative or in-memory database."""
+        """Reject an in-memory, query-carrying, root-only or relative database path."""
         if self.db.as_posix() == _IN_MEMORY_DATABASE:
             raise TrackingUriError(self._text(), TrackingUriRejection.IN_MEMORY_DATABASE)
+        if _QUERY_SEPARATOR in self.db.as_posix():
+            raise TrackingUriError(self._text(), TrackingUriRejection.SQLITE_QUERY)
+        if not self.db.name:
+            raise TrackingUriError(self._text(), TrackingUriRejection.ROOT_DATABASE_PATH)
         if not self.db.is_absolute():
             raise TrackingUriError(self._text(), TrackingUriRejection.RELATIVE_DATABASE_PATH)
 
@@ -110,7 +120,8 @@ class ServerStore:
     """An MLflow tracking server; it decides where artifacts go.
 
     Attributes:
-        url: ``http`` or ``https`` URL of the server with a host and without a trailing slash.
+        url: ``http`` or ``https`` URL of the server with a host, without a trailing slash
+            and without surrounding whitespace.
 
     Raises:
         TrackingUriError: When ``url`` breaks one of those rules.
@@ -119,7 +130,9 @@ class ServerStore:
     url: str
 
     def __post_init__(self) -> None:
-        """Reject a URL that is not ``http``/``https``, has no host or ends with a slash."""
+        """Reject a URL that is padded, not ``http``/``https``, hostless or ends with a slash."""
+        if self.url != self.url.strip():
+            raise TrackingUriError(self.url, TrackingUriRejection.SURROUNDING_WHITESPACE)
         parts = urlsplit(self.url)
         if parts.scheme.lower() not in _SERVER_SCHEMES:
             raise TrackingUriError(self.url, TrackingUriRejection.UNSUPPORTED_SCHEME)

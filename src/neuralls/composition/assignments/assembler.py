@@ -188,7 +188,6 @@ def load_assignment_batch(
         raise FileNotFoundError(f"Case config not found: {case_config_path}")
 
     cfg, config_dir = load_validated_case_config(case_config_path, neuralls_settings)
-    output_root = neuralls_settings.output_dir
     bindings = list_assignment_bindings(cfg, config_dir)
     if not bindings:
         raise ValueError(
@@ -216,7 +215,6 @@ def load_assignment_batch(
             job_config_path=binding.job_config_path,
             data_config_path=binding.data_config_path,
             neuralls_settings=neuralls_settings,
-            output_root=output_root,
             identity=AssignmentIdentity(
                 assignment_id=binding.assignment_id,
                 dataset_registry_id=binding.dataset_id,
@@ -241,7 +239,4 @@ def load_assignment_batch(
             "Not training POD assignments {}: they are fitted inside the comparison.",
             ", ".join(pod_assignment_ids),
         )
-    return AssignmentBatch(
-        output_root=output_root,
-        assignments=resolved_assignments,
-    )
+    return AssignmentBatch(assignments=resolved_assignments)

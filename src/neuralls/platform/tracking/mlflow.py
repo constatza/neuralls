@@ -53,17 +53,17 @@ def quote_filter_value(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
-def resolve_runtime_tracking(settings: NeurallsSettings, *, output_root: Path) -> ResolvedTracking:
+def resolve_runtime_tracking(settings: NeurallsSettings) -> ResolvedTracking:
     """The store this process tracks to: ``MLFLOW_TRACKING_URI``, else the profile, else sqlite.
 
     Args:
-        settings: Settings whose ``tracking_store`` is the active profile's store.
-        output_root: Root of the sqlite fallback, ``<output_root>/mlruns/mlflow.db``.
+        settings: Settings whose ``tracking_store`` is the active profile's store and whose
+            ``output_dir`` holds the sqlite fallback, ``<output_dir>/mlruns/mlflow.db``.
     """
     return resolve_tracking(
         env_uri=os.environ.get(TRACKING_URI_ENV_VAR),
         profile_store=settings.tracking_store,
-        output_root=output_root,
+        output_root=settings.output_dir,
     )
 
 
@@ -74,7 +74,7 @@ def resolve_session_tracking(settings: NeurallsSettings) -> ResolvedTracking:
     is logged as a warning that names the fix: a machine meant to share one store across
     stages and cases should name it in its profile.
     """
-    resolved = resolve_runtime_tracking(settings, output_root=settings.output_dir)
+    resolved = resolve_runtime_tracking(settings)
     match resolved.source:
         case TrackingSource.FALLBACK:
             logger.warning(

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
 from typer.core import TyperGroup as Group
 from typer.main import get_command
 from typer.testing import CliRunner
@@ -216,7 +217,54 @@ def test_train_invokes_batch_workflow(
         force=False,
         tracking=MLFLOW_TRACKING,
     )
-    mock_write_metric_report.assert_called_once_with(sweep_result, metric="eval/mae")
+    mock_write_metric_report.assert_called_once_with(
+        sweep_result.results, sweep_result.session, metric="eval/mae"
+    )
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "has_session", "exit_code", "reports", "stdout"),
+    [
+        ((True, True), False, 0, False, "all 2 assignments reused; nothing trained\n"),
+        ((True, False), False, EXIT_FAILURE, False, ""),
+        (
+            (True, False),
+            True,
+            EXIT_FAILURE,
+            True,
+            "Logged batch label map to MLflow run parent-run-1.\n",
+        ),
+    ],
+    ids=["all-reused", "failed-without-session", "failed-in-session"],
+)
+@patch("neuralls.cli.train.write_metric_report", return_value=False)
+@patch("neuralls.cli.train.run_assignment_sweep")
+@patch("neuralls.cli.train.load_case_settings")
+def test_train_exits_with_failure_when_any_assignment_failed(
+    mock_load_settings: MagicMock,
+    mock_run_assignment_sweep: MagicMock,
+    mock_write_metric_report: MagicMock,
+    outcomes: tuple[bool, ...],
+    has_session: bool,
+    exit_code: int,
+    reports: bool,
+    stdout: str,
+    tmp_path: Path,
+) -> None:
+    config = tmp_path / "case.toml"
+    config.write_text("", encoding="utf-8")
+    mock_run_assignment_sweep.return_value = MagicMock(
+        results=[MagicMock(is_success=success) for success in outcomes],
+        session=MagicMock(parent_run_id="parent-run-1") if has_session else None,
+    )
+
+    result = runner.invoke(app, ["train", str(config)])
+
+    assert (result.exit_code, mock_write_metric_report.called, result.stdout) == (
+        exit_code,
+        reports,
+        stdout,
+    )
 
 
 @patch("neuralls.cli.eval.write_eval_metric_report")
