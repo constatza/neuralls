@@ -27,6 +27,19 @@ uv sync
 The project is packaged with `uv_build`, so editable installs and local builds
 use the native uv backend instead of the legacy setuptools fallback.
 
+DVC lives in the optional `pipeline` dependency group:
+
+```bash
+uv sync --group pipeline
+uv run --group pipeline dvc --version
+```
+
+`.dvc/config` names two remotes for the same store on the 205 compute machine:
+`local` (`C:/Users/cluster/constantinos/dvc-store`, used on 205 itself) and
+`r205` (the same directory over SSH, used from the desktop). No remote is the
+default; each machine picks its own in the git-ignored `.dvc/config.local`, for
+example `uv run --group pipeline dvc remote default --local r205`.
+
 ## Quickstart
 
 1. pick a case config
