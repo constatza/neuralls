@@ -25,10 +25,16 @@ Comparison references are explicit configuration that only the report reads. The
 (`ReportSettings`) and is the reference of every entry; no entry overrides it. Compare
 never reads it, so it is in no comparison identity and a reference that names no compared
 method never stops a compare batch. The report resolves it on each system from the
-session's stored methods (`postprocessing/report_inputs.py::system_references`): a method
-with a stored result for the system is the `ConfiguredReference`; one never compared, or
-whose method run failed (a session holds only finished method runs), is
-`ReferenceUnavailable` with that reason, and no fallback is chosen from observed
+session's method runs (`postprocessing/report_inputs.py::system_references`): a reference
+that names no method child of the session, whatever its status, raises
+`ReferenceNotInSessionError` with the session's method names. On a system planned by a
+FINISHED method run of the reference it is the `ConfiguredReference` (a setup failure or
+divergence there only censors its pairs); otherwise it is `ReferenceUnavailable` with a
+typed cause, `ReferenceRunFailed(run_id)` when the reference's method child did not finish
+(`platform/tracking/session_artifacts.py::session_unfinished_method_runs`) or
+`ReferenceNotRun` when its finished run never planned the system (a skip while compare
+resolved it reads this way, its cause only in the compare log). A report group with one
+unavailable system is unavailable as a whole, and no fallback is chosen from observed
 outcomes. Paired outputs (`speed_ratio_summary` over a group's observations, on
 the online time per pair) use the reference/method speed ratio;
 performance profiles still normalize independently by the fastest method on

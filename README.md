@@ -334,7 +334,8 @@ plotting, persistence, and MLflow calls are excluded. The online time of a
 converged attempts divided by planned systems. ECDFs use absolute time
 budgets, and Dolan--Moré profiles use per-system ratios to the fastest method.
 Paired time and reference/method speed ratios require an explicitly configured
-`reference_preconditioner`; no automatic reference is inferred. Failures are
+`reference_preconditioner`, which must name a method of the reported session
+(`neuralls report` fails otherwise); no automatic reference is inferred. Failures are
 retained as censored outcomes, and uncertainty resamples matrix clusters.
 Because ordinary sweeps contain heterogeneous deterministic systems rather
 than COCO restarts, they do not report ERT.

@@ -427,7 +427,9 @@ distribution and stopping rule.
 - percentile intervals that resample whole `(dataset, matrix_id)` clusters with
   every sibling RHS observation (`uncertainty.py`); paired Wilcoxon p-values are not reported;
 - the reference selection types and `resolve_reference_selection`, the state of the configured
-  reference on one system given the methods with a result there (`selection.py`).
+  reference (`ReferenceSetting`) on one system given the methods whose finished run planned it
+  and the methods whose run did not finish (`selection.py`); an unavailable reference carries
+  its cause, `ReferenceRunFailed` or `ReferenceNotRun`.
 
 They are described under "Profiles, paired comparisons and break-even over the observation view".
 
