@@ -34,11 +34,21 @@ uv sync --group pipeline
 uv run --group pipeline dvc --version
 ```
 
-`.dvc/config` names two remotes for the same store on the 205 compute machine:
-`local` (`C:/Users/cluster/constantinos/dvc-store`, used on 205 itself) and
-`r205` (the same directory over SSH, used from the desktop). No remote is the
-default; each machine picks its own in the git-ignored `.dvc/config.local`, for
-example `uv run --group pipeline dvc remote default --local r205`.
+`.dvc/config` names one remote, `r205`: the store on the 205 compute machine
+over SSH. No remote is the default; each machine picks its own in the
+git-ignored `.dvc/config.local`. The desktop runs:
+
+```bash
+uv run --group pipeline dvc remote default --local r205
+```
+
+205 reaches the same store as a local path. A Windows path in the committed
+config would resolve under `.dvc/` on Linux, so 205 defines it locally:
+
+```bash
+uv run --group pipeline dvc remote add --local local C:/Users/cluster/constantinos/dvc-store
+uv run --group pipeline dvc remote default --local local
+```
 
 ## Quickstart
 
