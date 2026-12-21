@@ -57,8 +57,8 @@ def validate_reference_preconditioner(
 ) -> None:
     """Validate an explicitly configured reference against final static methods.
 
-    ``available`` must be the final method tuple after assignment filters and
-    generated assignment methods have been applied. This check never inspects
+    ``available`` must be the final method tuple: the configured methods plus the
+    methods generated from the case's assignments. This check never inspects
     observed solve outcomes.
     """
     if configured is None:

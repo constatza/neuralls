@@ -21,10 +21,10 @@ starts doing reusable numerical work, it belongs in `domain`. If it starts
 owning concrete IO or MLflow mechanics, that code belongs in `platform`.
 
 Comparison references are explicit configuration. The case
-`[comparison_baseline].reference_preconditioner` is inherited by each entry;
-an override may set `general.reference_preconditioner`, including `null` to
-clear the baseline. Composition validates that value against the final method
-tuple after assignment filters and auto-generated methods are applied. If
+`[comparison_baseline].reference_preconditioner` is the reference of every entry;
+no entry overrides it. Composition validates that value against the final method
+tuple: the baseline's preconditioners plus the method generated for each case
+assignment no baseline preconditioner already claims. If
 runtime checkpoint resolution skips that configured method, reporting keeps
 `ReferenceUnavailable` with the resolution reason and never chooses a fallback
 from observed outcomes. Paired outputs (`speed_ratio_summary` over a group's observations, on

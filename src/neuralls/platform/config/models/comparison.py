@@ -67,10 +67,10 @@ class _SolverParamsModel(BaseModel):
 
 
 class ComparisonDataModel(BaseModel):
-    """Parser model for ``[general.data]`` inside a comparison method file.
+    """Parser model for ``[general.data]`` of a standalone comparison TOML.
 
-    ``matrix_path`` and ``rhs_path`` are absent here — they are injected by
-    ``resolve_comparison_config`` from the case ``[[comparisons]]`` entry.
+    ``parse_comparison_config`` requires ``matrix_path`` and ``rhs_path``; they are
+    optional here only so that a missing one is reported by that check.
     """
 
     matrix_path: Annotated[Path | None, Cosmetic()] = None
@@ -285,10 +285,11 @@ need one of its class-level traits."""
 
 
 class ComparisonConfigModel(BaseModel):
-    """Parser for comparison method override files.
+    """Parser for a standalone comparison TOML (``load_comparison_config``).
 
-    All sections are optional — absent sections inherit from case
-    ``[comparison_baseline]`` when resolved via ``resolve_comparison_config``.
+    Every section has a default here; ``parse_comparison_config`` then requires the
+    data paths, the solver params and at least one preconditioner. A case's comparisons
+    never read such a file: they are bound from the case ``[comparison_baseline]``.
     """
 
     general: _ComparisonGeneralModel = Field(default_factory=_ComparisonGeneralModel)
@@ -350,7 +351,7 @@ def parse_comparison_config(
 
     This function is for comparison files that include explicit ``matrix_path``,
     ``rhs_path``, solver params, and preconditioners (legacy / inference use).
-    For case-driven comparisons use ``resolve_comparison_config`` in the registry.
+    Case-driven comparisons are bound from the case ``[comparison_baseline]`` instead.
 
     Args:
         raw: Deserialized TOML dict for the comparison config file.

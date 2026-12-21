@@ -339,8 +339,7 @@ datasets with one recipe per rank instead of pretending rank is a dataset axis.
 
 ```toml
 [[datasets]]
-id = "train-dataset"
-path = "../../datasets/train/45x15/gaussian-cg50.toml"
+path = "../../datasets/train/45x15/gaussian-cg50.toml"  # declares id = "gaussian-cg50-45x15"
 
 [[jobs]]
 id = "scale-equivariant-constant-width-factorized"
@@ -348,11 +347,11 @@ path = "../../jobs/45x15/scale-equivariant-constant-width-factorized-optuna.toml
 
 [[comparisons]]
 id = "scaled"
-matrix_dataset = "train-dataset"
+matrix_dataset = "gaussian-cg50-45x15"
 rhs_source = { kind = "raw_lhs", path = "${NEURALLS_RAW_DIR}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt", row_kind = "standard", scale = 5.0 }
 
 [[assignments]]
-dataset = "train-dataset"
+dataset = "gaussian-cg50-45x15"
 job = "scale-equivariant-constant-width-factorized"
 ```
 
@@ -370,9 +369,11 @@ A dataset family that only needs to vary in sample count or CG iterations
 - A `*.sweep.toml` spec is an ordinary dataset config except one
   `[[generation.strategy]]` field is a list (e.g.
   `samples = [1000, 2000, 5000, 10000]`). Each listed value is one member: the
-  spec with that field set to the value. A member's id is `<id>-<value>`, or
-  the spec's `id_template` with `{value}` substituted when the value belongs
-  mid-id (`id_template = "gaussian-cg{value}-n1000-<family>"`). Members are
+  spec with that field set to the value; the list holds integers, floats or
+  strings, never booleans. A member's id is `<id>-<value>`, or the spec's
+  `id_template` with `{value}` substituted when the value belongs mid-id
+  (`id_template = "gaussian-cg{value}-n1000-<family>"`); a spec with neither a
+  non-blank `id` nor an `id_template` holding `{value}` is rejected. Members are
   rendered in memory whenever they are read
   (`platform/config/sweep_expansion.py::sweep_member_raw`); no file is
   written for them.
@@ -389,7 +390,8 @@ A dataset family that only needs to vary in sample count or CG iterations
   load time, into ordinary `[[datasets]]` / `[[assignments]]` entries — see
   `configs/cases/rectangular-high-condition/study-samples.toml` for a worked
   example. A `[[dataset_sweeps]]` entry is `label`, `sweep` and `values`; every
-  value must be one the spec lists, or the case fails to load. `label` (on a
+  value must be one the spec lists, of the same TOML type (`1120` does not name
+  a listed `1120.0`), or the case fails to load. `label` (on a
   `[[dataset_sweeps]]` entry) and `dataset_sweep` (on the matching
   `[[assignment_sweeps]]` entry) are case-file-local cross-reference keys only
   — never a dataset registry id; every dataset's id is the one its member
