@@ -17,12 +17,6 @@ from tests.realized_support import completed_workload
 from tests.recipe_support import GAUSSIAN
 
 from neuralls.composition.comparison.models import CompletedMethodWorkload
-from neuralls.domain.benchmarking.selection import (
-    ConfiguredReference,
-    NoReferenceConfigured,
-    ReferenceSelection,
-    ReferenceUnavailable,
-)
 from neuralls.domain.presentation.methods import (
     DatasetQualifiedMethodPresentation,
     ExecutedMethod,
@@ -87,9 +81,6 @@ ARTIFACT_FILE_NAMES = (
     "method_config.toml",
     "presentation.toml",
 )
-CONFIGURED_REFERENCE = ConfiguredReference(PreconditionerName("ic0"))
-UNAVAILABLE_REFERENCE = ReferenceUnavailable(PreconditionerName("ic0"), "factorization failed")
-UNKNOWN_KIND = "mystery"
 REALIZED_DEPTHS = {0: 2, 1: 3}
 OTHER_TAG = SystemTag(DatasetId("dataset"), GAUSSIAN, MatrixId(0), 0, SystemId("other"))
 
@@ -706,17 +697,13 @@ def summarize() -> Callable[[CompletedMethodWorkload], MethodWorkloadSummary]:
     return build
 
 
-@pytest.mark.parametrize(
-    "reference", [NoReferenceConfigured(), CONFIGURED_REFERENCE, UNAVAILABLE_REFERENCE]
-)
-def test_planned_systems_round_trip_each_reference_kind(
+def test_planned_systems_round_trip(
     tmp_path: Path,
     workload: CompletedMethodWorkload,
     summary: CompleteWorkloadSummary,
     dataset_presentation: DatasetPresentation,
-    reference: ReferenceSelection,
 ) -> None:
-    systems = provenance_for(workload.planned, reference)
+    systems = provenance_for(workload.planned)
     artifacts = write_method_benchmark_artifacts(
         workload,
         summary,
@@ -726,26 +713,6 @@ def test_planned_systems_round_trip_each_reference_kind(
     )
 
     assert read_planned_systems(tmp_path / artifacts.planned_systems) == systems
-
-
-@pytest.mark.parametrize(
-    "columns",
-    [
-        {"reference_kind": UNKNOWN_KIND},
-        {"reference_kind": "none", "reference_method": "ic0"},
-        {"reference_kind": "unavailable", "reference_method": "ic0", "reference_reason": None},
-    ],
-    ids=["unknown-kind", "none-with-method", "unavailable-without-reason"],
-)
-def test_planned_systems_decoder_rejects_inconsistent_reference_columns(
-    planned_frame: pl.DataFrame, columns: dict[str, str | None]
-) -> None:
-    corrupt = planned_frame.with_columns(
-        *(pl.lit(value, dtype=pl.String).alias(name) for name, value in columns.items())
-    )
-
-    with pytest.raises(ValueError):
-        decode_planned_systems_frame(corrupt)
 
 
 def test_planned_systems_decoder_rejects_duplicate_system_id(planned_frame: pl.DataFrame) -> None:

@@ -38,9 +38,6 @@ from neuralls.composition.tracking.comparison_runs import SessionRun
 from neuralls.composition.tracking.run_specs import (
     build_benchmark_method_run_spec,
 )
-from neuralls.domain.benchmarking.selection import (
-    ReferenceSelection,
-)
 from neuralls.domain.presentation.methods import (
     MissingMethodPresentationError,
 )
@@ -324,16 +321,6 @@ def batch_dataset_presentations(
         if datasets.setdefault(dataset, presented) != presented:
             raise ValueError("one dataset must have one scientific presentation in a batch")
     return datasets
-
-
-def batch_reference_selections(
-    executions: Sequence[PreparedComparisonExecution],
-) -> dict[SystemId, ReferenceSelection]:
-    """Return explicit reference state for each planned system."""
-    return {
-        SystemId(str(system_tag(item.planned).system_id)): item.reference_selection
-        for item in executions
-    }
 
 
 def batch_solver_timing_contexts(

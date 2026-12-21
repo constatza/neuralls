@@ -60,7 +60,7 @@ class StoredMethod:
         presentation: The method's scientific presentation with its realized facts.
         offline: The generation and fit cost of the method's artifact, as recorded when it
             ran; paid once per artifact, not per workload.
-        systems: Every planned system with its solver settings and reference state, in plan order.
+        systems: Every planned system with its solver settings, in plan order.
         setup_events: Setup-event table.
         solve_attempts: Solve-attempt table, linked to ``setup_events``.
         convergence: Per-iteration convergence table.

@@ -15,7 +15,6 @@ from tests.provenance_support import SOLVER_CONTEXT
 from tests.recipe_support import GAUSSIAN
 
 from neuralls.composition.comparison.models import CompletedMethodWorkload, canonical_method_config
-from neuralls.domain.benchmarking.selection import NoReferenceConfigured, ReferenceSelection
 from neuralls.domain.presentation.methods import (
     ExecutedMethod,
     SystemRealization,
@@ -139,21 +138,14 @@ def solver_contexts(
 
 
 @pytest.fixture
-def references(method_workload: CompletedMethodWorkload) -> Mapping[SystemId, ReferenceSelection]:
-    """No reference is configured for any planned system."""
-    return {tag.system_id: NoReferenceConfigured() for tag in method_workload.planned}
-
-
-@pytest.fixture
 def method_sink(
     notation: NotationPolicy,
     group_datasets: dict[DatasetId, DatasetPresentation],
     solver_contexts: Mapping[SystemId, SolverTimingContext],
-    references: Mapping[SystemId, ReferenceSelection],
     writer: RecordingRunWriter,
 ) -> MLflowBenchmarkMethodSink:
     """Sink wired to the fixture dataset presentations and per-system provenance."""
-    return MLflowBenchmarkMethodSink(writer, RUN_ID, group_datasets, solver_contexts, references)
+    return MLflowBenchmarkMethodSink(writer, RUN_ID, group_datasets, solver_contexts)
 
 
 @pytest.fixture

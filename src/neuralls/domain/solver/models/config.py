@@ -9,7 +9,7 @@ from torchalg.monitoring import TraceMode
 from neuralls.shared.digest import Cosmetic
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling, SystemScaling
 from neuralls.shared.timing import TimingRepeatPolicy
-from neuralls.shared.types import ComparisonRhsSourceKind, FitDeviceSetting, PreconditionerName
+from neuralls.shared.types import ComparisonRhsSourceKind, FitDeviceSetting
 
 REFERENCE_PRECISION_MARGIN = 1e-3
 """Default reference residual target is three orders below the comparison rtol."""
@@ -116,4 +116,3 @@ class ComparisonGeneral:
 
     params: SolverParams
     data: ComparisonData
-    reference_preconditioner: PreconditionerName | None = None

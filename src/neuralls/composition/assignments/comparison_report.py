@@ -15,7 +15,7 @@ from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
-from neuralls.composition.assignments.assignment_subjects import case_figure_style, case_notation
+from neuralls.composition.assignments.assignment_subjects import case_notation
 from neuralls.composition.assignments.comparison_topology import (
     failure_boundary,
     resolve_comparison_topology,
@@ -61,7 +61,10 @@ from neuralls.shared.workflow_failures import ComparisonBatchFailureContext, Com
 REPORT_SCHEMA_VERSION = "35"
 """Identifies the card keys, table schemas, written figure formats and metric keys a report
 writes; an existing report of another version is not reused."""
-NOTATION_DIGEST_LENGTH = 8
+SOURCE_DIGEST_LENGTH = 8
+"""Hex characters kept of the notation and report-settings digests a report is tagged with: the
+report settings (reference, figure style) are read here, not by compare, so a report is reused only
+for the settings it was drawn with."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,14 +100,15 @@ def run_comparison_report(
     master_cfg, _ = load_validated_case_config(case_path, settings)
     topology = resolve_comparison_topology(case_config_path, settings)
     notation = case_notation(master_cfg)
-    figure_style = case_figure_style(master_cfg)
+    report = master_cfg.report
+    figure_style = report.figure_style
     client = tracking.client(topology.store)
     session = session_run_id or latest_session_run_id(client, topology.experiment_name)
     session_run = client.get_run(session)
-    notation_digest = canonical_digest(notation).split(":", 1)[1][:NOTATION_DIGEST_LENGTH]
     source_tags = {
         "source_session_run_id": session,
-        "notation_digest": notation_digest,
+        "notation_digest": _short_digest(notation),
+        "report_settings_digest": _short_digest(report),
         "report_schema_version": REPORT_SCHEMA_VERSION,
     }
 
@@ -117,7 +121,7 @@ def run_comparison_report(
 
     with tempfile.TemporaryDirectory(prefix="neuralls-report-") as tmp:
         directories = download_session_methods(client, session, Path(tmp))
-        inputs = report_inputs(read_stored_benchmark(directories))
+        inputs = report_inputs(read_stored_benchmark(directories), report.reference_preconditioner)
         split_records = download_session_splits(client, session, Path(tmp) / "splits")
         report_run, root_tags = build_report_run_spec(
             session_tags=session_run.data.tags,
@@ -174,6 +178,11 @@ def run_comparison_report(
             ):
                 sink.finalize()
     return ReportCreated(report_run_id, session)
+
+
+def _short_digest(value: object) -> str:
+    """The leading hex characters of a value's canonical digest, short enough for a run tag."""
+    return canonical_digest(value).split(":", 1)[1][:SOURCE_DIGEST_LENGTH]
 
 
 def _finished_report(client: MlflowClient, experiment_id: str, tags: dict[str, str]) -> str | None:

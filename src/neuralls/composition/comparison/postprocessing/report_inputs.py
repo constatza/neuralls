@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import polars as pl
 
-from neuralls.domain.benchmarking.selection import ReferenceSelection
+from neuralls.domain.benchmarking.selection import ReferenceSelection, resolve_reference_selection
 from neuralls.domain.presentation.methods import ExecutedMethod
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.benchmark_events import (
@@ -103,14 +103,35 @@ def observation_view(methods: Sequence[StoredMethod]) -> pl.DataFrame:
     )
 
 
-def report_inputs(stored: StoredBenchmark) -> ReportInputs:
-    """Rebuild typed events, references and solver contexts from a validated stored benchmark."""
+def system_references(
+    stored: StoredBenchmark, reference: PreconditionerName | None
+) -> dict[SystemId, ReferenceSelection]:
+    """The configured reference's state on each system, from the methods stored for it.
+
+    The session holds only finished methods, so a reference that was never compared or whose
+    method failed has no result for a system and is unavailable there.
+    """
+    compared: dict[SystemId, set[PreconditionerName]] = {}
+    for method in stored.methods:
+        for system in method.systems:
+            compared.setdefault(system.tag.system_id, set()).add(method.name)
+    return {
+        system_id: resolve_reference_selection(reference, methods)
+        for system_id, methods in compared.items()
+    }
+
+
+def report_inputs(stored: StoredBenchmark, reference: PreconditionerName | None) -> ReportInputs:
+    """Rebuild typed events and solver contexts from a validated stored benchmark.
+
+    ``reference`` is the report's configured reference, resolved here per system.
+    """
     systems = [system for method in stored.methods for system in method.systems]
     return ReportInputs(
         stored=stored,
         methods=tuple(_reported_method(method) for method in stored.methods),
         datasets=stored.datasets,
-        references={system.tag.system_id: system.reference for system in systems},
+        references=system_references(stored, reference),
         solver_contexts={system.tag.system_id: system.solver for system in systems},
         convergence=concat_convergence(stored.methods),
         observations=observation_view(stored.methods),

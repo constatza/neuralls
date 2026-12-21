@@ -7,7 +7,15 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    AliasPath,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from neuralls.platform.config.context import ConfigContext, expand_config_path
 from neuralls.platform.config.models.comparison import ComparisonRhsSourceModel
@@ -23,7 +31,7 @@ from neuralls.shared.constants import DEFAULT_ATOL, DEFAULT_M_MAX, DEFAULT_RTOL
 from neuralls.shared.scientific_description.models import ValidatedLabel
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling, SystemScaling
 from neuralls.shared.timing import TimingRepeatPolicy
-from neuralls.shared.types import FitDeviceSetting
+from neuralls.shared.types import FitDeviceSetting, PreconditionerName
 
 
 class SharedTrackingSettings(BaseModel):
@@ -162,14 +170,11 @@ class AssignmentEntry(BaseModel):
         return expand_config_path(v, ConfigContext.from_pydantic_context(info.context))
 
 
-class ComparisonBaseline(BaseModel):
-    """Shared comparison methodology every ``[[comparisons]]`` entry starts from.
+class CompareSettings(BaseModel):
+    """What ``neuralls compare`` solves and times: the compare part of ``[comparison_baseline]``.
 
-    Every field already carries its own source-code default (``DEFAULT_RTOL``
-    and friends below), so ``[comparison_baseline]`` is never a required full
-    declaration — a case states only the fields it wants to diverge from the
-    source default. "Baseline" says these fields are case-wide, which
-    "defaults" alone would confuse with this model's own field defaults.
+    Every field carries its own source-code default (``DEFAULT_RTOL`` and friends), so a case
+    states only the fields it wants to diverge from the source default.
 
     Attributes:
         rtol: Relative convergence tolerance.
@@ -184,16 +189,6 @@ class ComparisonBaseline(BaseModel):
             (``unit`` divides the RHS by its 2-norm).
         preconditioners: Classical preconditioner list (neural preconditioners are
             auto-generated from case assignments at runtime).
-        reference_preconditioner: Optional explicit method used as the paired
-            comparison reference; omitted means no paired reference report.
-        presentation: Scientific-label notation for this case's preconditioner
-            comparison plots (target: plain/mathtext/latex, symbol overrides).
-            Complete defaults, so no case needs a ``[comparison_baseline.presentation]``
-            table at all.
-        figure_style: Report figure layout (``label_rotation_deg`` of x-axis method
-            labels; ``min_box_samples`` and ``min_violin_samples``, the sample sizes
-            from which a distribution column gains a box and a violin). Complete defaults, so no case needs a
-            ``[comparison_baseline.figure_style]`` table at all.
         timing: How often each preconditioner build and each solve is timed
             (``repeats``, ``warmup``, ``statistic``). Defaults to one discarded
             warm-up and the median of three timed runs (``TimingRepeatPolicy``);
@@ -211,12 +206,54 @@ class ComparisonBaseline(BaseModel):
     system_scaling: SystemScaling = Field(default_factory=GershgorinScaling)
     rhs_scaling: RhsScaling = RhsScaling.NONE
     preconditioners: list[PreconditionerConfig] = Field(default_factory=list)
-    reference_preconditioner: str | None = None
-    presentation: ScientificLabelsConfig = Field(default_factory=ScientificLabelsConfig)
-    figure_style: FigureStyleConfig = Field(default_factory=FigureStyleConfig)
     timing: TimingRepeatPolicy = Field(default_factory=TimingRepeatPolicy)
     fit_device: FitDeviceSetting = FitDeviceSetting.AUTO
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class ReportSettings(BaseModel):
+    """How ``neuralls report`` reads a finished session: the report part of ``[comparison_baseline]``.
+
+    Compare never reads it, so editing it never changes what compare solves or times.
+
+    Attributes:
+        reference_preconditioner: Optional method the paired views compare against; omitted
+            means no paired reference report. The report resolves it per system: a method
+            without a finished result for a system is ``ReferenceUnavailable`` there.
+        figure_style: Report figure layout (``label_rotation_deg`` of x-axis method
+            labels; ``min_box_samples`` and ``min_violin_samples``, the sample sizes
+            from which a distribution column gains a box and a violin). Complete defaults, so no case needs a
+            ``[comparison_baseline.figure_style]`` table at all.
+    """
+
+    reference_preconditioner: PreconditionerName | None = None
+    figure_style: FigureStyleConfig = Field(default_factory=FigureStyleConfig)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+COMPARISON_BASELINE_TABLE = "comparison_baseline"
+"""The case TOML table that holds the compare settings, the report settings and the notation."""
+_PRESENTATION_KEY = "presentation"
+
+
+def _split_comparison_baseline(table: dict[str, object]) -> dict[str, object]:
+    """Group the flat ``[comparison_baseline]`` keys into its compare, report and notation parts.
+
+    A key that is neither a report field nor ``presentation`` goes to the compare part, whose
+    model forbids unknown keys, so a misspelt key still fails validation.
+    """
+    report_keys = ReportSettings.model_fields.keys()
+    parts: dict[str, object] = {
+        "compare": {
+            key: value
+            for key, value in table.items()
+            if key not in report_keys and key != _PRESENTATION_KEY
+        },
+        "report": {key: value for key, value in table.items() if key in report_keys},
+    }
+    if _PRESENTATION_KEY in table:
+        parts[_PRESENTATION_KEY] = table[_PRESENTATION_KEY]
+    return parts
 
 
 class ComparisonDataBinding(BaseModel):
@@ -376,8 +413,13 @@ class CaseConfig(BaseModel):
         comparison_sweeps: Sweep entries, each expanded at batch time into
             many ``ComparisonRegistryEntry`` objects via a ``TestSetSelector``.
         assignments: Assignment entries referencing registry ids.
-        comparison_baseline: Shared solver params and preconditioner list applied to
-            all comparisons.
+        compare: What compare solves and times, from ``[comparison_baseline]``; ``None``
+            when the case has no such table, which only a case without comparisons may omit.
+        report: The report's reference and figure layout, from ``[comparison_baseline]``.
+        presentation: Scientific-label notation (target: plain/mathtext/latex, symbol
+            overrides) of every name and label the case's train, eval, compare and report
+            render, from ``[comparison_baseline.presentation]``. Complete defaults, so no
+            case needs the table.
     """
 
     datasets: list[DatasetEntry] = Field(default_factory=list)
@@ -385,9 +427,37 @@ class CaseConfig(BaseModel):
     comparisons: list[ComparisonRegistryEntry] = Field(default_factory=list)
     comparison_sweeps: list[ComparisonSweepEntry] = Field(default_factory=list)
     assignments: list[AssignmentEntry] = Field(default_factory=list)
-    comparison_baseline: ComparisonBaseline | None = None
+    compare: CompareSettings | None = Field(
+        default=None, validation_alias=AliasPath(COMPARISON_BASELINE_TABLE, "compare")
+    )
+    report: ReportSettings = Field(
+        default_factory=ReportSettings,
+        validation_alias=AliasPath(COMPARISON_BASELINE_TABLE, "report"),
+    )
+    presentation: ScientificLabelsConfig = Field(
+        default_factory=ScientificLabelsConfig,
+        validation_alias=AliasPath(COMPARISON_BASELINE_TABLE, _PRESENTATION_KEY),
+    )
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _group_comparison_baseline(cls, data: object) -> object:
+        """Group the flat ``[comparison_baseline]`` table into the parts its fields read.
+
+        The fields read only from that table, so it stays the one TOML spelling of them.
+        """
+        if not isinstance(data, dict):
+            return data
+        raw = cast("dict[str, object]", data)
+        table = raw.get(COMPARISON_BASELINE_TABLE)
+        if not isinstance(table, dict):
+            return data
+        return {
+            **raw,
+            COMPARISON_BASELINE_TABLE: _split_comparison_baseline(cast("dict[str, object]", table)),
+        }
 
     @model_validator(mode="before")
     @classmethod

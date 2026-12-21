@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import assert_never
 
@@ -26,10 +26,6 @@ from neuralls.composition.comparison.models import (
 )
 from neuralls.composition.tracking.run_specs import (
     comparison_run,
-)
-from neuralls.domain.benchmarking.selection import (
-    NoReferenceConfigured,
-    ReferenceSelection,
 )
 from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.methods import (
@@ -82,7 +78,6 @@ class PreparedComparisonExecution:
     presentation: PreparedComparisonPresentation
     """The validated scientific presentation of every method; execution requires it."""
     title: ComparisonTitle
-    reference_selection: ReferenceSelection = field(default_factory=NoReferenceConfigured)
 
     def __post_init__(self) -> None:
         """Require the presentation and title to describe this execution's own methods."""

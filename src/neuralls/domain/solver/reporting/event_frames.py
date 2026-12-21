@@ -10,12 +10,6 @@ from typing import assert_never
 
 import polars as pl
 
-from neuralls.domain.benchmarking.selection import (
-    ConfiguredReference,
-    NoReferenceConfigured,
-    ReferenceSelection,
-    ReferenceUnavailable,
-)
 from neuralls.domain.solver.models.benchmark_events import (
     ExactReference,
     ExactSolutionSolved,
@@ -126,14 +120,7 @@ PLANNED_SYSTEM_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "timing_statistic": pl.String,
     "system_scaling": pl.String,
     "rhs_scaling": pl.String,
-    "reference_kind": pl.String,
-    "reference_method": pl.String,
-    "reference_reason": pl.String,
 }
-
-_REFERENCE_CONFIGURED = "configured"
-_REFERENCE_NONE = "none"
-_REFERENCE_UNAVAILABLE = "unavailable"
 
 
 def build_convergence_frame(
@@ -362,10 +349,9 @@ def _decode_memory(status: str, peak_memory_bytes: int | None) -> PeakMemory:
 
 
 def build_planned_systems_frame(systems: Collection[SystemProvenance]) -> pl.DataFrame:
-    """One row per planned system: identity, solver settings, and reference state."""
+    """One row per planned system: identity and solver settings."""
     rows: list[dict[str, object]] = []
     for system in systems:
-        reference_kind, reference_method, reference_reason = _reference_fields(system.reference)
         solver = system.solver
         rows.append(
             {
@@ -387,19 +373,13 @@ def build_planned_systems_frame(systems: Collection[SystemProvenance]) -> pl.Dat
                     solver.system_scaling.model_dump(mode="json"), sort_keys=True
                 ),
                 "rhs_scaling": solver.rhs_scaling.value,
-                "reference_kind": reference_kind,
-                "reference_method": reference_method,
-                "reference_reason": reference_reason,
             }
         )
     return pl.DataFrame(rows, schema=PLANNED_SYSTEM_SCHEMA)
 
 
 def decode_planned_systems_frame(frame: pl.DataFrame) -> tuple[SystemProvenance, ...]:
-    """Validate a decoded planned-systems frame and rebuild its typed rows.
-
-    This is the only place the flat reference columns become a ``ReferenceSelection``.
-    """
+    """Validate a decoded planned-systems frame and rebuild its typed rows."""
     systems: list[SystemProvenance] = []
     seen: set[str] = set()
     for row in frame.to_dicts():
@@ -431,7 +411,7 @@ def decode_planned_systems_frame(frame: pl.DataFrame) -> tuple[SystemProvenance,
             ),
             rhs_scaling=RhsScaling(_required_text(row["rhs_scaling"], "RHS scaling")),
         )
-        systems.append(SystemProvenance(tag, solver, _decode_reference(row)))
+        systems.append(SystemProvenance(tag, solver))
     return tuple(systems)
 
 
@@ -614,42 +594,6 @@ def validate_decoded_convergence_frame(frame: pl.DataFrame) -> None:
         if key in seen:
             raise ValueError(f"duplicate convergence row: {key!r}")
         seen.add(key)
-
-
-def _decode_reference(row: dict[str, object]) -> ReferenceSelection:
-    kind = _required_text(row["reference_kind"], "reference kind")
-    method = row["reference_method"]
-    reason = row["reference_reason"]
-    match kind:
-        case "none":
-            if method is not None or reason is not None:
-                raise ValueError("a system without a reference must not name a method or reason")
-            return NoReferenceConfigured()
-        case "configured":
-            if reason is not None:
-                raise ValueError("a configured reference must not carry a reason")
-            return ConfiguredReference(
-                PreconditionerName(_required_text(method, "reference method"))
-            )
-        case "unavailable":
-            return ReferenceUnavailable(
-                PreconditionerName(_required_text(method, "reference method")),
-                _required_text(reason, "reference reason"),
-            )
-        case other:
-            raise ValueError(f"unknown reference kind: {other!r}")
-
-
-def _reference_fields(reference: ReferenceSelection) -> tuple[str, str | None, str | None]:
-    match reference:
-        case NoReferenceConfigured():
-            return _REFERENCE_NONE, None, None
-        case ConfiguredReference(name=name):
-            return _REFERENCE_CONFIGURED, name, None
-        case ReferenceUnavailable(name=name, reason=reason):
-            return _REFERENCE_UNAVAILABLE, name, reason
-        case unreachable:
-            assert_never(unreachable)
 
 
 def _finite_number(value: object, name: str) -> float:

@@ -8,7 +8,10 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from neuralls.composition.comparison.config_assembler import bind_comparison_config
+from neuralls.composition.comparison.config_assembler import (
+    bind_comparison_config,
+    resolve_comparison_config,
+)
 from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.config.context import ConfigContext
@@ -24,7 +27,9 @@ from neuralls.platform.config.models.dataset_source import (
     parse_dataset_source,
     sweep_member_digest,
 )
+from neuralls.platform.config.models.experiments import CompareSettings
 from neuralls.platform.config.sweep_expansion import SweepValueNotListed
+from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import MatrixId
 from tests.comparison_support import (
     VIRTUAL_CASE_PATH,
@@ -197,7 +202,7 @@ def test_a_persisted_source_is_exactly_its_keys_with_absolute_paths(
     assert error.value.reason == reason
 
 
-def test_binding_uses_the_given_matrix_path_and_the_case_baseline() -> None:
+def test_binding_uses_the_given_matrix_path_and_compare_settings() -> None:
     case = in_memory_case(with_comparisons=True)
     entry, _ = case.comparisons
     planned = PlannedSystem(
@@ -209,7 +214,12 @@ def test_binding_uses_the_given_matrix_path_and_the_case_baseline() -> None:
     )
     matrix_path = Path("virtual/processed/solutions")
 
-    bound = bind_comparison_config(case, planned, matrix_path=matrix_path)
+    bound = bind_comparison_config(
+        CompareSettings(max_iterations=10),
+        NotationPolicy.default(),
+        planned,
+        matrix_path=matrix_path,
+    )
 
     assert bound.general.data.matrix_path == matrix_path
     assert bound.general.data.matrix_index == 5
@@ -217,7 +227,7 @@ def test_binding_uses_the_given_matrix_path_and_the_case_baseline() -> None:
 
 
 def test_binding_without_a_baseline_is_refused() -> None:
-    case = in_memory_case(with_comparisons=True).model_copy(update={"comparison_baseline": None})
+    case = in_memory_case(with_comparisons=True).model_copy(update={"compare": None})
     (entry, *_) = case.comparisons
     planned = PlannedSystem(
         entry=entry,
@@ -228,4 +238,4 @@ def test_binding_without_a_baseline_is_refused() -> None:
     )
 
     with pytest.raises(ValueError, match="comparison_baseline"):
-        bind_comparison_config(case, planned, matrix_path=Path("virtual"))
+        resolve_comparison_config(case, Path("virtual"), planned, virtual_settings())

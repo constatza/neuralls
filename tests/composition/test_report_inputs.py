@@ -1,4 +1,4 @@
-"""The observation view of a stored session, rebuilt from its method artifacts."""
+"""The observation view and reference states of a stored session, rebuilt from its method artifacts."""
 
 from __future__ import annotations
 
@@ -6,12 +6,21 @@ from collections.abc import Callable
 
 import pytest
 
-from neuralls.composition.comparison.postprocessing.report_inputs import observation_view
+from neuralls.composition.comparison.postprocessing.report_inputs import (
+    observation_view,
+    system_references,
+)
+from neuralls.domain.benchmarking.selection import (
+    ConfiguredReference,
+    NoReferenceConfigured,
+    ReferenceSelection,
+    ReferenceUnavailable,
+)
 from neuralls.domain.presentation.methods import ExecutedMethod, PreparedComparisonPresentation
 from neuralls.domain.solver.models.cost import NO_OFFLINE_COST
 from neuralls.domain.solver.reporting.observations import observations_of_methods
 from neuralls.platform.config.models.preconditioner import parse_preconditioner_config
-from neuralls.platform.reporting.stored_benchmark import StoredMethod
+from neuralls.platform.reporting.stored_benchmark import StoredBenchmark, StoredMethod
 from neuralls.shared.types import PreconditionerName
 from tests.observation_support import (
     AMG,
@@ -65,3 +74,44 @@ def test_the_view_of_a_stored_session_is_the_view_of_its_event_frames(
     )
     assert view.equals(expected)
     assert view.height == 18
+
+
+IC0 = PreconditionerName("ic0")
+
+
+@pytest.mark.parametrize(
+    ("reference", "stored", "expected"),
+    [
+        (None, (AMG, JACOBI), NoReferenceConfigured()),
+        (JACOBI, (AMG, JACOBI), ConfiguredReference(JACOBI)),
+        (
+            JACOBI,
+            (AMG,),
+            ReferenceUnavailable(
+                JACOBI, "no finished result for this system; methods with one: amg"
+            ),
+        ),
+        (
+            IC0,
+            (AMG, JACOBI),
+            ReferenceUnavailable(
+                IC0, "no finished result for this system; methods with one: amg, jacobi"
+            ),
+        ),
+    ],
+    ids=["none-configured", "compared", "method-failed", "never-compared"],
+)
+def test_the_report_resolves_the_reference_on_each_system_from_the_stored_methods(
+    stored_methods: tuple[StoredMethod, ...],
+    reference: PreconditionerName | None,
+    stored: tuple[PreconditionerName, ...],
+    expected: ReferenceSelection,
+) -> None:
+    """A failed method run is not in the session, so as a reference it is unavailable."""
+    session = StoredBenchmark(
+        methods=tuple(method for method in stored_methods if method.name in stored), datasets={}
+    )
+
+    references = system_references(session, reference)
+
+    assert references == {tag.system_id: expected for tag in PLANNED}

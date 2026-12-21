@@ -21,7 +21,6 @@ from neuralls.composition.assignments.comparison_prepared import (
 )
 from neuralls.composition.assignments.comparison_resolution import (
     ComparisonResolutionContext,
-    ResolvedComparisonSpecs,
     existing_assignment_ids,
     neural_specs_from_assignments,
     require_rhs_source_kind,
@@ -69,11 +68,6 @@ from neuralls.composition.tracking.run_specs import (
     comparison_run,
 )
 from neuralls.composition.tracking.services import TrackingServices
-from neuralls.domain.benchmarking.selection import (
-    ReferenceSelection,
-    resolve_reference_selection,
-    validate_reference_preconditioner,
-)
 from neuralls.domain.presentation.run_names import Untimed
 from neuralls.domain.presentation.titles import (
     ComparisonScopePresentation,
@@ -195,7 +189,6 @@ def prepare_comparison_entry(
         validate_comparison_sources(cfg)
     except (FileNotFoundError, ValueError) as exc:
         return _undescribed_failure(entry, exc)
-    configured_reference = _configured_reference(cfg)
 
     with contextlib.ExitStack() as local_stack:
         artifact_leases = context.artifact_leases or local_stack.enter_context(
@@ -231,7 +224,6 @@ def prepare_comparison_entry(
             run_id: _training_run_cost(run_id, record) for run_id, record in run_records.items()
         }
         _warn_unavailable_training_data(origins_by_method)
-        reference_selection = _reference_selection(configured_reference, resolved)
 
         scope = matrix_scope(planned, context)
         presentation = prepare_comparison_presentation(
@@ -265,34 +257,7 @@ def prepare_comparison_entry(
             settings=context.settings,
             presentation=presentation,
             title=title,
-            reference_selection=reference_selection,
         )
-
-
-def _configured_reference(cfg: ComparisonConfig) -> str | None:
-    """The configured reference preconditioner name, validated against the configured methods."""
-    configured = cfg.general.reference_preconditioner
-    reference = configured if isinstance(configured, str) else None
-    validate_reference_preconditioner(reference, tuple(spec.name for spec in cfg.preconditioners))
-    return reference
-
-
-def _reference_selection(
-    configured_reference: str | None, resolved: ResolvedComparisonSpecs
-) -> ReferenceSelection:
-    """The reference state after resolution, recording a reference that was skipped as unresolved."""
-    if configured_reference is None:
-        skipped: dict[str, str] = {}
-    else:
-        first_warning = next(
-            (warning for warning in resolved.warnings if configured_reference in warning), None
-        )
-        skipped = {} if first_warning is None else {configured_reference: first_warning}
-    return resolve_reference_selection(
-        configured_reference,
-        tuple(spec.name for spec in resolved.specs),
-        skipped=skipped,
-    )
 
 
 def validate_comparison_sources(cfg: ComparisonConfig) -> None:

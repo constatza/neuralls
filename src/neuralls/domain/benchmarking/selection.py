@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from neuralls.shared.types import PreconditionerName
@@ -32,7 +32,7 @@ class NoReferenceConfigured:
 
 @dataclass(frozen=True, slots=True)
 class ReferenceUnavailable:
-    """The configured reference was skipped before execution."""
+    """The configured reference has no finished result for the system."""
 
     name: PreconditionerName
     reason: str
@@ -44,51 +44,30 @@ class ReferenceUnavailable:
 
     @property
     def preconditioner(self) -> PreconditionerName:
-        """The skipped method name."""
+        """The unavailable method name."""
         return self.name
 
 
 type ReferenceSelection = ConfiguredReference | NoReferenceConfigured | ReferenceUnavailable
 
 
-def validate_reference_preconditioner(
-    configured: str | PreconditionerName | None,
-    available: Collection[str | PreconditionerName],
-) -> None:
-    """Validate an explicitly configured reference against final static methods.
-
-    ``available`` must be the final method tuple: the configured methods plus the
-    methods generated from the case's assignments. This check never inspects
-    observed solve outcomes.
-    """
-    if configured is None:
-        return
-    name = str(configured)
-    names = tuple(str(item) for item in available)
-    if name not in names:
-        rendered = ", ".join(names) if names else "<none>"
-        raise ValueError(
-            f"Configured reference '{name}' is not among available methods: {rendered}."
-        )
-
-
 def resolve_reference_selection(
-    configured: str | PreconditionerName | None,
-    available: Collection[str | PreconditionerName],
-    *,
-    skipped: Mapping[str | PreconditionerName, str] | None = None,
+    configured: PreconditionerName | None,
+    compared: Collection[PreconditionerName],
 ) -> ReferenceSelection:
-    """Resolve explicit reference state after static and runtime method resolution.
+    """The reference state of one system, given the methods that have a result for it.
 
-    A runtime skip is represented as ``ReferenceUnavailable`` and never falls
-    back to another method. Static absence remains a focused configuration
-    error from :func:`validate_reference_preconditioner`.
+    ``compared`` holds the methods with a stored result for the system. A configured
+    reference outside it (never compared, or its method failed) is ``ReferenceUnavailable``
+    and never falls back to another method; the selection is configuration, never inferred
+    from outcomes.
     """
     if configured is None:
         return NoReferenceConfigured()
-    name = PreconditionerName(str(configured))
-    skipped_by_name = {str(key): reason for key, reason in (skipped or {}).items()}
-    if str(name) in skipped_by_name:
-        return ReferenceUnavailable(name=name, reason=skipped_by_name[str(name)])
-    validate_reference_preconditioner(name, available)
-    return ConfiguredReference(name=name)
+    if configured in compared:
+        return ConfiguredReference(name=configured)
+    rendered = ", ".join(sorted(compared)) if compared else "<none>"
+    return ReferenceUnavailable(
+        name=configured,
+        reason=f"no finished result for this system; methods with one: {rendered}",
+    )

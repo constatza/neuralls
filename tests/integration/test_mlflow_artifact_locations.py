@@ -407,12 +407,13 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
         report_root.data.tags["mlflow.runName"],
     )
     # MLflow's own bookkeeping tags (user, source, run name) are not the report's to assert,
-    # nor is the notation digest, a hash of the case notation that the report gate tests own.
+    # nor are the notation and report-settings digests, hashes of case settings that the report
+    # gate tests own.
     root_tags = {
         key: value
         for key, value in report_root.data.tags.items()
         if (not key.startswith("mlflow.") or key in {"mlflow.parentRunId", "mlflow.note.content"})
-        and key != "notation_digest"
+        and key not in {"notation_digest", "report_settings_digest"}
     }
     assert root_tags == {
         "mlflow.parentRunId": session_id,
@@ -577,7 +578,12 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
     failed_tags = failed[0].data.tags
     source_tags = {
         key: failed_tags[key]
-        for key in ("source_session_run_id", "notation_digest", "report_schema_version")
+        for key in (
+            "source_session_run_id",
+            "notation_digest",
+            "report_settings_digest",
+            "report_schema_version",
+        )
     }
     assert _finished_report(client, reports_experiment_id, source_tags) is None
     # A FAILED report child does not make its session look incomplete to the compare gate.

@@ -199,7 +199,7 @@ def stored_methods(
             config=parse_preconditioner_config({"name": name, "type": "identity"}),
             presentation=ExecutedMethod(cohort.method(PreconditionerName(name)), ()),
             offline=NO_OFFLINE_COST,
-            systems=(SystemProvenance(tag, UNSCALED_CONTEXT, NoReferenceConfigured()),),
+            systems=(SystemProvenance(tag, UNSCALED_CONTEXT),),
             setup_events=pl.DataFrame(schema=SETUP_EVENT_SCHEMA),
             solve_attempts=pl.DataFrame(schema=SOLVE_ATTEMPT_SCHEMA),
             convergence=pl.DataFrame(schema=CONVERGENCE_SCHEMA),

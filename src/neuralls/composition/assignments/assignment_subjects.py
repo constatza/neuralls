@@ -40,7 +40,6 @@ from neuralls.platform.config.models.coarsening import (
     PODCoarseningConfig,
 )
 from neuralls.platform.config.models.experiments import AssignmentEntry, CaseConfig
-from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.models.pod_job import (
     GlobalPODSection,
     LocalSAPODSection,
@@ -51,7 +50,6 @@ from neuralls.platform.config.models.preconditioner import (
     NeuralPreconditionerConfig,
     PreconditionerType,
 )
-from neuralls.platform.config.models.presentation import ScientificLabelsConfig
 from neuralls.platform.config.registry import ResolvedAssignmentBinding, resolve_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.tracking.run_names import render_training_label
@@ -190,15 +188,7 @@ def training_subject(
 
 def case_notation(cfg: CaseConfig) -> NotationPolicy:
     """The symbol policy the case's names and labels are rendered with."""
-    baseline = cfg.comparison_baseline
-    labels = ScientificLabelsConfig() if baseline is None else baseline.presentation
-    return labels.notation_policy()
-
-
-def case_figure_style(cfg: CaseConfig) -> FigureStyleConfig:
-    """The layout the case's report figures are drawn with."""
-    baseline = cfg.comparison_baseline
-    return FigureStyleConfig() if baseline is None else baseline.figure_style
+    return cfg.presentation.notation_policy()
 
 
 def training_presentations(

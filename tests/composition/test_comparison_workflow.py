@@ -36,6 +36,7 @@ from neuralls.composition.assignments.comparison_topology import (
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
 from neuralls.composition.comparison._offline_cost import resolve_offline_cost
 from neuralls.composition.comparison.comparison_run import execute_method_workload
+from neuralls.composition.comparison.config_assembler import bind_comparison_config
 from neuralls.composition.comparison.method_data_origin import (
     CheckpointBased,
     NoFitData,
@@ -68,6 +69,7 @@ from neuralls.platform.config.models.checkpoint_refs import (
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import (
+    CaseConfig,
     ComparisonRegistryEntry,
 )
 from neuralls.platform.config.models.preconditioner import (
@@ -415,6 +417,39 @@ def test_prepare_generated_rhs_accepts_matrix_only_input(
     prepared = _executing(prepare_entry(cfg, planned_system(_make_entry())))
 
     assert prepared.cfg.general.data.rhs_path is None
+
+
+@pytest.fixture
+def case_with_absent_reference() -> CaseConfig:
+    """A case whose configured reference names no method it compares."""
+    return CaseConfig.model_validate(
+        {
+            "comparison_baseline": {
+                "reference_preconditioner": "amg",
+                "preconditioners": [{"name": "identity", "type": "identity"}],
+            }
+        }
+    )
+
+
+def test_a_reference_outside_the_methods_does_not_stop_preparation(
+    system_inputs: tuple[Path, Path],
+    case_with_absent_reference: CaseConfig,
+    prepare_entry: Callable[[ComparisonConfig, PlannedSystem], PendingComparison],
+) -> None:
+    """Compare reads no reference; the report resolves it (``ReferenceUnavailable`` there)."""
+    matrix_path, _ = system_inputs
+    planned = planned_system(_make_entry())
+    cfg = bind_comparison_config(
+        case_with_absent_reference.compare,
+        case_with_absent_reference.presentation.notation_policy(),
+        planned,
+        matrix_path=matrix_path,
+    )
+
+    prepared = _executing(prepare_entry(cfg, planned))
+
+    assert [spec.name for spec in prepared.resolved.specs] == ["identity"]
 
 
 def test_prepare_does_not_require_split_artifacts(

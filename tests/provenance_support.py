@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from neuralls.domain.benchmarking.selection import NoReferenceConfigured, ReferenceSelection
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.benchmark_events import SystemTag
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
@@ -42,15 +41,9 @@ UNSCALED_CONTEXT = SolverTimingContext(
 )
 
 
-def provenance_for(
-    planned: tuple[SystemTag, ...],
-    reference: ReferenceSelection | None = None,
-) -> tuple[SystemProvenance, ...]:
-    """Provenance of every planned system under one solver context and reference."""
-    return tuple(
-        SystemProvenance(tag, SOLVER_CONTEXT, reference or NoReferenceConfigured())
-        for tag in planned
-    )
+def provenance_for(planned: tuple[SystemTag, ...]) -> tuple[SystemProvenance, ...]:
+    """Provenance of every planned system under one solver context."""
+    return tuple(SystemProvenance(tag, SOLVER_CONTEXT) for tag in planned)
 
 
 def datasets_for(

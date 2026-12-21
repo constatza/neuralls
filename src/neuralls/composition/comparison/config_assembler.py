@@ -13,12 +13,14 @@ from neuralls.domain.solver.models.config import (
 from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import (
+    COMPARISON_BASELINE_TABLE,
     CaseConfig,
-    ComparisonBaseline,
+    CompareSettings,
 )
 from neuralls.platform.config.registry import resolve_dataset_source
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.shared.types import ComparisonRhsSourceKind, PreconditionerName
+from neuralls.shared.scientific_description.policy import NotationPolicy
+from neuralls.shared.types import ComparisonRhsSourceKind
 
 
 def resolve_dataset_dir(
@@ -58,48 +60,55 @@ def resolve_comparison_config(
 
     The disk edge of `bind_comparison_config`: it reads the matrix dataset's config from
     the dataset registry.
+
+    Raises:
+        ValueError: If the case has no ``[comparison_baseline]`` table.
     """
+    if case_cfg.compare is None:
+        raise ValueError(
+            f"Case config must define [{COMPARISON_BASELINE_TABLE}] to use the "
+            "[[comparisons]] registry."
+        )
     matrix_path = resolve_dataset_dir(case_cfg, config_dir, planned.entry.matrix_dataset, settings)
-    return bind_comparison_config(case_cfg, planned, matrix_path=matrix_path)
+    return bind_comparison_config(
+        case_cfg.compare,
+        case_cfg.presentation.notation_policy(),
+        planned,
+        matrix_path=matrix_path,
+    )
 
 
 def bind_comparison_config(
-    case_cfg: CaseConfig,
+    compare: CompareSettings,
+    notation: NotationPolicy,
     planned: PlannedSystem,
     *,
     matrix_path: Path,
 ) -> ComparisonConfig:
     """Build a fully resolved ComparisonConfig from one planned system.
 
-    Takes ``[comparison_baseline]`` and injects the matrix dataset path and the matrix
+    Takes the case's compare settings and injects the matrix dataset path and the matrix
     row, RHS seed and RHS row the planner bound to this system. Reads no file.
 
     Args:
-        case_cfg: Top-level case configuration.
+        compare: The case's compare settings.
+        notation: The case's notation, which names the system's runs.
         planned: The planned system to resolve.
         matrix_path: Directory of the matrix dataset the system runs on.
 
     Returns:
         Fully materialised ``ComparisonConfig`` with injected paths.
-
-    Raises:
-        ValueError: If the case comparison baseline is missing.
     """
     entry = planned.entry
-    baseline: ComparisonBaseline | None = case_cfg.comparison_baseline
-    if baseline is None:
-        raise ValueError(
-            "Case config must define [comparison_baseline] to use the [[comparisons]] registry."
-        )
 
     params = SolverParams(
-        rtol=baseline.rtol,
-        atol=baseline.atol,
-        max_iterations=baseline.max_iterations,
-        stopping_criterion=baseline.stopping_criterion,
-        m_max=baseline.m_max,
-        timing=baseline.timing,
-        fit_device=baseline.fit_device,
+        rtol=compare.rtol,
+        atol=compare.atol,
+        max_iterations=compare.max_iterations,
+        stopping_criterion=compare.stopping_criterion,
+        m_max=compare.m_max,
+        timing=compare.timing,
+        fit_device=compare.fit_device,
     )
 
     return ComparisonConfig(
@@ -109,19 +118,14 @@ def bind_comparison_config(
                 matrix_path=matrix_path,
                 rhs_path=None,
                 matrix_index=planned.matrix.row,
-                system_scaling=baseline.system_scaling,
-                rhs_scaling=baseline.rhs_scaling,
+                system_scaling=compare.system_scaling,
+                rhs_scaling=compare.rhs_scaling,
                 require_non_residual_rhs=entry.require_non_residual_rhs,
                 selection_seed=entry.seed,
                 rhs_source_kind=ComparisonRhsSourceKind(entry.rhs_source.kind),
                 rhs_source_params=_rhs_source_params(planned),
             ),
-            reference_preconditioner=(
-                None
-                if baseline.reference_preconditioner is None
-                else PreconditionerName(baseline.reference_preconditioner)
-            ),
         ),
-        preconditioners=tuple(baseline.preconditioners),
-        notation_policy=baseline.presentation.notation_policy(),
+        preconditioners=tuple(compare.preconditioners),
+        notation_policy=notation,
     )

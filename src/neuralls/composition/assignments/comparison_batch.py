@@ -12,7 +12,6 @@ from neuralls.composition.assignments.comparison_execute import (
     batch_dataset_presentations,
     batch_fit_device,
     batch_notation_policy,
-    batch_reference_selections,
     batch_solver_timing_contexts,
     execute_all,
     outcomes_from_workloads,
@@ -102,7 +101,6 @@ def _run_session(
         MethodRecordContext(
             batch_dataset_presentations(executions),
             batch_solver_timing_contexts(executions),
-            batch_reference_selections(executions),
         ),
     )
     with runs.session(session_run, session_tags.as_mlflow_tags()) as session:

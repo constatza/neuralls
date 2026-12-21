@@ -7,7 +7,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from neuralls.domain.benchmarking.selection import ReferenceSelection
 from neuralls.domain.presentation.methods import PreparedMethodPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import NamedRun
@@ -29,13 +28,12 @@ from neuralls.shared.types import DatasetId, SystemId
 class MethodRecordContext:
     """What every method run persists beside its raw events, the same for the whole session.
 
-    ``datasets`` presents each dataset; ``solver_contexts`` and ``references`` give the
-    settings and reference state each planned system was timed under.
+    ``datasets`` presents each dataset; ``solver_contexts`` give the settings each planned
+    system was timed under.
     """
 
     datasets: Mapping[DatasetId, DatasetPresentation]
     solver_contexts: Mapping[SystemId, SolverTimingContext]
-    references: Mapping[SystemId, ReferenceSelection]
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +98,6 @@ class MlflowSessionRun:
                     run_id,
                     self.methods.datasets,
                     self.methods.solver_contexts,
-                    self.methods.references,
                 ),
             )
 

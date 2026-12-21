@@ -7,9 +7,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from neuralls.domain.benchmarking.selection import (
-    ReferenceSelection,
-)
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.benchmark_events import (
     MeasuredPeakMemory,
@@ -44,9 +41,8 @@ OFFLINE_COST_KEYS = ("generation_s", "fit_s", "offline_s")
 class MLflowBenchmarkMethodSink:
     """Write one reduced method workload into its method run, ``run_id``.
 
-    ``datasets`` presents each dataset a workload ran on. ``solver_contexts`` and
-    ``references`` give the settings and reference state each planned system was timed
-    under; they are persisted with the raw events. The sink writes into the run it is given
+    ``datasets`` presents each dataset a workload ran on. ``solver_contexts`` give the
+    settings each planned system was timed under; they are persisted with the raw events. The sink writes into the run it is given
     and never creates one: run ownership stays with the comparison session.
     """
 
@@ -54,7 +50,6 @@ class MLflowBenchmarkMethodSink:
     run_id: str
     datasets: Mapping[DatasetId, DatasetPresentation]
     solver_contexts: Mapping[SystemId, SolverTimingContext]
-    references: Mapping[SystemId, ReferenceSelection]
 
     def record_method(
         self,
@@ -70,9 +65,7 @@ class MLflowBenchmarkMethodSink:
             root = Path(temporary.name)
         try:
             systems = [
-                SystemProvenance(
-                    tag, self.solver_contexts[tag.system_id], self.references[tag.system_id]
-                )
+                SystemProvenance(tag, self.solver_contexts[tag.system_id])
                 for tag in workload.planned
             ]
             artifacts = write_method_benchmark_artifacts(

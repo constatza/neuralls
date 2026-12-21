@@ -35,9 +35,7 @@ def client(mlflow_tracking_uri: str) -> MlflowClient:
 @pytest.fixture
 def runs(client: MlflowClient) -> MlflowComparisonRuns:
     experiment_id = client.create_experiment("comparison-runs")
-    return MlflowComparisonRuns(
-        MlflowRunWriter(client), experiment_id, MethodRecordContext({}, {}, {})
-    )
+    return MlflowComparisonRuns(MlflowRunWriter(client), experiment_id, MethodRecordContext({}, {}))
 
 
 @pytest.fixture
