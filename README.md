@@ -226,8 +226,12 @@ binds:
   `selector` (`first_n` or `fraction`, where `p = 1.0` is every matrix) picks
   held-out matrices from the dataset's pinned test fold and each gets
   `rhs_count` RHS draws. The dataset's matrix shape decides which array a
-  dataset may appear in; `matrix_index` and `test_position` no longer exist
+  dataset may appear in
 - `[[assignments]]` — pairs one dataset with one job
+- `[[dataset_sweeps]]` and `[[assignment_sweeps]]` — shorthand that expands,
+  before validation, into one `[[datasets]]` entry per axis combination of a
+  `path_template`, and one `[[assignments]]` entry per job and dataset of a
+  named dataset sweep
 - `[comparison_baseline]` — shared solver parameters and the preconditioners
   every comparison runs
 
