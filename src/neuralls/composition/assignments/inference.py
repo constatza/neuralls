@@ -13,6 +13,7 @@ from neuralls.application.inference.models import DataSource, InferenceConfig
 from neuralls.application.inference.prediction import run_prediction
 from neuralls.composition.assignments.assembler import AssignmentIdentity, load_assignment
 from neuralls.composition.inference.data_loading import load_inference_data
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.dlkit.inference_adapter import (
     create_inference_predictor,
@@ -82,7 +83,7 @@ def _load_assignment_settings(
     dataset_registry_id = Path(config.data_config_path).stem
     assignment = load_assignment(
         config.config_path,
-        config.data_config_path,
+        DatasetFile(config.data_config_path),
         settings,
         output_root=config.output_root,
         mode="inference",

@@ -49,8 +49,8 @@ def experiments_payload(
     }
     if with_comparisons:
         payload["datasets"] = [
-            {"id": "solutions", "path": "datasets/solutions.toml"},
-            {"id": "gaussian-rhs", "path": "datasets/gaussian-rhs.toml"},
+            {"path": "datasets/solutions.toml"},
+            {"path": "datasets/gaussian-rhs.toml"},
         ]
         payload["comparisons"] = [
             {"id": "a", "matrix_dataset": "solutions", "rhs_source": {"kind": "gaussian"}},
@@ -109,7 +109,12 @@ def in_memory_case(
         home_dir=VIRTUAL_HOME,
     )
     raw = experiments_payload(VIRTUAL_CASE_PATH, with_comparisons=with_comparisons)
-    return parse_case_config(raw, ctx)
+    return parse_case_config(raw, ctx, dataset_config_named_by_stem)
+
+
+def dataset_config_named_by_stem(path: Path) -> dict[str, object]:
+    """The raw dataset config of an in-memory case: its id is its file's stem."""
+    return {"id": path.stem}
 
 
 def mock_cfg(

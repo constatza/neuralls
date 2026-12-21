@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from neuralls.platform.config.loaders import missing_dataset_config_hint
+from neuralls.platform.config.models.dataset_source import DatasetSource, source_file
 from neuralls.platform.config.models.experiments import AssignmentEntry, CaseConfig
-from neuralls.platform.config.registry import resolve_dataset_config_path, resolve_job_config_path
+from neuralls.platform.config.registry import resolve_dataset_source, resolve_job_config_path
 
 
 def _resolve_config_paths(
     assignment: AssignmentEntry,
     configs_dir: Path,
     cfg: CaseConfig,
-) -> tuple[Path, Path]:
-    """Resolve job and dataset config paths from an assignment entry.
+) -> tuple[Path, DatasetSource]:
+    """Resolve the job config path and the dataset source of an assignment entry.
 
     Args:
         assignment: Single ``[[assignments]]`` entry.
@@ -22,10 +22,10 @@ def _resolve_config_paths(
         cfg: Case config the assignment belongs to.
 
     Returns:
-        Tuple of ``(job_config_path, data_config_path)``.
+        Tuple of ``(job_config_path, data_source)``.
 
     Raises:
-        FileNotFoundError: If either resolved config path does not exist.
+        FileNotFoundError: If the job config or the dataset source's file does not exist.
     """
     job_path = resolve_job_config_path(
         cfg,
@@ -33,7 +33,7 @@ def _resolve_config_paths(
         assignment.job_id,
         assignment_id=assignment.id,
     )
-    dataset_path = resolve_dataset_config_path(
+    data_source = resolve_dataset_source(
         cfg,
         configs_dir,
         assignment.dataset_id,
@@ -41,8 +41,6 @@ def _resolve_config_paths(
     )
     if not job_path.exists():
         raise FileNotFoundError(f"Job config not found: {job_path}")
-    if not dataset_path.exists():
-        raise FileNotFoundError(
-            f"Dataset config not found: {dataset_path}.{missing_dataset_config_hint(dataset_path)}"
-        )
-    return job_path, dataset_path
+    if not source_file(data_source).exists():
+        raise FileNotFoundError(f"Dataset config not found: {source_file(data_source)}")
+    return job_path, data_source

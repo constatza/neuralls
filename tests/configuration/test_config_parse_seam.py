@@ -12,7 +12,17 @@ from neuralls.composition.comparison.config_assembler import bind_comparison_con
 from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.config.context import ConfigContext
-from neuralls.platform.config.loaders import parse_case_config
+from neuralls.platform.config.loaders import (
+    parse_case_config,
+    parse_data_config,
+    read_dataset_source,
+)
+from neuralls.platform.config.models.dataset_source import (
+    DatasetSourceError,
+    DatasetSourceErrorReason,
+    SweepMember,
+)
+from neuralls.platform.config.sweep_expansion import SweepValueNotListed
 from neuralls.shared.types import MatrixId
 from tests.comparison_support import (
     VIRTUAL_CASE_PATH,
@@ -22,6 +32,7 @@ from tests.comparison_support import (
 )
 
 DATASET_CONFIG_PATH = VIRTUAL_CASE_PATH.parent / "datasets" / "solutions.toml"
+SPEC_PATH = VIRTUAL_CASE_PATH.parent / "datasets" / "ds.sweep.toml"
 
 
 @pytest.fixture
@@ -58,18 +69,72 @@ def test_an_unknown_top_level_case_table_is_rejected(ctx: ConfigContext) -> None
     ]
 
 
-def test_generated_dataset_configs_are_materialized_once_sweeps_are_expanded(
-    ctx: ConfigContext,
+_SWEEP_SPEC: dict[str, Any] = {
+    "id": "ds",
+    "source": {"matrix_path": "${NEURALLS_PROCESSED_DIR}/matrix.mtx"},
+    "generation": {"seed": 1, "strategy": [{"name": "cg_errors", "samples": [10, 20], "stop": 5}]},
+    "output": {"data_dir": "${NEURALLS_PROCESSED_DIR}"},
+}
+
+
+def _hand_written_member(dataset_id: str, samples: int) -> dict[str, Any]:
+    return {
+        "id": dataset_id,
+        "source": {"matrix_path": "${NEURALLS_PROCESSED_DIR}/matrix.mtx"},
+        "generation": {
+            "seed": 1,
+            "strategy": [{"name": "cg_errors", "samples": samples, "stop": 5}],
+        },
+        "output": {"data_dir": "${NEURALLS_PROCESSED_DIR}"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("spec", "member"),
+    [
+        (_SWEEP_SPEC, _hand_written_member("ds-20", 20)),
+        ({**_SWEEP_SPEC, "id_template": "ds-n{value}-x"}, _hand_written_member("ds-n20-x", 20)),
+    ],
+    ids=["default-id", "id-template"],
+)
+def test_a_sweep_member_equals_its_hand_written_config(
+    ctx: ConfigContext, spec: dict[str, Any], member: dict[str, Any]
 ) -> None:
-    raw: dict[str, Any] = {"datasets": [{"id": "plain", "path": "datasets/plain.toml"}]}
-    seen: list[list[str]] = []
+    rendered = read_dataset_source(SweepMember(SPEC_PATH, 20), {SPEC_PATH: spec}.__getitem__)
 
-    def materialize(expanded: dict[str, Any], _ctx: ConfigContext) -> None:
-        seen.append([entry["id"] for entry in expanded["datasets"]])
+    assert parse_data_config(rendered, ctx) == parse_data_config(member, ctx)
 
-    parse_case_config(raw, ctx, materialize_generated=materialize)
 
-    assert seen == [["plain"]]
+def test_a_sweep_value_the_spec_does_not_list_is_rejected(ctx: ConfigContext) -> None:
+    raw: dict[str, Any] = {
+        "dataset_sweeps": [{"label": "samples", "sweep": "datasets/ds.sweep.toml", "values": [30]}]
+    }
+
+    with pytest.raises(SweepValueNotListed) as error:
+        parse_case_config(raw, ctx, {SPEC_PATH: _SWEEP_SPEC}.__getitem__)
+
+    assert (error.value.value, error.value.field, error.value.listed) == (30, "samples", (10, 20))
+
+
+@pytest.mark.parametrize(
+    ("entry", "reason"),
+    [
+        (
+            {"path": "datasets/a.toml", "sweep": "datasets/ds.sweep.toml", "value": 10},
+            DatasetSourceErrorReason.PATH_AND_SWEEP,
+        ),
+        ({"sweep": "datasets/ds.sweep.toml"}, DatasetSourceErrorReason.INCOMPLETE_SWEEP),
+        ({"display_name": "nothing"}, DatasetSourceErrorReason.NO_SOURCE),
+    ],
+    ids=["path-with-sweep", "sweep-without-value", "no-source"],
+)
+def test_a_dataset_entry_names_exactly_one_source(
+    ctx: ConfigContext, entry: dict[str, Any], reason: DatasetSourceErrorReason
+) -> None:
+    with pytest.raises(DatasetSourceError) as error:
+        parse_case_config({"datasets": [entry]}, ctx, {SPEC_PATH: _SWEEP_SPEC}.__getitem__)
+
+    assert error.value.reason == reason
 
 
 def test_binding_uses_the_given_matrix_path_and_the_case_baseline() -> None:
@@ -84,7 +149,7 @@ def test_binding_uses_the_given_matrix_path_and_the_case_baseline() -> None:
     )
     matrix_path = Path("virtual/processed/solutions")
 
-    bound = bind_comparison_config(case, planned, method_override=None, matrix_path=matrix_path)
+    bound = bind_comparison_config(case, planned, matrix_path=matrix_path)
 
     assert bound.general.data.matrix_path == matrix_path
     assert bound.general.data.matrix_index == 5
@@ -103,4 +168,4 @@ def test_binding_without_a_baseline_is_refused() -> None:
     )
 
     with pytest.raises(ValueError, match="comparison_baseline"):
-        bind_comparison_config(case, planned, method_override=None, matrix_path=Path("virtual"))
+        bind_comparison_config(case, planned, matrix_path=Path("virtual"))

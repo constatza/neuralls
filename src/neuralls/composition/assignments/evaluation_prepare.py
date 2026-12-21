@@ -32,6 +32,11 @@ from neuralls.composition.tracking.run_specs import (
 from neuralls.composition.tracking.services import MLFLOW_TRACKING, TrackingServices
 from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.platform.config.models.dataset_source import (
+    DatasetSource,
+    map_source_file,
+    source_file,
+)
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
@@ -50,12 +55,16 @@ DEFAULT_EVAL_BATCH_SIZE = 32
 
 @dataclass(frozen=True, slots=True)
 class EvaluationConfigPaths:
-    """Resolved case and staged config paths for one eval assignment."""
+    """Resolved case and staged configs for one eval assignment.
+
+    The staged dataset source reads the file the training run staged under the name of
+    its source's own file (the dataset config or the sweep spec).
+    """
 
     job_config_path: Path
-    data_config_path: Path
+    data_source: DatasetSource
     staged_job_config_path: Path
-    staged_data_config_path: Path
+    staged_data_source: DatasetSource
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,26 +175,27 @@ def _resolve_eval_config_paths(
     artifacts: TrainingEvaluationArtifacts,
     training_run_id: str,
 ) -> EvaluationConfigPaths:
-    job_config_path, data_config_path = _resolve_config_paths(assignment, configs_dir, cfg)
+    job_config_path, data_source = _resolve_config_paths(assignment, configs_dir, cfg)
     staged_job_config_path = artifacts.config_artifacts.find_named(job_config_path)
-    staged_data_config_path = artifacts.config_artifacts.find_named(data_config_path)
+    data_file = source_file(data_source)
+    staged_data_file = artifacts.config_artifacts.find_named(data_file)
     if staged_job_config_path == job_config_path:
         logger.warning(
             "Training run '{}' has no staged job config named '{}'; using case config path.",
             training_run_id,
             job_config_path.name,
         )
-    if staged_data_config_path == data_config_path:
+    if staged_data_file == data_file:
         logger.warning(
             "Training run '{}' has no staged dataset config named '{}'; using case config path.",
             training_run_id,
-            data_config_path.name,
+            data_file.name,
         )
     return EvaluationConfigPaths(
         job_config_path=job_config_path,
-        data_config_path=data_config_path,
+        data_source=data_source,
         staged_job_config_path=staged_job_config_path,
-        staged_data_config_path=staged_data_config_path,
+        staged_data_source=map_source_file(data_source, lambda _: staged_data_file),
     )
 
 
@@ -200,7 +210,7 @@ def _build_eval_context(
     artifact_leases: ArtifactLeaseManager,
     settings: NeurallsSettings,
 ) -> EvaluationAssignmentContext:
-    job_config_path, data_config_path = _resolve_config_paths(assignment, configs_dir, cfg)
+    job_config_path, data_source = _resolve_config_paths(assignment, configs_dir, cfg)
     training_run_id = _resolve_training_run_id(
         tracking=tracking,
         tracking_store=tracking_store,
@@ -208,7 +218,7 @@ def _build_eval_context(
         assignment_id=assignment.id,
         identity=training_identity(
             job_config_path=job_config_path,
-            data_config_path=data_config_path,
+            data_source=data_source,
             settings=settings,
         ),
     )
@@ -244,7 +254,7 @@ def _materialize_inference_settings(
 ) -> InferenceJobConfig:
     runnable = load_assignment(
         job_config_path=context.config_paths.staged_job_config_path,
-        data_config_path=context.config_paths.staged_data_config_path,
+        data_source=context.config_paths.staged_data_source,
         neuralls_settings=settings,
         output_root=output_root,
         mode="inference",

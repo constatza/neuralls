@@ -12,6 +12,7 @@ from neuralls.platform.config.loaders import (
     load_comparison_config,
     load_data_config,
 )
+from neuralls.platform.config.models.dataset_source import DatasetFile, source_file
 from neuralls.platform.config.settings import NeurallsSettings
 
 DATA_CONFIG = """\
@@ -75,11 +76,13 @@ type PathsReader = Callable[[Path, NeurallsSettings], tuple[Path | None, ...]]
 
 
 def _data_matrix_path(config_path: Path, settings: NeurallsSettings) -> tuple[Path | None, ...]:
-    return (Path(load_data_config(config_path, settings).source.matrix_path),)
+    return (Path(load_data_config(DatasetFile(config_path), settings).source.matrix_path),)
 
 
 def _case_dataset_paths(config_path: Path, settings: NeurallsSettings) -> tuple[Path | None, ...]:
-    return tuple(entry.path for entry in load_case_config(config_path, settings).datasets)
+    return tuple(
+        source_file(entry.source) for entry in load_case_config(config_path, settings).datasets
+    )
 
 
 def _comparison_data_paths(

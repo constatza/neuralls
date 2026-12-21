@@ -23,6 +23,7 @@ from neuralls.composition.assignments.training import (
 )
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import ServerStore
@@ -151,7 +152,7 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
         prepared = prepare_training_settings(
             settings=neuralls_settings,
             config_path=str(config_path),
-            data_config_path=str(data_config_path),
+            data_source=DatasetFile(data_config_path),
             identity=identity,
             presentation=training_presentation,
             experiment_name="CustomTrain",
@@ -162,7 +163,7 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
 
     load_kwargs = mock_load.call_args.kwargs
     assert load_kwargs["job_config_path"] == config_path
-    assert load_kwargs["data_config_path"] == data_config_path
+    assert load_kwargs["data_source"] == DatasetFile(data_config_path)
 
     run_config = prepared.run_config
     assert run_config.experiment_name == "CustomTrain"
@@ -272,7 +273,7 @@ def finalize_context(
         workflow_settings=SimpleNamespace(data=None),
         contract=default_training_dataset_contract(),
         config_path=finalize_config_path,
-        resolved_data_config_path=None,
+        data_source=DatasetFile(Path("configs/data.toml")),
         tracking_store=TRACKING_STORE,
     )
 

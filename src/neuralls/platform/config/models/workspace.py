@@ -14,6 +14,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from neuralls.platform.config.models.dataset_source import DatasetSourceField
+
 
 class AssignmentSpec(BaseModel):
     """Static definition of an assignment's inputs (Immutable).
@@ -21,7 +23,7 @@ class AssignmentSpec(BaseModel):
     Attributes:
         assignment_id: Stable assignment identifier.
         job_config_path: Path to job config TOML.
-        data_config_path: Path to data config TOML.
+        data_source: Where the dataset config is read from.
         checkpoint_path: Optional explicit checkpoint path.
     """
 
@@ -29,7 +31,7 @@ class AssignmentSpec(BaseModel):
     dataset_id: str | None = Field(default=None, description="Registry dataset identifier")
     job_id: str | None = Field(default=None, description="Registry job identifier")
     job_config_path: Path = Field(..., description="Path to job config")
-    data_config_path: Path = Field(..., description="Path to data config")
+    data_source: DatasetSourceField = Field(..., description="Dataset config source")
     checkpoint_path: Path | None = Field(
         default=None,
         description="Explicit checkpoint path (optional)",

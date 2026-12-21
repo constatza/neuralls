@@ -7,6 +7,7 @@ from neuralls.platform.config.loaders import (
     load_family_config as load_family_config,
     load_raw_toml as load_raw_toml,
 )
+from neuralls.platform.config.models.dataset_source import DatasetFile as DatasetFile
 from neuralls.platform.config.profile import (
     PROFILE_ENV_VAR as PROFILE_ENV_VAR,
     TRACKING_URI_KEY as TRACKING_URI_KEY,

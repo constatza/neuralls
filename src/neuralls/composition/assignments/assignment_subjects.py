@@ -79,11 +79,8 @@ def resolve_assignment_inputs(
     """Load one assignment's declared job and resolve its dataset directory."""
     binding = resolve_assignment_binding(cfg, config_dir, entry)
     job = load_experiment_job(binding.job_config_path, settings)
-    data_cfg = load_data_config(binding.data_config_path, settings)
-    dataset_id = resolve_dataset_identity(
-        data_cfg=data_cfg,
-        config_path=binding.data_config_path,
-    ).name
+    data_cfg = load_data_config(binding.data_source, settings)
+    dataset_id = resolve_dataset_identity(data_cfg=data_cfg).name
     return AssignmentInputs(
         binding=binding, job=job, dataset_dir=settings.processed_dir / dataset_id
     )

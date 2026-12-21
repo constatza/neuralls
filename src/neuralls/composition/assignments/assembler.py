@@ -12,11 +12,8 @@ from neuralls.composition.assignments._job_types import DlkitJobConfig, TrainLik
 from neuralls.composition.assignments.job_loader import is_pod_recipe, load_dlkit_job
 from neuralls.composition.assignments.job_materializer import materialize_inference_job
 from neuralls.composition.assignments.runtime_workspace_patcher import patch_runtime_workspace
-from neuralls.platform.config.loaders import (
-    load_case_config,
-    load_data_config,
-    missing_dataset_config_hint,
-)
+from neuralls.platform.config.loaders import load_case_config, load_data_config
+from neuralls.platform.config.models.dataset_source import DatasetSource, source_file
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.workspace import (
     AssignmentBatch,
@@ -88,21 +85,16 @@ class AssignmentIdentity:
 def load_validated_case_config(
     config_path: Path,
     neuralls_settings: NeurallsSettings,
-    *,
-    force_expand: bool = False,
 ) -> tuple[CaseConfig, Path]:
-    """Load one case config and validate all registry-backed references.
-
-    `force_expand` recreates sweep-generated dataset configs even if present.
-    """
-    cfg = load_case_config(config_path, neuralls_settings, force_expand=force_expand)
+    """Load one case config and validate all registry-backed references."""
+    cfg = load_case_config(config_path, neuralls_settings)
     config_dir = config_path.resolve().parent
     return cfg, config_dir
 
 
 def load_assignment(
     job_config_path: Path,
-    data_config_path: Path,
+    data_source: DatasetSource,
     neuralls_settings: NeurallsSettings,
     output_root: Path | None = None,
     mode: str = "training",
@@ -112,7 +104,7 @@ def load_assignment(
 
     Args:
         job_config_path: Path to the job configuration TOML.
-        data_config_path: Path to the dataset configuration TOML.
+        data_source: Where the dataset configuration is read from.
         neuralls_settings: Resolved project settings.
         output_root: Output root override for this assignment's workspace.
         mode: Either "training" or "inference".
@@ -126,7 +118,7 @@ def load_assignment(
     identity = identity or AssignmentIdentity()
     if mode not in ("training", "inference"):
         raise ValueError(f"Invalid mode: {mode!r}. Expected 'training' or 'inference'.")
-    data_cfg = load_data_config(data_config_path, neuralls_settings)
+    data_cfg = load_data_config(data_source, neuralls_settings)
     path_ctx = resolve_path_context(
         processed_root=neuralls_settings.processed_dir,
         output_root=neuralls_settings.output_dir,
@@ -151,7 +143,7 @@ def load_assignment(
         dataset_id=identity.dataset_registry_id,
         job_id=identity.job_registry_id,
         job_config_path=job_config_path,
-        data_config_path=data_config_path,
+        data_source=data_source,
     )
 
     workspace = WorkspaceFactory(path_ctx.output_root, path_ctx.processed_root).create(
@@ -197,11 +189,10 @@ def load_assignment_batch(
     resolved_assignments: list[RunnableAssignment] = []
     pod_assignment_ids: list[str] = []
     for binding in bindings:
-        if not binding.data_config_path.exists():
+        if not source_file(binding.data_source).exists():
             raise FileNotFoundError(
                 f"Assignment '{binding.assignment_id}': Dataset config not found: "
-                f"{binding.data_config_path}."
-                f"{missing_dataset_config_hint(binding.data_config_path)}"
+                f"{source_file(binding.data_source)}"
             )
         if not binding.job_config_path.exists():
             raise FileNotFoundError(
@@ -213,7 +204,7 @@ def load_assignment_batch(
 
         assignment = load_assignment(
             job_config_path=binding.job_config_path,
-            data_config_path=binding.data_config_path,
+            data_source=binding.data_source,
             neuralls_settings=neuralls_settings,
             identity=AssignmentIdentity(
                 assignment_id=binding.assignment_id,

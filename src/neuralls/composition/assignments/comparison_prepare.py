@@ -81,7 +81,6 @@ from neuralls.domain.presentation.titles import (
 from neuralls.domain.solver.models.cost import Known, Unavailable
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import (
-    AssignmentEntry,
     CaseConfig,
     ComparisonRegistryEntry,
 )
@@ -218,7 +217,9 @@ def prepare_comparison_entry(
             spec.name: resolve_method_data_origin(
                 spec,
                 run_tags=run_tags,
-                training_dataset_dir=lambda path: assignment_dataset_dir(path, context.settings),
+                training_dataset_dir=lambda source: assignment_dataset_dir(
+                    source, context.settings
+                ),
                 dataset_digest=current_dataset_digest,
                 pinned_split=lambda path: read_pinned_split(path, FS_SPLIT_STORE),
             )
@@ -377,7 +378,6 @@ def prepare_comparison_batch(
     for planned in planned_systems:
         cfg = _with_assignment_preconditioners(
             resolve_comparison_config(master_cfg, config_dir, planned, settings),
-            planned,
             master_cfg=master_cfg,
             config_dir=config_dir,
             settings=settings,
@@ -397,7 +397,6 @@ def prepare_comparison_batch(
 
 def _with_assignment_preconditioners(
     cfg: ComparisonConfig,
-    planned: PlannedSystem,
     *,
     master_cfg: CaseConfig,
     config_dir: Path,
@@ -407,14 +406,8 @@ def _with_assignment_preconditioners(
     experiment_name: str,
 ) -> ComparisonConfig:
     """Append the auto-generated preconditioners of the assignments no explicit one claims."""
-    entry = planned.entry
-    assignment_entries: list[AssignmentEntry] = (
-        [e for e in master_cfg.assignments if e.id in entry.assignments]
-        if entry.assignments
-        else list(master_cfg.assignments)
-    )
     auto_specs = neural_specs_from_assignments(
-        assignment_entries,
+        master_cfg.assignments,
         existing_assignment_ids(cfg.preconditioners),
         tracking=tracking,
         tracking_store=tracking_store,

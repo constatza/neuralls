@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from neuralls.composition.assignments.assembler import AssignmentIdentity, load_assignment
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -136,7 +137,7 @@ name = "ArrayDataModule"
 
     experiment = load_assignment(
         config_path,
-        data_config_path=data_path,
+        data_source=DatasetFile(data_path),
         neuralls_settings=neuralls_settings,
         output_root=tmp_path / "output",
         identity=AssignmentIdentity(dataset_registry_id=data_path.stem),

@@ -28,6 +28,7 @@ from neuralls.platform.config.models.coarsening import (
     NeuralPODCoarseningConfig,
     PODCoarseningConfig,
 )
+from neuralls.platform.config.models.dataset_source import DatasetFile, DatasetSource, source_file
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     IC0PreconditionerConfig,
@@ -56,7 +57,7 @@ class Lookups(TypedDict, total=False):
     """The resolver's lookups, each typed as `resolve_method_data_origin` takes it."""
 
     run_tags: Callable[[str], Mapping[str, str]]
-    training_dataset_dir: Callable[[Path], Path]
+    training_dataset_dir: Callable[[DatasetSource], Path]
     dataset_digest: Callable[[Path], Digest]
     pinned_split: Callable[[Path], PinnedSplit | None]
 
@@ -77,7 +78,7 @@ def _raises(error: Exception) -> Callable[[object], Never]:
 
 VERIFIED: Lookups = {
     "run_tags": lambda run_id: TRAINING_TAGS,
-    "training_dataset_dir": lambda path: Path("training-dataset"),
+    "training_dataset_dir": lambda source: Path("training-dataset"),
     "dataset_digest": lambda path: DATASET_DIGEST,
 }
 """Lookups under which a checkpoint's training data verifies; a test overrides one."""
@@ -106,7 +107,7 @@ def neural() -> NeuralPreconditionerConfig:
     return NeuralPreconditionerConfig(
         type=PreconditionerType.NEURAL,
         architecture="Net",
-        data_config_path=Path("training.toml"),
+        data_source=DatasetFile(Path("training.toml")),
         resolved_run_id="run-1",
         resolved_checkpoint_path=Path("network.pt"),
     )
@@ -118,7 +119,7 @@ def neural_pod(fit_dir: Path) -> AMGPreconditionerConfig:
         coarsening=NeuralPODCoarseningConfig(
             dataset_dir=fit_dir,
             input_names=("params",),
-            data_config_path=Path("training.toml"),
+            data_source=DatasetFile(Path("training.toml")),
             resolved_run_id="run-1",
             resolved_checkpoint_path=Path("network.pt"),
         )
@@ -129,10 +130,14 @@ def neural_pod(fit_dir: Path) -> AMGPreconditionerConfig:
 def two_checkpoint_method() -> NeuralAMGPreconditionerConfig:
     return NeuralAMGPreconditionerConfig(
         prolongation=NeuralTransferConfig(
-            checkpoint_path=Path("p.pt"), resolved_run_id="run-p", data_config_path=Path("p.toml")
+            checkpoint_path=Path("p.pt"),
+            resolved_run_id="run-p",
+            data_source=DatasetFile(Path("p.toml")),
         ),
         restriction=NeuralTransferConfig(
-            checkpoint_path=Path("r.pt"), resolved_run_id="run-r", data_config_path=Path("r.toml")
+            checkpoint_path=Path("r.pt"),
+            resolved_run_id="run-r",
+            data_source=DatasetFile(Path("r.toml")),
         ),
     )
 
@@ -200,7 +205,7 @@ def test_two_checkpoints_on_different_training_digests_have_no_single_dataset(
                 }
             )
         },
-        training_dataset_dir=lambda path: Path(path.stem),
+        training_dataset_dir=lambda source: Path(source_file(source).stem),
         dataset_digest=lambda path: "sha256:" + ("a" if path.name == "p" else "b") * 64,
     )
     assert isinstance(origin, CheckpointBased)

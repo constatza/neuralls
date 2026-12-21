@@ -18,18 +18,14 @@ def _write_master_registry(
     jobs: list[tuple[str, str]],
     experiments: list[tuple[str, str, str]],
 ) -> Path:
-    """Write a minimal case config with explicit tables."""
+    """Write a minimal case config with explicit tables, and each dataset config its id."""
     lines: list[str] = []
 
     for dataset_id, dataset_path in datasets:
-        lines.extend(
-            [
-                "[[datasets]]",
-                f'id = "{dataset_id}"',
-                f'path = "{Path(dataset_path).as_posix()}"',
-                "",
-            ]
-        )
+        dataset_file = path.parent / dataset_path
+        dataset_file.parent.mkdir(parents=True, exist_ok=True)
+        dataset_file.write_text(f'id = "{dataset_id}"\n', encoding="utf-8")
+        lines.extend(["[[datasets]]", f'path = "{Path(dataset_path).as_posix()}"', ""])
 
     for job_id, job_path in jobs:
         lines.extend(

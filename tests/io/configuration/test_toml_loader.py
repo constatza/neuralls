@@ -11,6 +11,7 @@ from neuralls.platform.config.loaders import (
     load_case_config,
     load_data_config,
 )
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
 
 
@@ -28,37 +29,14 @@ matrix_path = "matrix.txt"
         encoding="utf-8",
     )
     with pytest.raises(ValidationError):
-        load_data_config(config_file, neuralls_settings)
+        load_data_config(DatasetFile(config_file), neuralls_settings)
 
 
-def test_load_case_config_explicit_dataset_id_wins(
+def test_load_case_config_requires_dataset_id_in_the_dataset_config(
     tmp_path: Path,
     neuralls_settings: NeurallsSettings,
 ) -> None:
-    """An explicit [[datasets]] id is never overridden by the dataset config's own id."""
-    dataset_cfg = tmp_path / "dataset.toml"
-    dataset_cfg.write_text(
-        'id = "dataset-own-id"\n[source]\nmatrix_path = "${NEURALLS_PROCESSED_DIR}/matrix.mtx"\n',
-        encoding="utf-8",
-    )
-    config_file = tmp_path / "experiments.toml"
-    config_file.write_text(
-        f"""
-[[datasets]]
-id = "case-local-alias"
-path = "{dataset_cfg.as_posix()}"
-""",
-        encoding="utf-8",
-    )
-    config = load_case_config(config_file, neuralls_settings)
-    assert config.datasets[0].id == "case-local-alias"
-
-
-def test_load_case_config_requires_dataset_id_when_neither_has_one(
-    tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """A missing id on both the case entry and the dataset config is a clear error."""
+    """A dataset config without an id leaves its [[datasets]] entry without one: an error."""
     dataset_cfg = tmp_path / "dataset.toml"
     dataset_cfg.write_text(
         '[source]\nmatrix_path = "${NEURALLS_PROCESSED_DIR}/matrix.mtx"\n', encoding="utf-8"
@@ -75,158 +53,94 @@ path = "{dataset_cfg.as_posix()}"
         load_case_config(config_file, neuralls_settings)
 
 
-def _write_dataset_config(path: Path, dataset_id: str) -> None:
-    path.write_text(
-        f'id = "{dataset_id}"\n[source]\nmatrix_path = "${{NEURALLS_PROCESSED_DIR}}/matrix.mtx"\n',
-        encoding="utf-8",
-    )
-
-
-_ACCEPTED_DATASET_SWEEPS = {
-    "values-only": (
-        {
-            "gaussian-cg50-1000.toml": "gaussian-cg50-family-1000",
-            "gaussian-cg50-2000.toml": "gaussian-cg50-family-2000",
-        },
+_ACCEPTED_SWEEP_CASES = {
+    "dataset-sweep": (
         """
 [[dataset_sweeps]]
-label = "cg50-samples"
-path_template = "gaussian-cg50-{value}.toml"
-values = [1000, 2000]
+label = "samples"
+sweep = "datasets/gaussian-cg.sweep.toml"
+values = [10, 20]
 """,
-        ["gaussian-cg50-family-1000", "gaussian-cg50-family-2000"],
+        ["sweep-ds-10", "sweep-ds-20"],
     ),
-    "cartesian-product": (
-        {
-            f"gaussian-{cg}-{n}.toml": f"gaussian-{cg}-{n}-id"
-            for cg in ("cg10", "cg50")
-            for n in (1000, 2000)
-        },
+    "sweep-member-entry": (
         """
-[[dataset_sweeps]]
-label = "cg-samples"
-path_template = "gaussian-{cg}-{value}.toml"
-axes = { cg = ["cg10", "cg50"], value = [1000, 2000] }
-cart_product = true
+[[datasets]]
+sweep = "datasets/gaussian-cg.sweep.toml"
+value = 20
 """,
-        [
-            "gaussian-cg10-1000-id",
-            "gaussian-cg10-2000-id",
-            "gaussian-cg50-1000-id",
-            "gaussian-cg50-2000-id",
-        ],
-    ),
-    "zip-by-default": (
-        {
-            "gaussian-cg10-1000.toml": "cg10-1000-id",
-            "gaussian-cg50-2000.toml": "cg50-2000-id",
-        },
-        """
-[[dataset_sweeps]]
-label = "cg-samples"
-path_template = "gaussian-{cg}-{value}.toml"
-axes = { cg = ["cg10", "cg50"], value = [1000, 2000] }
-""",
-        ["cg10-1000-id", "cg50-2000-id"],
-    ),
-    "scalar-axis-broadcasts": (
-        {
-            "gaussian-cg50-1000.toml": "cg50-1000-id",
-            "gaussian-cg50-2000.toml": "cg50-2000-id",
-        },
-        """
-[[dataset_sweeps]]
-label = "cg-samples"
-path_template = "gaussian-{cg}-{value}.toml"
-axes = { cg = "cg50", value = [1000, 2000] }
-""",
-        ["cg50-1000-id", "cg50-2000-id"],
+        ["sweep-ds-20"],
     ),
 }
 
 
 @pytest.mark.parametrize(
-    ("dataset_files", "sweep_body", "expected_ids"),
-    list(_ACCEPTED_DATASET_SWEEPS.values()),
-    ids=list(_ACCEPTED_DATASET_SWEEPS),
+    ("case_body", "expected_ids"),
+    list(_ACCEPTED_SWEEP_CASES.values()),
+    ids=list(_ACCEPTED_SWEEP_CASES),
 )
-def test_load_case_config_expands_dataset_sweeps(
+def test_load_case_config_names_sweep_members_without_writing_files(
     tmp_path: Path,
+    sweep_dataset_dir: Path,
     neuralls_settings: NeurallsSettings,
-    dataset_files: dict[str, str],
-    sweep_body: str,
+    case_body: str,
     expected_ids: list[str],
 ) -> None:
-    """[[dataset_sweeps]] expands into real [[datasets]] entries with ids read from disk."""
-    for file_name, dataset_id in dataset_files.items():
-        _write_dataset_config(tmp_path / file_name, dataset_id)
+    """A sweep member's id comes from its spec rendered in memory; no file is written."""
     config_file = tmp_path / "case.toml"
-    config_file.write_text(sweep_body, encoding="utf-8")
+    config_file.write_text(case_body, encoding="utf-8")
+    files_before = sorted(tmp_path.rglob("*"))
 
     config = load_case_config(config_file, neuralls_settings)
 
     assert [d.id for d in config.datasets] == expected_ids
+    assert [load_data_config(d.source, neuralls_settings).id for d in config.datasets] == (
+        expected_ids
+    )
+    assert sorted(tmp_path.rglob("*")) == files_before
 
 
-_REJECTED_SWEEPS = {
+_REJECTED_SWEEP_CASES = {
     "empty-job-list": """
 [[dataset_sweeps]]
-label = "cg50-samples"
-path_template = "gaussian-cg50-{value}.toml"
-values = [1000]
+label = "samples"
+sweep = "datasets/gaussian-cg.sweep.toml"
+values = [10]
 
 [[assignment_sweeps]]
-dataset_sweep = "cg50-samples"
+dataset_sweep = "samples"
 job = []
 """,
     "unknown-dataset-sweep-label": """
 [[jobs]]
-id = "pod_cg-50"
+id = "pod"
 path = "jobs/dummy-job.toml"
 
 [[assignment_sweeps]]
 dataset_sweep = "typo"
-job = "pod_cg-50"
+job = "pod"
 """,
-    "missing-value-placeholder": """
+    "value-not-in-the-spec": """
 [[dataset_sweeps]]
-label = "cg50-samples"
-path_template = "gaussian-cg50-fixed.toml"
-values = [1000, 2000]
+label = "samples"
+sweep = "datasets/gaussian-cg.sweep.toml"
+values = [10, 30]
 """,
-    "zip-unequal-length": """
-[[dataset_sweeps]]
-label = "cg-samples"
-path_template = "gaussian-{cg}-{value}.toml"
-axes = { cg = ["cg10", "cg50"], value = [1000, 2000, 5000] }
-""",
-    "axis-missing-from-template": """
-[[dataset_sweeps]]
-label = "cg-samples"
-path_template = "gaussian-{value}.toml"
-axes = { cg = ["cg10", "cg50"], value = [1000, 2000] }
-""",
-    "both-axes-and-values": """
-[[dataset_sweeps]]
-label = "cg-samples"
-path_template = "gaussian-{value}.toml"
-axes = { value = [1000, 2000] }
-values = [1000, 2000]
-""",
-    "nested-table-axis-value": """
-[[dataset_sweeps]]
-label = "cg-samples"
-path_template = "gaussian-{cg}-{value}.toml"
-axes = { cg = { oops = "table" }, value = [1000, 2000] }
+    "explicit-dataset-id": """
+[[datasets]]
+id = "alias"
+sweep = "datasets/gaussian-cg.sweep.toml"
+value = 10
 """,
 }
 
 
-@pytest.mark.parametrize("case_body", list(_REJECTED_SWEEPS.values()), ids=list(_REJECTED_SWEEPS))
+@pytest.mark.parametrize(
+    "case_body", list(_REJECTED_SWEEP_CASES.values()), ids=list(_REJECTED_SWEEP_CASES)
+)
 def test_load_case_config_rejects_invalid_sweep(
-    tmp_path: Path, neuralls_settings: NeurallsSettings, case_body: str
+    tmp_path: Path, sweep_dataset_dir: Path, neuralls_settings: NeurallsSettings, case_body: str
 ) -> None:
-    _write_dataset_config(tmp_path / "gaussian-cg50-1000.toml", "cg50-1000-id")
     config_file = tmp_path / "case.toml"
     config_file.write_text(case_body, encoding="utf-8")
 
@@ -236,18 +150,17 @@ def test_load_case_config_rejects_invalid_sweep(
 
 def test_load_case_config_assignment_sweep_job_list_crosses_every_job(
     tmp_path: Path,
+    sweep_dataset_dir: Path,
     neuralls_settings: NeurallsSettings,
 ) -> None:
     """A list-valued 'job' crosses every job with every dataset in the sweep."""
-    _write_dataset_config(tmp_path / "gaussian-cg50-1000.toml", "cg50-1000-id")
-    _write_dataset_config(tmp_path / "gaussian-cg50-2000.toml", "cg50-2000-id")
     config_file = tmp_path / "case.toml"
     config_file.write_text(
         """
 [[dataset_sweeps]]
-label = "cg50-samples"
-path_template = "gaussian-cg50-{value}.toml"
-values = [1000, 2000]
+label = "samples"
+sweep = "datasets/gaussian-cg.sweep.toml"
+values = [10, 20]
 
 [[jobs]]
 id = "rank100"
@@ -258,34 +171,37 @@ id = "rank200"
 path = "jobs/dummy-job.toml"
 
 [[assignment_sweeps]]
-dataset_sweep = "cg50-samples"
+dataset_sweep = "samples"
 job = ["rank100", "rank200"]
 """,
         encoding="utf-8",
     )
     config = load_case_config(config_file, neuralls_settings)
     assert [(a.dataset_id, a.job_id) for a in config.assignments] == [
-        ("cg50-1000-id", "rank100"),
-        ("cg50-2000-id", "rank100"),
-        ("cg50-1000-id", "rank200"),
-        ("cg50-2000-id", "rank200"),
+        ("sweep-ds-10", "rank100"),
+        ("sweep-ds-20", "rank100"),
+        ("sweep-ds-10", "rank200"),
+        ("sweep-ds-20", "rank200"),
     ]
 
 
 def test_load_case_config_dataset_sweeps_duplicate_id_still_rejected(
     tmp_path: Path,
+    sweep_dataset_dir: Path,
     neuralls_settings: NeurallsSettings,
 ) -> None:
-    """A sweep whose values resolve to a shared id is still caught by the existing dedupe check."""
-    _write_dataset_config(tmp_path / "gaussian-cg50-1000.toml", "same-id")
-    _write_dataset_config(tmp_path / "gaussian-cg50-2000.toml", "same-id")
+    """A sweep member named twice is caught by the registry's duplicate-id check."""
     config_file = tmp_path / "case.toml"
     config_file.write_text(
         """
+[[datasets]]
+sweep = "datasets/gaussian-cg.sweep.toml"
+value = 10
+
 [[dataset_sweeps]]
-label = "cg50-samples"
-path_template = "gaussian-cg50-{value}.toml"
-values = [1000, 2000]
+label = "samples"
+sweep = "datasets/gaussian-cg.sweep.toml"
+values = [10, 20]
 """,
         encoding="utf-8",
     )
@@ -295,27 +211,25 @@ values = [1000, 2000]
 
 def test_load_case_config_sweep_expansion_matches_hand_written_equivalent(
     tmp_path: Path,
+    sweep_dataset_dir: Path,
     neuralls_settings: NeurallsSettings,
 ) -> None:
-    """A sweep-expressed case loads to the same datasets/assignments as the hand-written form."""
-    _write_dataset_config(tmp_path / "gaussian-cg50-1000.toml", "gaussian-cg50-family-1000")
-    _write_dataset_config(tmp_path / "gaussian-cg50-2000.toml", "gaussian-cg50-family-2000")
-
+    """A sweep-expressed case loads to the same datasets/assignments as the member-by-member form."""
     swept_config = tmp_path / "swept.toml"
     swept_config.write_text(
         """
 [[jobs]]
-id = "pod_cg-50"
+id = "pod"
 path = "jobs/dummy-job.toml"
 
 [[dataset_sweeps]]
-label = "cg50-samples"
-path_template = "gaussian-cg50-{value}.toml"
-values = [1000, 2000]
+label = "samples"
+sweep = "datasets/gaussian-cg.sweep.toml"
+values = [10, 20]
 
 [[assignment_sweeps]]
-dataset_sweep = "cg50-samples"
-job = "pod_cg-50"
+dataset_sweep = "samples"
+job = "pod"
 """,
         encoding="utf-8",
     )
@@ -323,28 +237,30 @@ job = "pod_cg-50"
     hand_written_config.write_text(
         """
 [[jobs]]
-id = "pod_cg-50"
+id = "pod"
 path = "jobs/dummy-job.toml"
 
 [[datasets]]
-path = "gaussian-cg50-1000.toml"
+sweep = "datasets/gaussian-cg.sweep.toml"
+value = 10
 
 [[datasets]]
-path = "gaussian-cg50-2000.toml"
+sweep = "datasets/gaussian-cg.sweep.toml"
+value = 20
 
 [[assignments]]
-dataset = "gaussian-cg50-family-1000"
-job = "pod_cg-50"
+dataset = "sweep-ds-10"
+job = "pod"
 
 [[assignments]]
-dataset = "gaussian-cg50-family-2000"
-job = "pod_cg-50"
+dataset = "sweep-ds-20"
+job = "pod"
 """,
         encoding="utf-8",
     )
     swept = load_case_config(swept_config, neuralls_settings)
     hand_written = load_case_config(hand_written_config, neuralls_settings)
-    assert [d.id for d in swept.datasets] == [d.id for d in hand_written.datasets]
+    assert swept.datasets == hand_written.datasets
     assert [(a.dataset_id, a.job_id) for a in swept.assignments] == [
         (a.dataset_id, a.job_id) for a in hand_written.assignments
     ]

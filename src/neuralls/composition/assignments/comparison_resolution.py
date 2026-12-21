@@ -41,6 +41,7 @@ from neuralls.platform.config.models.checkpoint_refs import (
 )
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.dataset_identity import resolve_dataset_identity
+from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
@@ -134,7 +135,7 @@ def referenced_assignment_ids(
 def _assignment_training_identity(
     *,
     job_config_path: Path,
-    data_config_path: Path,
+    data_source: DatasetSource,
     settings: NeurallsSettings,
 ) -> StageIdentity | None:
     """Derive an assignment's training identity, or ``None`` if its dataset is not ready.
@@ -145,7 +146,7 @@ def _assignment_training_identity(
     try:
         return training_identity(
             job_config_path=job_config_path,
-            data_config_path=data_config_path,
+            data_source=data_source,
             settings=settings,
         )
     except FileNotFoundError, StageInputsStale:
@@ -170,11 +171,8 @@ def _build_master_assignment_contexts(
     contexts: dict[str, AssignmentModelContext] = {}
     for assignment_id in assignment_ids:
         binding = get_assignment_binding(master_cfg, config_dir, assignment_id)
-        data_cfg = load_data_config(binding.data_config_path, settings)
-        dataset_id = resolve_dataset_identity(
-            data_cfg=data_cfg,
-            config_path=binding.data_config_path,
-        ).name
+        data_cfg = load_data_config(binding.data_source, settings)
+        dataset_id = resolve_dataset_identity(data_cfg=data_cfg).name
         contexts[assignment_id] = AssignmentModelContext(
             dataset_alias=dataset_id,
             model_name=build_registered_model_name(assignment_id),
@@ -182,7 +180,7 @@ def _build_master_assignment_contexts(
                 experiment_name=experiment_name,
                 identity=_assignment_training_identity(
                     job_config_path=binding.job_config_path,
-                    data_config_path=binding.data_config_path,
+                    data_source=binding.data_source,
                     settings=settings,
                 ),
             ),
@@ -263,7 +261,7 @@ def neural_specs_from_assignments(
             case TrainingJobConfig() | SearchJobConfig() | InferenceJobConfig():
                 training = _assignment_training_identity(
                     job_config_path=inputs.binding.job_config_path,
-                    data_config_path=inputs.binding.data_config_path,
+                    data_source=inputs.binding.data_source,
                     settings=settings,
                 )
                 specs.append(

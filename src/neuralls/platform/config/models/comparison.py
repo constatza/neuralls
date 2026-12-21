@@ -390,21 +390,3 @@ def parse_comparison_config(
         preconditioners=tuple(parsed.preconditioners),
         notation_policy=(parsed.presentation or ScientificLabelsConfig()).notation_policy(),
     )
-
-
-def parse_comparison_method_override(
-    raw: dict[str, object],
-    context: ConfigContext,
-) -> ComparisonConfigModel:
-    """Parse a comparison method override file (partial config, no paths required).
-
-    Returns the raw parsed model so callers can merge it with case defaults.
-
-    Args:
-        raw: Deserialized TOML dict for the method override file.
-        context: ConfigContext for expanding ${NEURALLS_*} path placeholders.
-
-    Returns:
-        Parsed partial config model for merging with case comparison_baseline.
-    """
-    return ComparisonConfigModel.model_validate(raw, context=context.as_pydantic_context())

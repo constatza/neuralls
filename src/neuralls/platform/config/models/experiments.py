@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 
 from neuralls.platform.config.context import ConfigContext, expand_config_path
 from neuralls.platform.config.models.comparison import ComparisonRhsSourceModel
+from neuralls.platform.config.models.dataset_source import DATASET_SOURCE_KEYS, DatasetSourceField
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.models.id_generation import (
     _infer_assignment_id,
@@ -71,6 +72,36 @@ class RegistryEntry(BaseModel):
             return v
 
         return expand_config_path(v, ConfigContext.from_pydantic_context(info.context))
+
+
+class DatasetEntry(BaseModel):
+    """One ``[[datasets]]`` entry: where its dataset config is read from, under that config's id.
+
+    The TOML names the source with ``path = ...`` or ``sweep = ..., value = ...``; the case
+    loader fills ``id`` from the dataset config the source names, so it is never written.
+
+    Attributes:
+        id: The ``id`` the dataset config declares; the case's lookup key for the dataset.
+        source: The dataset config file, or the sweep spec member.
+        display_name: Optional human-facing label.
+    """
+
+    id: str = Field(..., min_length=1)
+    source: DatasetSourceField
+    display_name: str | None = None
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _gather_source(cls, data: object) -> object:
+        """Gather the TOML source keys (``path``, ``sweep``, ``value``) into ``source``."""
+        if not isinstance(data, dict) or "source" in data:
+            return data
+        raw = cast("dict[str, object]", data)
+        source = {key: value for key, value in raw.items() if key in DATASET_SOURCE_KEYS}
+        rest = {key: value for key, value in raw.items() if key not in DATASET_SOURCE_KEYS}
+        return {**rest, "source": source}
 
 
 class JobEntry(RegistryEntry):
@@ -147,10 +178,8 @@ class ComparisonBaseline(BaseModel):
     Every field already carries its own source-code default (``DEFAULT_RTOL``
     and friends below), so ``[comparison_baseline]`` is never a required full
     declaration — a case states only the fields it wants to diverge from the
-    source default, and a per-entry ``method`` file may in turn diverge from
-    this baseline. "Baseline" names that two-layer relationship explicitly,
-    since "defaults" alone is ambiguous between "this model's own field
-    defaults" and "the case-wide baseline these fields establish."
+    source default. "Baseline" says these fields are case-wide, which
+    "defaults" alone would confuse with this model's own field defaults.
 
     Attributes:
         rtol: Relative convergence tolerance.
@@ -170,8 +199,7 @@ class ComparisonBaseline(BaseModel):
         presentation: Scientific-label notation for this case's preconditioner
             comparison plots (target: plain/mathtext/latex, symbol overrides).
             Complete defaults, so no case needs a ``[comparison_baseline.presentation]``
-            table at all. A per-entry ``method`` file may override it the same
-            way it overrides ``preconditioners``/``system_scaling``.
+            table at all.
         figure_style: Report figure layout (``label_rotation_deg`` of x-axis method
             labels; ``min_box_samples`` and ``min_violin_samples``, the sample sizes
             from which a distribution column gains a box and a violin). Complete defaults, so no case needs a
@@ -205,57 +233,35 @@ class ComparisonDataBinding(BaseModel):
     """Fields shared by every comparison data-binding entry, sweep or not.
 
     Both ``ComparisonRegistryEntry`` (single-matrix dataset) and
-    ``ComparisonSweepEntry`` (multi-matrix dataset) describe the same data binding — which matrix dataset, which RHS
-    source, which method override, which assignments to compare. Sharing this
-    base keeps those fields from drifting apart between the two shapes.
+    ``ComparisonSweepEntry`` (multi-matrix dataset) describe the same data binding — which
+    matrix dataset and which RHS source. Sharing this base keeps those fields from drifting
+    apart between the two shapes.
 
     Attributes:
         matrix_dataset: Dataset id (from ``[[datasets]]``) used as the test matrix.
-        method: Optional path to a comparison TOML that overrides defaults.
         rhs_source: RHS source specification (`gaussian`, `sinusoidal`, raw file, or `dataset`), each optionally masked.
         rhs_count: How many RHS draws to solve per matrix.
         require_non_residual_rhs: Reject RHS rows flagged as solver-internal residuals.
         seed: Optional base seed; each planned system derives its own RHS seed from it.
-        assignments: Optional assignment id filter; empty means all assignments.
         display_name: Optional human-facing label.
     """
 
     matrix_dataset: str
-    method: Path | None = None
     rhs_source: ComparisonRhsSourceModel
     rhs_count: int = Field(default=1, ge=1)
     require_non_residual_rhs: bool = True
     seed: int | None = None
-    assignments: list[str] = Field(default_factory=list)
     display_name: str | None = None
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    @field_validator("method", mode="before")
-    @classmethod
-    def _expand_method_path(cls, v: object, info: ValidationInfo) -> object:
-        """Expand ${NEURALLS_*} placeholders in the method file path.
-
-        Args:
-            v: Raw value from config field.
-            info: Pydantic validation info carrying context.
-
-        Returns:
-            Anchored path string, or original value if not a string.
-        """
-        if v is None or not isinstance(v, str) or info.context is None:
-            return v
-
-        return expand_config_path(v, ConfigContext.from_pydantic_context(info.context))
-
 
 class ComparisonRegistryEntry(ComparisonDataBinding):
-    """Comparison registry entry: data binding + optional methodology override.
+    """Comparison registry entry: one data binding under a stable id.
 
     The test matrix and RHS are identified by dataset IDs from the case
-    ``[[datasets]]`` registry.  Solver parameters and the base preconditioner
-    list are inherited from ``[comparison_baseline]`` unless a ``method`` file
-    is given to override them. The dataset must hold a single matrix (see
+    ``[[datasets]]`` registry; solver parameters and preconditioners come from
+    ``[comparison_baseline]``. The dataset must hold a single matrix (see
     ``ComparisonSweepEntry`` for multi-matrix datasets).
 
     Attributes:
@@ -311,7 +317,9 @@ class ComparisonSweepEntry(ComparisonDataBinding):
     id_prefix: str = Field(..., min_length=1)
 
 
-def _dedupe_ids(kind: str, entries: Sequence[RegistryEntry | ComparisonRegistryEntry]) -> None:
+def _dedupe_ids(
+    kind: str, entries: Sequence[RegistryEntry | DatasetEntry | ComparisonRegistryEntry]
+) -> None:
     """Reject duplicate registry ids with a focused error."""
     counts = Counter(entry.id for entry in entries)
     duplicates = sorted(id_ for id_, count in counts.items() if count > 1)
@@ -329,24 +337,9 @@ def _dedupe_assignment_ids(entries: list[AssignmentEntry]) -> None:
         raise ValueError(f"Duplicate assignment ids in case config: {joined}.")
 
 
-def _registry_ids(entries: Sequence[RegistryEntry]) -> set[str]:
+def _registry_ids(entries: Sequence[RegistryEntry | DatasetEntry]) -> set[str]:
     """Return registry ids for fast membership checks."""
     return {entry.id for entry in entries}
-
-
-def _validate_comparison_assignment_filter_refs(
-    comparisons: list[ComparisonRegistryEntry],
-    assignment_ids: set[str],
-) -> None:
-    """Reject comparison assignment filter refs that reference unknown assignment ids."""
-    for entry in comparisons:
-        unknown = [aid for aid in entry.assignments if aid not in assignment_ids]
-        if unknown:
-            joined = ", ".join(unknown)
-            raise ValueError(
-                f"Comparison '{entry.id}' assignments filter references unknown "
-                f"assignment ids: {joined}."
-            )
 
 
 def _validate_comparison_dataset_refs(
@@ -394,10 +387,10 @@ class CaseConfig(BaseModel):
             many ``ComparisonRegistryEntry`` objects via a ``TestSetSelector``.
         assignments: Assignment entries referencing registry ids.
         comparison_baseline: Shared solver params and preconditioner list applied to
-            all comparisons unless overridden by a per-entry ``method`` file.
+            all comparisons.
     """
 
-    datasets: list[RegistryEntry] = Field(default_factory=list)
+    datasets: list[DatasetEntry] = Field(default_factory=list)
     jobs: list[JobEntry] = Field(default_factory=list)
     comparisons: list[ComparisonRegistryEntry] = Field(default_factory=list)
     comparison_sweeps: list[ComparisonSweepEntry] = Field(default_factory=list)
@@ -483,10 +476,6 @@ class CaseConfig(BaseModel):
             self.assignments,
             dataset_ids=dataset_ids,
             job_ids=_registry_ids(self.jobs),
-        )
-        _validate_comparison_assignment_filter_refs(
-            self.comparisons,
-            assignment_ids={a.id for a in self.assignments},
         )
         _validate_comparison_dataset_refs(self.comparisons, dataset_ids=dataset_ids)
         return self

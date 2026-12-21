@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-import tomli_w
 
 from neuralls.composition.comparison.config_assembler import resolve_comparison_config
 from neuralls.platform.config.models.experiments import (
@@ -13,7 +12,6 @@ from neuralls.platform.config.models.experiments import (
     ComparisonRegistryEntry,
 )
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.shared.scientific_description.policy import RenderTarget
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
     RowKind,
@@ -96,88 +94,3 @@ def test_resolve_comparison_config_binds_the_planned_rows_and_rhs_source(
         data.rhs_source_params,
         data.selection_seed,
     ) == (neuralls_settings.processed_dir / "matrix", 4, None, expected_kind, expected_params, seed)
-
-
-@pytest.mark.parametrize(
-    ("method_override", "expected_target"),
-    [
-        ({}, RenderTarget.LATEX),
-        ({"presentation": {"rendering": "mathtext"}}, RenderTarget.MATHTEXT),
-    ],
-    ids=["no-presentation-keeps-case-default", "presentation-replaces-case-default"],
-)
-def test_resolve_comparison_config_presentation_comes_from_the_method_file_or_case(
-    tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
-    method_override: dict[str, object],
-    expected_target: RenderTarget,
-) -> None:
-    """A method file's `[presentation]` fully replaces the case default; without one it applies.
-
-    Matches how `preconditioners`/`system_scaling` already override in
-    this same function — a full replace, not a field-level merge.
-    """
-    datasets_dir = tmp_path / "datasets"
-    datasets_dir.mkdir()
-    write_dataset_config(datasets_dir / "matrix.toml", "matrix")
-    case_cfg = CaseConfig.model_validate(
-        {
-            "datasets": [{"id": "matrix", "path": "datasets/matrix.toml"}],
-            "comparison_baseline": {
-                "preconditioners": [{"type": "identity"}],
-                "presentation": {"rendering": "latex"},
-            },
-        }
-    )
-    method_path = tmp_path / "method.toml"
-    method_path.write_text(tomli_w.dumps(method_override), encoding="utf-8")
-    entry = ComparisonRegistryEntry(
-        id="presentation",
-        matrix_dataset="matrix",
-        method=method_path,
-        rhs_source={"kind": "dataset"},
-    )
-
-    resolved = resolve_comparison_config(
-        case_cfg, tmp_path, planned_system(entry), neuralls_settings
-    )
-
-    assert resolved.notation_policy.target is expected_target
-
-
-def test_reference_validation_waits_for_assignment_methods(
-    tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """A reference supplied by later assignment expansion is not rejected early."""
-    datasets_dir = tmp_path / "datasets"
-    datasets_dir.mkdir()
-    write_dataset_config(datasets_dir / "matrix.toml", "matrix")
-    method_path = tmp_path / "method.toml"
-    method_path.write_text(
-        tomli_w.dumps(
-            {
-                "general": {"reference_preconditioner": "assignment-model"},
-                "preconditioners": [{"type": "identity"}],
-            }
-        ),
-        encoding="utf-8",
-    )
-    case_cfg = CaseConfig.model_validate(
-        {
-            "datasets": [{"id": "matrix", "path": "datasets/matrix.toml"}],
-            "comparison_baseline": {"preconditioners": [{"type": "identity"}]},
-        }
-    )
-    entry = ComparisonRegistryEntry(
-        id="with-assignment-reference",
-        matrix_dataset="matrix",
-        method=method_path,
-        rhs_source={"kind": "gaussian"},
-    )
-
-    resolved = resolve_comparison_config(
-        case_cfg, tmp_path, planned_system(entry), neuralls_settings
-    )
-
-    assert resolved.general.reference_preconditioner == "assignment-model"

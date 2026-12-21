@@ -22,6 +22,7 @@ from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.shared.constants import EXIT_FAILURE
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
@@ -65,7 +66,7 @@ def test_generate_invokes_batch_workflow(
     mock_generate_batch.return_value = [
         GenerationResult(
             dataset_id="residuals",
-            config_path=WORKSPACE / "residuals.toml",
+            data_source=DatasetFile(WORKSPACE / "residuals.toml"),
             output_dir=WORKSPACE / "out",
             dataset=dataset_presentation,
             notation=NotationPolicy.default(),
@@ -76,7 +77,7 @@ def test_generate_invokes_batch_workflow(
 
     assert result.exit_code == 0
     mock_load_settings.assert_called_once_with(None, profile=None)
-    mock_load_case_config.assert_called_once_with(config, settings, force_expand=False)
+    mock_load_case_config.assert_called_once_with(config, settings)
     mock_generate_batch.assert_called_once_with(
         cfg=cfg,
         configs_dir=config.resolve().parent,
@@ -105,7 +106,7 @@ def test_generate_fails_for_case_config_without_datasets(
 
     assert result.exit_code == EXIT_FAILURE
     mock_load_settings.assert_called_once_with(None, profile=None)
-    mock_load_case_config.assert_called_once_with(config, settings, force_expand=False)
+    mock_load_case_config.assert_called_once_with(config, settings)
     mock_generate_batch.assert_not_called()
 
 
@@ -163,7 +164,7 @@ def test_generate_single_builds_one_dataset_without_a_case_config(
 
     assert result.exit_code == 0
     mock_load_settings.assert_called_once_with(None, profile=None)
-    mock_process_data.assert_called_once_with(dataset_config, settings, force=False)
+    mock_process_data.assert_called_once_with(DatasetFile(dataset_config), settings, force=False)
 
 
 @patch("neuralls.cli.train.write_metric_report")
@@ -334,7 +335,7 @@ def test_run_global_force_cascades_to_every_stage(
 
     assert result.exit_code == 0
     call_kwargs = mock_run_case_pipeline.call_args.kwargs
-    assert call_kwargs["force"] == ForcePolicy(generate=True, train=True, compare=True, expand=True)
+    assert call_kwargs["force"] == ForcePolicy(generate=True, train=True, compare=True)
 
 
 @patch("neuralls.cli.run.run_case_pipeline")

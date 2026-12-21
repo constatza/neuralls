@@ -20,7 +20,7 @@ from neuralls.composition.identity.generation import generation_identity
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
 from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.experiments import CaseConfig
-from neuralls.platform.config.registry import resolve_dataset_config_path
+from neuralls.platform.config.registry import resolve_dataset_source
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
@@ -55,7 +55,7 @@ def require_current_inputs(
     records: list[DatasetSplitRecord] = []
     for dataset_id in dict.fromkeys(dataset_ids):
         data_cfg = load_data_config(
-            resolve_dataset_config_path(case_cfg, config_dir, dataset_id), settings
+            resolve_dataset_source(case_cfg, config_dir, dataset_id), settings
         )
         dataset_dir = resolve_dataset_dir(case_cfg, config_dir, dataset_id, settings)
         if not is_dataset_reusable(dataset_dir, generation_identity(data_cfg)):

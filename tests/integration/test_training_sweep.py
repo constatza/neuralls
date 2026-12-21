@@ -17,6 +17,7 @@ from neuralls.composition.generation.process_data import process_data_from_confi
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.tracking_store import SqliteStore
 
 
@@ -33,7 +34,7 @@ def _fake_prepared_training(
     """
     spec = SimpleNamespace(
         assignment_id=assignment_id,
-        data_config_path=tmp_path / f"{assignment_id}-dataset.toml",
+        data_source=DatasetFile(tmp_path / f"{assignment_id}-dataset.toml"),
     )
     return PreparedTraining(
         workflow_settings=MagicMock(),
@@ -48,7 +49,7 @@ def _fake_prepared_training(
         dataset_id="ds-1",
         contract=None,
         config_path=tmp_path / f"{assignment_id}-job.toml",
-        resolved_data_config_path=tmp_path / f"{assignment_id}-dataset.toml",
+        data_source=DatasetFile(tmp_path / f"{assignment_id}-dataset.toml"),
     )
 
 
@@ -184,7 +185,7 @@ def test_run_assignments_full_flow(
 
     # Dataset generation is now a separate, earlier stage — run_assignment_sweep
     # never generates a dataset itself, so generate it here first.
-    process_data_from_config(data_config_path, neuralls_settings)
+    process_data_from_config(DatasetFile(data_config_path), neuralls_settings)
 
     # 3. Create Job Config in shared jobs directory (NEW FORMAT)
     exp_name = "test_experiment"
@@ -196,7 +197,6 @@ def test_run_assignments_full_flow(
     tracking_uri = mlflow_tracking_uri
     with open(master_config_path, "w", encoding="utf-8") as f:
         f.write("[[datasets]]\n")
-        f.write('id = "test_data_gen"\n')
         f.write('path = "datasets/test_data_gen.toml"\n\n')
         f.write("[[jobs]]\n")
         f.write(f'id = "{exp_name}_job"\n')
@@ -262,9 +262,9 @@ def test_run_assignments_full_flow(
     prepare_kwargs = mock_prepare.call_args.kwargs
     assert (
         prepare_kwargs["config_path"],
-        prepare_kwargs["data_config_path"],
+        prepare_kwargs["data_source"],
         prepare_kwargs["identity"].assignment_id,
         prepare_kwargs["experiment_name"],
-    ) == (job_config_path, data_config_path, exp_name, case_path.experiment_name)
+    ) == (job_config_path, DatasetFile(data_config_path), exp_name, case_path.experiment_name)
     (multirun,) = mock_sweep.call_args.args
     assert (multirun.experiment_name, len(multirun.children)) == (case_path.experiment_name, 1)

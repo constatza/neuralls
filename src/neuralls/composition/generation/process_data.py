@@ -16,6 +16,7 @@ from neuralls.composition.identity.generation import generation_identity
 from neuralls.domain.generation.sample_ids import _is_glob_expression
 from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.data_models import DataConfigFile
+from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.base import load_matrix
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
@@ -28,7 +29,7 @@ def _pin_split(dataset_dir: Path, config: DataConfigFile) -> None:
 
 
 def process_data_from_config(
-    config_path: Path,
+    source: DatasetSource,
     settings: NeurallsSettings,
     *,
     force: bool = False,
@@ -39,14 +40,14 @@ def process_data_from_config(
     and synthetic data generation through the same unified pipeline.
 
     Args:
-        config_path: Path to TOML data configuration file.
+        source: Where the dataset configuration is read from.
         settings: Resolved runtime settings.
         force: Regenerate even if a matching dataset already exists.
 
     Returns:
         Path to output dataset directory.
     """
-    config = load_data_config(config_path, settings)
+    config = load_data_config(source, settings)
     if config.source.matrix_path is None:
         raise ValueError("Missing 'source.matrix_path' in config")
 

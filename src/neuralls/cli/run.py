@@ -45,11 +45,6 @@ def run_case_pipeline_command(
         "--force-compare",
         help="Rerun every comparison even if a matching one already exists.",
     ),
-    force_expand: bool = typer.Option(
-        False,
-        "--force-expand",
-        help="Recreate sweep-generated dataset configs even if they already exist.",
-    ),
     env_file: EnvFileOption = None,
     profile: ProfileOption = None,
 ) -> None:
@@ -64,7 +59,6 @@ def run_case_pipeline_command(
                 generate=force_generate,
                 train=force_train,
                 compare=force_compare,
-                expand=force_expand,
             )
             if force:
                 typer.echo(

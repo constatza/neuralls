@@ -109,10 +109,8 @@ def test_comparison_auto_id_joins_matrix_dataset_and_rhs_kind(
         {
             "matrix_dataset": "gaussian-cg0-45x15",
             "rhs_source": {"kind": rhs_kind},
-            "assignments": ["ffnn-standard-gaussian-cg0-45x15"],
         }
     ]
-    raw["assignments"] = [{"dataset": "gaussian-cg0-45x15", "job": "ffnn-standard"}]
     config = CaseConfig.model_validate(raw)
     assert config.comparisons[0].id == expected_id
     assert config.comparisons[0].display_name is None

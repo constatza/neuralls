@@ -40,6 +40,7 @@ from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.dataset_entries import entry_from_path
 from neuralls.platform.config.loaders import load_case_config
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import AssignmentEntry
 from neuralls.platform.tracking.artifact_access import NoopArtifactLeaseManager
 from neuralls.platform.tracking.evaluation_artifacts import (
@@ -257,9 +258,9 @@ def test_materialize_inference_settings_uses_staged_config_paths(
         ),
         config_paths=EvaluationConfigPaths(
             job_config_path=current_job,
-            data_config_path=current_data,
+            data_source=DatasetFile(current_data),
             staged_job_config_path=staged_job,
-            staged_data_config_path=staged_data,
+            staged_data_source=DatasetFile(staged_data),
         ),
     )
 
@@ -272,7 +273,7 @@ def test_materialize_inference_settings_uses_staged_config_paths(
     )
 
     assert load_assignment.call_args.kwargs["job_config_path"] == staged_job
-    assert load_assignment.call_args.kwargs["data_config_path"] == staged_data
+    assert load_assignment.call_args.kwargs["data_source"] == DatasetFile(staged_data)
 
 
 def test_eval_child_settings_track_to_the_session_store(
@@ -325,7 +326,6 @@ id = "pod"
 path = "jobs/pod.toml"
 
 [[datasets]]
-id = "test-solutions"
 path = "datasets/test-solutions.toml"
 
 [[assignments]]

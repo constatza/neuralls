@@ -15,7 +15,9 @@ from loguru import logger
 from neuralls.composition.assignments.assignment_subjects import case_notation
 from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.domain.presentation.provenance import DatasetPresentation
+from neuralls.platform.config.models.dataset_source import DatasetSource, map_source_file
 from neuralls.platform.config.models.experiments import CaseConfig
+from neuralls.platform.config.resolution import resolve_registry_path
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.platform.tracking.run_names import render_dataset_label
@@ -28,14 +30,14 @@ class GenerationResult:
 
     Attributes:
         dataset_id: Dataset registry id (from ``[[datasets]]``).
-        config_path: Resolved dataset config TOML path.
+        data_source: The dataset config source, its file anchored at the case directory.
         output_dir: Directory written by ``process_data_from_config``.
         dataset: What the written dataset is, from the provenance stamped on it.
         notation: The case's symbol policy, which renders ``dataset``.
     """
 
     dataset_id: str
-    config_path: Path
+    data_source: DatasetSource
     output_dir: Path
     dataset: DatasetPresentation
     notation: NotationPolicy
@@ -50,13 +52,13 @@ def generate_batch(
 ) -> list[GenerationResult]:
     """Generate all datasets listed in the case config.
 
-    Iterates ``cfg.datasets``, resolves each entry's path relative to
-    ``configs_dir``, and calls ``process_data_from_config()`` for each one.
+    Iterates ``cfg.datasets``, anchors each entry's source file at ``configs_dir``, and
+    calls ``process_data_from_config()`` for each one.
 
     Args:
         cfg: Validated case configuration.
-        configs_dir: Parent directory of the case TOML (for resolving
-            relative dataset config paths).
+        configs_dir: Parent directory of the case TOML (for anchoring relative
+            dataset config and sweep spec paths).
         force: Regenerate every dataset even if a matching one already exists.
 
     Returns:
@@ -65,11 +67,13 @@ def generate_batch(
     notation = case_notation(cfg)
     results: list[GenerationResult] = []
     for entry in cfg.datasets:
-        config_path = (configs_dir / entry.path).resolve()
-        output_dir = process_data_from_config(config_path, settings, force=force)
+        source = map_source_file(
+            entry.source, lambda path: resolve_registry_path(configs_dir, path)
+        )
+        output_dir = process_data_from_config(source, settings, force=force)
         result = GenerationResult(
             dataset_id=entry.id,
-            config_path=config_path,
+            data_source=source,
             output_dir=output_dir,
             dataset=load_dataset_presentation(output_dir),
             notation=notation,

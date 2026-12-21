@@ -37,6 +37,7 @@ from neuralls.composition.assignments.training import (
 )
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.tracking_store import ServerStore, SqliteStore
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
@@ -113,7 +114,7 @@ def finalization_context(
         workflow_settings=SimpleNamespace(data=None),
         contract=default_training_dataset_contract(),
         config_path=config_path,
-        resolved_data_config_path=None,
+        data_source=DatasetFile(Path("configs/data.toml")),
         tracking_store=TRACKING_STORE,
     )
 

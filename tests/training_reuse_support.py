@@ -18,6 +18,7 @@ from neuralls.composition.assignments.training import PreparedTraining
 from neuralls.composition.tracking.services import TrackingServices
 from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.workspace import AssignmentSpec
 from neuralls.platform.config.tracking_store import ServerStore, TrackingStore
 from neuralls.shared.digest import canonical_digest
@@ -76,7 +77,7 @@ def assignment_spec(*, assignment_id: str = "exp-1") -> AssignmentSpec:
     return AssignmentSpec(
         assignment_id=assignment_id,
         job_config_path=Path("workspace/job.toml"),
-        data_config_path=Path("workspace/data.toml"),
+        data_source=DatasetFile(Path("workspace/data.toml")),
     )
 
 

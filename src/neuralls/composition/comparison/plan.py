@@ -121,12 +121,10 @@ def _concrete_entry(
     return ComparisonRegistryEntry(
         id=entry_id,
         matrix_dataset=source.matrix_dataset,
-        method=source.method,
         rhs_source=source.rhs_source,
         rhs_count=source.rhs_count,
         require_non_residual_rhs=source.require_non_residual_rhs,
         seed=seed,
-        assignments=source.assignments,
         display_name=display_name,
     )
 

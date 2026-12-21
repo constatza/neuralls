@@ -33,11 +33,12 @@ from neuralls.platform.config.models.coarsening import (
     LocalPODSACoarseningConfig,
     PODCoarseningConfig,
 )
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
+    DatasetEntry,
     JobEntry,
-    RegistryEntry,
 )
 from neuralls.platform.config.models.pod_job import PODJobConfig
 from neuralls.platform.config.models.preconditioner import (
@@ -61,7 +62,7 @@ def _binding(architecture: ValidatedLabel | None) -> ResolvedAssignmentBinding:
         assignment_id="assignment_1",
         dataset_id="ds_1",
         job_id="job_1",
-        data_config_path=WORKSPACE / "data.toml",
+        data_source=DatasetFile(WORKSPACE / "data.toml"),
         job_config_path=WORKSPACE / "job.toml",
         architecture=architecture,
     )
@@ -166,7 +167,7 @@ def test_presentations_are_built_for_every_named_assignment_with_the_case_notati
 ) -> None:
     _use_inputs(monkeypatch, FIT_DIR, _neural_job(), GRAPH_NET)
     cfg = CaseConfig(
-        datasets=[RegistryEntry(id="ds_1", path=WORKSPACE / "data.toml")],
+        datasets=[DatasetEntry(id="ds_1", source=DatasetFile(WORKSPACE / "data.toml"))],
         jobs=[JobEntry(id="job_1", path=WORKSPACE / "job.toml")],
         assignments=[_entry()],
     )

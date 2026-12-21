@@ -1,16 +1,13 @@
 """Fixtures shared by the io tests.
 
-The dataset-sweep script entry point and a one-matrix data config.
+A one-matrix data config.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from collections.abc import Callable
 from pathlib import Path
-from types import ModuleType
 
 import numpy as np
 import pytest
@@ -25,19 +22,6 @@ from neuralls.platform.config.models.data_models import (
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import DatasetFormat
-
-_SWEEP_SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "expand_dataset_sweep.py"
-
-
-@pytest.fixture(scope="session")
-def dataset_sweep_module() -> ModuleType:
-    """Load ``scripts/expand_dataset_sweep.py``, whose ``main`` lives only in the script."""
-    spec = importlib.util.spec_from_file_location("expand_dataset_sweep", _SWEEP_SCRIPT_PATH)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.fixture

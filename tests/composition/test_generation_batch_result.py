@@ -10,7 +10,8 @@ from neuralls.composition.assignments.assignment_subjects import case_notation
 from neuralls.composition.generation import multi_generation
 from neuralls.composition.generation.multi_generation import generate_batch
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.platform.config.models.experiments import CaseConfig, RegistryEntry
+from neuralls.platform.config.models.dataset_source import DatasetFile
+from neuralls.platform.config.models.experiments import CaseConfig, DatasetEntry
 
 GENERATED_DIR = Path("generated")
 
@@ -21,7 +22,9 @@ type CapturedLog = Callable[[str], list[str]]
 def test_each_result_carries_the_presentation_stamped_on_its_dataset(
     dataset_presentation: DatasetPresentation, captured_log: CapturedLog
 ) -> None:
-    cfg = CaseConfig(datasets=[RegistryEntry(id="residuals-registry-id", path=Path("d.toml"))])
+    cfg = CaseConfig(
+        datasets=[DatasetEntry(id="residuals-registry-id", source=DatasetFile(Path("d.toml")))]
+    )
     messages = captured_log("INFO")
     with (
         patch.object(multi_generation, "process_data_from_config", return_value=GENERATED_DIR),

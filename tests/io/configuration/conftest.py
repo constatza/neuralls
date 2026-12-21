@@ -1,4 +1,4 @@
-"""Fixtures for sweep-expansion and config-loader tests."""
+"""Fixtures for config-loader tests."""
 
 from __future__ import annotations
 
@@ -43,20 +43,6 @@ def sweep_dataset_dir(tmp_path: Path) -> Path:
     directory.mkdir()
     (directory / "gaussian-cg.sweep.toml").write_text(_SWEEP_SPEC, encoding="utf-8")
     return directory
-
-
-@pytest.fixture
-def generated_path(sweep_dataset_dir: Path) -> Path:
-    """The `_generated/` file the sweep fixture produces for samples = 10."""
-    return sweep_dataset_dir / "_generated" / "gaussian-cg-10.toml"
-
-
-@pytest.fixture
-def sweep_case_config(tmp_path: Path, generated_path: Path) -> Path:
-    """Case config whose only dataset is the not-yet-generated sweep output."""
-    config = tmp_path / "case.toml"
-    config.write_text(f'[[datasets]]\npath = "{generated_path.as_posix()}"\n', encoding="utf-8")
-    return config
 
 
 @pytest.fixture

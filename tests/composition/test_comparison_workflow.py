@@ -66,6 +66,7 @@ from neuralls.platform.config.models.checkpoint_refs import (
     RegisteredModelRefConfig,
 )
 from neuralls.platform.config.models.comparison import ComparisonConfig
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import (
     ComparisonRegistryEntry,
 )
@@ -451,7 +452,7 @@ def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
         architecture="Test network",
         checkpoint_path=Path("model.ckpt"),
         resolved_run_id="training-run",
-        data_config_path=unavailable_training_config,
+        data_source=DatasetFile(unavailable_training_config),
     )
     cfg = mock_cfg(matrix_path=matrix_path, rhs_path=rhs_path, preconditioners=[method])
     tracking = MagicMock()
@@ -588,7 +589,6 @@ def test_prepare_ignores_unrelated_broken_experiments(
     experiments_config.write_text(
         """
 [[datasets]]
-id = "valid-dataset"
 path = "datasets/valid-dataset.toml"
 
 [[jobs]]
@@ -679,7 +679,7 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
             "system_scaling": {"kind": "none"},
             "preconditioners": [{"name": "identity", "type": "identity"}],
         },
-        "datasets": [{"id": "solutions", "path": "datasets/solutions.toml"}],
+        "datasets": [{"path": "datasets/solutions.toml"}],
         "comparison_sweeps": [
             {
                 "matrix_dataset": "solutions",
@@ -823,7 +823,7 @@ def test_an_external_rhs_of_the_wrong_length_fails_only_its_own_system(
             "system_scaling": {"kind": "none"},
             "preconditioners": [{"name": "identity", "type": "identity"}],
         },
-        "datasets": [{"id": "solutions", "path": "datasets/solutions.toml"}],
+        "datasets": [{"path": "datasets/solutions.toml"}],
         "comparisons": [
             {"id": "fits", "matrix_dataset": "solutions", "rhs_source": {"kind": "gaussian"}},
             {

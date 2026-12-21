@@ -48,7 +48,7 @@ def _preload_predictor(
     store.load_predictor(
         PredictorKey(path),
         lambda: require_loaders(loaders, f"preloading {path}").adapter.create_predictor(
-            path, ref.config_path, ref.data_config_path
+            path, ref.config_path
         ),
     )
 

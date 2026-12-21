@@ -11,6 +11,7 @@ from neuralls.composition.assignments.assembler import (
     load_validated_case_config,
 )
 from neuralls.composition.assignments.comparison_prepare import pod_fit_dataset_ids
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
 
@@ -33,10 +34,8 @@ def temp_config_structure(tmp_path: Path) -> Path:
     # Case config uses [[assignments]] registry entries.
     with open(project_root / "configs" / "experiments.toml", "w", encoding="utf-8") as f:
         f.write("[[datasets]]\n")
-        f.write('id = "exp1_data"\n')
         f.write('path = "datasets/exp1_data.toml"\n\n')
         f.write("[[datasets]]\n")
-        f.write('id = "exp2_data"\n')
         f.write('path = "datasets/exp2_data.toml"\n\n')
         f.write("[[jobs]]\n")
         f.write('id = "exp1_job"\n')
@@ -167,7 +166,7 @@ def test_load_assignments_success(
 
     # Check paths resolve to shared directories
     assert exp1.spec.job_config_path == configs / "jobs" / "exp1_job.toml"
-    assert exp1.spec.data_config_path == configs / "datasets" / "exp1_data.toml"
+    assert exp1.spec.data_source == DatasetFile(configs / "datasets" / "exp1_data.toml")
 
     # Check checkpoint path
     assert exp1.spec.checkpoint_path == temp_config_structure / "checkpoints" / "exp1.ckpt"
@@ -177,7 +176,7 @@ def test_load_assignments_success(
 
     # Check paths resolve to shared directories
     assert exp2.spec.job_config_path == configs / "jobs" / "exp2_job.toml"
-    assert exp2.spec.data_config_path == configs / "datasets" / "exp2_data.toml"
+    assert exp2.spec.data_source == DatasetFile(configs / "datasets" / "exp2_data.toml")
 
     # No checkpoint for exp2
     assert exp2.spec.checkpoint_path is None
@@ -200,33 +199,6 @@ def test_load_assignments_missing_registry_id(
         f.write('id = "exp_missing"\n')
         f.write('dataset = "missing_dataset"\n')
         f.write('job = "exp1_job"\n')
-
-    with pytest.raises(ValueError):
-        load_assignment_batch(
-            case_config_path=temp_config_structure / "configs" / "experiments.toml",
-            neuralls_settings=neuralls_settings,
-        )
-
-
-def test_load_assignments_rejects_unknown_comparison_assignment_filter(
-    temp_config_structure: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    """Comparison assignments filter cannot reference ids missing from [[assignments]]."""
-    monkeypatch.chdir(temp_config_structure)
-    with open(temp_config_structure / "configs" / "experiments.toml", "a", encoding="utf-8") as f:
-        f.write("\n[[datasets]]\n")
-        f.write('id = "solutions"\n')
-        f.write('path = "datasets/exp1_data.toml"\n\n')
-        f.write("[[datasets]]\n")
-        f.write('id = "gaussian-rhs"\n')
-        f.write('path = "datasets/exp2_data.toml"\n\n')
-        f.write("[[comparisons]]\n")
-        f.write('id = "gaussian"\n')
-        f.write('matrix_dataset = "solutions"\n')
-        f.write('rhs_source = { kind = "gaussian" }\n')
-        f.write('assignments = ["missing-exp"]\n')
 
     with pytest.raises(ValueError):
         load_assignment_batch(

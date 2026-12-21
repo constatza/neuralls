@@ -43,6 +43,7 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
 from neuralls.composition.tracking.services import MLFLOW_TRACKING, TrackingServices
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.loaders import load_tracking_config
+from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.workspace import AssignmentWorkspace, RunnableAssignment
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
@@ -174,7 +175,7 @@ def _finalize_existing_mlflow_run(
         training_result=context.training_result,
         numpy_payload=normalized_numpy,
         job_config_path=context.config_path,
-        data_config_path=context.resolved_data_config_path,
+        data_source=context.data_source,
     )
     _log_training_evaluation(
         tracking_store,
@@ -247,7 +248,7 @@ class _TrainingFinalizationContext:
         workflow_settings: DLKit workflow settings used for this training run.
         contract: Runtime dataset contract for array/key resolution.
         config_path: Path to the job TOML config.
-        resolved_data_config_path: Path to the dataset TOML config.
+        data_source: Where the dataset config is read from.
         tracking_store: The session's store, which the job tracked to.
     """
 
@@ -262,7 +263,7 @@ class _TrainingFinalizationContext:
     workflow_settings: DlkitJobConfig
     contract: RuntimeDatasetContract
     config_path: Path
-    resolved_data_config_path: Path | None
+    data_source: DatasetSource
     tracking_store: TrackingStore
 
 
@@ -286,13 +287,13 @@ class PreparedTraining:
     dataset_id: str
     contract: RuntimeDatasetContract
     config_path: Path
-    resolved_data_config_path: Path
+    data_source: DatasetSource
 
 
 def prepare_training_settings(
     *,
     config_path: str | Path,
-    data_config_path: str | Path,
+    data_source: DatasetSource,
     settings: NeurallsSettings,
     identity: AssignmentIdentity,
     presentation: TrainingPresentation,
@@ -317,7 +318,7 @@ def prepare_training_settings(
 
     Args:
         config_path: Path to a job configuration TOML.
-        data_config_path: Path to a dataset configuration TOML.
+        data_source: Where the dataset configuration is read from.
         identity: Registry identity of the assignment being prepared, threaded
             straight through to `load_assignment`.
         presentation: What the run trains; its name and labels are rendered from it.
@@ -334,11 +335,10 @@ def prepare_training_settings(
     tmp_path = Path(tempfile.mkdtemp(prefix="neuralls_train_"))
     try:
         config_path = Path(config_path)
-        resolved_data_config_path = Path(data_config_path)
         # Step 1: Load assignment configuration into temp dir
         assignment = load_assignment(
             job_config_path=config_path,
-            data_config_path=resolved_data_config_path,
+            data_source=data_source,
             neuralls_settings=settings,
             output_root=tmp_path,
             identity=identity,
@@ -392,7 +392,7 @@ def prepare_training_settings(
         dataset_id=dataset_id,
         contract=contract,
         config_path=config_path,
-        resolved_data_config_path=resolved_data_config_path,
+        data_source=data_source,
     )
 
 
@@ -459,7 +459,7 @@ def finalize_prepared_training(
         workflow_settings=prepared.workflow_settings,
         contract=prepared.contract,
         config_path=prepared.config_path,
-        resolved_data_config_path=prepared.resolved_data_config_path,
+        data_source=prepared.data_source,
         tracking_store=prepared.tracking_store,
     )
     return _finalize_training_run(context)

@@ -16,6 +16,7 @@ from neuralls.composition.generation.processing import process_config
 from neuralls.composition.generation.split_pinning import pin_split, plan_split
 from neuralls.composition.identity.generation import generation_identity
 from neuralls.platform.config.models.data_models import DataConfigFile, SplitConfig, StrategyConfig
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND, SPLIT_FILENAME
 from neuralls.shared.digest import content_digest
@@ -30,7 +31,9 @@ def served_config(monkeypatch: pytest.MonkeyPatch) -> list[DataConfigFile]:
     """The gate reads whichever config this list holds, standing in for the registry."""
     served: list[DataConfigFile] = []
     for module in (input_gate, config_assembler):
-        monkeypatch.setattr(module, "resolve_dataset_config_path", lambda *_args: Path("ds.toml"))
+        monkeypatch.setattr(
+            module, "resolve_dataset_source", lambda *_args: DatasetFile(Path("ds.toml"))
+        )
         monkeypatch.setattr(module, "load_data_config", lambda *_args: served[0])
     return served
 

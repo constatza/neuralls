@@ -6,9 +6,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from neuralls.platform.config.models.dataset_source import DatasetSource, map_source_file
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
+    DatasetEntry,
     RegistryEntry,
 )
 from neuralls.platform.config.resolution import resolve_registry_path
@@ -22,14 +24,14 @@ class ResolvedAssignmentBinding:
     assignment_id: str
     dataset_id: str
     job_id: str
-    data_config_path: Path
+    data_source: DatasetSource
     job_config_path: Path
     checkpoint_path: Path | None = None
     architecture: ValidatedLabel | None = None
     """The job's explicit neural architecture name; never derived from its training title."""
 
 
-def _lookup_registry_entry[Entry: RegistryEntry](
+def _lookup_registry_entry[Entry: RegistryEntry | DatasetEntry](
     entries: Sequence[Entry],
     registry_id: str,
 ) -> Entry | None:
@@ -40,7 +42,7 @@ def _lookup_registry_entry[Entry: RegistryEntry](
     return None
 
 
-def _require_registry_entry[Entry: RegistryEntry](
+def _require_registry_entry[Entry: RegistryEntry | DatasetEntry](
     entries: Sequence[Entry],
     *,
     registry_id: str,
@@ -63,14 +65,14 @@ def _require_registry_entry[Entry: RegistryEntry](
     )
 
 
-def resolve_dataset_config_path(
+def resolve_dataset_source(
     cfg: CaseConfig,
     config_dir: Path,
     dataset_id: str,
     *,
     assignment_id: str | None = None,
-) -> Path:
-    """Resolve a dataset config path from the case registry."""
+) -> DatasetSource:
+    """Resolve a dataset's source from the case registry, its file anchored at ``config_dir``."""
     entry = _require_registry_entry(
         cfg.datasets,
         registry_id=dataset_id,
@@ -78,7 +80,7 @@ def resolve_dataset_config_path(
         owner_kind="Assignment" if assignment_id is not None else None,
         owner_id=assignment_id,
     )
-    return resolve_registry_path(config_dir, entry.path)
+    return map_source_file(entry.source, lambda path: resolve_registry_path(config_dir, path))
 
 
 def resolve_job_config_path(
@@ -123,7 +125,7 @@ def resolve_assignment_binding(
         assignment_id=entry.id,
         dataset_id=entry.dataset_id,
         job_id=entry.job_id,
-        data_config_path=resolve_dataset_config_path(
+        data_source=resolve_dataset_source(
             cfg,
             config_dir,
             entry.dataset_id,

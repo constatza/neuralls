@@ -13,6 +13,7 @@ from neuralls.composition.identity.training import (
     dataset_unchanged_since,
     training_identity,
 )
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.digest import canonical_digest
 from neuralls.shared.errors import StageInputsStale
@@ -34,7 +35,7 @@ def dataset(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, str]:
 def _key(job: Path) -> str:
     return training_identity(
         job_config_path=job,
-        data_config_path=job.parent / "data.toml",
+        data_source=DatasetFile(job.parent / "data.toml"),
         settings=MagicMock(),
     ).key
 
@@ -75,7 +76,7 @@ def test_dataset_guard_detects_a_dataset_changed_during_training(
 ) -> None:
     identity = training_identity(
         job_config_path=write_job(),
-        data_config_path=Path("unused"),
+        data_source=DatasetFile(Path("unused")),
         settings=MagicMock(),
     )
     assert dataset_unchanged_since(identity.tags(), Path("unused"), MagicMock()) is True

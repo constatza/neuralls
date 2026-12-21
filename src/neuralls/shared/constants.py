@@ -66,13 +66,6 @@ DEFAULT_SPLIT_VAL_RATIO = 0.1
 SPLIT_FILENAME = "split.json"
 """Rows generated and written per batch. Bounds the working set; does not change output."""
 
-# Name of the gitignored subdirectory `scripts/expand_dataset_sweep.py` writes
-# expanded per-variant dataset configs into, sibling to their `*.sweep.toml`
-# source. Shared with dataset-config error messages so a missing path under
-# this segment can point at the fix (re-run the expansion script) instead of
-# a bare "file not found".
-SWEEP_GENERATED_SUBDIR_NAME = "_generated"
-
 # Dataset artifacts (zarr dense format)
 DATASET_MANIFEST_FILENAME = "manifest.json"
 MATRIX_ZARR_DIRNAME = "matrix.zarr"

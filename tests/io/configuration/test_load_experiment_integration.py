@@ -9,6 +9,7 @@ from dlkit.infrastructure.config.job_config import SearchJobConfig, TrainingJobC
 
 from neuralls.composition.assignments.assembler import AssignmentIdentity, load_assignment
 from neuralls.platform.config.dlkit_bridge import load_job_config
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
 
 
@@ -151,7 +152,7 @@ def test_run_id_is_the_experiment_then_model_name_then_job_stem(
 
     experiment = load_assignment(
         job,
-        sample_data_config,
+        DatasetFile(sample_data_config),
         neuralls_settings=neuralls_settings,
         output_root=tmp_path / "output",
         identity=AssignmentIdentity(dataset_registry_id=sample_data_config.stem),
@@ -176,7 +177,7 @@ def test_workspace_fields(
 
     experiment = load_assignment(
         sample_model_config,
-        sample_data_config,
+        DatasetFile(sample_data_config),
         neuralls_settings=neuralls_settings,
         output_root=output_root,
         identity=AssignmentIdentity(dataset_registry_id=sample_data_config.stem),
@@ -204,7 +205,7 @@ def test_settings_integration(
 
     experiment = load_assignment(
         sample_model_config,
-        sample_data_config,
+        DatasetFile(sample_data_config),
         neuralls_settings=neuralls_settings,
         output_root=output_root,
         identity=AssignmentIdentity(dataset_registry_id=sample_data_config.stem),

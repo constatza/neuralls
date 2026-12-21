@@ -15,6 +15,7 @@ from pydantic import (
 )
 
 from neuralls.platform.config.context import ConfigContext, expand_config_path
+from neuralls.platform.config.models.dataset_source import DatasetSourceField
 from neuralls.platform.config.models.fact_roles import IDENTITY_ROLE
 from neuralls.platform.config.models.slugs import slug_text
 from neuralls.shared.digest import Cosmetic, InputConfig, InputData
@@ -255,7 +256,9 @@ class NeuralCheckpointRef(BaseModel):
     checkpoint_path: Annotated[Path | None, InputData(), IDENTITY_ROLE] = None
     assignment: Annotated[str | None, IDENTITY_ROLE] = None
     config_path: Annotated[Path | None, InputConfig(), IDENTITY_ROLE] = None
-    data_config_path: Annotated[Path | None, InputConfig(), IDENTITY_ROLE] = None
+    data_source: Annotated[DatasetSourceField | None, IDENTITY_ROLE] = None
+    """The dataset config the network was trained on, as ``{path = ...}`` or
+    ``{sweep = ..., value = ...}``; its identity is the config's content."""
     model_ref: Annotated[ModelRefConfig | None, IDENTITY_ROLE] = None
     resolved_checkpoint_path: Annotated[Path | None, Cosmetic(), IDENTITY_ROLE] = None
     resolved_run_id: Annotated[str | None, Cosmetic(), IDENTITY_ROLE] = None
@@ -291,7 +294,7 @@ class NeuralCheckpointRef(BaseModel):
             return f"path_{slug_text(self.checkpoint_path.stem)}"
         return "unset"
 
-    @field_validator("checkpoint_path", "config_path", "data_config_path", mode="before")
+    @field_validator("checkpoint_path", "config_path", mode="before")
     @classmethod
     def _expand_paths(cls, v: object, info: ValidationInfo) -> object:
         """Expand ${NEURALLS_*} placeholders and resolve checkpoint-related paths.

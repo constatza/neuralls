@@ -43,6 +43,7 @@ from neuralls.domain.presentation.titles import (
     EditorialPresentation,
 )
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.preconditioner import (
     NeuralPreconditionerConfig,
     PreconditionerType,
@@ -85,7 +86,7 @@ def mismatched_checkpoint_spec() -> NeuralPreconditionerConfig:
         architecture="Net",
         checkpoint_path=Path("network.pt"),
         resolved_run_id="training-run",
-        data_config_path=Path("training.toml"),
+        data_source=DatasetFile(Path("training.toml")),
     )
 
 

@@ -473,7 +473,7 @@ def _build_neural(
     if preloaded is not None:
         return DLKitNeuralPreconditioner(preloaded, extra_input_names), None
     predictor = require_loaders(deps.loaders, "a neural preconditioner").adapter.create_predictor(
-        ckpt, config.config_path, config.data_config_path
+        ckpt, config.config_path
     )
     return OwningDLKitNeuralPreconditioner(predictor, extra_input_names), None
 
@@ -486,7 +486,7 @@ def _create_predictor(
     if preloaded is not None:
         return preloaded
     adapter = require_loaders(deps.loaders, "a neural transfer").adapter
-    return adapter.create_predictor(ckpt, ref.config_path, ref.data_config_path)
+    return adapter.create_predictor(ckpt, ref.config_path)
 
 
 def _build_neural_amg(

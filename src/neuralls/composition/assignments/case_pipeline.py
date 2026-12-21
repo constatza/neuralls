@@ -30,24 +30,21 @@ class ForcePolicy:
         generate: Regenerate every dataset.
         train: Retrain every assignment.
         compare: Rerun every comparison.
-        expand: Recreate sweep-generated dataset configs.
     """
 
     generate: bool = False
     train: bool = False
     compare: bool = False
-    expand: bool = False
 
     @classmethod
     def resolve(
-        cls, *, everything: bool, generate: bool, train: bool, compare: bool, expand: bool
+        cls, *, everything: bool, generate: bool, train: bool, compare: bool
     ) -> ForcePolicy:
         """Combine the blanket flag with the per-stage flags: a stage reruns if either says so."""
         return cls(
             generate=everything or generate,
             train=everything or train,
             compare=everything or compare,
-            expand=everything or expand,
         )
 
 
@@ -89,9 +86,7 @@ def run_case_pipeline(
         empty when the case config declares no `[[assignments]]` /
         `[[comparisons]]` respectively.
     """
-    cfg, config_dir = load_validated_case_config(
-        case_config_path.path, settings, force_expand=force.expand
-    )
+    cfg, config_dir = load_validated_case_config(case_config_path.path, settings)
 
     generate_batch(cfg, config_dir, settings, force=force.generate)
 

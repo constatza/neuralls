@@ -189,8 +189,8 @@ def run_assignment(
         # resolvable identity — the resolved name itself isn't needed here
         # now that the checkpoint-dir computation that used it has moved to
         # MLflow (Step 2 below).
-        data_cfg = load_data_config(spec.data_config_path, settings)
-        resolve_dataset_identity(data_cfg=data_cfg, config_path=spec.data_config_path)
+        data_cfg = load_data_config(spec.data_source, settings)
+        resolve_dataset_identity(data_cfg=data_cfg)
         if data_cfg.output.data_dir is None:
             data_cfg = data_cfg.model_copy(
                 update={"output": data_cfg.output.with_data_dir(settings.processed_dir)}
@@ -210,7 +210,7 @@ def run_assignment(
             )
         identity = training_identity(
             job_config_path=spec.job_config_path,
-            data_config_path=spec.data_config_path,
+            data_source=spec.data_source,
             settings=settings,
         )
 
@@ -245,7 +245,7 @@ def run_assignment(
 
         return prepare_training_settings(
             config_path=spec.job_config_path,
-            data_config_path=spec.data_config_path,
+            data_source=spec.data_source,
             settings=settings,
             identity=AssignmentIdentity.from_spec(spec),
             presentation=presentation,
@@ -295,7 +295,7 @@ def _finalize_assignment_child(
     spec = prepared.assignment.spec
     try:
         coords = finalize_prepared_training(prepared, execution_result, tracking)
-        if not dataset_unchanged_since(prepared.run_config.tags, spec.data_config_path, settings):
+        if not dataset_unchanged_since(prepared.run_config.tags, spec.data_source, settings):
             mark_run_failed(run_id=coords.run_id, tracking_uri=coords.tracking_store.uri)
             raise RuntimeError(
                 f"Dataset for assignment '{spec.assignment_id}' changed while it was training; "

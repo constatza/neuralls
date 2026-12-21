@@ -41,6 +41,7 @@ from neuralls.domain.presentation.titles import (
     ComparisonScopePresentation,
     EditorialPresentation,
 )
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.shared.constants import SYMBOL_CHECKMARK
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import MatrixId
@@ -222,7 +223,7 @@ def test_generate_prints_the_dataset_description_beside_where_it_was_written(
 ) -> None:
     generated = GenerationResult(
         dataset_id="residuals-registry-id",
-        config_path=WORKSPACE / "residuals.toml",
+        data_source=DatasetFile(WORKSPACE / "residuals.toml"),
         output_dir=WORKSPACE / "out",
         dataset=dataset_presentation,
         notation=NotationPolicy.default(),

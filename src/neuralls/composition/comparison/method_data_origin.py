@@ -23,6 +23,7 @@ from neuralls.platform.config.models.coarsening import (
     LocalPODSACoarseningConfig,
     PODCoarseningConfig,
 )
+from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     PreconditionerConfig,
@@ -163,7 +164,7 @@ def resolve_method_data_origin(
     cfg: PreconditionerConfig,
     *,
     run_tags: Callable[[str], Mapping[str, str]],
-    training_dataset_dir: Callable[[Path], Path],
+    training_dataset_dir: Callable[[DatasetSource], Path],
     dataset_digest: Callable[[Path], Digest],
     pinned_split: Callable[[Path], PinnedSplit | None],
 ) -> MethodDataOrigin:
@@ -223,7 +224,7 @@ def _verify_checkpoint_data(
     ref: NeuralCheckpointRef,
     *,
     run_tags: Callable[[str], Mapping[str, str]],
-    training_dataset_dir: Callable[[Path], Path],
+    training_dataset_dir: Callable[[DatasetSource], Path],
     dataset_digest: Callable[[Path], Digest],
     pinned_split: Callable[[Path], PinnedSplit | None],
 ) -> VerifiedTrainingDataset | _Unverified:
@@ -268,12 +269,12 @@ def _verify_checkpoint_data(
 
 def _training_directory(
     ref: NeuralCheckpointRef,
-    training_dataset_dir: Callable[[Path], Path],
+    training_dataset_dir: Callable[[DatasetSource], Path],
 ) -> Path | _Unverified:
     """The dataset the checkpoint's training data config names."""
-    if ref.data_config_path is None:
+    if ref.data_source is None:
         return _Unverified("training dataset path is unavailable")
     try:
-        return training_dataset_dir(ref.data_config_path)
+        return training_dataset_dir(ref.data_source)
     except OSError, ValueError:
         return _Unverified("training dataset config is unavailable or invalid")

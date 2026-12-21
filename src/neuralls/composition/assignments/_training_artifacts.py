@@ -17,6 +17,7 @@ from neuralls.composition.assignments.runtime_dataset_contract import RuntimeDat
 from neuralls.composition.tracking.run_specs import build_training_run_spec, training_run_name
 from neuralls.composition.tracking.services import TrackingServices
 from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation
+from neuralls.platform.config.models.dataset_source import DatasetSource, source_file
 from neuralls.platform.config.tracking_store import (
     ServerStore,
     SqliteStore,
@@ -425,7 +426,7 @@ def _stage_training_artifacts(
     training_result: Any,
     numpy_payload: Mapping[str, Any] | None,
     job_config_path: Path,
-    data_config_path: Path | None,
+    data_source: DatasetSource,
 ) -> None:
     """Stage full training artifacts into the workspace for MLflow upload.
 
@@ -434,7 +435,8 @@ def _stage_training_artifacts(
         training_result: DLKit training result object.
         numpy_payload: Normalized prediction/target payload.
         job_config_path: Path to the job TOML config.
-        data_config_path: Path to the dataset TOML config, or None.
+        data_source: The dataset config source; its file (the config or the sweep spec) is
+            staged under its own name, where evaluation finds it again.
     """
     config_dir = workspace.root_dir / "config"
     metrics_dir = workspace.root_dir / "metrics"
@@ -442,8 +444,8 @@ def _stage_training_artifacts(
     metrics_dir.mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(job_config_path, config_dir / job_config_path.name)
-    if data_config_path is not None:
-        shutil.copy2(data_config_path, config_dir / data_config_path.name)
+    data_file = source_file(data_source)
+    shutil.copy2(data_file, config_dir / data_file.name)
 
     metrics_payload = getattr(training_result, "metrics", {}) or {}
     (metrics_dir / "training_result_metrics.json").write_text(

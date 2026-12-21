@@ -42,7 +42,7 @@ def generate_case(
                 )
 
             settings = load_case_settings(env_file, profile=profile)
-            cfg, _ = load_validated_case_config(config, settings, force_expand=force)
+            cfg, _ = load_validated_case_config(config, settings)
             if not cfg.datasets:
                 raise ValueError(
                     "Case config does not define any [[datasets]] entries for batch generation."
