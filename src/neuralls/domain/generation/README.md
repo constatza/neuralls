@@ -1,7 +1,7 @@
 # Generation Module
 
 The generation package turns matrices and optional archives into processed
-training datasets. Most users should interact with it through `process-data`
+training datasets. Most users should interact with it through `neuralls generate-single`
 first and only then drop into the package internals.
 
 ## Directory-Per-Sample Raw Layouts
@@ -187,8 +187,7 @@ These are the arithmetic and draws of torchalg's baseline audit
 Build one dataset from one config:
 
 ```bash
-uv run process-data /path/to/dataset.toml \
-  --case-config /path/to/case.toml
+uv run neuralls generate-single /path/to/dataset.toml
 ```
 
 ### Intermediate
@@ -196,7 +195,7 @@ uv run process-data /path/to/dataset.toml \
 Build every dataset declared in one case config:
 
 ```bash
-uv run generate-all /path/to/case.toml
+uv run neuralls generate /path/to/case.toml
 ```
 
 ### Advanced

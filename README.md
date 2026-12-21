@@ -171,7 +171,6 @@ inspect one dataset config directly.
 ```bash
 uv run neuralls generate configs/cases/45x15/default.toml --env-file .env.windows
 uv run neuralls generate-single configs/datasets/train/45x15/gaussian-cg50.toml \
-  --case-config configs/cases/45x15/default.toml \
   --env-file .env.windows
 ```
 
@@ -252,7 +251,7 @@ each checked-in case.
 | --- | --- |
 | Manage machine profiles | `uv run neuralls config ...` |
 | Generate all datasets in one case | `uv run neuralls generate <case.toml>` |
-| Generate one dataset config | `uv run neuralls generate-single <dataset.toml> --case-config <case.toml>` |
+| Generate one dataset config | `uv run neuralls generate-single <dataset.toml>` |
 | Train all assignments in one case | `uv run neuralls train <case.toml>` |
 | Generate datasets and train the full case | `uv run neuralls run <case.toml>` |
 | Compare solver setups for one case | `uv run neuralls compare <case.toml>` |
