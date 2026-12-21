@@ -7,13 +7,16 @@ from collections.abc import Callable
 import pytest
 
 from neuralls.composition.comparison.postprocessing.report_inputs import (
+    ReferenceNotInSessionError,
     observation_view,
     system_references,
 )
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
     NoReferenceConfigured,
+    ReferenceRunFailed,
     ReferenceSelection,
+    ReferenceSetting,
     ReferenceUnavailable,
 )
 from neuralls.domain.presentation.methods import ExecutedMethod, PreparedComparisonPresentation
@@ -21,7 +24,7 @@ from neuralls.domain.solver.models.cost import NO_OFFLINE_COST
 from neuralls.domain.solver.reporting.observations import observations_of_methods
 from neuralls.platform.config.models.preconditioner import parse_preconditioner_config
 from neuralls.platform.reporting.stored_benchmark import StoredBenchmark, StoredMethod
-from neuralls.shared.types import PreconditionerName
+from neuralls.shared.types import PreconditionerName, RunId
 from tests.observation_support import (
     AMG,
     JACOBI,
@@ -77,41 +80,47 @@ def test_the_view_of_a_stored_session_is_the_view_of_its_event_frames(
 
 
 IC0 = PreconditionerName("ic0")
+JACOBI_TYPO = PreconditionerName("jacobbi")
+JACOBI_RUN = RunId("run-jacobi-failed")
 
 
 @pytest.mark.parametrize(
-    ("reference", "stored", "expected"),
+    ("setting", "stored", "unfinished", "expected"),
     [
-        (None, (AMG, JACOBI), NoReferenceConfigured()),
-        (JACOBI, (AMG, JACOBI), ConfiguredReference(JACOBI)),
+        (NoReferenceConfigured(), (AMG, JACOBI), {}, NoReferenceConfigured()),
+        (ConfiguredReference(JACOBI), (AMG, JACOBI), {}, ConfiguredReference(JACOBI)),
         (
-            JACOBI,
+            ConfiguredReference(JACOBI),
             (AMG,),
-            ReferenceUnavailable(
-                JACOBI, "no finished result for this system; methods with one: amg"
-            ),
-        ),
-        (
-            IC0,
-            (AMG, JACOBI),
-            ReferenceUnavailable(
-                IC0, "no finished result for this system; methods with one: amg, jacobi"
-            ),
+            {JACOBI: JACOBI_RUN},
+            ReferenceUnavailable(JACOBI, ReferenceRunFailed(JACOBI_RUN)),
         ),
     ],
-    ids=["none-configured", "compared", "method-failed", "never-compared"],
+    ids=["none-configured", "compared", "method-run-failed"],
 )
-def test_the_report_resolves_the_reference_on_each_system_from_the_stored_methods(
+def test_the_report_resolves_the_reference_on_each_system_from_the_method_runs(
     stored_methods: tuple[StoredMethod, ...],
-    reference: PreconditionerName | None,
+    setting: ReferenceSetting,
     stored: tuple[PreconditionerName, ...],
+    unfinished: dict[PreconditionerName, RunId],
     expected: ReferenceSelection,
 ) -> None:
-    """A failed method run is not in the session, so as a reference it is unavailable."""
+    """A failed method run stores no result, so as a reference it is unavailable."""
     session = StoredBenchmark(
         methods=tuple(method for method in stored_methods if method.name in stored), datasets={}
     )
 
-    references = system_references(session, reference)
+    references = system_references(session, unfinished, setting)
 
     assert references == {tag.system_id: expected for tag in PLANNED}
+
+
+def test_a_reference_that_is_no_method_of_the_session_is_a_configuration_error(
+    stored_methods: tuple[StoredMethod, ...],
+) -> None:
+    session = StoredBenchmark(methods=stored_methods, datasets={})
+
+    with pytest.raises(ReferenceNotInSessionError) as raised:
+        system_references(session, {IC0: RunId("run-ic0")}, ConfiguredReference(JACOBI_TYPO))
+
+    assert (raised.value.reference, raised.value.methods) == (JACOBI_TYPO, [AMG, IC0, JACOBI])

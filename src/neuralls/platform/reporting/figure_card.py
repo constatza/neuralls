@@ -19,8 +19,11 @@ import tomli_w
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
     NoReferenceConfigured,
+    ReferenceNotRun,
+    ReferenceRunFailed,
     ReferenceSelection,
     ReferenceUnavailable,
+    ReferenceUnavailableCause,
 )
 from neuralls.domain.benchmarking.uncertainty import (
     MIN_INTERVAL_MATRICES,
@@ -77,6 +80,7 @@ from neuralls.platform.reporting.figure_metadata import (
     MethodFigureMetadata,
     NoTable,
     ReferenceSelectionKind,
+    ReferenceUnavailableCauseKind,
     SiblingTable,
     Statistic,
     TimingPolicy,
@@ -262,11 +266,32 @@ def _encode_reference(reference: ReferenceSelection) -> dict[str, Any]:
             return {"selection": ReferenceSelectionKind.CONFIGURED.value, "method_id": str(name)}
         case NoReferenceConfigured():
             return {"selection": ReferenceSelectionKind.NONE.value}
-        case ReferenceUnavailable(name=name, reason=reason):
+        case ReferenceUnavailable(name=name, cause=cause):
             return {
                 "selection": ReferenceSelectionKind.UNAVAILABLE.value,
                 "method_id": str(name),
-                "reason": reason,
+                **_encode_unavailable_cause(cause),
+            }
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _encode_unavailable_cause(cause: ReferenceUnavailableCause) -> dict[str, str]:
+    """The cause's typed fields plus the sentence a reader of the card sees."""
+    match cause:
+        case ReferenceRunFailed(run_id=run_id):
+            return {
+                "cause": ReferenceUnavailableCauseKind.RUN_FAILED.value,
+                "run_id": str(run_id),
+                "reason": f"the reference's method run {run_id} did not finish",
+            }
+        case ReferenceNotRun():
+            return {
+                "cause": ReferenceUnavailableCauseKind.NOT_RUN.value,
+                "reason": (
+                    "no finished run of the reference planned every system of the figure; "
+                    "a skip while compare resolved it is in the compare log"
+                ),
             }
         case unreachable:
             assert_never(unreachable)
@@ -280,8 +305,16 @@ def _decode_reference(payload: Mapping[str, Any]) -> ReferenceSelection:
             return NoReferenceConfigured()
         case ReferenceSelectionKind.UNAVAILABLE:
             return ReferenceUnavailable(
-                PreconditionerName(payload["method_id"]), str(payload["reason"])
+                PreconditionerName(payload["method_id"]), _decode_unavailable_cause(payload)
             )
+
+
+def _decode_unavailable_cause(payload: Mapping[str, Any]) -> ReferenceUnavailableCause:
+    match ReferenceUnavailableCauseKind(payload["cause"]):
+        case ReferenceUnavailableCauseKind.RUN_FAILED:
+            return ReferenceRunFailed(RunId(payload["run_id"]))
+        case ReferenceUnavailableCauseKind.NOT_RUN:
+            return ReferenceNotRun()
 
 
 class FigureIntervalKind(StrEnum):

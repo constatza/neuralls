@@ -6,7 +6,12 @@ from collections.abc import Collection, Mapping, Sequence
 
 import polars as pl
 
-from neuralls.domain.benchmarking.selection import NoReferenceConfigured, ReferenceSelection
+from neuralls.domain.benchmarking.selection import (
+    ConfiguredReference,
+    NoReferenceConfigured,
+    ReferenceSelection,
+    ReferenceUnavailable,
+)
 from neuralls.domain.solver.models.benchmark_events import (
     MatrixSetupEvent,
     SolveAttempt,
@@ -38,7 +43,7 @@ def classify_level(
     setup_events: Collection[MatrixSetupEvent],
     attempts: Collection[SolveAttempt],
     level: ReportLevel,
-    selection: ReferenceSelection | Mapping[SystemId, ReferenceSelection] | None = None,
+    selection: ReferenceSelection | Mapping[SystemId, ReferenceSelection],
     *,
     observations: pl.DataFrame,
     planned_by_method: Mapping[PreconditionerName, Sequence[SystemTag]] | None = None,
@@ -141,12 +146,21 @@ def classify_level(
 
 def _selection_for_tags(
     tags: Sequence[SystemTag],
-    selection: ReferenceSelection | Mapping[SystemId, ReferenceSelection] | None,
+    selection: ReferenceSelection | Mapping[SystemId, ReferenceSelection],
 ) -> ReferenceSelection:
-    """Resolve one report group's explicit selection without observing outcomes."""
-    if selection is None:
-        return NoReferenceConfigured()
+    """One report group's reference, from its systems' selections, without observing outcomes.
+
+    Paired views need the reference on every system, so one unavailable system makes the whole
+    group unavailable. A configured reference never collapses to ``NoReferenceConfigured``:
+    that state is only a group whose systems have no reference configured at all.
+    """
     if not isinstance(selection, Mapping):
         return selection
-    selections = {selection.get(tag.system_id, NoReferenceConfigured()) for tag in tags}
-    return next(iter(selections)) if len(selections) == 1 else NoReferenceConfigured()
+    per_system = [selection[tag.system_id] for tag in tags]
+    unavailable = [item for item in per_system if isinstance(item, ReferenceUnavailable)]
+    if unavailable:
+        return unavailable[0]
+    configured = [item for item in per_system if isinstance(item, ConfiguredReference)]
+    if configured:
+        return configured[0]
+    return NoReferenceConfigured()

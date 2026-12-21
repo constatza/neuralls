@@ -25,6 +25,7 @@ from neuralls.composition.comparison.models import (
     ResolvedMethod,
 )
 from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
+from neuralls.domain.benchmarking.selection import NoReferenceConfigured
 from neuralls.domain.presentation.methods import (
     ExecutedMethod,
     PreparedMethodPresentation,
@@ -239,6 +240,7 @@ def test_failed_setup_is_reported_from_the_prepared_state(
         observations=observations_of_workloads((workload,)),
         datasets=group_datasets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
     group_method = sink.presentations[0].methods[method.name]
     assert group_method.prepared is prepared

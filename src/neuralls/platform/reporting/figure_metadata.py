@@ -229,6 +229,13 @@ class ReferenceSelectionKind(StrEnum):
     UNAVAILABLE = "unavailable"
 
 
+class ReferenceUnavailableCauseKind(StrEnum):
+    """The card's name for why a configured reference is unavailable."""
+
+    RUN_FAILED = "run_failed"
+    NOT_RUN = "not_run"
+
+
 class TimingPolicy(StrEnum):
     """How a figure's timing numbers treat one-off setup against per-RHS solves."""
 

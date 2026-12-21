@@ -10,7 +10,6 @@ from pydantic import ValidationError
 
 from neuralls.composition.comparison.config_assembler import (
     bind_comparison_config,
-    resolve_comparison_config,
 )
 from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
@@ -224,18 +223,3 @@ def test_binding_uses_the_given_matrix_path_and_compare_settings() -> None:
     assert bound.general.data.matrix_path == matrix_path
     assert bound.general.data.matrix_index == 5
     assert bound.general.params.max_iterations == 10
-
-
-def test_binding_without_a_baseline_is_refused() -> None:
-    case = in_memory_case(with_comparisons=True).model_copy(update={"compare": None})
-    (entry, *_) = case.comparisons
-    planned = PlannedSystem(
-        entry=entry,
-        matrix=MatrixRef(matrix_id=MatrixId(0), row=0),
-        rhs_row=None,
-        rhs_ordinal=1,
-        provenance=SharedSingleMatrix(raw_matrix_index=0),
-    )
-
-    with pytest.raises(ValueError, match="comparison_baseline"):
-        resolve_comparison_config(case, Path("virtual"), planned, virtual_settings())

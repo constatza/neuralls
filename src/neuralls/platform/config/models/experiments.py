@@ -12,11 +12,18 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PlainSerializer,
+    PlainValidator,
     ValidationInfo,
     field_validator,
     model_validator,
 )
 
+from neuralls.domain.benchmarking.selection import (
+    ConfiguredReference,
+    NoReferenceConfigured,
+    ReferenceSetting,
+)
 from neuralls.platform.config.context import ConfigContext, expand_config_path
 from neuralls.platform.config.models.comparison import ComparisonRhsSourceModel
 from neuralls.platform.config.models.dataset_source import DatasetSourceField
@@ -211,45 +218,99 @@ class CompareSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+def _parse_reference(value: object) -> ReferenceSetting:
+    """A method name, parsed once into the configured reference; absence is no reference."""
+    match value:
+        case ConfiguredReference() | NoReferenceConfigured():
+            return value
+        case None:
+            return NoReferenceConfigured()
+        case str() if value:
+            return ConfiguredReference(PreconditionerName(value))
+        case _:
+            raise ValueError("reference_preconditioner must be a non-empty method name")
+
+
+def _reference_name(setting: ReferenceSetting) -> str | None:
+    match setting:
+        case ConfiguredReference(name=name):
+            return str(name)
+        case NoReferenceConfigured():
+            return None
+
+
+ReferenceSettingField = Annotated[
+    ReferenceSetting,
+    PlainValidator(_parse_reference),
+    PlainSerializer(_reference_name, return_type=str | None),
+]
+"""The report's reference: written as a method name, read as ``ReferenceSetting``."""
+
+
 class ReportSettings(BaseModel):
     """How ``neuralls report`` reads a finished session: the report part of ``[comparison_baseline]``.
 
     Compare never reads it, so editing it never changes what compare solves or times.
 
     Attributes:
-        reference_preconditioner: Optional method the paired views compare against; omitted
-            means no paired reference report. The report resolves it per system: a method
-            without a finished result for a system is ``ReferenceUnavailable`` there.
+        reference_preconditioner: The method the paired views compare against, a non-empty
+            method name; omitted means no paired reference report. It must name a method of
+            the reported session. The report resolves it per system: on a system that no
+            FINISHED method run of it planned, it is ``ReferenceUnavailable``; a reference
+            whose setup failed or whose solve diverged on a system stays configured there
+            and its pairs are censored.
         figure_style: Report figure layout (``label_rotation_deg`` of x-axis method
             labels; ``min_box_samples`` and ``min_violin_samples``, the sample sizes
             from which a distribution column gains a box and a violin). Complete defaults, so no case needs a
             ``[comparison_baseline.figure_style]`` table at all.
     """
 
-    reference_preconditioner: PreconditionerName | None = None
+    reference_preconditioner: ReferenceSettingField = Field(default_factory=NoReferenceConfigured)
     figure_style: FigureStyleConfig = Field(default_factory=FigureStyleConfig)
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 COMPARISON_BASELINE_TABLE = "comparison_baseline"
 """The case TOML table that holds the compare settings, the report settings and the notation."""
+_COMPARE_PART = "compare"
+_REPORT_PART = "report"
 _PRESENTATION_KEY = "presentation"
+
+
+class ComparisonBaselineNotATableError(ValueError):
+    """``comparison_baseline`` is given as a value, not as a TOML table."""
+
+    def __init__(self) -> None:
+        super().__init__(f"[{COMPARISON_BASELINE_TABLE}] must be a table")
+
+
+class UnknownComparisonBaselineKeysError(ValueError):
+    """``[comparison_baseline]`` holds keys that are no compare, report or notation setting."""
+
+    def __init__(self, unknown: list[str], valid: list[str]) -> None:
+        self.unknown = unknown
+        self.valid = valid
+        super().__init__(
+            f"[{COMPARISON_BASELINE_TABLE}] has unknown keys {unknown}; valid keys are {valid}"
+        )
 
 
 def _split_comparison_baseline(table: dict[str, object]) -> dict[str, object]:
     """Group the flat ``[comparison_baseline]`` keys into its compare, report and notation parts.
 
-    A key that is neither a report field nor ``presentation`` goes to the compare part, whose
-    model forbids unknown keys, so a misspelt key still fails validation.
+    Raises:
+        UnknownComparisonBaselineKeysError: A key is no field of any part.
     """
+    compare_keys = CompareSettings.model_fields.keys()
     report_keys = ReportSettings.model_fields.keys()
+    unknown = sorted(table.keys() - compare_keys - report_keys - {_PRESENTATION_KEY})
+    if unknown:
+        raise UnknownComparisonBaselineKeysError(
+            unknown, sorted({*compare_keys, *report_keys, _PRESENTATION_KEY})
+        )
     parts: dict[str, object] = {
-        "compare": {
-            key: value
-            for key, value in table.items()
-            if key not in report_keys and key != _PRESENTATION_KEY
-        },
-        "report": {key: value for key, value in table.items() if key in report_keys},
+        _COMPARE_PART: {key: value for key, value in table.items() if key in compare_keys},
+        _REPORT_PART: {key: value for key, value in table.items() if key in report_keys},
     }
     if _PRESENTATION_KEY in table:
         parts[_PRESENTATION_KEY] = table[_PRESENTATION_KEY]
@@ -413,8 +474,8 @@ class CaseConfig(BaseModel):
         comparison_sweeps: Sweep entries, each expanded at batch time into
             many ``ComparisonRegistryEntry`` objects via a ``TestSetSelector``.
         assignments: Assignment entries referencing registry ids.
-        compare: What compare solves and times, from ``[comparison_baseline]``; ``None``
-            when the case has no such table, which only a case without comparisons may omit.
+        compare: What compare solves and times, from ``[comparison_baseline]``; source
+            defaults when the case has no such table.
         report: The report's reference and figure layout, from ``[comparison_baseline]``.
         presentation: Scientific-label notation (target: plain/mathtext/latex, symbol
             overrides) of every name and label the case's train, eval, compare and report
@@ -427,12 +488,13 @@ class CaseConfig(BaseModel):
     comparisons: list[ComparisonRegistryEntry] = Field(default_factory=list)
     comparison_sweeps: list[ComparisonSweepEntry] = Field(default_factory=list)
     assignments: list[AssignmentEntry] = Field(default_factory=list)
-    compare: CompareSettings | None = Field(
-        default=None, validation_alias=AliasPath(COMPARISON_BASELINE_TABLE, "compare")
+    compare: CompareSettings = Field(
+        default_factory=CompareSettings,
+        validation_alias=AliasPath(COMPARISON_BASELINE_TABLE, _COMPARE_PART),
     )
     report: ReportSettings = Field(
         default_factory=ReportSettings,
-        validation_alias=AliasPath(COMPARISON_BASELINE_TABLE, "report"),
+        validation_alias=AliasPath(COMPARISON_BASELINE_TABLE, _REPORT_PART),
     )
     presentation: ScientificLabelsConfig = Field(
         default_factory=ScientificLabelsConfig,
@@ -447,13 +509,19 @@ class CaseConfig(BaseModel):
         """Group the flat ``[comparison_baseline]`` table into the parts its fields read.
 
         The fields read only from that table, so it stays the one TOML spelling of them.
+
+        Raises:
+            ComparisonBaselineNotATableError: ``comparison_baseline`` is not a table.
+            UnknownComparisonBaselineKeysError: The table holds a key no part reads.
         """
         if not isinstance(data, dict):
             return data
         raw = cast("dict[str, object]", data)
-        table = raw.get(COMPARISON_BASELINE_TABLE)
-        if not isinstance(table, dict):
+        if COMPARISON_BASELINE_TABLE not in raw:
             return data
+        table = raw[COMPARISON_BASELINE_TABLE]
+        if not isinstance(table, dict):
+            raise ComparisonBaselineNotATableError
         return {
             **raw,
             COMPARISON_BASELINE_TABLE: _split_comparison_baseline(cast("dict[str, object]", table)),

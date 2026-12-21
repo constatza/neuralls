@@ -7,7 +7,12 @@ from dataclasses import dataclass
 
 import polars as pl
 
-from neuralls.domain.benchmarking.selection import ReferenceSelection, resolve_reference_selection
+from neuralls.domain.benchmarking.selection import (
+    ConfiguredReference,
+    ReferenceSelection,
+    ReferenceSetting,
+    resolve_reference_selection,
+)
 from neuralls.domain.presentation.methods import ExecutedMethod
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.benchmark_events import (
@@ -103,35 +108,65 @@ def observation_view(methods: Sequence[StoredMethod]) -> pl.DataFrame:
     )
 
 
-def system_references(
-    stored: StoredBenchmark, reference: PreconditionerName | None
-) -> dict[SystemId, ReferenceSelection]:
-    """The configured reference's state on each system, from the methods stored for it.
+class ReferenceNotInSessionError(ValueError):
+    """The configured reference names no method child of the session, whatever its status.
 
-    The session holds only finished methods, so a reference that was never compared or whose
-    method failed has no result for a system and is unavailable there.
+    A misspelt or never-compared reference is a configuration error, not a per-system outcome.
     """
+
+    def __init__(self, reference: PreconditionerName, methods: list[PreconditionerName]) -> None:
+        self.reference = reference
+        self.methods = methods
+        super().__init__(
+            f"reference_preconditioner {reference!r} is not a method of the session; "
+            f"its methods are {[str(method) for method in methods]}"
+        )
+
+
+def system_references(
+    stored: StoredBenchmark,
+    unfinished: Mapping[PreconditionerName, RunId],
+    setting: ReferenceSetting,
+) -> dict[SystemId, ReferenceSelection]:
+    """The configured reference's state on each system, from the method runs of the session.
+
+    ``stored`` holds the FINISHED method runs, ``unfinished`` maps each method whose run did
+    not finish to that run. A configured reference is unavailable on a system where no
+    FINISHED method run of it planned the system; a reference whose setup failed or whose
+    solve diverged there planned it, so it stays configured and its pairs are censored.
+
+    Raises:
+        ReferenceNotInSessionError: The configured reference is no method of the session.
+    """
+    methods = {method.name for method in stored.methods} | unfinished.keys()
+    if isinstance(setting, ConfiguredReference) and setting.name not in methods:
+        raise ReferenceNotInSessionError(setting.name, sorted(methods))
     compared: dict[SystemId, set[PreconditionerName]] = {}
     for method in stored.methods:
         for system in method.systems:
             compared.setdefault(system.tag.system_id, set()).add(method.name)
     return {
-        system_id: resolve_reference_selection(reference, methods)
-        for system_id, methods in compared.items()
+        system_id: resolve_reference_selection(setting, methods_of_system, unfinished)
+        for system_id, methods_of_system in compared.items()
     }
 
 
-def report_inputs(stored: StoredBenchmark, reference: PreconditionerName | None) -> ReportInputs:
+def report_inputs(
+    stored: StoredBenchmark,
+    unfinished: Mapping[PreconditionerName, RunId],
+    setting: ReferenceSetting,
+) -> ReportInputs:
     """Rebuild typed events and solver contexts from a validated stored benchmark.
 
-    ``reference`` is the report's configured reference, resolved here per system.
+    ``setting`` is the report's configured reference, resolved here per system against the
+    stored methods and the ``unfinished`` method runs of the session.
     """
     systems = [system for method in stored.methods for system in method.systems]
     return ReportInputs(
         stored=stored,
         methods=tuple(_reported_method(method) for method in stored.methods),
         datasets=stored.datasets,
-        references=system_references(stored, reference),
+        references=system_references(stored, unfinished, setting),
         solver_contexts={system.tag.system_id: system.solver for system in systems},
         convergence=concat_convergence(stored.methods),
         observations=observation_view(stored.methods),

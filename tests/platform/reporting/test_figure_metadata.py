@@ -10,6 +10,8 @@ from tests.figure_support import SESSION_RUN_ID, figure_card
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
     NoReferenceConfigured,
+    ReferenceNotRun,
+    ReferenceRunFailed,
     ReferenceUnavailable,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
@@ -53,7 +55,7 @@ from neuralls.platform.reporting.figure_metadata import (
 from neuralls.shared.rhs_recipe import SinusoidalRecipe
 from neuralls.shared.scientific_description.policy import NotationPolicy, RenderTarget
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
-from neuralls.shared.types import MatrixId, PreconditionerName
+from neuralls.shared.types import MatrixId, PreconditionerName, RunId
 
 FIGURE = "performance_profile_fine_x_online"
 CONTEXT = SolverTimingContext(
@@ -202,13 +204,19 @@ def test_method_metadata_rejects_a_group_figure_kind(
     [
         {"reference_selection": NoReferenceConfigured()},
         {"reference_selection": ConfiguredReference(PreconditionerName("jacobi"))},
-        {"reference_selection": ReferenceUnavailable(PreconditionerName("ic0"), "setup skipped")},
+        {
+            "reference_selection": ReferenceUnavailable(
+                PreconditionerName("ic0"), ReferenceRunFailed(RunId("run-ic0"))
+            )
+        },
+        {"reference_selection": ReferenceUnavailable(PreconditionerName("ic0"), ReferenceNotRun())},
         *({"report_level": name} for name in ReportLevelName),
     ],
     ids=[
         "no-reference",
         "configured-reference",
-        "unavailable-reference",
+        "reference-run-failed",
+        "reference-not-run",
         *(f"level-{name.value}" for name in ReportLevelName),
     ],
 )

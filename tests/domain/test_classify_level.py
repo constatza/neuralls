@@ -8,7 +8,11 @@ from dataclasses import replace
 import pytest
 
 from neuralls.domain.benchmarking.paired import REFERENCE_METRIC, speed_ratio_summary
-from neuralls.domain.benchmarking.selection import ConfiguredReference, ReferenceSelection
+from neuralls.domain.benchmarking.selection import (
+    ConfiguredReference,
+    NoReferenceConfigured,
+    ReferenceSelection,
+)
 from neuralls.domain.solver.models.benchmark_events import (
     MatrixSetupEvent,
     MeasuredResidual,
@@ -52,6 +56,8 @@ from neuralls.shared.types import (
 from tests.measurement_support import attempt_for
 from tests.observation_support import observations_of_events
 from tests.recipe_support import ALPHA, BETA, GAUSSIAN, SINE
+
+NO_REFERENCE = NoReferenceConfigured()
 
 
 @pytest.fixture
@@ -111,7 +117,7 @@ def _classify(
     setups: Sequence[MatrixSetupEvent],
     attempts: Sequence[SolveAttempt],
     level: ReportLevel,
-    selection: ReferenceSelection | None = None,
+    selection: ReferenceSelection = NO_REFERENCE,
     *,
     planned_by_method: Mapping[PreconditionerName, Sequence[SystemTag]] | None = None,
 ) -> tuple[ComparisonGroupOutcome, ...]:

@@ -15,7 +15,7 @@ from loguru import logger
 
 from neuralls.composition.comparison.postprocessing.ports import ReportSink
 from neuralls.composition.comparison.postprocessing.report_inputs import ReportedMethod
-from neuralls.domain.benchmarking.selection import NoReferenceConfigured, ReferenceSelection
+from neuralls.domain.benchmarking.selection import ReferenceSelection
 from neuralls.domain.presentation.planner import reduce_realized_facts
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.figure_scope import (
@@ -128,7 +128,7 @@ def report_all_levels(
     observations: pl.DataFrame,
     datasets: Mapping[DatasetId, DatasetPresentation],
     notation: NotationPolicy,
-    reference_selection: ReferenceSelection | dict[SystemId, ReferenceSelection] | None = None,
+    reference_selection: ReferenceSelection | Mapping[SystemId, ReferenceSelection],
     contexts_by_system: Mapping[SystemId, SolverTimingContext] | None = None,
 ) -> None:
     """Reduce completed method workloads and report every canonical level.
@@ -136,13 +136,13 @@ def report_all_levels(
     ``observations`` is the observation view of every method's stored frames; each report group
     is the filter of it to the group's systems. ``datasets`` presents each dataset a group names; a group on a dataset without an
     entry raises before anything is reported for it. ``notation`` is the case's symbol
-    policy, used for the text of a skipped group.
+    policy, used for the text of a skipped group. ``reference_selection`` is the reference of
+    every system, or one per system that each group collapses to its own.
 
     Levels are reported from the narrowest up, and a group whose systems are exactly those of a
     group already reported is skipped without a run: a matrix set with one recipe is its
     class-level group again, and all matrix sets over one matrix set is that set's group again.
     """
-    selected = reference_selection if reference_selection is not None else NoReferenceConfigured()
     planned_by_id = {tag.system_id: tag for workload in workloads for tag in workload.planned}
     planned = tuple(planned_by_id.values())
     planned_by_method = {workload.method: workload.planned for workload in workloads}
@@ -158,7 +158,7 @@ def report_all_levels(
             setup_events,
             attempts,
             level,
-            selected,
+            reference_selection,
             observations=observations,
             planned_by_method=planned_by_method,
         ):

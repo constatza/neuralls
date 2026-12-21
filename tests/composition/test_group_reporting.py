@@ -11,6 +11,13 @@ from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.comparison.models import CompletedMethodWorkload
 from neuralls.composition.comparison.postprocessing import group_reporting
 from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
+from neuralls.domain.benchmarking.selection import (
+    ConfiguredReference,
+    NoReferenceConfigured,
+    ReferenceNotRun,
+    ReferenceSelection,
+    ReferenceUnavailable,
+)
 from neuralls.domain.presentation.methods import ExecutedMethod
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
@@ -119,6 +126,7 @@ def test_group_reporting_reduces_completed_workload_events(
         observations=observations_of_workloads((workload,)),
         datasets=group_datasets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
 
     assert [outcome.n_planned_rhs for outcome in sink.outcomes] == [1]
@@ -170,6 +178,7 @@ def test_group_reporting_propagates_method_plot_styles(
         observations=observations_of_workloads((workload,)),
         datasets=group_datasets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
 
     assert sink.presentations[0].plot_styles[str(method)] == style
@@ -310,6 +319,7 @@ def test_a_mixture_group_is_reported_only_when_it_pools_more_than_a_narrower_gro
         observations=observations_of_workloads((workload,)),
         datasets=two_matrix_sets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
 
     assert [outcome.label for outcome in sink.outcomes] == labels
@@ -324,6 +334,46 @@ def test_a_mixture_group_is_reported_only_when_it_pools_more_than_a_narrower_gro
         for outcome in sink.outcomes
         if not isinstance(outcome.label, MatrixSetRhsTypeLabel)
     ] == mixture_labels
+
+
+_IDENTITY = PreconditionerName("identity")
+_CONFIGURED = ConfiguredReference(_IDENTITY)
+_NOT_RUN = ReferenceUnavailable(_IDENTITY, ReferenceNotRun())
+
+
+@pytest.mark.parametrize(
+    ("per_system", "expected"),
+    [
+        ((_CONFIGURED, _CONFIGURED), [_CONFIGURED, _CONFIGURED, _CONFIGURED]),
+        ((_CONFIGURED, _NOT_RUN), [_CONFIGURED, _NOT_RUN, _NOT_RUN]),
+        ((_NOT_RUN, _NOT_RUN), [_NOT_RUN, _NOT_RUN, _NOT_RUN]),
+    ],
+    ids=["configured-everywhere", "configured-and-unavailable", "unavailable-everywhere"],
+)
+def test_a_group_with_an_unavailable_reference_system_has_an_unavailable_reference(
+    identity_workload: Callable[[Sequence[SystemTag]], CompletedMethodWorkload],
+    two_matrix_sets: dict[DatasetId, DatasetPresentation],
+    per_system: tuple[ReferenceSelection, ReferenceSelection],
+    expected: list[ReferenceSelection],
+) -> None:
+    """The matrix-set group pools both RHS types, so one unavailable system makes it unavailable."""
+    tags = (
+        SystemTag(_DS, GAUSSIAN, MatrixId(1), 0, SystemId("gaussian")),
+        SystemTag(_DS, SINE, MatrixId(1), 1, SystemId("sine")),
+    )
+    workload = identity_workload(tags)
+    sink = RecordingReportSink()
+
+    report_all_levels(
+        (workload,),
+        sink,
+        observations=observations_of_workloads((workload,)),
+        datasets=two_matrix_sets,
+        notation=NotationPolicy.default(),
+        reference_selection=dict(zip((tag.system_id for tag in tags), per_system, strict=True)),
+    )
+
+    assert [outcome.reference_selection for outcome in sink.outcomes] == expected
 
 
 def test_group_reporting_propagates_actual_solver_timing_context(
@@ -367,6 +417,7 @@ def test_group_reporting_propagates_actual_solver_timing_context(
         datasets=group_datasets,
         notation=NotationPolicy.default(),
         contexts_by_system={tag.system_id: context},
+        reference_selection=NoReferenceConfigured(),
     )
 
     assert [presentation.solver_contexts for presentation in sink.presentations] == [(context,)]
@@ -416,6 +467,7 @@ def test_group_reporting_keeps_aggregation_configuration_in_method_labels(
         observations=observations_of_workloads(workloads),
         datasets=group_datasets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
 
     legend = method_legend(
@@ -445,6 +497,7 @@ def test_a_skipped_group_is_named_by_its_scope_not_its_group_id(
         observations=observations_of_workloads(()),
         datasets=group_datasets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
 
     assert messages[0] == (
@@ -467,6 +520,7 @@ def test_group_reports_a_realized_fact_shared_by_every_matrix(
         observations=observations_of_workloads((workload,)),
         datasets=group_datasets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
 
     group_method = sink.presentations[0].methods[PreconditionerName("jacobi")]
@@ -489,6 +543,7 @@ def test_group_does_not_claim_a_realized_fact_that_varies_by_matrix(
         observations=observations_of_workloads((workload,)),
         datasets=group_datasets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
 
     group_method = sink.presentations[0].methods[PreconditionerName("jacobi")]
@@ -522,6 +577,7 @@ def test_each_group_states_only_facts_invariant_over_its_own_systems(
         observations=observations_of_workloads((workload,)),
         datasets=group_datasets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
 
     dataset = group_datasets[DatasetId("ds")]
@@ -548,6 +604,7 @@ def test_a_group_with_an_unrealized_system_states_no_realized_fact(
         observations=observations_of_workloads((workload,)),
         datasets=group_datasets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
 
     assert all(_depth_shown(group, "jacobi") == [] for group in sink.presentations)
@@ -567,6 +624,7 @@ def test_group_lists_only_methods_with_systems_in_that_group(
         observations=observations_of_workloads((alpha, beta)),
         datasets=group_datasets,
         notation=NotationPolicy.default(),
+        reference_selection=NoReferenceConfigured(),
     )
 
     dataset = group_datasets[DatasetId("ds")]

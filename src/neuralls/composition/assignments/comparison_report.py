@@ -35,8 +35,13 @@ from neuralls.domain.solver.models.report_scope import System
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.reporting.benchmark_events import BenchmarkSchemaMismatchError
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE, read_figure_index
-from neuralls.platform.reporting.stored_benchmark import read_stored_benchmark
+from neuralls.platform.reporting.stored_benchmark import (
+    MethodDirectory,
+    StoredBenchmark,
+    read_stored_benchmark,
+)
 from neuralls.platform.tracking.failure_reporting import MLflowWorkflowFailureSink
 from neuralls.platform.tracking.metrics_logging import parent_run_metric_key
 from neuralls.platform.tracking.mlflow import quote_filter_value
@@ -51,6 +56,7 @@ from neuralls.platform.tracking.scope_run_tree import MlflowRunTree
 from neuralls.platform.tracking.session_artifacts import (
     download_session_methods,
     latest_session_run_id,
+    session_unfinished_method_runs,
 )
 from neuralls.platform.tracking.split_records import download_session_splits
 from neuralls.shared.digest import canonical_digest
@@ -58,7 +64,7 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import SessionRunId, SystemId
 from neuralls.shared.workflow_failures import ComparisonBatchFailureContext, ComparisonBatchPhase
 
-REPORT_SCHEMA_VERSION = "35"
+REPORT_SCHEMA_VERSION = "36"
 """Identifies the card keys, table schemas, written figure formats and metric keys a report
 writes; an existing report of another version is not reused."""
 SOURCE_DIGEST_LENGTH = 8
@@ -121,7 +127,11 @@ def run_comparison_report(
 
     with tempfile.TemporaryDirectory(prefix="neuralls-report-") as tmp:
         directories = download_session_methods(client, session, Path(tmp))
-        inputs = report_inputs(read_stored_benchmark(directories), report.reference_preconditioner)
+        inputs = report_inputs(
+            _read_session_benchmark(directories, session),
+            session_unfinished_method_runs(client, session),
+            report.reference_preconditioner,
+        )
         split_records = download_session_splits(client, session, Path(tmp) / "splits")
         report_run, root_tags = build_report_run_spec(
             session_tags=session_run.data.tags,
@@ -165,7 +175,7 @@ def run_comparison_report(
                     observations=inputs.observations,
                     datasets=inputs.datasets,
                     notation=notation,
-                    reference_selection=dict(inputs.references),
+                    reference_selection=inputs.references,
                     contexts_by_system=inputs.solver_contexts,
                 )
                 _report_systems(sink, inputs, notation, figure_style)
@@ -178,6 +188,28 @@ def run_comparison_report(
             ):
                 sink.finalize()
     return ReportCreated(report_run_id, session)
+
+
+class StaleSessionError(ValueError):
+    """A compare session's stored tables were written by another neuralls version."""
+
+    def __init__(self, session_run_id: SessionRunId, path: Path) -> None:
+        self.session_run_id = session_run_id
+        self.path = path
+        super().__init__(
+            f"session {session_run_id} was written by another neuralls version ({path.name} "
+            "has an unexpected schema); re-run `neuralls compare` to report it"
+        )
+
+
+def _read_session_benchmark(
+    directories: list[MethodDirectory], session_run_id: SessionRunId
+) -> StoredBenchmark:
+    """Read a session's downloaded methods, naming the session when it predates this code."""
+    try:
+        return read_stored_benchmark(directories)
+    except BenchmarkSchemaMismatchError as error:
+        raise StaleSessionError(session_run_id, error.path) from error
 
 
 def _short_digest(value: object) -> str:

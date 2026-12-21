@@ -268,6 +268,15 @@ def read_solve_attempts(path: Path, *, setup_events_path: Path | None = None) ->
     return frame
 
 
+class BenchmarkSchemaMismatchError(ValueError):
+    """A stored event table lacks the schema this code writes: another neuralls version wrote it."""
+
+    def __init__(self, path: Path, found: pl.Schema) -> None:
+        self.path = path
+        self.found = found
+        super().__init__(f"unexpected benchmark event schema in {path}: {found}")
+
+
 def _write_frame(frame: pl.DataFrame, path: Path) -> None:
     """Write a frame to Parquet."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -280,7 +289,7 @@ def _read_frame(path: Path, schema: dict[str, pl.DataType | type[pl.DataType]]) 
     frame = pl.read_parquet(path)
     expected = pl.Schema(schema)
     if frame.schema != expected:
-        raise ValueError(f"unexpected benchmark event schema in {path}: {frame.schema}")
+        raise BenchmarkSchemaMismatchError(path, frame.schema)
     return frame
 
 

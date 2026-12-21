@@ -14,10 +14,12 @@ from neuralls.platform.reporting.benchmark_events import (
 )
 from neuralls.platform.reporting.stored_benchmark import read_stored_benchmark
 from neuralls.platform.tracking.session_artifacts import (
+    METHOD_ID_TAG,
     PARENT_RUN_TAG,
     MethodArtifactsMissingError,
     download_session_methods,
     session_method_runs,
+    session_unfinished_method_runs,
 )
 
 EXPERIMENT = "Comparisons-Case"
@@ -65,6 +67,7 @@ def log_method(
             tags={
                 "phase": "comparison_method",
                 PARENT_RUN_TAG: session_run_id,
+                METHOD_ID_TAG: str(kind),
                 "method_config_digest": str(workload.config_digest),
             },
         )
@@ -98,14 +101,15 @@ def test_session_methods_download_into_a_readable_benchmark(
     }
 
 
-def test_only_finished_method_children_of_the_session_are_found(
+def test_finished_and_unfinished_method_children_of_the_session_are_told_apart(
     client: MlflowClient, new_session: Callable[[], str], log_method: LogMethod
 ) -> None:
     session = new_session()
     finished = log_method(session, PreconditionerType.JACOBI)
-    log_method(session, PreconditionerType.IDENTITY, status="FAILED")
+    failed = log_method(session, PreconditionerType.IDENTITY, status="FAILED")
 
     assert [run.info.run_id for run in session_method_runs(client, session)] == [finished]
+    assert session_unfinished_method_runs(client, session) == {"identity": failed}
 
 
 def test_a_method_missing_an_artifact_is_named(

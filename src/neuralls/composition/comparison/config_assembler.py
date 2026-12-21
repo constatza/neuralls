@@ -13,7 +13,6 @@ from neuralls.domain.solver.models.config import (
 from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import (
-    COMPARISON_BASELINE_TABLE,
     CaseConfig,
     CompareSettings,
 )
@@ -60,15 +59,7 @@ def resolve_comparison_config(
 
     The disk edge of `bind_comparison_config`: it reads the matrix dataset's config from
     the dataset registry.
-
-    Raises:
-        ValueError: If the case has no ``[comparison_baseline]`` table.
     """
-    if case_cfg.compare is None:
-        raise ValueError(
-            f"Case config must define [{COMPARISON_BASELINE_TABLE}] to use the "
-            "[[comparisons]] registry."
-        )
     matrix_path = resolve_dataset_dir(case_cfg, config_dir, planned.entry.matrix_dataset, settings)
     return bind_comparison_config(
         case_cfg.compare,

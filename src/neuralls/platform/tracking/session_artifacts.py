@@ -20,9 +20,12 @@ from neuralls.platform.reporting.benchmark_events import (
 from neuralls.platform.reporting.stored_benchmark import MethodDirectory
 from neuralls.platform.tracking.mlflow import quote_filter_value
 from neuralls.platform.tracking.run_writer import PARENT_RUN_TAG
-from neuralls.shared.types import RunId, SessionRunId
+from neuralls.shared.types import PreconditionerName, RunId, SessionRunId
 
 METHOD_PHASE: Final = "comparison_method"
+METHOD_ID_TAG: Final = "method_id"
+"""The method child's tag holding its method name, set when the child is created."""
+_FINISHED: Final = "FINISHED"
 REQUIRED_METHOD_ARTIFACTS = frozenset(MethodBenchmarkArtifacts.file_names())
 _NEWEST_FIRST = ["attributes.start_time DESC", "attributes.run_id ASC"]
 
@@ -45,11 +48,10 @@ def method_artifact_paths(client: MlflowClient, run_id: str) -> dict[str, str]:
     }
 
 
-def session_method_runs(client: MlflowClient, session_run_id: SessionRunId) -> list[Run]:
-    """The FINISHED method children of a session, oldest first."""
+def _method_children(client: MlflowClient, session_run_id: SessionRunId) -> list[Run]:
+    """Every method child of a session, whatever its status, oldest first."""
     experiment_id = client.get_run(session_run_id).info.experiment_id
     clauses = [
-        "attributes.status = 'FINISHED'",
         f"tags.`phase` = '{METHOD_PHASE}'",
         f"tags.`{PARENT_RUN_TAG}` = '{quote_filter_value(session_run_id)}'",
     ]
@@ -59,6 +61,27 @@ def session_method_runs(client: MlflowClient, session_run_id: SessionRunId) -> l
         order_by=_NEWEST_FIRST,
     )
     return list(reversed(runs))
+
+
+def session_method_runs(client: MlflowClient, session_run_id: SessionRunId) -> list[Run]:
+    """The FINISHED method children of a session, oldest first."""
+    return [run for run in _method_children(client, session_run_id) if run.info.status == _FINISHED]
+
+
+def session_unfinished_method_runs(
+    client: MlflowClient, session_run_id: SessionRunId
+) -> dict[PreconditionerName, RunId]:
+    """Each method of the session whose method child did not finish, mapped to that run.
+
+    A failed, killed or still RUNNING child (its process crashed) stores no artifacts, so only
+    its method tag tells the report which method it was. Of several such children of one
+    method, the newest is kept.
+    """
+    return {
+        PreconditionerName(run.data.tags[METHOD_ID_TAG]): RunId(run.info.run_id)
+        for run in _method_children(client, session_run_id)
+        if run.info.status != _FINISHED
+    }
 
 
 def download_session_methods(

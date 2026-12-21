@@ -5,10 +5,12 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from neuralls.domain.benchmarking.selection import ConfiguredReference, NoReferenceConfigured
 from neuralls.platform.config.models.experiments import (
     CaseConfig,
     CompareSettings,
     ReportSettings,
+    UnknownComparisonBaselineKeysError,
 )
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.models.preconditioner import (
@@ -59,27 +61,48 @@ def test_baseline_table_parses_into_compare_report_and_notation_parts(
         fit_device=FitDeviceSetting.CPU,
     )
     assert case.report == ReportSettings(
-        reference_preconditioner=PreconditionerName("jacobi"),
+        reference_preconditioner=ConfiguredReference(PreconditionerName("jacobi")),
         figure_style=FigureStyleConfig(label_rotation_deg=30),
     )
     assert case.presentation == ScientificLabelsConfig(rendering=RenderTarget.PLAIN)
 
 
 @pytest.mark.parametrize(
-    ("raw", "location"),
+    ("raw", "error"),
     [
-        ({"comparison_baseline": {"bogus": 1}}, ("comparison_baseline", "compare", "bogus")),
-        ({"compare": {}}, ("compare",)),
+        ({"compare": {}}, (("compare",), "extra_forbidden")),
+        ({"comparison_baseline": 1}, ((), "value_error")),
+        (
+            {"comparison_baseline": {"reference_preconditioner": ""}},
+            (("comparison_baseline", "report", "reference_preconditioner"), "value_error"),
+        ),
     ],
-    ids=["unknown-baseline-key", "compare-outside-the-baseline-table"],
+    ids=["compare-outside-the-baseline-table", "baseline-not-a-table", "empty-reference"],
 )
-def test_baseline_fields_are_read_only_from_the_baseline_table(
-    raw: dict[str, object], location: tuple[str, ...]
+def test_baseline_fields_are_read_only_from_a_valid_baseline_table(
+    raw: dict[str, object], error: tuple[tuple[str, ...], str]
 ) -> None:
-    with pytest.raises(ValidationError) as error:
+    with pytest.raises(ValidationError) as raised:
         CaseConfig.model_validate(raw)
 
-    assert [entry["loc"] for entry in error.value.errors()] == [location]
+    assert [(entry["loc"], entry["type"]) for entry in raised.value.errors()] == [error]
+
+
+def test_unknown_baseline_keys_are_one_error_naming_every_valid_key() -> None:
+    with pytest.raises(ValidationError) as raised:
+        CaseConfig.model_validate({"comparison_baseline": {"rtol": 1.0e-3, "bogus": 1}})
+
+    [entry] = raised.value.errors()
+    cause = entry["ctx"]["error"]
+    assert isinstance(cause, UnknownComparisonBaselineKeysError)
+    assert (cause.unknown, cause.valid) == (
+        ["bogus"],
+        sorted({*CompareSettings.model_fields, *ReportSettings.model_fields, "presentation"}),
+    )
+
+
+def test_an_absent_reference_is_no_reference_configured() -> None:
+    assert CaseConfig.model_validate({}).report.reference_preconditioner == NoReferenceConfigured()
 
 
 @pytest.mark.parametrize(
