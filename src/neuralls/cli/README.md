@@ -4,7 +4,7 @@ The CLI package defines one public executable: `neuralls`.
 
 ## Public Surface
 
-- `neuralls config ...`: manage machine-specific profiles
+- `neuralls config ...`: manage machine-specific profiles: data and output roots and the machine's MLflow store (`config set tracking-uri <uri>`); `config show` prints the store a session would use and its source (`MLFLOW_TRACKING_URI`, the profile, or the sqlite fallback under the output root)
 - `neuralls generate <case.toml|glob>... [--force]`: build every dataset declared in one case (skips a dataset that already exists unless `--force`; `--force` also recreates sweep-generated dataset configs, which are otherwise created only when missing)
 - `neuralls generate-single <dataset.toml> --case-config <case.toml> [--force]`: build one dataset config
 - `neuralls generate-family <family.toml|glob>... [--force]`: write one matrix file per member seed of each family config, `<output.dir>/construction/member-<seed:03d>.npz` and `<output.dir>/held-out/member-<seed:03d>.npz`. An existing member file is kept unless `--force`: `save_npz` archives carry zip timestamps, so rewriting an unchanged member would change the identity of every dataset generated from it. Family configs take the same path and glob arguments as case configs

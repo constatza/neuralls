@@ -336,6 +336,15 @@ experiment; the entry points derive it once from their `CaseConfigPath` and pass
 name down to checkpoint lookups (`TrainingLookup`, `neural_specs_from_assignments`)
 and to `resolve_comparison_topology`, so no case config declares experiment names.
 
+That experiment lives in the machine's one MLflow store. Each training, evaluation and
+comparison session resolves it once through
+`platform/tracking/mlflow.py::resolve_session_tracking(settings)`: `MLFLOW_TRACKING_URI`,
+else the profile's `tracking_uri`, else `<output_dir>/mlruns/mlflow.db`, a fallback it logs
+as a warning. The `TrackingStore` then travels down as a value; training and evaluation
+patch it into each dlkit job's `tracking.uri`, the only store dlkit reads. No case config
+names a store, and the output root comes only from settings or an explicit override, never
+from a store.
+
 Batch training adds one session-scoped parent run per case-config invocation.
 That parent is named by its stage, launch time and code revision (see MLflow run
 naming below) and exists only to group the per-assignment child runs. Evaluation and comparison open the

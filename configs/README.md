@@ -203,7 +203,9 @@ Case configs bind:
 - job ids
 - assignment ids, inferred when omitted
 - comparison ids, inferred when omitted
-- case-level MLflow topology
+
+A case config names no MLflow store, and any unknown top-level table fails
+validation.
 
 Comparison solver budgets in these cases allow up to 5000 iterations.
 
@@ -336,9 +338,6 @@ datasets with one recipe per rank instead of pretending rank is a dataset axis.
 ## Case Anatomy
 
 ```toml
-[mlflow]
-tracking_uri = "http://localhost:5000"
-
 [[datasets]]
 id = "train-dataset"
 path = "../../datasets/train/45x15/gaussian-cg50.toml"
@@ -574,9 +573,11 @@ artifacts are not evaluable until the training run is rerun or repaired.
 ## MLflow And Paths
 
 The MLflow store is per machine: `MLFLOW_TRACKING_URI`, else the active profile's
-`tracking_uri`, else a sqlite database under the profile's `output_dir`. A case
-config's `[mlflow]` table no longer selects it. Jobs and model profiles must not
-embed machine-specific infrastructure paths.
+`tracking_uri`, else a sqlite database under the profile's `output_dir`, which each
+session logs as a warning. No case config names a store; jobs and model profiles must
+not embed one or any other machine-specific infrastructure path. dlkit tracks only to
+its job settings' `tracking.uri`, which `neuralls train` and `neuralls eval` set from the
+session's store.
 
 ```bash
 uv run neuralls config set tracking-uri http://localhost:5000

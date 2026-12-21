@@ -129,8 +129,9 @@ Profiles provide:
   `sqlite:////absolute/path/mlflow.db`
 
 Every session tracks to `MLFLOW_TRACKING_URI` when set, else the profile's
-`tracking_uri`, else `<output_dir>/mlruns/mlflow.db`, and logs which one it used.
-`uv run neuralls config show` prints the store a session would use and its source.
+`tracking_uri`, else `<output_dir>/mlruns/mlflow.db`, and logs which one it used; the
+sqlite fallback is logged as a warning. The store is per machine, so no case config names
+one. `uv run neuralls config show` prints the store a session would use and its source.
 
 Profile selection works like this:
 
@@ -227,13 +228,15 @@ binds:
   `rhs_count` RHS draws. The dataset's matrix shape decides which array a
   dataset may appear in; `matrix_index` and `test_position` no longer exist
 - `[[assignments]]` — pairs one dataset with one job
-- optional `[mlflow]` topology; the MLflow experiment is named `<case>/<config>`
-  after the case config's path
+- `[comparison_baseline]` — shared solver parameters and the preconditioners
+  every comparison runs
+
+Any other top-level table fails validation. The MLflow experiment is named
+`<case>/<config>` after the case config's path, and the store comes from the
+machine (see Profiles), never from the case.
 
 Relative paths inside a case config resolve against the case file's own
-directory, and `${NEURALLS_*}` placeholders expand from resolved settings. If
-`[mlflow]` is omitted, local SQLite tracking and artifact paths derive from
-the active settings `output_dir`.
+directory, and `${NEURALLS_*}` placeholders expand from resolved settings.
 
 See [Configuration Guide](configs/README.md) for the full schema (dataset,
 model-profile, training-profile, and job anatomy) and the reasoning behind
