@@ -68,12 +68,12 @@ def _write_sweep_config(path: Path, tmp_path: Path, tracking_uri: str) -> None:
 @pytest.mark.figure_placeholders
 def test_real_sweep_execution_logs_group_metrics_and_reports(
     tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
+    tracked_settings: NeurallsSettings,
     sparse_id_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
     mlflow_tracking_uri: str,
 ) -> None:
-    dataset_dir = neuralls_settings.processed_dir / "solutions"
+    dataset_dir = tracked_settings.processed_dir / "solutions"
     dataset_dir.parent.mkdir(parents=True)
     sparse_id_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1, 2, 3))
@@ -81,14 +81,14 @@ def test_real_sweep_execution_logs_group_metrics_and_reports(
     _write_sweep_config(experiments_config, tmp_path, mlflow_tracking_uri)
 
     outcomes = run_comparison_batch(
-        CaseConfigPath.resolve(experiments_config), ComparisonParams(), neuralls_settings
+        CaseConfigPath.resolve(experiments_config), ComparisonParams(), tracked_settings
     )
 
     # Two held-out matrices with two held-out rows each: 2 x rhs_count=2 RHS.
     assert len(outcomes) == 4
     assert all(isinstance(outcome, ComparisonCompleted) for outcome in outcomes)
     report = run_comparison_report(
-        CaseConfigPath.resolve(experiments_config), settings=neuralls_settings
+        CaseConfigPath.resolve(experiments_config), settings=tracked_settings
     )
     client = MlflowClient(tracking_uri=mlflow_tracking_uri)
     experiment_id = client.get_run(report.report_run_id).info.experiment_id

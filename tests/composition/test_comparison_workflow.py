@@ -16,7 +16,6 @@ import torch
 from mlflow.tracking import MlflowClient
 
 from neuralls.composition.assignments import comparison_batch, comparison_prepare
-from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.comparison_batch import (
     run_comparison_batch,
 )
@@ -289,7 +288,6 @@ def prepare_entry(
         def prepare(cfg: ComparisonConfig, planned: PlannedSystem) -> PendingComparison:
             context = ComparisonResolutionContext(
                 topology=resolve_comparison_topology(
-                    load_validated_case_config(experiments_config, neuralls_settings)[0],
                     CaseConfigPath(experiments_config),
                     neuralls_settings,
                 ),
@@ -315,7 +313,6 @@ def legacy_hit_context(
     tracking.identity_store.return_value.find.return_value = Reused(run_id="legacy-comparison")
     context = ComparisonResolutionContext(
         topology=resolve_comparison_topology(
-            load_validated_case_config(experiments_config, neuralls_settings)[0],
             CaseConfigPath(experiments_config),
             neuralls_settings,
         ),
@@ -466,7 +463,6 @@ def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
     tracking.client.return_value.get_run.return_value = run
     context = ComparisonResolutionContext(
         topology=resolve_comparison_topology(
-            load_validated_case_config(experiments_config, neuralls_settings)[0],
             CaseConfigPath(experiments_config),
             neuralls_settings,
         ),

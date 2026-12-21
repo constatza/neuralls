@@ -95,7 +95,7 @@ def run_comparison_report(
     """Render the newest (or the named) comparison session of a case config into a report run."""
     case_path = case_config_path.path
     master_cfg, _ = load_validated_case_config(case_path, settings)
-    topology = resolve_comparison_topology(master_cfg, case_config_path, settings)
+    topology = resolve_comparison_topology(case_config_path, settings)
     notation = case_notation(master_cfg)
     figure_style = case_figure_style(master_cfg)
     client = tracking.client(topology.tracking_uri)

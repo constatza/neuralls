@@ -11,7 +11,6 @@ from dlkit.infrastructure.io import url_resolver
 from mlflow.tracking import MlflowClient
 
 import neuralls.platform.tracking.mlflow as tracking_mlflow
-from neuralls.platform.config.resolution import MlflowPaths
 from neuralls.platform.tracking.mlflow import (
     ensure_experiment,
     quote_filter_value,
@@ -22,6 +21,9 @@ from neuralls.platform.tracking.mlflow_client import (
     log_artifacts_to_mlflow,
     log_batch_artifacts_to_mlflow,
 )
+from neuralls.platform.tracking.store import ServerStore, SqliteStore
+
+SERVER = ServerStore(url="http://localhost:5000")
 
 
 @pytest.fixture
@@ -71,20 +73,17 @@ def test_quote_filter_value_escapes_backslashes_and_quotes() -> None:
     assert quote_filter_value(r"foo\bar'baz") == r"foo\\bar\'baz"
 
 
-def test_ensure_experiment_uses_file_uri_for_local_artifact_root(
+def test_ensure_experiment_keeps_sqlite_artifacts_beside_the_mlruns_directory(
     dummy_mlflow: DummyExperimentClient,
     tmp_path: Path,
 ) -> None:
-    paths = MlflowPaths(
-        tracking_uri=f"sqlite:///{(tmp_path / 'db.sqlite').as_posix()}",
-        artifact_uri=str(tmp_path / "mlartifacts"),
-    )
+    store = SqliteStore(db=tmp_path / "output" / "mlruns" / "mlflow.db")
 
-    exp_id = ensure_experiment("demo-file-uri", paths)
+    exp_id = ensure_experiment("demo-file-uri", store)
 
     assert exp_id == "exp-0"
     assert dummy_mlflow.experiments["demo-file-uri"].artifact_location == (
-        url_resolver.build_uri((tmp_path / "mlartifacts").resolve(), scheme="file")
+        url_resolver.build_uri(tmp_path / "output" / "mlartifacts", scheme="file")
     )
 
 
@@ -98,9 +97,7 @@ def test_ensure_experiment_omits_artifact_location_for_remote_tracking_when_unco
     the project root. ``artifact_location`` must be omitted so the tracking
     server picks its own default.
     """
-    paths = MlflowPaths(tracking_uri="http://localhost:5000", artifact_uri=None)
-
-    exp_id = ensure_experiment("demo-remote", paths)
+    exp_id = ensure_experiment("demo-remote", SERVER)
 
     assert exp_id == "exp-0"
     assert dummy_mlflow.experiments["demo-remote"].artifact_location is None
@@ -119,10 +116,8 @@ def test_ensure_experiment_raises_for_preexisting_local_artifact_location_under_
         experiment_id="exp-poisoned",
         artifact_location="file:///home/archer/projects/dl-experiments",
     )
-    paths = MlflowPaths(tracking_uri="http://localhost:5000", artifact_uri=None)
-
     with pytest.raises(RuntimeError):
-        ensure_experiment("poisoned", paths)
+        ensure_experiment("poisoned", SERVER)
 
 
 def test_log_artifacts_to_mlflow_excludes_checkpoints(tmp_path: Path) -> None:

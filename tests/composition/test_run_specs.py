@@ -41,7 +41,6 @@ from neuralls.domain.presentation.titles import (
 )
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, SharedSingleMatrix
 from neuralls.platform.config.models.experiments import ComparisonRegistryEntry
-from neuralls.platform.config.resolution import MlflowPaths
 from neuralls.platform.tracking.run_names import run_name_text
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy
@@ -119,7 +118,6 @@ def test_training_run_spec_is_named_by_what_it_trains(trained: TrainingPresentat
         job_id="job-1",
         presentation=trained,
         experiment_name="Train",
-        paths=MlflowPaths("sqlite:///mlflow.db", None),
         workspace_root=Path("workspace"),
         timestamp=STAMP,
     )
@@ -136,7 +134,6 @@ def test_batched_training_run_name_has_no_timestamp(trained: TrainingPresentatio
         job_id="j",
         presentation=trained,
         experiment_name="Train",
-        paths=MlflowPaths("sqlite:///mlflow.db", None),
         workspace_root=Path("workspace"),
         include_timestamp=False,
     )

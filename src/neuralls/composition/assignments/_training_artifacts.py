@@ -28,7 +28,7 @@ from neuralls.platform.storage.training_artifacts import (
 from neuralls.platform.tracking.artifact_access import ArtifactLeaseManager
 from neuralls.platform.tracking.artifact_selection import CHECKPOINT_ARTIFACT_DIR
 from neuralls.platform.tracking.checkpoint_selection import find_single_checkpoint
-from neuralls.platform.tracking.mlflow import MlflowRunConfig, runtime_paths_from_env
+from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.mlflow_client import (
     find_mlflow_run,
     log_diagnostics_to_mlflow,
@@ -65,7 +65,6 @@ def _build_training_run_config(
     identity: AssignmentIdentity,
     presentation: TrainingPresentation,
     experiment_name: str,
-    runtime_mlflow_env: Mapping[str, str],
     workspace_root: Path,
     include_timestamp: bool = True,
 ) -> MlflowRunConfig:
@@ -78,7 +77,6 @@ def _build_training_run_config(
             untagged run.
         presentation: What the run trains and the notation its name is rendered with.
         experiment_name: The case config's MLflow experiment.
-        runtime_mlflow_env: MLflow environment variable mapping.
         workspace_root: Root directory for the training workspace.
         include_timestamp: Whether to append a timestamp to the run name.
             False for batch runs, where the parent/sweep already disambiguates
@@ -87,7 +85,6 @@ def _build_training_run_config(
     Returns:
         Fully configured MlflowRunConfig.
     """
-    paths = runtime_paths_from_env(runtime_mlflow_env)
     if identity.assignment_id and identity.dataset_registry_id and identity.job_registry_id:
         return build_training_run_spec(
             assignment_id=identity.assignment_id,
@@ -95,7 +92,6 @@ def _build_training_run_config(
             job_id=identity.job_registry_id,
             presentation=presentation,
             experiment_name=experiment_name,
-            paths=paths,
             workspace_root=workspace_root,
             include_timestamp=include_timestamp,
         )
@@ -103,7 +99,6 @@ def _build_training_run_config(
         experiment_name=experiment_name,
         name=training_run_name(presentation, include_timestamp=include_timestamp),
         tags={},
-        paths=paths,
         workspace_root=workspace_root,
     )
 

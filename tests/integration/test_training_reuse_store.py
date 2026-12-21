@@ -21,6 +21,7 @@ from neuralls.application.models import AssignmentSucceeded
 from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.platform.tracking.store import parse_tracking_store
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +66,9 @@ def test_real_store_reuses_run_with_the_same_identity(
     run_id = _seed_finished_run(store, tmp_path, IDENTITY)
 
     result = run_once(
-        training_presentation, tracking=MLFLOW_TRACKING, tracking_uri=store.client.tracking_uri
+        training_presentation,
+        tracking=MLFLOW_TRACKING,
+        tracking_store=parse_tracking_store(store.client.tracking_uri),
     )
 
     assert isinstance(result, AssignmentSucceeded)
@@ -84,7 +87,9 @@ def test_real_store_retrains_when_the_identity_changed(
     inputs.derive.return_value = OTHER_IDENTITY
 
     result = run_once(
-        training_presentation, tracking=MLFLOW_TRACKING, tracking_uri=store.client.tracking_uri
+        training_presentation,
+        tracking=MLFLOW_TRACKING,
+        tracking_store=parse_tracking_store(store.client.tracking_uri),
     )
 
     inputs.prepare_training_settings.assert_called_once()

@@ -22,7 +22,7 @@ from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.tracking.run_names import render_training_label
 from tests.training_reuse_support import (
     IDENTITY,
-    TRACKING_URI,
+    TRACKING_STORE,
     patched_assignment_inputs,
     run_once,
 )
@@ -55,7 +55,7 @@ def test_train_skips_when_an_identical_run_already_exists(
     result = run_once(
         training_presentation,
         tracking=run_assignment_dependencies["tracking"],
-        tracking_uri=TRACKING_URI,
+        tracking_store=TRACKING_STORE,
     )
     run_assignment_dependencies["prepare_training_settings"].assert_not_called()
     run_assignment_dependencies["find"].assert_called_once_with(IDENTITY)
@@ -72,7 +72,7 @@ def test_train_runs_and_tags_the_identity_when_no_matching_run_exists(
     result = run_once(
         training_presentation,
         tracking=run_assignment_dependencies["tracking"],
-        tracking_uri=TRACKING_URI,
+        tracking_store=TRACKING_STORE,
     )
     prepare = run_assignment_dependencies["prepare_training_settings"]
     prepare.assert_called_once()
@@ -90,7 +90,7 @@ def test_force_always_retrains_even_with_a_matching_run(
         training_presentation,
         force=True,
         tracking=run_assignment_dependencies["tracking"],
-        tracking_uri=TRACKING_URI,
+        tracking_store=TRACKING_STORE,
     )
     run_assignment_dependencies["prepare_training_settings"].assert_called_once()
     run_assignment_dependencies["find"].assert_not_called()
@@ -112,7 +112,7 @@ def test_run_assignment_returns_failed_result_on_unexpected_exception(
         training_presentation,
         assignment_id="search-job-2",
         tracking=run_assignment_dependencies["tracking"],
-        tracking_uri=TRACKING_URI,
+        tracking_store=TRACKING_STORE,
     )
     assert isinstance(result, AssignmentFailed)
     assert result.status == "Failed"
@@ -150,7 +150,9 @@ def test_run_assignment_fails_cleanly_when_dataset_was_never_generated(
         load_data_config.return_value = data_cfg
         resolve_dataset_identity.return_value.name = "dataset-id"
 
-        result = run_once(training_presentation, tracking=MagicMock(), tracking_uri=TRACKING_URI)
+        result = run_once(
+            training_presentation, tracking=MagicMock(), tracking_store=TRACKING_STORE
+        )
 
     assert isinstance(result, AssignmentFailed)
     assert result.error == (
@@ -170,7 +172,7 @@ def test_a_failed_assignment_is_logged_by_its_training_presentation(
             training_presentation,
             assignment_id="exp-secret-9",
             tracking=MagicMock(),
-            tracking_uri=TRACKING_URI,
+            tracking_store=TRACKING_STORE,
         )
 
     assert isinstance(result, AssignmentFailed)

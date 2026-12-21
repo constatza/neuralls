@@ -39,6 +39,7 @@ from neuralls.domain.presentation.run_names import (
 )
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.tracking.store import ServerStore
 from neuralls.shared.constants import (
     TRAINING_CHILD_DURATION_METRIC_KEY,
     TRAINING_CHILD_PEAK_MEMORY_METRIC_KEY,
@@ -74,8 +75,8 @@ def _patch_sweep_collaborators(
     )
     stack.enter_context(
         patch(
-            "neuralls.composition.assignments.training_batch.build_workflow_environment",
-            return_value=MagicMock(tracking_uri="tracking-uri"),
+            "neuralls.composition.assignments.training_batch.resolve_session_tracking",
+            return_value=MagicMock(store=ServerStore(url="http://tracking.test:5000")),
         )
     )
     stack.enter_context(

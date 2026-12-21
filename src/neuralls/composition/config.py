@@ -25,3 +25,6 @@ from neuralls.platform.config.settings import (
     NeurallsSettings as NeurallsSettings,
     load_case_settings as load_case_settings,
 )
+from neuralls.platform.tracking.mlflow import (
+    resolve_runtime_tracking as resolve_runtime_tracking,
+)

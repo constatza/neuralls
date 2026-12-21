@@ -326,7 +326,7 @@ def _write_method_config(path: Path) -> None:
 def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    neuralls_settings: NeurallsSettings,
+    tracked_settings: NeurallsSettings,
     mlflow_tracking_uri: str,
 ) -> None:
     """Comparison workflow logs figures and diagnostics files under run artifacts."""
@@ -379,7 +379,7 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
     outcomes = run_comparison_batch(
         case_config_path=CaseConfigPath.resolve(experiments_config),
         params=ComparisonParams(),
-        settings=neuralls_settings,
+        settings=tracked_settings,
     )
 
     assert outcomes and isinstance(outcomes[0], ComparisonCompleted)
@@ -413,7 +413,7 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
     ]
 
     report = run_comparison_report(
-        CaseConfigPath.resolve(experiments_config), settings=neuralls_settings
+        CaseConfigPath.resolve(experiments_config), settings=tracked_settings
     )
     assert report.session_run_id == session_id
     assert isinstance(report, ReportCreated)
@@ -548,7 +548,7 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
     reused = run_comparison_batch(
         case_config_path=CaseConfigPath.resolve(experiments_config),
         params=ComparisonParams(),
-        settings=neuralls_settings,
+        settings=tracked_settings,
     )
     assert reused and isinstance(reused[0], ComparisonReused)
     assert (
@@ -562,7 +562,7 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
 
     assert isinstance(
         run_comparison_report(
-            CaseConfigPath.resolve(experiments_config), settings=neuralls_settings
+            CaseConfigPath.resolve(experiments_config), settings=tracked_settings
         ),
         ReportReused,
     )
@@ -570,7 +570,7 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
     forced = run_comparison_batch(
         case_config_path=CaseConfigPath.resolve(experiments_config),
         params=ComparisonParams(force=True),
-        settings=neuralls_settings,
+        settings=tracked_settings,
     )
     assert forced and isinstance(forced[0], ComparisonCompleted)
     assert (
@@ -588,9 +588,7 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
 
     monkeypatch.setattr(comparison_report, "report_all_levels", fail_report)
     with pytest.raises(_ReportFailure):
-        run_comparison_report(
-            CaseConfigPath.resolve(experiments_config), settings=neuralls_settings
-        )
+        run_comparison_report(CaseConfigPath.resolve(experiments_config), settings=tracked_settings)
     failed = client.search_runs(
         experiment_ids=[reports_experiment_id],
         filter_string=f"tags.phase = '{REPORT_PHASE}' and attributes.status = 'FAILED'",
@@ -607,6 +605,6 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
     again = run_comparison_batch(
         case_config_path=CaseConfigPath.resolve(experiments_config),
         params=ComparisonParams(),
-        settings=neuralls_settings,
+        settings=tracked_settings,
     )
     assert again and isinstance(again[0], ComparisonReused)

@@ -46,7 +46,6 @@ from neuralls.domain.presentation.titles import (
     SessionTitle,
 )
 from neuralls.domain.solver.models.provenance import HeldOutMatrix
-from neuralls.platform.config.resolution import MlflowPaths
 from neuralls.platform.reporting.benchmark_events import MethodBenchmarkArtifacts
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import (
@@ -276,7 +275,6 @@ def build_training_run_spec(
     job_id: str,
     presentation: TrainingPresentation,
     experiment_name: str,
-    paths: MlflowPaths,
     workspace_root: Path,
     timestamp: str | None = None,
     include_timestamp: bool = True,
@@ -300,7 +298,6 @@ def build_training_run_spec(
             presentation, timestamp=timestamp, include_timestamp=include_timestamp
         ),
         tags=tags.as_mlflow_tags(),
-        paths=paths,
         workspace_root=workspace_root,
     )
 

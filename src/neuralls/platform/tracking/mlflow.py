@@ -1,4 +1,4 @@
-"""Typed MLflow helpers for resolving paths and lightweight logging."""
+"""Typed MLflow helpers for resolving the tracking store and lightweight logging."""
 
 from __future__ import annotations
 
@@ -9,20 +9,21 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dlkit.infrastructure.io import url_resolver
+from loguru import logger
 from mlflow.tracking import MlflowClient
 
 from neuralls.domain.presentation.run_names import NamedRun
-from neuralls.platform.config.loaders import DEFAULT_TRACKING_TOML, load_tracking_config
-from neuralls.platform.config.resolution import (
-    MlflowPaths,
-    build_mlflow_environment,
-    build_sqlite_tracking_uri,
-    normalize_artifacts_destination,
-    require_absolute_user_path,
-    to_mlflow_artifact_location,
-)
+from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.tracking.run_names import run_name_text
 from neuralls.platform.tracking.run_writer import RunStatus
+from neuralls.platform.tracking.store import (
+    TRACKING_URI_ENV_VAR,
+    ResolvedTracking,
+    ServerStore,
+    SqliteStore,
+    TrackingStore,
+    resolve_tracking,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,32 +33,10 @@ class MlflowRunConfig:
     experiment_name: str
     name: NamedRun
     tags: Mapping[str, str]
-    paths: MlflowPaths
     workspace_root: Path
 
 
-@dataclass(frozen=True, slots=True)
-class MlflowRuntimeEnvironment:
-    """Resolved MLflow environment values for one workflow.
-
-    Attributes:
-        env: Environment variables to export for the workflow process.
-        tracking_uri: Resolved MLflow tracking URI.
-        artifact_uri: Resolved MLflow artifact URI, if any.
-        is_explicit: Whether ``tracking_uri`` came from an explicit source
-            (the ``MLFLOW_TRACKING_URI`` env var, a case config, or
-            ``configs/tracking.toml``) rather than the local sqlite fallback
-            derived from an output directory.
-    """
-
-    env: dict[str, str]
-    tracking_uri: str
-    artifact_uri: str | None
-    is_explicit: bool
-
-
 _MLFLOW_METRIC_SEGMENT_PATTERN = re.compile(r"[^A-Za-z0-9_.-]+")
-_REMOTE_TRACKING_SCHEMES = frozenset({"http", "https"})
 _LOCAL_ARTIFACT_SCHEME = "file"
 
 
@@ -72,117 +51,53 @@ def quote_filter_value(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
-def runtime_paths_from_env(runtime_mlflow_env: Mapping[str, str]) -> MlflowPaths:
-    """Build resolved MLflow paths from an active MLflow environment."""
-    return MlflowPaths(
-        tracking_uri=runtime_mlflow_env["MLFLOW_TRACKING_URI"],
-        artifact_uri=runtime_mlflow_env.get("MLFLOW_ARTIFACT_URI"),
-    )
+def resolve_runtime_tracking(settings: NeurallsSettings, *, output_root: Path) -> ResolvedTracking:
+    """The store this process tracks to: ``MLFLOW_TRACKING_URI``, else the profile, else sqlite.
 
-
-def resolve_runtime_tracking_config() -> tuple[str | None, str]:
-    """Resolve tracking URI and artifact destination from runtime env."""
-    return os.environ.get("MLFLOW_TRACKING_URI"), os.environ.get("MLFLOW_ARTIFACT_URI", "")
-
-
-def build_runtime_environment(
-    output_root: Path | str | None,
-    *,
-    default_output_root: Path,
-) -> MlflowRuntimeEnvironment:
-    """Resolve the MLflow environment for a runtime workflow execution.
-
-    Precedence:
-    1. ``MLFLOW_TRACKING_URI`` env var (already set in the process)
-    2. ``configs/tracking.toml`` (shared project-level source of truth)
-    3. Local sqlite fallback under *output_root* / *default_output_root*
+    Args:
+        settings: Settings whose ``tracking_uri`` is the active profile's store.
+        output_root: Root of the sqlite fallback, ``<output_root>/mlruns/mlflow.db``.
     """
-    existing_uri = os.environ.get("MLFLOW_TRACKING_URI")
-    if existing_uri:
-        existing_artifact_uri = os.environ.get("MLFLOW_ARTIFACT_URI")
-        if existing_artifact_uri and not url_resolver.scheme(existing_artifact_uri.strip()):
-            existing_artifact_uri = str(
-                require_absolute_user_path(existing_artifact_uri, name="MLFLOW_ARTIFACT_URI")
-            )
-        env = {"MLFLOW_TRACKING_URI": existing_uri}
-        if existing_artifact_uri:
-            env["MLFLOW_ARTIFACT_URI"] = existing_artifact_uri
-        return _workflow_environment(env, is_explicit=True)
-    return shared_or_default_environment(Path(output_root) if output_root else default_output_root)
+    return resolve_tracking(
+        env_uri=os.environ.get(TRACKING_URI_ENV_VAR),
+        profile_store=settings.tracking_uri,
+        output_root=output_root,
+    )
 
 
-def build_workflow_environment(
-    *,
-    tracking_uri: str | None,
-    artifact_location: str | None,
-    default_output_root: Path,
-    config_dir: Path,
-) -> MlflowRuntimeEnvironment:
-    """Build the MLflow environment for a case-driven workflow.
+def resolve_session_tracking(settings: NeurallsSettings, *, output_root: Path) -> ResolvedTracking:
+    """`resolve_runtime_tracking` for a session, which logs the store and its source once."""
+    resolved = resolve_runtime_tracking(settings, output_root=output_root)
+    logger.info("MLflow tracking store: {}", resolved.describe())
+    return resolved
 
-    Relative local values anchor at the directory of the file that wrote them:
-    *tracking_uri* and *artifact_location* at *config_dir* (the case config's directory),
-    the shared values at ``configs/tracking.toml``'s directory.
 
-    Precedence when *tracking_uri* is ``None``:
-    1. ``configs/tracking.toml`` (shared project-level source of truth)
-    2. Local sqlite fallback under *default_output_root*
+def mlflow_environment(store: TrackingStore) -> dict[str, str]:
+    """The process variables that point MLflow, and dlkit through it, at *store*."""
+    return {TRACKING_URI_ENV_VAR: store.uri}
+
+
+def experiment_artifact_location(store: TrackingStore) -> str | None:
+    """Artifact location of a new experiment: a sqlite store's ``mlartifacts``, else the server's.
+
+    A server picks its own default artifact root, so none is passed; a sqlite store has
+    no server, and MLflow would otherwise default to ``./mlruns`` under the working
+    directory.
     """
-    case_artifacts = (
-        normalize_artifacts_destination(artifact_location, base_dir=config_dir)
-        if artifact_location is not None
-        else None
-    )
-    if tracking_uri is None:
-        return shared_or_default_environment(default_output_root, case_artifacts=case_artifacts)
-    env = build_mlflow_environment(
-        tracking_uri=tracking_uri,
-        artifacts_destination=case_artifacts,
-        base_dir=config_dir,
-    )
-    return _workflow_environment(env, is_explicit=True)
-
-
-def shared_or_default_environment(
-    default_output_root: Path, *, case_artifacts: str | None = None
-) -> MlflowRuntimeEnvironment:
-    """The environment when no case sets a tracking URI: the shared file's, else local sqlite.
-
-    ``configs/tracking.toml`` values anchor at that file's directory; *case_artifacts* is
-    already absolute.
-    """
-    shared = load_tracking_config()
-    if shared is not None and shared.uri is not None:
-        env = build_mlflow_environment(
-            tracking_uri=shared.uri,
-            artifacts_destination=case_artifacts or shared.artifacts_destination,
-            base_dir=DEFAULT_TRACKING_TOML.parent,
-        )
-        return _workflow_environment(env, is_explicit=True)
-    env = build_mlflow_environment(
-        tracking_uri=build_sqlite_tracking_uri(default_output_root / "mlruns" / "mlflow.db"),
-        artifacts_destination=str((default_output_root / "mlartifacts").resolve()),
-        base_dir=default_output_root,
-    )
-    return _workflow_environment(env, is_explicit=False)
-
-
-def _workflow_environment(env: dict[str, str], *, is_explicit: bool) -> MlflowRuntimeEnvironment:
-    return MlflowRuntimeEnvironment(
-        env=env,
-        tracking_uri=env["MLFLOW_TRACKING_URI"],
-        artifact_uri=env.get("MLFLOW_ARTIFACT_URI"),
-        is_explicit=is_explicit,
-    )
+    match store:
+        case SqliteStore():
+            return url_resolver.build_uri(store.artifact_root, scheme="file")
+        case ServerStore():
+            return None
 
 
 def _assert_remote_artifact_location(
     *,
-    tracking_uri: str,
+    store: TrackingStore,
     experiment_name: str,
     artifact_location: str | None,
 ) -> None:
-    """Fail loudly if a remote-tracked experiment's artifacts resolve to a local path.
+    """Fail loudly if a server-tracked experiment's artifacts resolve to a local path.
 
     An experiment's ``artifact_location`` is fixed at creation time and MLflow
     provides no API to change it afterward. If an experiment was ever created
@@ -192,16 +107,13 @@ def _assert_remote_artifact_location(
     before any run/upload happens, instead of letting it recreate hashed
     local directories.
     """
-    if url_resolver.scheme(tracking_uri) not in _REMOTE_TRACKING_SCHEMES:
+    if isinstance(store, SqliteStore) or artifact_location is None:
         return
-    if (
-        artifact_location is None
-        or url_resolver.scheme(artifact_location) != _LOCAL_ARTIFACT_SCHEME
-    ):
+    if url_resolver.scheme(artifact_location) != _LOCAL_ARTIFACT_SCHEME:
         return
     raise RuntimeError(
         f"MLflow experiment {experiment_name!r} has a local artifact_location "
-        f"({artifact_location!r}) despite using remote tracking at {tracking_uri!r}. "
+        f"({artifact_location!r}) despite using remote tracking at {store.uri!r}. "
         "This is permanent — MLflow experiments' artifact_location cannot be "
         "changed after creation. Delete and recreate the experiment on the "
         "server (mlflow.delete_experiment + a fresh mlflow.create_experiment "
@@ -210,36 +122,28 @@ def _assert_remote_artifact_location(
     )
 
 
-def _optional_artifact_location(artifact_uri: str | None) -> str | None:
-    """Convert an optional local artifact root into an MLflow-compatible location."""
-    if artifact_uri is None:
-        return None
-    return to_mlflow_artifact_location(artifact_uri)
+def ensure_experiment(name: str, store: TrackingStore) -> str:
+    """Create or reuse an experiment in *store* and return its id.
 
-
-def ensure_experiment(name: str, paths: MlflowPaths) -> str:
-    """Create or reuse an experiment and return its id.
-
-    When no artifact destination was explicitly configured, omits
-    ``artifact_location`` entirely rather than defaulting it to the client's
-    CWD — the tracking server picks its own default artifact root instead.
+    A new experiment's artifact location comes from `experiment_artifact_location`: a
+    server picks its own default root, a sqlite store keeps them in its ``mlartifacts``.
     """
-    client = MlflowClient(tracking_uri=paths.tracking_uri)
+    client = MlflowClient(tracking_uri=store.uri)
     existing = client.get_experiment_by_name(name)
     if existing:
         _assert_remote_artifact_location(
-            tracking_uri=paths.tracking_uri,
+            store=store,
             experiment_name=name,
             artifact_location=existing.artifact_location,
         )
         return existing.experiment_id
     experiment_id = client.create_experiment(
         name=name,
-        artifact_location=_optional_artifact_location(paths.artifact_uri),
+        artifact_location=experiment_artifact_location(store),
     )
     created = client.get_experiment(experiment_id)
     _assert_remote_artifact_location(
-        tracking_uri=paths.tracking_uri,
+        store=store,
         experiment_name=name,
         artifact_location=created.artifact_location,
     )
@@ -248,8 +152,7 @@ def ensure_experiment(name: str, paths: MlflowPaths) -> str:
 
 def create_session_parent_run(
     *,
-    tracking_uri: str,
-    artifact_uri: str | None,
+    store: TrackingStore,
     run: NamedRun,
     tags: Mapping[str, str],
     experiment_name: str,
@@ -262,8 +165,7 @@ def create_session_parent_run(
     staying inactive so their own run creation doesn't conflict with it.
 
     Args:
-        tracking_uri: MLflow tracking URI.
-        artifact_uri: Optional artifact location for a newly created experiment.
+        store: Tracking store the experiment and the run live in.
         run: Typed name of the session parent run, rendered here.
         tags: MLflow tags to attach to the parent run.
         experiment_name: Experiment to create the run under.
@@ -271,11 +173,8 @@ def create_session_parent_run(
     Returns:
         The new parent run's UUID.
     """
-    experiment_id = ensure_experiment(
-        experiment_name,
-        MlflowPaths(tracking_uri=tracking_uri, artifact_uri=artifact_uri),
-    )
-    client = MlflowClient(tracking_uri=tracking_uri)
+    experiment_id = ensure_experiment(experiment_name, store)
+    client = MlflowClient(tracking_uri=store.uri)
     parent_run = client.create_run(
         experiment_id=experiment_id,
         tags={"mlflow.runName": run_name_text(run), **tags},

@@ -14,6 +14,7 @@ from neuralls.platform.config.resolution import (
     require_absolute_user_path,
     resolve_env_file_path,
 )
+from neuralls.platform.tracking.store import TrackingUri
 
 CASE_CONFIG_ENV_VAR = resolution.CASE_CONFIG_ENV_VAR
 ENV_FILE_ENV_VAR = resolution.ENV_FILE_ENV_VAR
@@ -25,7 +26,7 @@ _ENV_TO_FIELD = {
 
 
 class NeurallsSettings(BaseSettings):
-    """Runtime roots for processed and output filesystem state.
+    """Runtime roots for processed and output filesystem state, and the profile's tracking store.
 
     Construction is pure: the loaders (`get_settings`, `load_case_settings`) expand ``~``
     and require absolute roots; a model built in memory keeps its paths as given. Code
@@ -43,37 +44,19 @@ class NeurallsSettings(BaseSettings):
     raw_dir: Path | None = Field(default=None, description="Raw matrices and archives root")
     processed_dir: Path = Field(..., description="Generated datasets root")
     output_dir: Path = Field(..., description="MLflow artifacts, checkpoints, figures root")
+    tracking_uri: TrackingUri | None = Field(
+        default=None,
+        description=(
+            "MLflow tracking store the active profile names. Only the profile sets it: "
+            "every loader passes it explicitly, so no NEURALLS_ variable ever supplies it."
+        ),
+    )
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def figures_dir(self) -> Path:
         """Figures output directory, derived from output_dir."""
         return self.output_dir / "figures"
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def mlruns_dir(self) -> Path:
-        """MLflow runs directory, derived from output_dir."""
-        return self.output_dir / "mlruns"
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def mlartifacts_dir(self) -> Path:
-        """MLflow artifacts directory, derived from output_dir."""
-        return self.output_dir / "mlartifacts"
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def mlflow_tracking_uri(self) -> str:
-        """SQLite tracking URI, derived from mlruns_dir. Uses posix slashes for cross-platform compat."""
-        db = self.mlruns_dir / "mlflow.db"
-        return f"sqlite:///{db.as_posix()}"
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def mlflow_artifact_location(self) -> str:
-        """MLflow artifact storage path using OS-native separators. UNC paths require backslashes on Windows; as_posix() would corrupt them to double-slash form."""
-        return str(self.mlartifacts_dir)
 
 
 def _strip_optional_quotes(value: str) -> str:
@@ -139,7 +122,9 @@ def _absolute_roots(settings: NeurallsSettings) -> NeurallsSettings:
 
 def get_settings(env_file: Path | None = None) -> NeurallsSettings:
     """Load settings from one explicit env file or from process env only."""
-    return _absolute_roots(NeurallsSettings(_env_file=resolve_env_file_path(env_file)))
+    return _absolute_roots(
+        NeurallsSettings(_env_file=resolve_env_file_path(env_file), tracking_uri=None)
+    )
 
 
 def load_case_settings(
@@ -147,6 +132,9 @@ def load_case_settings(
     profile: str | None = None,
 ) -> NeurallsSettings:
     """Resolve settings using strict profile < env file < process env precedence.
+
+    The tracking store comes from the profile alone; `MLFLOW_TRACKING_URI` overrides it per
+    session (`platform.tracking.store.resolve_tracking`), not here.
 
     Args:
         env_file: Optional path to an explicit .env file with root overrides.
@@ -163,4 +151,7 @@ def load_case_settings(
         env_file=env_file_path,
         profile_values=profile_values,
     )
-    return _absolute_roots(NeurallsSettings.model_validate(root_mapping))
+    tracking_uri = profile_config.tracking_uri if profile_config else None
+    return _absolute_roots(
+        NeurallsSettings.model_validate({**root_mapping, "tracking_uri": tracking_uri})
+    )

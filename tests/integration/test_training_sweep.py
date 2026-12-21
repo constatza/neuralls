@@ -17,6 +17,7 @@ from neuralls.composition.generation.process_data import process_data_from_confi
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.tracking.store import SqliteStore
 
 
 def _fake_prepared_training(
@@ -39,7 +40,7 @@ def _fake_prepared_training(
         run_config=SimpleNamespace(
             name=training_run_name(presentation, include_timestamp=False), tags={}
         ),
-        runtime_mlflow_env=None,
+        tracking_store=SqliteStore(db=tmp_path / "mlflow.db"),
         tmp_path=tmp_path / f"{assignment_id}-workspace",
         workspace=None,
         assignment=SimpleNamespace(spec=spec),

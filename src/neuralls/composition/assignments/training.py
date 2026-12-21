@@ -50,18 +50,14 @@ from neuralls.platform.tracking.artifact_access import (
     NoopArtifactLeaseManager,
 )
 from neuralls.platform.tracking.extra_features import log_extra_feature_names_tag
-from neuralls.platform.tracking.mlflow import (
-    MlflowRunConfig,
-    MlflowRuntimeEnvironment,
-    build_runtime_environment,
-    resolve_runtime_tracking_config,
-)
+from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.mlflow_client import (
     log_artifacts_to_mlflow,
     mark_run_failed,
 )
 from neuralls.platform.tracking.model_registry import ensure_checkpoint_artifact
 from neuralls.platform.tracking.run_names import render_training_subject, run_name_text
+from neuralls.platform.tracking.store import TrackingStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,36 +216,10 @@ def _finalize_fallback_mlflow_run(
     )
 
 
-def _resolve_tracking_backend(runtime_environment: MlflowRuntimeEnvironment) -> str:
-    """Resolve the dlkit tracking backend, guarding against an implicit local fallback.
-
-    Reads the backend from ``configs/tracking.toml`` so it comes from config, not
-    code. When MLflow tracking is enabled, refuses to proceed if *runtime_environment*
-    resolved to the local sqlite fallback rather than an explicit source
-    (``MLFLOW_TRACKING_URI`` env var or ``configs/tracking.toml``'s ``uri``) —
-    silently writing runs to local storage is worse than failing loudly.
-
-    Args:
-        runtime_environment: The resolved MLflow runtime environment for this run.
-
-    Returns:
-        The dlkit tracking backend identifier (e.g. ``"mlflow"`` or ``"none"``).
-
-    Raises:
-        RuntimeError: If MLflow tracking is enabled but no explicit tracking URI
-            was ever configured.
-    """
+def _tracking_backend() -> str:
+    """The dlkit tracking backend (``"mlflow"`` or ``"none"``) from ``configs/tracking.toml``."""
     shared_tracking = load_tracking_config()
-    backend = shared_tracking.backend if shared_tracking else "mlflow"
-    if backend == "mlflow" and not runtime_environment.is_explicit:
-        raise RuntimeError(
-            "MLflow tracking is enabled but no explicit tracking URI was "
-            "configured (checked MLFLOW_TRACKING_URI env var and "
-            "configs/tracking.toml's [tracking] uri). Refusing to silently "
-            f"fall back to local storage at '{runtime_environment.tracking_uri}' — set "
-            "the URI explicitly if this is intentional."
-        )
-    return backend
+    return shared_tracking.backend if shared_tracking else "mlflow"
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,9 +247,8 @@ class _TrainingFinalizationContext:
         contract: Runtime dataset contract for array/key resolution.
         config_path: Path to the job TOML config.
         resolved_data_config_path: Path to the dataset TOML config.
-        fallback_tracking_uri: Tracking URI resolved from the runtime environment
-            before ``execute()``, used as the starting point before
-            ``_resolve_mlflow_run_ids`` may override it.
+        fallback_tracking_uri: URI of the session's store, used as the starting point
+            before ``_resolve_mlflow_run_ids`` may override it.
     """
 
     tracking: TrackingServices
@@ -309,7 +278,7 @@ class PreparedTraining:
 
     workflow_settings: DlkitJobConfig
     run_config: MlflowRunConfig
-    runtime_mlflow_env: MlflowRuntimeEnvironment
+    tracking_store: TrackingStore
     tmp_path: Path
     workspace: AssignmentWorkspace
     assignment: RunnableAssignment
@@ -326,10 +295,10 @@ def prepare_training_settings(
     data_config_path: str | Path,
     settings: NeurallsSettings,
     case_config_path: str | Path | None = None,
-    output_root: Path | str | None = None,
     identity: AssignmentIdentity,
     presentation: TrainingPresentation,
     experiment_name: str,
+    tracking_store: TrackingStore,
     batched: bool = False,
     extra_tags: Mapping[str, str] | None = None,
 ) -> PreparedTraining:
@@ -364,11 +333,6 @@ def prepare_training_settings(
         ``finalize_prepared_training()``.
     """
     resolved_case_config_path = Path(case_config_path) if case_config_path else None
-    runtime_environment = build_runtime_environment(
-        output_root,
-        default_output_root=settings.output_dir,
-    )
-    runtime_mlflow_env = runtime_environment.env
 
     tmp_path = Path(tempfile.mkdtemp(prefix="neuralls_train_"))
     try:
@@ -397,7 +361,6 @@ def prepare_training_settings(
             identity=AssignmentIdentity.from_spec(assignment.spec),
             presentation=presentation,
             experiment_name=experiment_name,
-            runtime_mlflow_env=runtime_mlflow_env,
             workspace_root=workspace.root_dir,
             include_timestamp=not batched,
         )
@@ -414,15 +377,9 @@ def prepare_training_settings(
             dataset_format,
         )
 
-        tracking_backend = _resolve_tracking_backend(runtime_environment)
         workflow_settings = patch_model(
             workflow_settings,
-            {
-                "tracking": {
-                    "backend": tracking_backend,
-                    "uri": runtime_environment.tracking_uri,
-                }
-            },
+            {"tracking": {"backend": _tracking_backend(), "uri": tracking_store.uri}},
         )
     except Exception:
         shutil.rmtree(tmp_path, ignore_errors=True)
@@ -431,7 +388,7 @@ def prepare_training_settings(
     return PreparedTraining(
         workflow_settings=workflow_settings,
         run_config=run_config,
-        runtime_mlflow_env=runtime_environment,
+        tracking_store=tracking_store,
         tmp_path=tmp_path,
         workspace=workspace,
         assignment=assignment,
@@ -494,7 +451,6 @@ def finalize_prepared_training(
         Coordinates of the MLflow run the checkpoint was uploaded to.
     """
     training_result = _unwrap_execution_result(execution_result)
-    fallback_tracking_uri, _ = resolve_runtime_tracking_config()
     context = _TrainingFinalizationContext(
         tracking=tracking,
         training_result=training_result,
@@ -508,7 +464,7 @@ def finalize_prepared_training(
         contract=prepared.contract,
         config_path=prepared.config_path,
         resolved_data_config_path=prepared.resolved_data_config_path,
-        fallback_tracking_uri=fallback_tracking_uri,
+        fallback_tracking_uri=prepared.tracking_store.uri,
     )
     return _finalize_training_run(context)
 

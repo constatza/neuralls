@@ -9,9 +9,9 @@ from dataclasses import dataclass
 from loguru import logger
 
 from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.tracking.mlflow import build_workflow_environment
+from neuralls.platform.tracking.mlflow import resolve_session_tracking
+from neuralls.platform.tracking.store import TrackingStore
 from neuralls.shared.workflow_failures import WorkflowFailureContext, WorkflowFailureSink
 
 
@@ -19,29 +19,26 @@ from neuralls.shared.workflow_failures import WorkflowFailureContext, WorkflowFa
 class ComparisonTopology:
     """Shared MLflow topology for comparison execution."""
 
-    tracking_uri: str
-    artifact_location: str | None
+    store: TrackingStore
     experiment_name: str
     model_store_tracking_uri: str
 
+    @property
+    def tracking_uri(self) -> str:
+        """URI of the store the session runs are written to."""
+        return self.store.uri
+
 
 def resolve_comparison_topology(
-    master_cfg: CaseConfig,
     case_config_path: CaseConfigPath,
     settings: NeurallsSettings,
 ) -> ComparisonTopology:
-    """Resolve comparison MLflow topology from the loaded case config."""
-    runtime = build_workflow_environment(
-        tracking_uri=master_cfg.mlflow.tracking_uri,
-        artifact_location=master_cfg.mlflow.artifacts_destination,
-        default_output_root=settings.output_dir,
-        config_dir=case_config_path.config_dir,
-    )
+    """Resolve the session's store (logged once) and the case config's experiment."""
+    store = resolve_session_tracking(settings, output_root=settings.output_dir).store
     return ComparisonTopology(
-        tracking_uri=runtime.tracking_uri,
-        artifact_location=runtime.artifact_uri,
+        store=store,
         experiment_name=case_config_path.experiment_name,
-        model_store_tracking_uri=runtime.tracking_uri,
+        model_store_tracking_uri=store.uri,
     )
 
 

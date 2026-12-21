@@ -12,7 +12,9 @@ from neuralls.composition.config import (
     ProfileConfig,
     delete_profile,
     list_profiles,
+    load_case_settings,
     load_profile,
+    resolve_runtime_tracking,
     resolve_typed_profile,
     save_profile,
 )
@@ -23,11 +25,11 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
-_VALID_FIELDS = {"raw-dir", "processed-dir", "output-dir"}
 _FIELD_MAP = {
     "raw-dir": "raw_dir",
     "processed-dir": "processed_dir",
     "output-dir": "output_dir",
+    "tracking-uri": "tracking_uri",
 }
 _TEMPLATE = """# neuralls machine profile configuration
 # Edit this file directly or use `uv run neuralls config create ...`.
@@ -37,6 +39,11 @@ _TEMPLATE = """# neuralls machine profile configuration
 # raw_dir = "/path/to/raw"
 # processed_dir = "/path/to/processed"
 # output_dir = "/path/to/output"
+# tracking_uri = "http://localhost:5000"
+#
+# tracking_uri is this machine's MLflow store: http://, https:// or
+# sqlite:////absolute/path/mlflow.db. Without it, runs go to a sqlite database
+# under output_dir. MLFLOW_TRACKING_URI, when set, overrides it.
 #
 # Optional named profiles:
 # [profiles.laptop]
@@ -133,7 +140,10 @@ def list_cmd() -> None:
 def show(
     name: str | None = typer.Argument(None, help="Profile name. Defaults to the active profile."),
 ) -> None:
-    """Pretty-print a single profile's settings.
+    """Pretty-print a single profile's settings and the tracking store a session would use.
+
+    The last line resolves the store as every session does: ``MLFLOW_TRACKING_URI``, else
+    the profile's ``tracking_uri``, else a sqlite database under the output root.
 
     Args:
         name: Profile name to display. Defaults to the active profile.
@@ -144,6 +154,8 @@ def show(
           raw_dir:       /mnt/external/raw
           processed_dir: /mnt/external/processed
           output_dir:    /home/archer/laptop-outputs
+          tracking_uri:  http://localhost:5000
+        Tracking: http://localhost:5000 (from profile)
     """
     resolved = name or _active_profile()
     try:
@@ -160,6 +172,15 @@ def show(
     typer.echo(f"  raw_dir:       {profile.raw_dir}")
     typer.echo(f"  processed_dir: {profile.processed_dir}")
     typer.echo(f"  output_dir:    {profile.output_dir}")
+    stored_uri = profile.tracking_uri.uri if profile.tracking_uri is not None else "(unset)"
+    typer.echo(f"  tracking_uri:  {stored_uri}")
+    try:
+        settings = load_case_settings(profile=resolved)
+        tracking = resolve_runtime_tracking(settings, output_root=settings.output_dir)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Tracking: {tracking.describe()}")
 
 
 @app.command()
@@ -168,6 +189,11 @@ def create(
     raw_dir: str = typer.Option(..., "--raw-dir", help="Raw matrices and archives root."),
     processed_dir: str = typer.Option(..., "--processed-dir", help="Processed datasets root."),
     output_dir: str = typer.Option(..., "--output-dir", help="Outputs root."),
+    tracking_uri: str | None = typer.Option(
+        None,
+        "--tracking-uri",
+        help="MLflow store (http://, https:// or sqlite:////abs/path). Default: sqlite under the output root.",
+    ),
     force: bool = typer.Option(False, "--force", help="Overwrite if the profile already exists."),
 ) -> None:
     """Create a new named profile.
@@ -177,6 +203,8 @@ def create(
         raw_dir: Raw matrices and archives root directory.
         processed_dir: Processed datasets root directory.
         output_dir: Outputs (MLflow, checkpoints) root directory.
+        tracking_uri: MLflow tracking store of this machine; ``None`` tracks to a sqlite
+            database under ``output_dir``.
         force: When ``True``, overwrite an existing profile with the same name.
 
     Example:
@@ -190,6 +218,7 @@ def create(
                     "raw_dir": raw_dir,
                     "processed_dir": processed_dir,
                     "output_dir": output_dir,
+                    "tracking_uri": tracking_uri,
                 }
             )
         )
@@ -208,24 +237,26 @@ def create(
 def set_cmd(
     field: str = typer.Argument(
         ...,
-        help="Field to update: 'raw-dir', 'processed-dir', or 'output-dir'.",
+        help="Field to update: 'raw-dir', 'processed-dir', 'output-dir' or 'tracking-uri'.",
     ),
-    value: str = typer.Argument(..., help="New path value."),
+    value: str = typer.Argument(..., help="New path, or MLflow store URI for 'tracking-uri'."),
     name: str | None = typer.Argument(None, help="Profile name. Defaults to the active profile."),
 ) -> None:
     """Overwrite a single field in an existing profile.
 
     Args:
-        field: Which field to update. Must be ``"raw-dir"``, ``"processed-dir"``, or ``"output-dir"``.
-        value: The new path to assign, replacing the existing field value.
+        field: Which field to update: ``"raw-dir"``, ``"processed-dir"``, ``"output-dir"``
+            or ``"tracking-uri"``.
+        value: The new path, or tracking URI, replacing the existing field value.
         name: Profile name. Defaults to the active profile.
 
     Example:
         $ uv run neuralls config set output-dir /new/outputs laptop
+        $ uv run neuralls config set tracking-uri http://localhost:5000
     """
-    if field not in _VALID_FIELDS:
+    if field not in _FIELD_MAP:
         typer.echo(
-            f"Invalid field '{field}'. Choose from: {', '.join(sorted(_VALID_FIELDS))}", err=True
+            f"Invalid field '{field}'. Choose from: {', '.join(sorted(_FIELD_MAP))}", err=True
         )
         raise typer.Exit(code=1)
 
@@ -249,7 +280,7 @@ def set_cmd(
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     save_profile(resolved_name, updated, overwrite=True)
-    typer.echo(f"Profile '{resolved_name}' updated: {attr} = {getattr(updated, attr)}")
+    typer.echo(f"Profile '{resolved_name}' updated: {attr} = {updated.model_dump()[attr]}")
 
 
 @app.command()

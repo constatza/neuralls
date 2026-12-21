@@ -35,21 +35,12 @@ from neuralls.composition.assignments.training import (
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
-from neuralls.platform.tracking.mlflow import MlflowPaths, MlflowRunConfig
+from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import run_name_text
 
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def runtime_mlflow_env() -> dict[str, str]:
-    """Active MLflow environment mapping for run-config construction."""
-    return {
-        "MLFLOW_TRACKING_URI": "sqlite:///runtime.db",
-        "MLFLOW_ARTIFACT_URI": "file:///artifacts",
-    }
 
 
 @pytest.fixture
@@ -99,7 +90,6 @@ def finalization_context(
             experiment_name="Training",
             name=training_run_name(training_presentation, include_timestamp=False),
             tags={"phase": "training"},
-            paths=MlflowPaths(tracking_uri="sqlite:///unused.db", artifact_uri=None),
             workspace_root=finalization_workspace.root_dir,
         ),
         workspace=finalization_workspace,
@@ -132,7 +122,6 @@ TRAINED_TEXT = "POD | CG Errors (k=20, N=100)"
 def test_build_training_run_config_uses_structured_tags_when_all_registry_ids_present(
     registry_identity: AssignmentIdentity,
     training_presentation: TrainingPresentation,
-    runtime_mlflow_env: dict[str, str],
     workspace_root: Path,
 ) -> None:
     """A fully registry-backed identity produces the structured training run spec."""
@@ -140,7 +129,6 @@ def test_build_training_run_config_uses_structured_tags_when_all_registry_ids_pr
         identity=registry_identity,
         presentation=training_presentation,
         experiment_name="CustomTraining",
-        runtime_mlflow_env=runtime_mlflow_env,
         workspace_root=workspace_root,
         include_timestamp=False,
     )
@@ -150,15 +138,12 @@ def test_build_training_run_config_uses_structured_tags_when_all_registry_ids_pr
     assert config.tags["assignment_id"] == "exp-1"
     assert config.tags["dataset_id"] == "dataset-1"
     assert config.tags["job_id"] == "job-1"
-    assert config.paths.tracking_uri == "sqlite:///runtime.db"
-    assert config.paths.artifact_uri == "file:///artifacts"
     assert config.workspace_root == workspace_root
 
 
 def test_build_training_run_config_appends_timestamp_when_requested(
     registry_identity: AssignmentIdentity,
     training_presentation: TrainingPresentation,
-    runtime_mlflow_env: dict[str, str],
     workspace_root: Path,
 ) -> None:
     """include_timestamp=True suffixes the display name with ' | <timestamp>'."""
@@ -166,7 +151,6 @@ def test_build_training_run_config_appends_timestamp_when_requested(
         identity=registry_identity,
         presentation=training_presentation,
         experiment_name="CustomTraining",
-        runtime_mlflow_env=runtime_mlflow_env,
         workspace_root=workspace_root,
         include_timestamp=True,
     )
@@ -180,7 +164,6 @@ def test_build_training_run_config_appends_timestamp_when_requested(
 def test_build_training_run_config_falls_back_to_untagged_spec_without_registry_ids(
     adhoc_identity: AssignmentIdentity,
     training_presentation: TrainingPresentation,
-    runtime_mlflow_env: dict[str, str],
     workspace_root: Path,
 ) -> None:
     """Missing registry ids drop to a bare, untagged run config named by what it trains."""
@@ -188,7 +171,6 @@ def test_build_training_run_config_falls_back_to_untagged_spec_without_registry_
         identity=adhoc_identity,
         presentation=training_presentation,
         experiment_name="CustomTraining",
-        runtime_mlflow_env=runtime_mlflow_env,
         workspace_root=workspace_root,
         include_timestamp=False,
     )

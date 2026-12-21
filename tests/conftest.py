@@ -53,6 +53,7 @@ from neuralls.platform.reporting.figure_text import Legend, method_legend
 from neuralls.platform.reporting.group_style import GroupStyle
 from neuralls.platform.storage.dataset_readers import resolve_dataset_artifacts
 from neuralls.platform.tracking.services import MlflowTrackingServices
+from neuralls.platform.tracking.store import parse_tracking_store
 from neuralls.shared.constants import (
     DEFAULT_LABEL_ROTATION_DEG,
     DEFAULT_MIN_BOX_SAMPLES,
@@ -154,6 +155,8 @@ def isolate_default_paths_with_tmp_path(
     monkeypatch.chdir(runtime_root.parent)
     for key, value in env_map.items():
         monkeypatch.setenv(key, value)
+    # The shell's MLflow store would outrank every store a test configures.
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
 
     from neuralls.shared import constants as neuralls_constants
 
@@ -243,6 +246,16 @@ def neuralls_settings(
         _env_file=[],
         processed_dir=processed_root,
         output_dir=output_root,
+    )
+
+
+@pytest.fixture
+def tracked_settings(
+    neuralls_settings: NeurallsSettings, mlflow_tracking_uri: str
+) -> NeurallsSettings:
+    """`neuralls_settings` whose profile names the per-test `mlflow_tracking_uri` store."""
+    return neuralls_settings.model_copy(
+        update={"tracking_uri": parse_tracking_store(mlflow_tracking_uri)}
     )
 
 

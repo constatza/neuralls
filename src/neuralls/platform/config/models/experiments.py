@@ -70,15 +70,16 @@ class MlflowTopologyConfig(BaseModel):
 class SharedTrackingSettings(BaseModel):
     """Shared dlkit-native tracking settings from configs/tracking.toml [tracking] section.
 
+    The store is per machine (the profile's ``tracking_uri``), never in this shared file,
+    so an unknown key such as a stale ``uri`` fails validation instead of being ignored.
+
     Attributes:
         backend: dlkit tracking backend identifier ("mlflow" or "none").
-        uri: MLflow server URI forwarded to dlkit TrackingSettings.
-        artifacts_destination: Optional artifact root for local backends (neuralls only).
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     backend: str = "mlflow"
-    uri: str | None = None
-    artifacts_destination: str | None = None
 
 
 class RegistryEntry(BaseModel):

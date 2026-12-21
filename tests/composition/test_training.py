@@ -24,55 +24,10 @@ from neuralls.composition.assignments.training import (
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
-from neuralls.platform.config.resolution import MlflowPaths
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import run_name_text
-
-
-def test_resolve_tracking_backend_returns_configured_backend(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Backend comes from tracking.toml, and an explicit URI passes the guard."""
-    import neuralls.composition.assignments.training as training_module
-    from neuralls.platform.tracking.mlflow import MlflowRuntimeEnvironment
-
-    monkeypatch.setattr(
-        training_module,
-        "load_tracking_config",
-        lambda: SimpleNamespace(backend="mlflow"),
-    )
-    runtime_environment = MlflowRuntimeEnvironment(
-        env={"MLFLOW_TRACKING_URI": "http://tracking.test:5000"},
-        tracking_uri="http://tracking.test:5000",
-        artifact_uri=None,
-        is_explicit=True,
-    )
-
-    assert training_module._resolve_tracking_backend(runtime_environment) == "mlflow"
-
-
-def test_resolve_tracking_backend_rejects_implicit_local_fallback(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Refuses to silently train against the local sqlite fallback URI."""
-    import neuralls.composition.assignments.training as training_module
-    from neuralls.platform.tracking.mlflow import MlflowRuntimeEnvironment
-
-    monkeypatch.setattr(
-        training_module,
-        "load_tracking_config",
-        lambda: SimpleNamespace(backend="mlflow"),
-    )
-    runtime_environment = MlflowRuntimeEnvironment(
-        env={"MLFLOW_TRACKING_URI": "sqlite:////fallback/mlruns/mlflow.db"},
-        tracking_uri="sqlite:////fallback/mlruns/mlflow.db",
-        artifact_uri=None,
-        is_explicit=False,
-    )
-
-    with pytest.raises(RuntimeError):
-        training_module._resolve_tracking_backend(runtime_environment)
+from neuralls.platform.tracking.store import ServerStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,15 +140,19 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
             "neuralls.composition.assignments.training.patch_model",
             side_effect=lambda s, _: s,
         ),
+        patch(
+            "neuralls.composition.assignments.training.load_tracking_config",
+            return_value=None,
+        ),
     ):
         prepared = prepare_training_settings(
             settings=neuralls_settings,
             config_path=str(config_path),
             data_config_path=str(data_config_path),
-            output_root=Path("output"),
             identity=identity,
             presentation=training_presentation,
             experiment_name="CustomTrain",
+            tracking_store=ServerStore(url="http://tracking.test:5000"),
         )
     cleanup_prepared_training(prepared)
     scratch_dir.rmtree.assert_called_once_with(scratch_dir.path, ignore_errors=True)
@@ -275,7 +234,6 @@ def finalize_run_config(training_presentation: TrainingPresentation) -> MlflowRu
         experiment_name="CustomTrain",
         name=training_run_name(training_presentation, include_timestamp=False),
         tags={},
-        paths=MlflowPaths(tracking_uri="sqlite:///unused.db", artifact_uri=None),
         workspace_root=Path("workspace"),
     )
 

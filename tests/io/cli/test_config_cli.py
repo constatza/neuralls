@@ -147,10 +147,16 @@ def test_set_updates_an_existing_profile(
     "args",
     [
         ["set", "output-dir", "new-output", "laptop"],
+        ["set", "tracking-uri", "file:///srv/mlruns"],
         ["delete", "default"],
         ["delete", "laptop"],
     ],
-    ids=["set-missing-profile", "delete-default-profile", "delete-missing-profile"],
+    ids=[
+        "set-missing-profile",
+        "set-file-tracking-uri",
+        "delete-default-profile",
+        "delete-missing-profile",
+    ],
 )
 def test_a_failing_command_leaves_the_config_unchanged(
     config_file: Path, profile_dirs: dict[str, Path], args: list[str]
@@ -162,6 +168,22 @@ def test_a_failing_command_leaves_the_config_unchanged(
 
     assert result.exit_code != 0
     assert config_file.read_text(encoding="utf-8") == original_text
+
+
+def test_show_resolves_the_tracking_uri_that_set_stored(
+    config_file: Path, profile_dirs: dict[str, Path]
+) -> None:
+    config_file.write_text(_profile_block("[default]", profile_dirs), encoding="utf-8")
+    uri = "http://tracking.test:5000"
+
+    set_result = runner.invoke(app, ["set", "tracking-uri", uri])
+    show_result = runner.invoke(app, ["show"])
+
+    assert (set_result.exit_code, show_result.exit_code) == (0, 0)
+    assert show_result.stdout.splitlines()[-2:] == [
+        f"  tracking_uri:  {uri}",
+        f"Tracking: {uri} (from profile)",
+    ]
 
 
 def test_delete_removes_existing_named_profile(

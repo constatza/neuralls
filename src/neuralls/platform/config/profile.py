@@ -13,6 +13,7 @@ from platformdirs import user_config_dir
 from pydantic import BaseModel, Field, field_validator
 
 from neuralls.platform.config.resolution import require_absolute_user_path, resolve_user_path
+from neuralls.platform.tracking.store import TrackingUri
 
 PROFILE_ENV_VAR = "NEURALLS_PROFILE"
 USER_CONFIG_DIR = Path(user_config_dir("neuralls"))
@@ -21,12 +22,15 @@ _PROFILE_FIELDS = ("raw_dir", "processed_dir", "output_dir")
 
 
 class ProfileConfig(BaseModel):
-    """Machine-specific root directories stored in the user config.
+    """Machine-specific root directories and MLflow tracking store stored in the user config.
 
     Attributes:
         raw_dir: Raw matrices and archives root.
         processed_dir: Processed datasets root.
         output_dir: Outputs (MLflow, checkpoints) root.
+        tracking_uri: MLflow tracking store of this machine; unset, sessions track to a
+            sqlite database under ``output_dir``. It is a URI, not a root, so the root path
+            handling (``_PROFILE_FIELDS``) leaves it alone.
     """
 
     model_config = {"frozen": True}
@@ -34,6 +38,9 @@ class ProfileConfig(BaseModel):
     raw_dir: Path | None = Field(default=None, description="Raw matrices and archives root.")
     processed_dir: Path = Field(..., description="Processed datasets root.")
     output_dir: Path = Field(..., description="Outputs (MLflow, checkpoints) root.")
+    tracking_uri: TrackingUri | None = Field(
+        default=None, description="MLflow tracking store (http(s):// or sqlite:///)."
+    )
 
     @field_validator("raw_dir", "processed_dir", "output_dir", mode="before")
     @classmethod
@@ -176,6 +183,8 @@ def save_profile(
         for field in _PROFILE_FIELDS
         if getattr(config, field) is not None
     }
+    if config.tracking_uri is not None:
+        section["tracking_uri"] = config.tracking_uri.uri
 
     if name == "default":
         if "default" in raw and not overwrite:

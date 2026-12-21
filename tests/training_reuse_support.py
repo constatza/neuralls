@@ -19,6 +19,7 @@ from neuralls.composition.tracking.services import TrackingServices
 from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.models.workspace import AssignmentSpec
+from neuralls.platform.tracking.store import SqliteStore, TrackingStore
 from neuralls.shared.digest import canonical_digest
 
 OUTPUT_ROOT = Path("workspace/output")
@@ -26,7 +27,7 @@ OUTPUT_ROOT = Path("workspace/output")
 
 EXPERIMENT = "Train"
 
-TRACKING_URI = "sqlite:///workspace/tracking.db"
+TRACKING_STORE = SqliteStore(db=Path("workspace/tracking.db"))
 """Never opened by the in-memory tests: their tracking services are mocks."""
 
 IDENTITY = StageIdentity.build("training", {"dataset": canonical_digest("d")})
@@ -84,16 +85,15 @@ def run_once(
     *,
     assignment_id: str = "exp-1",
     tracking: TrackingServices,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     force: bool = False,
 ) -> AssignmentResult | PreparedTraining:
     return training_batch.run_assignment(
         settings=MagicMock(),
         spec=assignment_spec(assignment_id=assignment_id),
-        output_root=OUTPUT_ROOT,
         force=force,
         presentation=presentation,
         experiment_name=EXPERIMENT,
-        tracking_uri=tracking_uri,
+        tracking_store=tracking_store,
         tracking=tracking,
     )

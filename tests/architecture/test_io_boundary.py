@@ -210,12 +210,9 @@ _PATH_RESOLVERS = frozenset(
         "resolve_env_file_path",
         "resolve_registry_path",
         "normalize_tracking_uri",
-        "normalize_artifacts_destination",
         "build_sqlite_uri",
         "build_sqlite_tracking_uri",
-        "build_mlflow_environment",
         "derive_output_root_from_tracking_uri",
-        "derive_sqlite_artifacts_destination",
     }
 )
 _PATH_PURE_SCOPES = (*_PURE_LAYERS, "platform/config/models")

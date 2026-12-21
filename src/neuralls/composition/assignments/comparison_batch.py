@@ -50,7 +50,6 @@ from neuralls.domain.presentation.titles import (
 )
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.models.experiments import CaseConfig
-from neuralls.platform.config.resolution import MlflowPaths
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.tracking.comparison_runs import MethodRecordContext
 from neuralls.platform.tracking.mlflow import ensure_experiment
@@ -182,11 +181,8 @@ def run_loaded_comparison_batch(
         )
 
     case_path = case_config_path.path
-    topology = resolve_comparison_topology(master_cfg, case_config_path, settings)
-    experiment_id = ensure_experiment(
-        topology.experiment_name,
-        MlflowPaths(tracking_uri=topology.tracking_uri, artifact_uri=topology.artifact_location),
-    )
+    topology = resolve_comparison_topology(case_config_path, settings)
+    experiment_id = ensure_experiment(topology.experiment_name, topology.store)
 
     with contextlib.ExitStack() as stack:
         stack.enter_context(digest_memo())

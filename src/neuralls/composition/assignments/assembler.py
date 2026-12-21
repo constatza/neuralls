@@ -32,10 +32,7 @@ from neuralls.platform.config.resolution import (
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.workspaces import WorkspaceFactory
 from neuralls.platform.tracking.environment import scoped_mlflow_environment
-from neuralls.platform.tracking.mlflow import (
-    build_workflow_environment,
-    shared_or_default_environment,
-)
+from neuralls.platform.tracking.mlflow import mlflow_environment, resolve_runtime_tracking
 
 
 def _base_name_from_settings(settings: DlkitJobConfig, job_config_path: Path) -> str:
@@ -62,13 +59,6 @@ def _require_trainable_job(settings: DlkitJobConfig) -> TrainLikeJobConfig:
     raise TypeError(
         f"Training mode requires a DLKit training or search job, got {type(settings).__name__}."
     )
-
-
-@dataclass(frozen=True, slots=True)
-class MlflowTopology:
-    """Runtime MLflow topology for a training or inference workflow."""
-
-    env: dict[str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,27 +136,6 @@ def _resolve_output_override(
     return derive_output_root_from_tracking_uri(tracking_uri, base_dir=case_config_path.parent)
 
 
-def _build_default_mlflow_topology(path_ctx_output_root: Path) -> MlflowTopology:
-    """Build default MLflow env rooted under the output directory."""
-    runtime = shared_or_default_environment(path_ctx_output_root)
-    return MlflowTopology(env=runtime.env)
-
-
-def _build_case_mlflow_topology(
-    case_cfg: CaseConfig,
-    case_config_path: Path,
-    neuralls_settings: NeurallsSettings,
-) -> MlflowTopology:
-    """Build MLflow env from case config or derive it from output_dir."""
-    runtime = build_workflow_environment(
-        tracking_uri=case_cfg.mlflow.tracking_uri,
-        artifact_location=case_cfg.mlflow.artifacts_destination,
-        default_output_root=neuralls_settings.output_dir,
-        config_dir=case_config_path.parent,
-    )
-    return MlflowTopology(env=runtime.env)
-
-
 def load_assignment(
     job_config_path: Path,
     data_config_path: Path,
@@ -210,17 +179,11 @@ def load_assignment(
         data_dir_override=data_cfg.output.data_dir,
         output_override=resolved_output_root,
     )
-    mlflow_topology = (
-        _build_case_mlflow_topology(
-            case_cfg,
-            case_config_path,
-            neuralls_settings,
-        )
-        if case_cfg is not None and case_config_path is not None
-        else _build_default_mlflow_topology(path_ctx.output_root)
-    )
+    tracking_store = resolve_runtime_tracking(
+        neuralls_settings, output_root=path_ctx.output_root
+    ).store
 
-    with scoped_mlflow_environment(mlflow_topology.env):
+    with scoped_mlflow_environment(mlflow_environment(tracking_store)):
         job_cfg = load_dlkit_job(job_config_path, neuralls_settings)
 
     if identity.dataset_registry_id is None:
@@ -253,17 +216,13 @@ def load_assignment(
     else:
         trainable_job = _require_trainable_job(job_cfg)
         settings = patch_runtime_workspace(trainable_job, output_dir=workspace.root_dir)
-        settings = patch_training_tracking(
-            settings,
-            uri=mlflow_topology.env.get("MLFLOW_TRACKING_URI"),
-        )
+        settings = patch_training_tracking(settings, uri=tracking_store.uri)
         logger.debug("Loaded training settings")
 
     return RunnableAssignment(
         spec=spec,
         workspace=workspace,
         settings=settings,
-        mlflow_env=mlflow_topology.env,
     )
 
 

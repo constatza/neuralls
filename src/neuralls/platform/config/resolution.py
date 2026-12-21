@@ -27,14 +27,6 @@ class PathContext:
     processed_root: Path
 
 
-@dataclass(frozen=True, slots=True)
-class MlflowPaths:
-    """Resolved MLflow URIs."""
-
-    tracking_uri: str
-    artifact_uri: str | None
-
-
 def is_windows_absolute_path(value: Path | str) -> bool:
     """Return True for Windows drive-letter and UNC absolute paths."""
     text = str(value).strip()
@@ -168,23 +160,6 @@ def normalize_tracking_uri(tracking_uri: str, *, base_dir: Path) -> str:
     return build_sqlite_tracking_uri(db_path)
 
 
-def normalize_artifacts_destination(artifacts_destination: str, *, base_dir: Path) -> str:
-    """Normalize an artifacts destination to an absolute path anchored at ``base_dir``."""
-    return str(resolve_local_path(artifacts_destination, base_dir=base_dir))
-
-
-def derive_sqlite_artifacts_destination(tracking_uri: str, *, base_dir: Path) -> str:
-    """Derive artifacts destination as a sibling ``mlartifacts`` directory."""
-    normalized = normalize_tracking_uri(tracking_uri, base_dir=base_dir)
-    if not is_sqlite_tracking_uri(normalized):
-        raise ValueError(
-            f"Cannot derive sqlite artifacts destination from non-sqlite URI: {tracking_uri!r}"
-        )
-    db_path = _resolve_sqlite_db_path(normalized, base_dir=base_dir)
-    output_root = _derive_output_root_from_db_path(db_path)
-    return str((output_root / "mlartifacts").resolve())
-
-
 def derive_output_root_from_tracking_uri(tracking_uri: str, *, base_dir: Path) -> Path | None:
     """Derive output root from a sqlite tracking URI, if applicable."""
     normalized = normalize_tracking_uri(tracking_uri, base_dir=base_dir)
@@ -192,44 +167,6 @@ def derive_output_root_from_tracking_uri(tracking_uri: str, *, base_dir: Path) -
         return None
     db_path = _resolve_sqlite_db_path(normalized, base_dir=base_dir)
     return _derive_output_root_from_db_path(db_path)
-
-
-def to_mlflow_artifact_location(value: str) -> str:
-    """Convert an absolute local artifact root into an MLflow-compatible location."""
-    stripped = value.strip()
-    if url_resolver.scheme(stripped):
-        return stripped
-    if is_windows_absolute_path(stripped):
-        return url_resolver.build_uri(normalize_windows_absolute_path(stripped), scheme="file")
-    path = Path(stripped)
-    if not path.is_absolute():
-        raise ValueError(f"MLflow artifact location must be absolute, got {stripped!r}.")
-    return url_resolver.build_uri(path, scheme="file")
-
-
-def build_mlflow_environment(
-    *,
-    tracking_uri: str,
-    artifacts_destination: str | None = None,
-    base_dir: Path,
-) -> dict[str, str]:
-    """Build validated MLflow env vars; relative local values anchor at ``base_dir``."""
-    normalized_tracking = normalize_tracking_uri(tracking_uri, base_dir=base_dir)
-    if artifacts_destination is None:
-        if not is_sqlite_tracking_uri(normalized_tracking):
-            return {"MLFLOW_TRACKING_URI": normalized_tracking}
-        normalized_artifacts = derive_sqlite_artifacts_destination(
-            normalized_tracking, base_dir=base_dir
-        )
-    else:
-        normalized_artifacts = normalize_artifacts_destination(
-            artifacts_destination, base_dir=base_dir
-        )
-
-    return {
-        "MLFLOW_TRACKING_URI": normalized_tracking,
-        "MLFLOW_ARTIFACT_URI": normalized_artifacts,
-    }
 
 
 def _resolve_sqlite_db_path(tracking_uri: str, *, base_dir: Path) -> Path:

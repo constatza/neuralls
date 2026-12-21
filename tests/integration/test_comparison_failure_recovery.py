@@ -79,14 +79,14 @@ def _write_case(
 @pytest.mark.figure_placeholders
 def test_failed_report_finalization_is_retried_on_the_next_call(
     tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
+    tracked_settings: NeurallsSettings,
     mlflow_tracking_uri: str,
     sparse_id_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A report failure leaves the finished compute session reusable and the report retryable."""
-    dataset_dir = neuralls_settings.processed_dir / "solutions"
+    dataset_dir = tracked_settings.processed_dir / "solutions"
     dataset_dir.parent.mkdir(parents=True, exist_ok=True)
     sparse_id_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1, 2, 3))
@@ -108,13 +108,13 @@ def test_failed_report_finalization_is_retried_on_the_next_call(
     monkeypatch.setattr(MLflowReportSink, "finalize", fail_once)
 
     computed = run_comparison_batch(
-        CaseConfigPath.resolve(case_path), ComparisonParams(), neuralls_settings
+        CaseConfigPath.resolve(case_path), ComparisonParams(), tracked_settings
     )
     with pytest.raises(RuntimeError):
-        run_comparison_report(CaseConfigPath.resolve(case_path), settings=neuralls_settings)
-    recovered = run_comparison_report(CaseConfigPath.resolve(case_path), settings=neuralls_settings)
+        run_comparison_report(CaseConfigPath.resolve(case_path), settings=tracked_settings)
+    recovered = run_comparison_report(CaseConfigPath.resolve(case_path), settings=tracked_settings)
     reused = run_comparison_batch(
-        CaseConfigPath.resolve(case_path), ComparisonParams(), neuralls_settings
+        CaseConfigPath.resolve(case_path), ComparisonParams(), tracked_settings
     )
 
     assert all(isinstance(outcome, ComparisonCompleted) for outcome in computed)
@@ -141,13 +141,13 @@ def test_failed_report_finalization_is_retried_on_the_next_call(
 @pytest.mark.usefixtures("stub_input_gate")
 def test_blocking_matrix_load_failure_marks_child_and_parent_with_exact_diagnostics(
     tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
+    tracked_settings: NeurallsSettings,
     mlflow_tracking_uri: str,
     sparse_id_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    dataset_dir = neuralls_settings.processed_dir / "solutions"
+    dataset_dir = tracked_settings.processed_dir / "solutions"
     dataset_dir.parent.mkdir(parents=True, exist_ok=True)
     sparse_id_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1, 2, 3))
@@ -166,7 +166,7 @@ def test_blocking_matrix_load_failure_marks_child_and_parent_with_exact_diagnost
 
     with pytest.raises(RuntimeError) as raised:
         run_comparison_batch(
-            CaseConfigPath.resolve(case_path), ComparisonParams(), neuralls_settings
+            CaseConfigPath.resolve(case_path), ComparisonParams(), tracked_settings
         )
 
     assert raised.value is original
@@ -202,13 +202,13 @@ def test_blocking_matrix_load_failure_marks_child_and_parent_with_exact_diagnost
 @pytest.mark.figure_placeholders
 def test_recoverable_setup_failure_warns_persists_and_allows_later_method(
     tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
+    tracked_settings: NeurallsSettings,
     mlflow_tracking_uri: str,
     sparse_id_dataset: Path,
     pin_test_fold: Callable[[Path, tuple[int, ...]], None],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    dataset_dir = neuralls_settings.processed_dir / "solutions"
+    dataset_dir = tracked_settings.processed_dir / "solutions"
     dataset_dir.parent.mkdir(parents=True, exist_ok=True)
     sparse_id_dataset.rename(dataset_dir)
     pin_test_fold(dataset_dir, (0, 1, 2, 3))
@@ -230,7 +230,7 @@ def test_recoverable_setup_failure_warns_persists_and_allows_later_method(
 
     monkeypatch.setattr(comparison_run, "_build_scheduled", fail_identity)
     outcomes = run_comparison_batch(
-        CaseConfigPath.resolve(case_path), ComparisonParams(), neuralls_settings
+        CaseConfigPath.resolve(case_path), ComparisonParams(), tracked_settings
     )
 
     assert outcomes and all(isinstance(outcome, ComparisonCompleted) for outcome in outcomes)

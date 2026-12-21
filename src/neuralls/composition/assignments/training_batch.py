@@ -25,7 +25,6 @@ Note:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import assert_never
 
 from dlkit.common import ChildFailure, ChildOutcome, ChildPlannedEvent, ChildSuccess, LifecycleHooks
@@ -74,8 +73,9 @@ from neuralls.platform.storage.dataset_readers import resolve_dataset_artifacts
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.platform.tracking.environment import scoped_mlflow_environment
 from neuralls.platform.tracking.mlflow import (
-    build_workflow_environment,
     finalize_session_parent_run,
+    mlflow_environment,
+    resolve_session_tracking,
 )
 from neuralls.platform.tracking.mlflow_client import (
     log_metric_to_run,
@@ -83,6 +83,7 @@ from neuralls.platform.tracking.mlflow_client import (
 )
 from neuralls.platform.tracking.run_names import render_training_label, run_name_text
 from neuralls.platform.tracking.runtime_environment import neuralls_revision
+from neuralls.platform.tracking.store import TrackingStore
 from neuralls.shared.constants import (
     TRAINING_CHILD_DURATION_METRIC_KEY,
     TRAINING_CHILD_PEAK_MEMORY_METRIC_KEY,
@@ -100,11 +101,10 @@ def run_assignment(
     *,
     settings: NeurallsSettings,
     spec: AssignmentSpec,
-    output_root: Path,
     force: bool,
     presentation: TrainingPresentation,
     experiment_name: str,
-    tracking_uri: str | None = None,
+    tracking_store: TrackingStore,
     tracking: TrackingServices = MLFLOW_TRACKING,
 ) -> AssignmentResult | PreparedTraining:
     """Reuse-check one assignment's already-generated dataset and prepare it for the sweep.
@@ -127,10 +127,9 @@ def run_assignment(
 
     Args:
         spec: The assignment to run — its config paths and its registry identity.
-        output_root: Root directory for all assignment outputs
         force: If True, retrain even if a completed run already exists. If False, reuse it.
         presentation: What the assignment trains; its run name and labels are rendered from it.
-        tracking_uri: MLflow tracking URI used to check for a prior completed run.
+        tracking_store: Store checked for a prior completed run, and trained into.
         tracking: Source of the reuse lookup.
 
     Returns:
@@ -148,8 +147,10 @@ def run_assignment(
         >>> outcome = run_assignment(
         ...     settings=settings,
         ...     spec=assignment.spec,
-        ...     output_root=Path("output"),
         ...     force=False,
+        ...     presentation=presentation,
+        ...     experiment_name="case/config",
+        ...     tracking_store=ServerStore(url="http://localhost:5000"),
         ... )
         >>> isinstance(outcome, AssignmentSucceeded) and outcome.status
         'Success'
@@ -191,18 +192,14 @@ def run_assignment(
         # locally; whatever needs the checkpoint later (comparison, inference)
         # resolves it independently through the same identity. Any change to
         # those inputs changes the key, so training reruns automatically.
-        existing = (
-            None
-            if tracking_uri is None
-            else reuse_lookup(
-                tracking,
-                tracking_uri=tracking_uri,
-                experiment=experiment_name,
-                identity=identity,
-                force=force,
-                label=assignment_id,
-                require_checkpoint=True,
-            )
+        existing = reuse_lookup(
+            tracking,
+            tracking_uri=tracking_store.uri,
+            experiment=experiment_name,
+            identity=identity,
+            force=force,
+            label=assignment_id,
+            require_checkpoint=True,
         )
 
         # Step 3: Skip training if a completed run already exists; otherwise resolve
@@ -223,10 +220,10 @@ def run_assignment(
             config_path=spec.job_config_path,
             data_config_path=spec.data_config_path,
             settings=settings,
-            output_root=output_root,
             identity=AssignmentIdentity.from_spec(spec),
             presentation=presentation,
             experiment_name=experiment_name,
+            tracking_store=tracking_store,
             batched=True,
             extra_tags=identity.tags(),
         )
@@ -427,15 +424,10 @@ def run_assignment_sweep(
         load_dataset=load_dataset_presentation,
         splits=FS_SPLIT_STORE,
     )
-    training_mlflow_env = build_workflow_environment(
-        tracking_uri=cfg.mlflow.tracking_uri,
-        artifact_location=cfg.mlflow.artifacts_destination,
-        default_output_root=batch.output_root,
-        config_dir=config_dir,
-    )
+    store = resolve_session_tracking(settings, output_root=batch.output_root).store
     experiment_name = case_config_path.experiment_name
 
-    with scoped_mlflow_environment(training_mlflow_env.env):
+    with scoped_mlflow_environment(mlflow_environment(store)):
         session_run, session_tags = build_session_run_spec(
             title=session_title(
                 [
@@ -454,10 +446,9 @@ def run_assignment_sweep(
             assignments,
             presentations=presentations,
             settings=settings,
-            output_root=batch.output_root,
             force=force,
             experiment_name=experiment_name,
-            tracking_uri=training_mlflow_env.tracking_uri,
+            tracking_store=store,
             tracking=tracking,
         )
         if not pending:
@@ -471,7 +462,7 @@ def run_assignment_sweep(
             experiment_name=experiment_name,
             parent_run_name=run_name_text(session_run),
             parent_tags=dict(session_tags.as_mlflow_tags()),
-            tracking_uri=training_mlflow_env.tracking_uri,
+            tracking_uri=store.uri,
         )
         results_by_id = resolved | {
             child.child_id: _child_result(
@@ -479,7 +470,7 @@ def run_assignment_sweep(
             )
             for child in sweep_result.children
         }
-        sweep_tracking_uri = sweep_result.tracking_uri or training_mlflow_env.tracking_uri
+        sweep_tracking_uri = sweep_result.tracking_uri or store.uri
         finalize_session_parent_run(
             tracking_uri=sweep_tracking_uri,
             run_id=sweep_result.parent_run_id,
@@ -498,10 +489,9 @@ def _prepare_assignments(
     *,
     presentations: Mapping[str, TrainingPresentation],
     settings: NeurallsSettings,
-    output_root: Path,
     force: bool,
     experiment_name: str,
-    tracking_uri: str,
+    tracking_store: TrackingStore,
     tracking: TrackingServices,
 ) -> tuple[dict[str, AssignmentResult], dict[str, PreparedTraining]]:
     """Resolve reused or failed assignments at once; prepare the rest as sweep children.
@@ -519,11 +509,10 @@ def _prepare_assignments(
         outcome = run_assignment(
             settings=settings,
             spec=spec,
-            output_root=output_root,
             force=force,
             presentation=presentation,
             experiment_name=experiment_name,
-            tracking_uri=tracking_uri,
+            tracking_store=tracking_store,
             tracking=tracking,
         )
         match outcome:
