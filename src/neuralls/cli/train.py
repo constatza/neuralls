@@ -56,6 +56,6 @@ def train_case_batch(
             typer.echo(f"{failed} of {len(results)} assignments failed.", err=True)
             raise typer.Exit(code=EXIT_FAILURE)
         if session is None:
-            typer.echo(f"all {len(results)} assignments reused; nothing trained")
+            typer.echo(f"All {len(results)} assignments reused; nothing trained")
 
     run_each(expand_case_configs(configs), run_one)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -83,7 +84,9 @@ def test_a_sqlite_store_round_trips_through_its_uri() -> None:
         ("sqlite:///:memory:", TrackingUriRejection.IN_MEMORY_DATABASE),
         ("sqlite://", TrackingUriRejection.MISSING_DATABASE_PATH),
         ("sqlite:///mlruns/mlflow.db", TrackingUriRejection.RELATIVE_DATABASE_PATH),
+        ("sqlite:///.", TrackingUriRejection.RELATIVE_DATABASE_PATH),
         ("sqlite:////", TrackingUriRejection.ROOT_DATABASE_PATH),
+        ("sqlite:////..", TrackingUriRejection.PARENT_SEGMENT),
         ("sqlite:////srv/mlflow.db?mode=ro", TrackingUriRejection.SQLITE_QUERY),
     ],
     ids=[
@@ -93,7 +96,9 @@ def test_a_sqlite_store_round_trips_through_its_uri() -> None:
         "in-memory",
         "no-path",
         "relative-path",
+        "current-directory",
         "root-path",
+        "parent-of-root",
         "query",
     ],
 )
@@ -145,6 +150,13 @@ def test_a_store_built_in_memory_keeps_the_same_rules(
         build()
 
     assert (rejected.value.uri, rejected.value.reason) == (uri, reason)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only path semantics")
+def test_a_windows_extended_length_database_path_is_not_a_query() -> None:
+    db = Path(r"\\?\C:\mlruns\mlflow.db")
+
+    assert SqliteStore(db=db).db == db
 
 
 class _StoreHolder(BaseModel):

@@ -38,7 +38,7 @@ from neuralls.composition.assignments.training import (
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
-from neuralls.platform.config.tracking_store import ServerStore
+from neuralls.platform.config.tracking_store import ServerStore, SqliteStore
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import run_name_text
 
@@ -285,19 +285,25 @@ def test_a_reported_uri_naming_the_session_store_resolves_the_run(
     assert coordinates == MlflowCoordinates(TRACKING_STORE, "e1", "r1")
 
 
+@pytest.mark.parametrize(
+    "reported_uri",
+    ["http://elsewhere.test:5000", SqliteStore(db=Path(__file__).parent / "mlflow.db").uri],
+    ids=["another-server", "sqlite-for-a-server-session"],
+)
 def test_a_reported_uri_of_another_store_is_an_error_naming_both(
+    reported_uri: str,
     training_presentation: TrainingPresentation,
 ) -> None:
     with pytest.raises(TrackingStoreMismatchError) as mismatch:
         _resolve_mlflow_run_ids(
             tracking=MagicMock(),
-            training_result=_reported("http://elsewhere.test:5000"),
+            training_result=_reported(reported_uri),
             tracking_store=TRACKING_STORE,
             experiment_name="Training",
             run=training_run_name(training_presentation, include_timestamp=False),
         )
 
     assert (mismatch.value.reported_uri, mismatch.value.session_uri) == (
-        "http://elsewhere.test:5000",
+        reported_uri,
         TRACKING_STORE.uri,
     )

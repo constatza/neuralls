@@ -18,6 +18,8 @@ from neuralls.composition.tracking.run_specs import build_training_run_spec, tra
 from neuralls.composition.tracking.services import TrackingServices
 from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation
 from neuralls.platform.config.tracking_store import (
+    ServerStore,
+    SqliteStore,
     TrackingStore,
     TrackingUriError,
     parse_tracking_store,
@@ -130,13 +132,26 @@ def _build_training_run_config(
 
 
 def _names_store(uri: object, store: TrackingStore) -> bool:
-    """Whether *uri* parses to *store*; equal stores may be spelled differently."""
+    """Whether *uri* names *store*.
+
+    Two servers are one store when their URLs are equal. dlkit reports a sqlite database
+    after ``Path.resolve()``, so two sqlite paths are one store when they resolve to the
+    same file: a session under a symlinked output root is not a mismatch. A server and a
+    sqlite database are never one store.
+    """
     if not isinstance(uri, str):
         return False
     try:
-        return parse_tracking_store(uri) == store
+        reported = parse_tracking_store(uri)
     except TrackingUriError:
         return False
+    match reported, store:
+        case ServerStore(url=reported_url), ServerStore(url=session_url):
+            return reported_url == session_url
+        case SqliteStore(db=reported_db), SqliteStore(db=session_db):
+            return reported_db.resolve() == session_db.resolve()
+        case (ServerStore(), SqliteStore()) | (SqliteStore(), ServerStore()):
+            return False
 
 
 def _resolve_mlflow_run_ids(
@@ -164,7 +179,9 @@ def _resolve_mlflow_run_ids(
         The run's `MlflowCoordinates`, or None if unresolvable.
 
     Raises:
-        TrackingStoreMismatchError: dlkit reports a tracking URI of another store.
+        TrackingStoreMismatchError: dlkit reports a tracking URI of another store. The dlkit
+            run is deliberately left unmarked: it lives in that other store, which this
+            session does not write to.
     """
     metrics = getattr(training_result, "metrics", {}) or {}
     reported_uri = metrics.get(REPORTED_TRACKING_URI_METRIC)

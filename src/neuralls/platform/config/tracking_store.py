@@ -1,8 +1,8 @@
 """Where MLflow tracking lives: a store value, and the one rule that picks it per session.
 
 A `TrackingStore` holds its own invariants: a `SqliteStore` names an absolute database file
-with no query string, and a `ServerStore` an ``http`` or ``https`` URL with a host, no
-trailing slash and no surrounding whitespace. Building
+with no query string and no ``..`` segment, and a `ServerStore` an ``http`` or ``https`` URL
+with a host, no trailing slash and no surrounding whitespace. Building
 one that breaks them raises `TrackingUriError`, so every store in memory is usable. A tracking
 URI arrives as text from the ``MLFLOW_TRACKING_URI`` variable or the stored profile;
 `parse_tracking_store` picks its variant once, at that boundary, and rejects every other form,
@@ -39,6 +39,7 @@ _SQLITE_SCHEME = "sqlite"
 _SQLITE_PATH_PREFIX = "///"
 _IN_MEMORY_DATABASE = ":memory:"
 _QUERY_SEPARATOR = "?"
+_PARENT_SEGMENT = ".."
 
 
 class TrackingUriRejection(StrEnum):
@@ -51,6 +52,7 @@ class TrackingUriRejection(StrEnum):
     MISSING_DATABASE_PATH = "a sqlite store needs a database file path after sqlite:///"
     IN_MEMORY_DATABASE = "an in-memory sqlite database keeps no runs"
     RELATIVE_DATABASE_PATH = "a sqlite database path must be absolute"
+    PARENT_SEGMENT = "a sqlite database path must not contain '..' segments"
     ROOT_DATABASE_PATH = "a sqlite database path must name a file, not a filesystem root"
     SQLITE_QUERY = "a sqlite store takes no query string"
 
@@ -77,23 +79,32 @@ class SqliteStore:
         db: Absolute path of the database file.
 
     Raises:
-        TrackingUriError: When ``db`` names the in-memory database, carries a ``?`` query
-            (MLflow would read it as connection options, not as part of the file name), is a
-            filesystem root, or is relative (it would move with the working directory).
+        TrackingUriError: When ``db`` names the in-memory database, is relative (it would move
+            with the working directory), carries a ``?`` query (MLflow would read it as
+            connection options, not as part of the file name), has a ``..`` segment (dlkit
+            refuses an absolute path that climbs) or is a filesystem root.
     """
 
     db: Path
 
     def __post_init__(self) -> None:
-        """Reject an in-memory, query-carrying, root-only or relative database path."""
+        r"""Reject an in-memory, relative, query-carrying, climbing or root-only database path.
+
+        The relative check comes before the root check: ``Path(".")`` equals its own empty
+        anchor. The query check reads only the parts after the anchor, so the ``?`` of a
+        Windows extended-length path such as ``\\?\C:\x\m.db`` is not a query string.
+        """
         if self.db.as_posix() == _IN_MEMORY_DATABASE:
             raise TrackingUriError(self._text(), TrackingUriRejection.IN_MEMORY_DATABASE)
-        if _QUERY_SEPARATOR in self.db.as_posix():
-            raise TrackingUriError(self._text(), TrackingUriRejection.SQLITE_QUERY)
-        if not self.db.name:
-            raise TrackingUriError(self._text(), TrackingUriRejection.ROOT_DATABASE_PATH)
         if not self.db.is_absolute():
             raise TrackingUriError(self._text(), TrackingUriRejection.RELATIVE_DATABASE_PATH)
+        below_anchor = self.db.parts[1:]
+        if any(_QUERY_SEPARATOR in part for part in below_anchor):
+            raise TrackingUriError(self._text(), TrackingUriRejection.SQLITE_QUERY)
+        if _PARENT_SEGMENT in below_anchor:
+            raise TrackingUriError(self._text(), TrackingUriRejection.PARENT_SEGMENT)
+        if self.db == Path(self.db.anchor):
+            raise TrackingUriError(self._text(), TrackingUriRejection.ROOT_DATABASE_PATH)
 
     def _text(self) -> str:
         return f"{_SQLITE_SCHEME}:{_SQLITE_PATH_PREFIX}{self.db.as_posix()}"

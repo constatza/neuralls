@@ -249,6 +249,27 @@ def _as_requested(request: _ReuseRequest) -> _ReuseRequest:
     return request
 
 
+def _jacobi_request(system_ids: tuple[str, ...]) -> _ReuseRequest:
+    return _ReuseRequest(
+        method="jacobi",
+        config_digest=CONFIG_DIGEST,
+        system_ids=system_ids,
+        method_config={"name": "jacobi"},
+        data_evidence=NoFitDataEvidence(),
+    )
+
+
+def _validate_requested(paths: ArtifactPaths, request: _ReuseRequest) -> None:
+    _validate_method_artifacts(
+        paths,
+        method=request.method,
+        config_digest=request.config_digest,
+        system_ids=request.system_ids,
+        method_config=request.method_config,
+        data_evidence=request.data_evidence,
+    )
+
+
 @pytest.mark.parametrize(
     ("mutate", "request_change", "error", "message"),
     [
@@ -265,12 +286,6 @@ def _as_requested(request: _ReuseRequest) -> _ReuseRequest:
             ),
             ValueError,
             "stored method data origin does not match current resolution",
-        ),
-        (
-            _overwrite("presentation.toml", "{"),
-            _as_requested,
-            tomllib.TOMLDecodeError,
-            "",
         ),
         (
             _unchanged,
@@ -323,7 +338,6 @@ def _as_requested(request: _ReuseRequest) -> _ReuseRequest:
     ids=[
         "presentation-without-data-origin",
         "changed-data-origin",
-        "corrupt-presentation",
         "presentation-of-another-method",
         "other-method-config",
         "incomplete-attempts",
@@ -340,28 +354,23 @@ def test_reuse_rejects_a_stored_artifact_set_that_does_not_match_the_request(
     error: type[Exception],
     message: str,
 ) -> None:
-    """An empty message row only pins the error type (tomllib owns that message's text)."""
     paths, system_ids = method_artifacts
     mutate(paths)
-    request = request_change(
-        _ReuseRequest(
-            method="jacobi",
-            config_digest=CONFIG_DIGEST,
-            system_ids=system_ids,
-            method_config={"name": "jacobi"},
-            data_evidence=NoFitDataEvidence(),
-        )
-    )
 
     with pytest.raises(error, match=re.escape(message)):
-        _validate_method_artifacts(
-            paths,
-            method=request.method,
-            config_digest=request.config_digest,
-            system_ids=request.system_ids,
-            method_config=request.method_config,
-            data_evidence=request.data_evidence,
-        )
+        _validate_requested(paths, request_change(_jacobi_request(system_ids)))
+
+
+def test_reuse_rejects_a_stored_presentation_that_is_not_toml(
+    method_artifacts: tuple[ArtifactPaths, tuple[str, ...]],
+) -> None:
+    paths, system_ids = method_artifacts
+    _overwrite("presentation.toml", "{")(paths)
+
+    with pytest.raises(tomllib.TOMLDecodeError) as rejected:
+        _validate_requested(paths, _jacobi_request(system_ids))
+
+    assert (rejected.value.lineno, rejected.value.colno) == (1, 1)
 
 
 def test_reuse_misses_a_run_with_planned_systems_differing_from_requested_ids(

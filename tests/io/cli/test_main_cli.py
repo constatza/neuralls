@@ -225,7 +225,7 @@ def test_train_invokes_batch_workflow(
 @pytest.mark.parametrize(
     ("outcomes", "has_session", "exit_code", "reports", "stdout"),
     [
-        ((True, True), False, 0, False, "all 2 assignments reused; nothing trained\n"),
+        ((True, True), False, 0, False, "All 2 assignments reused; nothing trained\n"),
         ((True, False), False, EXIT_FAILURE, False, ""),
         (
             (True, False),
@@ -240,7 +240,7 @@ def test_train_invokes_batch_workflow(
 @patch("neuralls.cli.train.write_metric_report", return_value=False)
 @patch("neuralls.cli.train.run_assignment_sweep")
 @patch("neuralls.cli.train.load_case_settings")
-def test_train_exits_with_failure_when_any_assignment_failed(
+def test_train_exit_code_and_reuse_message(
     mock_load_settings: MagicMock,
     mock_run_assignment_sweep: MagicMock,
     mock_write_metric_report: MagicMock,
