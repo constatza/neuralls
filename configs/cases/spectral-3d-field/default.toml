@@ -50,10 +50,12 @@ path = "../../datasets/train/spectral-3d-field/gaussian-cg20.toml"
 # Generated counts give the 180-matrix fit-fold rows by the remainder allocation of rows over the 200
 # matrices. Same [split] and seed for all four, so all pin the same held-out matrices.
 [[datasets]]
-path = "../../datasets/train/spectral-3d-field/_generated/gaussian-cg20-samples-280.toml"
+sweep = "../../datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml"
+value = 280
 
 [[datasets]]
-path = "../../datasets/train/spectral-3d-field/_generated/smoother-filtered-probes-k20-samples-280.toml"
+sweep = "../../datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml"
+value = 280
 
 [[datasets]]
 path = "../../datasets/train/spectral-3d-field/gaussian-cg40-n4460.toml"

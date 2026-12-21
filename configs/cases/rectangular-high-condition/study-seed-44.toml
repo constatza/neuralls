@@ -15,12 +15,12 @@ path = "../../datasets/train/rectangular-high-condition/gaussian-cg20.toml"
 
 [[dataset_sweeps]]
 label = "cg-seed"
-path_template = "../../datasets/train/rectangular-high-condition/_generated/gaussian-cg20-seed-{value}.toml"
+sweep = "../../datasets/train/rectangular-high-condition/gaussian-cg20-seed.sweep.toml"
 values = [44]
 
 [[dataset_sweeps]]
 label = "jp-seed"
-path_template = "../../datasets/train/rectangular-high-condition/_generated/smoother-filtered-probes-nu20-seed-{value}.toml"
+sweep = "../../datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-seed.sweep.toml"
 values = [44]
 
 [[jobs]]

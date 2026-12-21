@@ -1,11 +1,4 @@
 id = "gaussian-cg0-rectangular-high-condition"
-strategy_comment = [
-    "\"0-CG\": the `stop` field on the trajectory strategies has a hard floor",
-    "of 1 (stop=1 keeps only the iterate after one step,",
-    "never the untouched probe). gaussian_forward is the true",
-    "0-CG case - x ~ N(mu, sigma), b = A @ x, no CG solve at all.",
-    "POD fitting never sees real archived solutions - those are comparison-only.",
-]
 
 [source]
 problem = "Rectangular high condition"
@@ -16,6 +9,11 @@ scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
 shuffle = true
 seed = 42
 
+# "0-CG": the `stop` field on the trajectory strategies has a hard floor
+# of 1 (stop=1 keeps only the iterate after one step,
+# never the untouched probe). gaussian_forward is the true
+# 0-CG case - x ~ N(mu, sigma), b = A @ x, no CG solve at all.
+# POD fitting never sees real archived solutions - those are comparison-only.
 [[generation.strategy]]
 name = "gaussian_forward"
 samples = [1000, 5000, 10000]

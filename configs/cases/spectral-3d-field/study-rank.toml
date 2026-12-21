@@ -17,10 +17,12 @@ path = "../../datasets/train/spectral-3d-field/gaussian-cg20.toml"
 
 # Shared baseline: k = 20, N = 1000 fit rows (1120 generated) for both generators.
 [[datasets]]
-path = "../../datasets/train/spectral-3d-field/_generated/gaussian-cg20-samples-1120.toml"
+sweep = "../../datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml"
+value = 1120
 
 [[datasets]]
-path = "../../datasets/train/spectral-3d-field/_generated/smoother-filtered-probes-k20-samples-1120.toml"
+sweep = "../../datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml"
+value = 1120
 
 [[jobs]]
 id = "pod-c10"

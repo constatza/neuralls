@@ -364,28 +364,41 @@ to `spectral-3d-field/default`).
 ### Sweeping one dataset config across several samples/cg_iters values
 
 A dataset family that only needs to vary in sample count or CG iterations
-(no new matrix, no new strategy) doesn't need N hand-typed `[[datasets]]` +
-`[[assignments]]` blocks. Two additive, optional tools cover this without
-changing what a dataset config or case config *is*:
+(no new matrix, no new strategy) doesn't need N hand-typed dataset configs and
+`[[datasets]]` + `[[assignments]]` blocks:
 
-- `scripts/expand_dataset_sweep.py <name>.sweep.toml` — a `*.sweep.toml` is
-  an ordinary dataset config except one `[[generation.strategy]]` field is a
-  list (e.g. `samples = [1000, 2000, 5000, 10000]`); the script expands it
-  into real per-value dataset configs (still "one dataset config per real
-  dataset variant" — it just avoids retyping them).
+- A `*.sweep.toml` spec is an ordinary dataset config except one
+  `[[generation.strategy]]` field is a list (e.g.
+  `samples = [1000, 2000, 5000, 10000]`). Each listed value is one member: the
+  spec with that field set to the value. A member's id is `<id>-<value>`, or
+  the spec's `id_template` with `{value}` substituted when the value belongs
+  mid-id (`id_template = "gaussian-cg{value}-n1000-<family>"`). Members are
+  rendered in memory whenever they are read
+  (`platform/config/sweep_expansion.py::sweep_member_raw`); no file is
+  written for them.
+- A `[[datasets]]` entry names one member with `sweep` and `value` instead of
+  `path`, never both:
+
+  ```toml
+  [[datasets]]
+  sweep = "../../datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml"
+  value = 1120
+  ```
+
 - `[[dataset_sweeps]]` / `[[assignment_sweeps]]` in a case config expand, at
   load time, into ordinary `[[datasets]]` / `[[assignments]]` entries — see
   `configs/cases/rectangular-high-condition/study-samples.toml` for a worked
-  example. `label` (on a `[[dataset_sweeps]]` entry) and `dataset_sweep` (on
-  the matching `[[assignment_sweeps]]` entry) are case-file-local
-  cross-reference keys only — never a dataset registry id; every dataset's
-  real id is still read from its own file, exactly as for a hand-written
-  `[[datasets]]` entry:
+  example. A `[[dataset_sweeps]]` entry is `label`, `sweep` and `values`; every
+  value must be one the spec lists, or the case fails to load. `label` (on a
+  `[[dataset_sweeps]]` entry) and `dataset_sweep` (on the matching
+  `[[assignment_sweeps]]` entry) are case-file-local cross-reference keys only
+  — never a dataset registry id; every dataset's id is the one its member
+  config declares, exactly as for a `[[datasets]]` entry:
 
   ```toml
   [[dataset_sweeps]]
   label = "cg50-samples"
-  path_template = "../../datasets/train/rectangular-high-condition/_generated/gaussian-cg50-{value}.toml"
+  sweep = "../../datasets/train/rectangular-high-condition/gaussian-cg50.sweep.toml"
   values = [1000, 5000, 10000]
 
   [[assignment_sweeps]]
@@ -396,72 +409,22 @@ changing what a dataset config or case config *is*:
   `job` may be a single job id (broadcast to every dataset the sweep
   produces) or a list of job ids (crossed with every dataset — e.g. testing
   every POD rank against every sample count, since rank is a fit-time
-  hyperparameter independent of which dataset it's fit from).
+  hyperparameter independent of which dataset it's fit from). It binds every
+  listed job to *every* member of the sweep: when members need different jobs,
+  write one `[[dataset_sweeps]]`/`[[assignment_sweeps]]` pair per job.
 
-  A `[[dataset_sweeps]]` entry may declare multiple named axes instead of a
-  single `values` list — each axis value may be a scalar (fixed, broadcast to
-  every generated path) or a list (varies). `cart_product` picks how 2+ list
-  axes combine: `false` (default) zips them position-wise (equal length
-  required); `true` takes the full cartesian product:
+  Training stages the spec file itself into a run's reproducibility artifacts,
+  and evaluation reads the member back from that staged spec and the value.
 
-  ```toml
-  [[dataset_sweeps]]
-  label = "cg-samples"
-  path_template = "../../datasets/train/<family>/_generated/gaussian-{cg}-{value}.toml"
-  axes = { cg = ["cg10", "cg50"], value = [1000, 2000, 5000, 10000] }
-  cart_product = true   # 2x4 = 8 paths, every {cg, value} combination
-  ```
-
-  Sweeps are for genuinely parametric axes only (e.g. training-set size);
-  discrete named datasets such as `gaussian-cg10`/`cg50` are plain tracked files.
-
-  **Generated files are gitignored, never committed**: everything
-  sweep expansion writes lands in a `_generated/` subdirectory
-  sibling to its `*.sweep.toml` source (`configs/datasets/train/<family>/_generated/`)
-  — see `_GENERATED_SUBDIR_NAME` in the script. These files are 100%
-  mechanically derivable from their tracked `*.sweep.toml`, so committing
-  them would just be duplicate file content under a different name; only the
-  sweep template itself is tracked. Loading a case config
-  (`platform/config/loaders.py::load_case_config`) creates any missing
-  `_generated/` file its `[[datasets]]` reference from the sibling
-  `*.sweep.toml` automatically; `neuralls run --force`/`--force-expand` and
-  `neuralls generate --force` recreate them even when present.
-  `scripts/expand_dataset_sweep.py --all` remains as a manual bulk expander.
-
-  **Why a real file, not an in-memory config**: a dataset config — swept or
-  hand-written — isn't only read once at load time. `composition/assignments/
-  _training_artifacts.py` copies the file verbatim into a training run's
-  staged reproducibility artifacts (later uploaded to MLflow), and
-  `composition/assignments/evaluation_prepare.py` re-locates that staged copy *by
-  filename* at eval time to reproduce the exact run. Both depend on the
-  dataset config existing as a real, stably-named file on disk; an
-  in-memory-only alternative would still need to materialize one somewhere
-  for these two steps, so `_generated/` isn't incidental indirection — it's
-  the same requirement every hand-written `[[datasets]]` entry already has.
-
-  **Caveat**: `[[assignment_sweeps]]` still binds one `job` to *every* entry
-  a `dataset_sweep` produces — if different axis values need different jobs
-  (e.g. each `cg` variant has its own POD recipe), keep that axis as
-  separate `[[dataset_sweeps]]`/`[[assignment_sweeps]]` blocks per job
-  rather than folding it into one multi-axis block.
-
-  **When not to use a sweep file**: `45x15`, `45x15randomE`, `93x31`, and
-  `spheres-{1000x,50x,1x}` each have `gaussian-cg10.toml`/`gaussian-cg50.toml`
-  generated from one `gaussian-cg.sweep.toml` (`stop = [10, 50]` — a real
-  swept axis, `id_template`/`filename_template` place the value mid-id:
-  `gaussian-cg{value}-<family>`, not the default trailing-value shape). But
-  `gaussian-cg0.toml` stays a separate, plain, hand-written dataset config
-  in every family — it uses `gaussian_forward`, not `cg_errors`,
-  so it has no `stop` field to sweep at all; folding it into the same sweep
-  file isn't possible (one strategy per `*.sweep.toml`), and inventing a
-  one-value sweep just for naming symmetry would only add indirection.
-  More generally: a dataset's `id` also names its processed-data directory
-  (`${NEURALLS_PROCESSED_DIR}/<id>`) and its MLflow `dataset_id`, so
-  renaming one to fit a sweep-file naming convention risks orphaning
-  already-generated data or MLflow runs on any machine that's already run
-  `generate`/`train` against these families. Only introduce a sweep file
-  when a real list of values is being introduced — never purely for
-  authoring-style consistency.
+  **When not to use a sweep file**: sweeps are for genuinely parametric axes
+  only (e.g. training-set size). Discrete named datasets such as
+  `gaussian-cg0`/`gaussian-cg10`/`gaussian-cg50` stay plain hand-written
+  configs. A dataset's `id` also names its processed-data directory
+  (`${NEURALLS_PROCESSED_DIR}/<id>`) and its MLflow `dataset_id`, so renaming
+  one to fit a sweep naming convention risks orphaning already-generated data
+  or MLflow runs on any machine that has already run `generate`/`train`
+  against these families. Only introduce a sweep file when a real list of
+  values is being introduced — never purely for authoring-style consistency.
 
 ## Thin Job Example
 
@@ -541,11 +504,9 @@ artifacts are not evaluable until the training run is rerun or repaired.
 ## Practical Rules
 
 - create one dataset config per real dataset variant — a samples/cg_iters
-  sweep can be authored once and expanded with
-  `scripts/expand_dataset_sweep.py` / `[[dataset_sweeps]]`+`[[assignment_sweeps]]`
-  instead of hand-copied (see "Sweeping one dataset config..." above); both
-  still resolve to the same real files/entries a human would otherwise
-  hand-type
+  sweep is authored once as a `*.sweep.toml` spec and named member by member
+  through `sweep`/`value` or `[[dataset_sweeps]]`+`[[assignment_sweeps]]`
+  instead of hand-copied (see "Sweeping one dataset config..." above)
 - keep shared training policy small and reusable
 - keep jobs thin
 - a job with no family-specific content (e.g. `configs/jobs/pod/pod-rank{100,200,300}.toml`

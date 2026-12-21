@@ -49,12 +49,12 @@ path = "../../datasets/train/spheres-1000x/gaussian-cg50.toml"
 
 [[dataset_sweeps]]
 label = "cg-depth"
-path_template = "../../datasets/train/spheres-1000x/_generated/gaussian-cg-depth-{value}.toml"
+sweep = "../../datasets/train/spheres-1000x/gaussian-cg-depth.sweep.toml"
 values = [20, 100]
 
 [[dataset_sweeps]]
 label = "jp-depth"
-path_template = "../../datasets/train/spheres-1000x/_generated/smoother-filtered-probes-depth-{value}.toml"
+sweep = "../../datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml"
 values = [10, 20, 50, 100]
 
 [[jobs]]
