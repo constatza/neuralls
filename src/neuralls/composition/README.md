@@ -345,6 +345,14 @@ patch it into each dlkit job's `tracking.uri`, the only store dlkit reads. No ca
 names a store, and the output root comes only from settings or an explicit override, never
 from a store.
 
+A training sweep returns its session as `training_batch.py::TrackedSession(store,
+parent_run_id)`, or none when every assignment was reused. When dlkit reports a
+`mlflow_tracking_uri` that names another store, finalization raises
+`_training_artifacts.py::TrackingStoreMismatchError` with both URIs and leaves that dlkit run
+unmarked, since it lives in a store the session does not write to. Two servers are one store
+when their URLs are equal; two sqlite databases are one store when their paths resolve to the
+same file, because dlkit reports the resolved path; a server and a sqlite database never are.
+
 Batch training adds one session-scoped parent run per case-config invocation.
 That parent is named by its stage, launch time and code revision (see MLflow run
 naming below) and exists only to group the per-assignment child runs. Evaluation and comparison open the
