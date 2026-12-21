@@ -1,16 +1,9 @@
-# Shared MLflow tracking configuration — single source of truth for the project.
-# Set uri to your MLflow server before running any training or comparison.
-# This value is used by all neuralls workflows when a case config does not explicitly
-# override [mlflow].tracking_uri.
+# Shared dlkit tracking backend for every neuralls workflow.
 #
-# Examples:
-#   uri = "http://localhost:5000"
-#   uri = "http://myserver.local:5000"
-#   uri = "sqlite:///path/to/mlruns/mlflow.db"
-#
-# artifacts_destination is optional (server handles artifacts for remote backends).
-# For sqlite: omit it to use a sibling "mlartifacts" directory next to the DB.
+# The MLflow store is per machine, never in this file: set it on the active profile with
+#   uv run neuralls config set tracking-uri http://localhost:5000
+# and check it with `uv run neuralls config show`. MLFLOW_TRACKING_URI overrides the
+# profile for one shell; with neither, runs go to <output_dir>/mlruns/mlflow.db.
 
 [tracking]
 backend = "mlflow"
-uri = "http://localhost:5000"

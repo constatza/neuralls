@@ -573,9 +573,15 @@ artifacts are not evaluable until the training run is rerun or repaired.
 
 ## MLflow And Paths
 
-Case configs may define `[mlflow].tracking_uri` and optional artifacts
-destination. Jobs and model profiles must not embed machine-specific
-infrastructure paths.
+The MLflow store is per machine: `MLFLOW_TRACKING_URI`, else the active profile's
+`tracking_uri`, else a sqlite database under the profile's `output_dir`. A case
+config's `[mlflow]` table no longer selects it. Jobs and model profiles must not
+embed machine-specific infrastructure paths.
+
+```bash
+uv run neuralls config set tracking-uri http://localhost:5000
+uv run neuralls config show
+```
 
 Machine roots still come from the active neuralls profile:
 
