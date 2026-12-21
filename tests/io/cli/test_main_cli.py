@@ -201,7 +201,7 @@ def test_train_invokes_batch_workflow(
     config = tmp_path / "case.toml"
     config.write_text("", encoding="utf-8")
     settings = MagicMock()
-    sweep_result = MagicMock(results=[], parent_run_id="parent-run-1")
+    sweep_result = MagicMock(results=[], session=MagicMock(parent_run_id="parent-run-1"))
     mock_load_settings.return_value = settings
     mock_run_assignment_sweep.return_value = sweep_result
     mock_write_metric_report.return_value = True

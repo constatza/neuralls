@@ -156,7 +156,8 @@ def write_metric_report(sweep_result: AssignmentSweepResult, *, metric: str) -> 
     Returns:
         True if a comparison plot was produced (metric present for >=1 result).
     """
-    if sweep_result.tracking_uri is None or sweep_result.parent_run_id is None:
+    session = sweep_result.session
+    if session is None:
         logger.warning(
             "No MLflow session parent run for this sweep; skipping metric report upload."
         )
@@ -164,7 +165,7 @@ def write_metric_report(sweep_result: AssignmentSweepResult, *, metric: str) -> 
 
     report = _build_metric_report(
         sweep_result.results,
-        _fetch_assignment_metrics(sweep_result.results, sweep_result.tracking_uri),
+        _fetch_assignment_metrics(sweep_result.results, session.tracking_uri),
         metric=metric,
     )
     if report.missing:
@@ -172,7 +173,7 @@ def write_metric_report(sweep_result: AssignmentSweepResult, *, metric: str) -> 
     _upload_metric_report(
         report,
         metric=metric,
-        tracking_uri=sweep_result.tracking_uri,
-        parent_run_id=sweep_result.parent_run_id,
+        tracking_uri=session.tracking_uri,
+        parent_run_id=session.parent_run_id,
     )
     return report.has_plot

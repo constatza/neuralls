@@ -173,7 +173,7 @@ def test_a_case_of_pod_assignments_only_trains_nothing(
             CaseConfigPath.resolve(Path("workspace/case.toml")), neuralls_settings
         )
 
-    assert result == AssignmentSweepResult(results=[], tracking_uri=None, parent_run_id=None)
+    assert result == AssignmentSweepResult(results=[], session=None)
     run_multirun_spec.assert_not_called()
 
 

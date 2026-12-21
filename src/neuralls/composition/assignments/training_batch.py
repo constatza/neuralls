@@ -39,6 +39,7 @@ from neuralls.application.models import (
     AssignmentResult,
     AssignmentSucceeded,
     AssignmentSweepResult,
+    TrackedSession,
 )
 from neuralls.composition.assignments.assembler import (
     AssignmentIdentity,
@@ -408,7 +409,7 @@ def run_assignment_sweep(
     batch = load_assignment_batch(case_path, settings)
     assignments = batch.assignments
     if not assignments:
-        return AssignmentSweepResult(results=[], tracking_uri=None, parent_run_id=None)
+        return AssignmentSweepResult(results=[], session=None)
 
     logger.info(f"Training {len(assignments)} assignments from {case_path}")
 
@@ -454,8 +455,7 @@ def run_assignment_sweep(
         if not pending:
             return AssignmentSweepResult(
                 results=[resolved[a.spec.assignment_id] for a in assignments],
-                tracking_uri=None,
-                parent_run_id=None,
+                session=None,
             )
         sweep_result = _run_training_sweep(
             pending,
@@ -478,8 +478,7 @@ def run_assignment_sweep(
 
     return AssignmentSweepResult(
         results=[results_by_id[assignment.spec.assignment_id] for assignment in assignments],
-        tracking_uri=store.uri,
-        parent_run_id=sweep_result.parent_run_id,
+        session=TrackedSession(tracking_uri=store.uri, parent_run_id=sweep_result.parent_run_id),
     )
 
 

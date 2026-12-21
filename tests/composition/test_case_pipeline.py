@@ -43,9 +43,7 @@ def _patch_pipeline(
     sweep = stack.enter_context(
         patch(
             "neuralls.composition.assignments.case_pipeline.run_assignment_sweep",
-            return_value=AssignmentSweepResult(
-                results=["assignment-result"], tracking_uri=None, parent_run_id=None
-            ),
+            return_value=AssignmentSweepResult(results=["assignment-result"], session=None),
         )
     )
     load_cfg = stack.enter_context(
@@ -132,8 +130,7 @@ def test_stages_run_in_order_with_device_memory_released_before_comparison() -> 
         patch(
             "neuralls.composition.assignments.case_pipeline.run_assignment_sweep",
             side_effect=lambda *a, **k: (
-                call_order.append("sweep")
-                or AssignmentSweepResult(results=[], tracking_uri=None, parent_run_id=None)
+                call_order.append("sweep") or AssignmentSweepResult(results=[], session=None)
             ),
         ),
         patch(

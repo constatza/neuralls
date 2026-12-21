@@ -41,13 +41,16 @@ def train_case_batch(
             raise typer.Exit(code=EXIT_FAILURE) from exc
 
         plotted = write_metric_report(sweep_result, metric=metric)
+        session = sweep_result.session
+        if session is None:
+            return
         if plotted:
             typer.echo(
-                f"Logged batch metric plot for '{metric}' to MLflow run {sweep_result.parent_run_id}."
+                f"Logged batch metric plot for '{metric}' to MLflow run {session.parent_run_id}."
             )
         else:
             typer.echo(f"No data to plot for metric '{metric}'.", err=True)
 
-        typer.echo(f"Logged batch label map to MLflow run {sweep_result.parent_run_id}.")
+        typer.echo(f"Logged batch label map to MLflow run {session.parent_run_id}.")
 
     run_each(expand_case_configs(configs), run_one)

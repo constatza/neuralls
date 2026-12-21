@@ -116,17 +116,27 @@ type AssignmentResult = AssignmentSucceeded | AssignmentFailed
 
 
 @dataclass(frozen=True, slots=True)
+class TrackedSession:
+    """The MLflow session parent run a sweep trained under, and the store holding it.
+
+    Attributes:
+        tracking_uri: URI of the tracking store that holds the run.
+        parent_run_id: The session parent run's id.
+    """
+
+    tracking_uri: str
+    parent_run_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class AssignmentSweepResult:
     """Outcome of running every assignment in one case config as a sweep.
 
     Args:
         results: Per-assignment outcomes, in case-config declaration order.
-        tracking_uri: MLflow tracking URI for the sweep's session parent run,
-            or None if no MLflow session was established.
-        parent_run_id: The sweep's session parent run id, or None if no
-            MLflow session was established.
+        session: The session parent run the sweep trained under, or None when
+            nothing needed training, so no session run was opened.
     """
 
     results: list[AssignmentResult]
-    tracking_uri: str | None
-    parent_run_id: str | None
+    session: TrackedSession | None

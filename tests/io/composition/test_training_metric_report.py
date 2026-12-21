@@ -17,6 +17,7 @@ from neuralls.application.models import (
     AssignmentResult,
     AssignmentSucceeded,
     AssignmentSweepResult,
+    TrackedSession,
 )
 from neuralls.composition.assignments.training_metric_report import write_metric_report
 from neuralls.domain.presentation.run_names import TrainingPresentation
@@ -28,14 +29,13 @@ TRAINING = "neuralls.composition.assignments.training_metric_report"
 type CapturedLog = Callable[[str], list[str]]
 
 
+_SESSION = TrackedSession(tracking_uri="sqlite:///t.db", parent_run_id="parent-1")
+
+
 def _sweep_result(
-    *results: AssignmentResult,
-    tracking_uri: str | None = "sqlite:///t.db",
-    parent_run_id: str | None = "parent-1",
+    *results: AssignmentResult, session: TrackedSession | None = _SESSION
 ) -> AssignmentSweepResult:
-    return AssignmentSweepResult(
-        results=list(results), tracking_uri=tracking_uri, parent_run_id=parent_run_id
-    )
+    return AssignmentSweepResult(results=list(results), session=session)
 
 
 @pytest.fixture
@@ -62,9 +62,7 @@ def result_of(
 def test_returns_false_and_skips_upload_when_no_session_parent_run(
     result_of: Callable[..., AssignmentResult],
 ) -> None:
-    sweep = _sweep_result(
-        result_of("a", "Alpha", run="run-a"), tracking_uri=None, parent_run_id=None
-    )
+    sweep = _sweep_result(result_of("a", "Alpha", run="run-a"), session=None)
     with (
         patch(f"{TRAINING}.fetch_mlflow_metrics") as fetch,
         patch(f"{TRAINING}.log_batch_artifacts_to_mlflow") as upload,
