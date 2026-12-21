@@ -84,6 +84,7 @@ dev = [
     "tach>=0.34.0",
     "ty>=0.0.22",
 ]
+pipeline = ["dvc[ssh]>=3.67,<4"]
 
 [tool.ty.analysis]
 respect-type-ignore-comments = true

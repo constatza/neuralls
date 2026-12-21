@@ -1,0 +1,3 @@
+# Bytecode is rebuilt from the tracked sources, so no stage depends on it.
+__pycache__/
+*.pyc

@@ -1,0 +1,6 @@
+[core]
+    analytics = false
+['remote "local"']
+    url = C:/Users/cluster/constantinos/dvc-store
+['remote "r205"']
+    url = ssh://205/C:/Users/cluster/constantinos/dvc-store
