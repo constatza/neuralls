@@ -145,49 +145,25 @@ def test_generate_fails_for_dataset_config_without_single_subcommand(
 
 @patch("neuralls.cli.generate_single.process_data_from_config")
 @patch("neuralls.cli.generate_single.load_case_settings")
-def test_generate_single_invokes_single_dataset_workflow(
+def test_generate_single_builds_one_dataset_without_a_case_config(
     mock_load_settings: MagicMock,
     mock_process_data: MagicMock,
     tmp_path: Path,
 ) -> None:
     dataset_config = tmp_path / "dataset.toml"
-    case_config = tmp_path / "case.toml"
     output_dir = tmp_path / "processed" / "dataset"
     output_dir.mkdir(parents=True)
     (output_dir / "manifest.json").write_text("{}", encoding="utf-8")
     dataset_config.write_text("", encoding="utf-8")
-    case_config.write_text("", encoding="utf-8")
     settings = MagicMock()
     mock_load_settings.return_value = settings
     mock_process_data.return_value = output_dir
 
-    result = runner.invoke(
-        app,
-        ["generate-single", str(dataset_config), "--case-config", str(case_config)],
-    )
+    result = runner.invoke(app, ["generate-single", str(dataset_config)])
 
     assert result.exit_code == 0
     mock_load_settings.assert_called_once_with(None, profile=None)
     mock_process_data.assert_called_once_with(dataset_config, settings, force=False)
-
-
-@patch("neuralls.cli.generate_single.process_data_from_config")
-@patch("neuralls.cli.generate_single.load_case_settings")
-def test_generate_single_requires_case_config(
-    mock_load_settings: MagicMock,
-    mock_process_data: MagicMock,
-    tmp_path: Path,
-    monkeypatch,
-) -> None:
-    dataset_config = tmp_path / "dataset.toml"
-    dataset_config.write_text("", encoding="utf-8")
-    monkeypatch.delenv("NEURALLS_CASE_CONFIG", raising=False)
-
-    result = runner.invoke(app, ["generate-single", str(dataset_config)])
-
-    assert result.exit_code == EXIT_FAILURE
-    mock_load_settings.assert_not_called()
-    mock_process_data.assert_not_called()
 
 
 @patch("neuralls.cli.train.write_metric_report")

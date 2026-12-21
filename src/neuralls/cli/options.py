@@ -24,14 +24,6 @@ EnvFileOption = Annotated[
     ),
 ]
 
-CaseConfigOption = Annotated[
-    Path | None,
-    typer.Option(
-        "--case-config",
-        help="Path to case config TOML.",
-    ),
-]
-
 CaseConfigsArgument = Annotated[
     list[str],
     typer.Argument(

@@ -140,11 +140,9 @@ def isolate_default_paths_with_tmp_path(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Redirect ambient defaults without creating files for pure tests."""
-    case_config_path = runtime_root / "case.toml"
     env_map = {
         "NEURALLS_PROCESSED_DIR": str(processed_root),
         "NEURALLS_OUTPUT_DIR": str(output_root),
-        "NEURALLS_CASE_CONFIG": str(case_config_path),
         # Force DLKit test artifacts away from repository-level tests/artifacts/.
         "DLKIT_TEST_MODE": "1",
         "DLKIT_TEST_ARTIFACT_ROOT": str(runtime_root / "dlkit_artifacts"),

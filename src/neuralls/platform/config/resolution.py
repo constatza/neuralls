@@ -11,7 +11,6 @@ from dlkit.infrastructure.io import url_resolver
 
 from neuralls.shared.constants import DEFAULT_PROJECT_ROOT
 
-CASE_CONFIG_ENV_VAR = "NEURALLS_CASE_CONFIG"
 ENV_FILE_ENV_VAR = "NEURALLS_ENV_FILE"
 _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]")
 _WINDOWS_UNC_RE = re.compile(r"^(?:\\\\|//)[^\\/]+[\\/][^\\/]+")
@@ -79,16 +78,6 @@ def require_absolute_user_path(value: Path | str, *, name: str) -> Path:
     if not expanded.is_absolute():
         raise ValueError(f"{name} must be an absolute path (or start with ~), got {str(value)!r}.")
     return expanded
-
-
-def resolve_case_config_path(case_config_path: Path | None) -> Path | None:
-    """Resolve an explicit case config path or the env override."""
-    if case_config_path is not None:
-        return resolve_user_path(case_config_path)
-    configured_case = os.getenv(CASE_CONFIG_ENV_VAR)
-    if configured_case is None or not configured_case.strip():
-        return None
-    return resolve_user_path(configured_case)
 
 
 def resolve_env_file_path(env_file: Path | None) -> Path | None:

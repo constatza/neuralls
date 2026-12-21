@@ -206,7 +206,6 @@ _PATH_RESOLVERS = frozenset(
         "resolve_user_path",
         "expand_user_path",
         "require_absolute_user_path",
-        "resolve_case_config_path",
         "resolve_env_file_path",
         "resolve_registry_path",
     }

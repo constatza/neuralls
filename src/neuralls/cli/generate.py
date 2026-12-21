@@ -37,7 +37,7 @@ def generate_case(
             if _looks_like_dataset_config(raw_config):
                 raise ValueError(
                     "Bare 'neuralls generate' expects a case config. "
-                    "Use 'neuralls generate-single <dataset.toml> --case-config <case.toml>' "
+                    "Use 'neuralls generate-single <dataset.toml>' "
                     "for one dataset config."
                 )
 

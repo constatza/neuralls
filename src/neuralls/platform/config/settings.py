@@ -15,7 +15,6 @@ from neuralls.platform.config.resolution import (
 )
 from neuralls.platform.config.tracking_store import TrackingUri
 
-CASE_CONFIG_ENV_VAR = resolution.CASE_CONFIG_ENV_VAR
 ENV_FILE_ENV_VAR = resolution.ENV_FILE_ENV_VAR
 _ENV_TO_FIELD = {
     "NEURALLS_RAW_DIR": "raw_dir",
