@@ -540,8 +540,8 @@ system drops its known solution (`ResolvedComparisonInput.lhs = None`): the Ax =
 The mask is part of the dumped source params, so it is part of the comparison identity.
 
 `config_assembler.resolve_comparison_config` is the disk edge of the pure
-`bind_comparison_config`: it reads the entry's optional `method` override file and resolves
-the matrix dataset directory, then binds. `bind_comparison_config` consumes a `PlannedSystem`: it
+`bind_comparison_config`: it resolves the matrix dataset directory, then binds the
+`[comparison_baseline]` settings. `bind_comparison_config` consumes a `PlannedSystem`: it
 builds `ComparisonData(matrix_index=planned.matrix.row, selection_seed=...)` and,
 for the `dataset` kind, injects `sample_index=planned.rhs_row` into the source
 params. `comparison_schedule.py::_load_one_matrix_workload` attaches
@@ -891,7 +891,7 @@ constraint, not just tidiness: it's what makes stage 1 the single place
 dataset generation happens, so `neuralls train`'s original "assumes data
 already generated" contract holds whether you call it standalone or through
 `run`. Each stage keeps its own independent force switch (the frozen
-`ForcePolicy` of `generate`/`train`/`compare`/`expand`, resolved once at the CLI from
+`ForcePolicy` of `generate`/`train`/`compare`, resolved once at the CLI from
 the blanket `--force` and the per-stage flags) and its own MLflow-backed reuse check.
 
 Three reuse checks compose into one cascade, so rerunning `run` after any

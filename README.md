@@ -236,7 +236,10 @@ a batch metric plot to MLflow. Restrict to specific assignments with repeated
 A case config is the authoritative persisted source for one experiment. It
 binds:
 
-- `[[datasets]]` — processed-dataset generation configs
+- `[[datasets]]` — processed-dataset generation configs, each named by
+  `path = "<config>.toml"` or by one member of a sweep spec,
+  `sweep = "<spec>.sweep.toml"` plus `value = N`; the entry's id is the id its
+  config declares
 - `[[jobs]]` — thin runnable entrypoints (`run.type = "train" | "search"`)
   referencing a model profile, data profile, and training profile, or POD
   recipes (`run.type = "pod"` plus `[pod] rank`) that the comparison fits
@@ -251,9 +254,9 @@ binds:
   dataset may appear in
 - `[[assignments]]` — pairs one dataset with one job
 - `[[dataset_sweeps]]` and `[[assignment_sweeps]]` — shorthand that expands,
-  before validation, into one `[[datasets]]` entry per axis combination of a
-  `path_template`, and one `[[assignments]]` entry per job and dataset of a
-  named dataset sweep
+  before validation and in memory, into one `[[datasets]]` sweep member per
+  listed `values` entry of a `sweep` spec, and one `[[assignments]]` entry per
+  job and dataset of a named dataset sweep
 - `[comparison_baseline]` — shared solver parameters and the preconditioners
   every comparison runs
 
