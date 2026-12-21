@@ -257,8 +257,11 @@ binds:
   before validation and in memory, into one `[[datasets]]` sweep member per
   listed `values` entry of a `sweep` spec, and one `[[assignments]]` entry per
   job and dataset of a named dataset sweep
-- `[comparison_baseline]` — shared solver parameters and the preconditioners
-  every comparison runs
+- `[comparison_baseline]` — one table read as three parts: what compare solves
+  and times (solver parameters, scalings, `timing`, `fit_device` and the
+  preconditioners every comparison runs), what the report reads
+  (`reference_preconditioner`, `figure_style`) and the case's notation
+  (`presentation`, read by every stage)
 
 Any other top-level table fails validation. The MLflow experiment is named
 `<case>/<config>` after the case config's path, and the store comes from the

@@ -20,14 +20,16 @@ models, ports, and runtime collaborators together, it belongs here. If it
 starts doing reusable numerical work, it belongs in `domain`. If it starts
 owning concrete IO or MLflow mechanics, that code belongs in `platform`.
 
-Comparison references are explicit configuration. The case
-`[comparison_baseline].reference_preconditioner` is the reference of every entry;
-no entry overrides it. Composition validates that value against the final method
-tuple: the baseline's preconditioners plus the method generated for each case
-assignment no baseline preconditioner already claims. If
-runtime checkpoint resolution skips that configured method, reporting keeps
-`ReferenceUnavailable` with the resolution reason and never chooses a fallback
-from observed outcomes. Paired outputs (`speed_ratio_summary` over a group's observations, on
+Comparison references are explicit configuration that only the report reads. The case
+`[comparison_baseline].reference_preconditioner` parses into `CaseConfig.report`
+(`ReportSettings`) and is the reference of every entry; no entry overrides it. Compare
+never reads it, so it is in no comparison identity and a reference that names no compared
+method never stops a compare batch. The report resolves it on each system from the
+session's stored methods (`postprocessing/report_inputs.py::system_references`): a method
+with a stored result for the system is the `ConfiguredReference`; one never compared, or
+whose method run failed (a session holds only finished method runs), is
+`ReferenceUnavailable` with that reason, and no fallback is chosen from observed
+outcomes. Paired outputs (`speed_ratio_summary` over a group's observations, on
 the online time per pair) use the reference/method speed ratio;
 performance profiles still normalize independently by the fastest method on
 each problem.
@@ -46,13 +48,13 @@ uploaded figure has its PNG file and its card, and uploads the session's `splits
 
 `compare` is compute-only: it times solves and persists each method's raw tables
 (`platform/reporting/benchmark_events.py::MethodBenchmarkArtifacts`) under the
-case config's experiment. `neuralls report` (`assignments/comparison_report.py::run_comparison_report`, returning `ReportReused | ReportCreated`; the notation digest is a `canonical_digest` prefix, and the schema version tag, `REPORT_SCHEMA_VERSION`, changes with card keys, table schemas, metric keys, index fields or human-readable scope semantics, so a report written by older code is not reused)
+case config's experiment. `neuralls report` (`assignments/comparison_report.py::run_comparison_report`, returning `ReportReused | ReportCreated`; the notation and report-settings digests are `canonical_digest` prefixes, the latter of `ReportSettings` (reference and figure style, which compare never reads, so editing them draws a new report of the same session), and the schema version tag, `REPORT_SCHEMA_VERSION`, changes with card keys, table schemas, metric keys, index fields or human-readable scope semantics, so a report written by older code is not reused)
 reads the newest finished session in the case config's experiment (or the session `--session-run-id` names) back through
 `platform/reporting/stored_benchmark.py::read_stored_benchmark`, rebuilds typed events
 (`comparison/postprocessing/report_inputs.py`), draws every figure and logs every metric
 into a tree of nested runs under that session, in the session's own experiment (so a named session of an older experiment still reports), organised by
 aggregation scope (`domain/solver/models/report_scope.py::ReportScope`): the root run
-(all matrix sets) is a child of the session, named and tagged like every session root with stage `report` (`tracking/run_specs.py::build_report_run_spec`: `report · <start> · <revision>`, `neuralls.config`, `neuralls.stage`, and the session's `title` tag as its own title and description when the session has one), plus phase `report`, the source session, the notation digest and the report
+(all matrix sets) is a child of the session, named and tagged like every session root with stage `report` (`tracking/run_specs.py::build_report_run_spec`: `report · <start> · <revision>`, `neuralls.config`, `neuralls.stage`, and the session's `title` tag as its own title and description when the session has one), plus phase `report`, the source session, the notation and report-settings digests and the report
 schema version; it contains one run per matrix set, each contains one run per RHS type of
 that set. A system has no run of its own: its per-method metrics and its residual and
 energy figures (each with its card) go into its RHS type's run, the figures under
@@ -387,9 +389,9 @@ controls only when non-default, a neural model's validated `architecture` name, 
 dimension of aggregation, target-dimension and POD-SA AMG and, for aSA/BAMG, the realized level
 count; POD realizes nothing, since its configured rank is its coarse dimension). No fact is dropped for
 length. Figures render the structured objects under the case's
-`notation_policy` (`[comparison_baseline.presentation]`, carried to the sinks as
+`notation_policy` (`[comparison_baseline.presentation]`, parsed into `CaseConfig.presentation`, carried to the sinks as
 `ComparisonPresentation.notation` and the sinks' constructor argument), at the
-final Matplotlib call (`platform/reporting/figure_text.py`). The case's `[comparison_baseline.figure_style]` (`FigureStyleConfig`: x-label rotation, distribution row limits, `show_titles`) is read by `case_figure_style` and passed to `MLflowReportSink` the same way. Composition supplies
+final Matplotlib call (`platform/reporting/figure_text.py`). The case's `[comparison_baseline.figure_style]` (`FigureStyleConfig`: x-label rotation, distribution row limits, `show_titles`) is `CaseConfig.report.figure_style`, which `run_comparison_report` passes to `MLflowReportSink` the same way. Composition supplies
 only validated workflow provenance: inline POD carries its fit dataset, and a checkpoint method carries a training dataset only when its digest is verified. The comparison matrix set remains the scope for every method.
 The comparison summary and the figure sinks keep solver results and style metadata keyed by
 their original preconditioner key and pass a typed `Legend`; they never re-key
@@ -540,8 +542,9 @@ system drops its known solution (`ResolvedComparisonInput.lhs = None`): the Ax =
 The mask is part of the dumped source params, so it is part of the comparison identity.
 
 `config_assembler.resolve_comparison_config` is the disk edge of the pure
-`bind_comparison_config`: it resolves the matrix dataset directory, then binds the
-`[comparison_baseline]` settings. `bind_comparison_config` consumes a `PlannedSystem`: it
+`bind_comparison_config`: it refuses a case without `[comparison_baseline]`, resolves the
+matrix dataset directory, then binds the case's `CompareSettings` and notation.
+`bind_comparison_config` consumes a `PlannedSystem`: it
 builds `ComparisonData(matrix_index=planned.matrix.row, selection_seed=...)` and,
 for the `dataset` kind, injects `sample_index=planned.rhs_row` into the source
 params. `comparison_schedule.py::_load_one_matrix_workload` attaches

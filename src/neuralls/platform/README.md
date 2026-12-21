@@ -434,12 +434,9 @@ already-active method child. The artifact set is defined once by
   `diverged`). A table without them is rejected, so the reuse gate recomputes such a run.
 - `planned_systems.parquet`: one row per planned system, including systems whose setup
   failed, with its dataset, recipe key, matrix and RHS ordinal, the solver and timing
-  settings it ran under, and its reference state as flat `reference_kind`
-  (`configured`/`none`/`unavailable`), `reference_method` and `reference_reason` columns.
-  `event_frames.decode_planned_systems_frame` is the only place those columns become a
-  `ConfiguredReference | NoReferenceConfigured | ReferenceUnavailable`. These are compute
-  provenance: a case config edited later would describe different numerics than the ones
-  timed.
+  settings it ran under. These are compute provenance: a case config edited later would
+  describe different numerics than the ones timed. It holds no reference: the report
+  resolves the configured reference from the stored methods.
 - `summary.toml` (counts, the `[online]` workload sums `workload_setup_s`,
   `workload_setup_amortized_s`, `workload_solve_s`, `workload_online_s` and
   `workload_online_amortized_s` of the cost vocabulary in `domain/solver/README.md`, memory, and the
