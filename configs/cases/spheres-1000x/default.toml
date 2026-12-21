@@ -1,6 +1,3 @@
-[mlflow]
-tracking_uri = "http://localhost:5000"
-
 [comparison_baseline]
 rtol = 1.0e-6
 atol = 1.0e-14

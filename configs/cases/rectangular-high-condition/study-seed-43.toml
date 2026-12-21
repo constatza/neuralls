@@ -3,9 +3,6 @@
 # replicate is the baseline in every other sweep. Iterations are compared across seeds; online costs
 # are not (separate runs).
 
-[mlflow]
-tracking_uri = "http://localhost:5000"
-
 [comparison_baseline]
 rtol = 1.0e-6
 atol = 1.0e-14

@@ -5,9 +5,6 @@
 # snapshot generator alone. Only POD-CG and POD-JP methods are compared; each swept value is its own
 # method, labelled from its facts.
 
-[mlflow]
-tracking_uri = "http://localhost:5000"
-
 [comparison_baseline]
 rtol = 1.0e-6
 atol = 1.0e-14
