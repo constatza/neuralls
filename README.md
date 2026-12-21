@@ -104,6 +104,7 @@ uv run neuralls config list
 uv run neuralls config show
 uv run neuralls config create laptop --raw-dir /mnt/external/raw --processed-dir /mnt/external/processed --output-dir /home/archer/laptop-output
 uv run neuralls config set output-dir /new/output laptop
+uv run neuralls config set tracking-uri http://localhost:5000
 uv run neuralls config delete laptop
 ```
 
@@ -124,6 +125,12 @@ Profiles provide:
 - `raw_dir`
 - `processed_dir`
 - `output_dir`
+- `tracking_uri` (optional): the machine's MLflow store, `http(s)://host:port` or
+  `sqlite:////absolute/path/mlflow.db`
+
+Every session tracks to `MLFLOW_TRACKING_URI` when set, else the profile's
+`tracking_uri`, else `<output_dir>/mlruns/mlflow.db`, and logs which one it used.
+`uv run neuralls config show` prints the store a session would use and its source.
 
 Profile selection works like this:
 
