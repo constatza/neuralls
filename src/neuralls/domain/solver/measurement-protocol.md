@@ -143,7 +143,8 @@ deterministic on one device (POD-SA's snapshots are seeded per member), so a `Di
 signals a nondeterministic kernel; it is logged and not stored. POD's captured-energy check that
 warns below 95% of the snapshot energy runs after timing.
 
-**Caught failures.** `ValueError` and `torch.linalg.LinAlgError` (a rank the snapshots cannot
+**Caught failures.** The compute failures of `shared/device.py::is_compute_failure`:
+`ValueError` and numpy's or torch's `LinAlgError` (`COMPUTE_FAILURES`: a rank the snapshots cannot
 reach, a weight that is not positive definite, more POD-SA Ritz vectors per member than its
 snapshots span) and out-of-memory errors (CUDA's `OutOfMemoryError`,
 or torch's plain `RuntimeError` for a failed CPU allocation, told apart by its allocator message in

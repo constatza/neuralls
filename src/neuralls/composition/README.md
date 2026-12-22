@@ -732,8 +732,10 @@ directory. `execute_unit` requires the unit's systems to solve with exactly one 
 `execute_method_workload` with the method's coarse space, fitted first (`fit_method`) outside
 any failure handling: a fit's compute failure is already data, so whatever else the fit raises
 is an input or a bug. Only an error of `comparison_execute.py::METHOD_FAILURES` while the method
-executes is its result, today `RealizedFactCaptureError`, a built preconditioner that cannot
-report its realized facts: it is recorded as the `[failed]` outcome with its own context (phase,
+executes is its result, today `RealizedFactCaptureError`, a built preconditioner whose realized
+facts could not be read for a compute failure (`shared/device.py::is_compute_failure`: a
+`COMPUTE_FAILURES` error or running out of memory; any other error reading them is a bug and
+raises as it is): it is recorded as the `[failed]` outcome with its own context (phase,
 method, dataset and matrix id) beside its `exception_type` and `reason`, and raised as
 `MethodExecutionFailed`, which `run_compare_unit` logs before returning the outcome the
 directory records. Every other error (a `MatrixInputError` when a matrix's systems could not be
@@ -916,9 +918,9 @@ merges, the shared dlkit tracking config, the dataset config and the dataset's `
 `split.json` and `manifest.json`) must all exist, else
 `MissingTrainInputsError`, so generation stays the single place a dataset is written. dlkit
 merges every dlkit job patch variable (`DLKIT_<SECTION>__<key>`) into each job it loads, so with one set the job
-files would not be the stage's whole input: render, training and the compare and report
-stages, which load dlkit jobs too, refuse to run
-(`platform/config/dlkit_bridge.py::require_no_dlkit_overrides`, `DlkitOverridesError`). No stage keeps a reuse check or a force
+files would not be the stage's whole input: render and every stage refuse to run
+(`platform/config/dlkit_bridge.py::require_no_dlkit_overrides`, `DlkitOverridesError`; every
+stage once in `pipeline/stage_start.py::start_stage`). No stage keeps a reuse check or a force
 switch: every train, compare and report rewrites its outputs, and deciding whether a model, a
 method's result or a report is current is DVC's job, through the `train-*`, `compare-*` and
 `report-*` stages. There is no CLI override for job config content (e.g. epochs): a smoke test

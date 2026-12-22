@@ -82,9 +82,10 @@ and the runtime-versions document.
   it carries, so a result computed from an older model still finds that model after a retrain. The unit document is `train_unit_document` of the
   narrowed case: only the assignment (its `display_name` titles the runs), its job (path and
   `architecture`), its dataset source and the case's notation, which the run names render; the
-  systems and the compare and report settings are not written, so retuning a solve or restyling a report never retrains. The shell refuses to
-  render or train with a dlkit job patch variable (`DLKIT_<SECTION>__<key>`) set (`DlkitOverridesError`), since dlkit
-  would merge it into every job.
+  systems and the compare and report settings are not written, so retuning a solve or restyling a report never retrains. Render and every
+  stage refuse to run with a dlkit job patch variable (`DLKIT_<SECTION>__<key>`) set (`DlkitOverridesError`), since dlkit
+  would merge it into every job: render in `checkout_render.py`, every stage once in
+  `stage_start.py::start_stage`.
 - `compare-<case>-<config>-<method>`: one stage per compare unit, `<case>` the case config's
   directory and `<config>` its stem. Deps: its unit, then every input from `compare_inputs`: the
   dataset configs, sweep specs and job configs the unit names, each job's dlkit profile files
@@ -99,8 +100,7 @@ and the runtime-versions document.
   `results/<case>/<config>/<method>`. The unit document is `case_unit_document` of the narrowed
   case, notation and report settings at their defaults, so restyling a report reruns no compare.
   The shell refuses two methods of one name (`DuplicateMethodNameError`); a case that plans no
-  system has no compare stage. Like the train stage, the compare and report stages refuse to
-  run with a dlkit job patch variable (`DLKIT_<SECTION>__<key>`) set (`DlkitOverridesError`).
+  system has no compare stage.
 - `report-<case>-<config>`: one stage per case config with a comparison. Deps: its unit, then
   every input from `report_inputs`: the configs the unit names (each job with its dlkit profile
   files), every method's result directory
@@ -212,9 +212,11 @@ and writes its report through `assignments/comparison_report.py::run_report_unit
 (`neuralls report`'s core) from `results/<case>/<config>/*` into `reports/<case>/<config>` of the
 checkout holding the unit.
 
-The family, dataset and train runners overwrite their outs in place and never delete or rename a previous run's file:
+The family, dataset and train runners overwrite their outs on a data root in place and never delete or rename a previous run's file:
 outs on a data root are `persist: true`, and a share refuses to delete or rename a file a past
-run opened. A family whose output directory holds a file no member writes fails with
+run opened (`platform/storage/text_files.py::write_share_text`). A text out in the checkout
+(`results/`, `fits/`, `timings/`) is written to a `.partial` file and renamed into place
+(`write_checkout_text`), so an interrupted stage leaves the old file or the new one. A family whose output directory holds a file no member writes fails with
 `StaleFamilyMembersError(output_dir, stale)` (`composition/generation/family_generation.py`).
 
 ## Machine (`machine.py`)
@@ -233,8 +235,16 @@ wrote another.
   `UnreportedMachineFactError(fact)`, never an "unknown" value: every timing is keyed on it.
 - `require_matching_roots(settings, machine_vars)` raises `MachineRootsMismatchError(mismatches)`
   listing each `RootMismatch(root, profile, machine)`.
+- `require_matching_facts(recorded, live)` raises `MachineDriftError(mismatches)` listing each
+  `domain/pipeline/machine.py::FactMismatch(fact, recorded, live)` of the detected facts
+  (`MachineFact`: host, CPU model, CPU count, device; the thread count is applied, not detected):
+  a timed stage declares the file's facts as params, so a timing taken on another machine would
+  be keyed on the wrong one. `live_machine_facts(threads)` reads them on `resolve_device()`.
 - `checked_machine_vars(checkout, settings)` reads the file (`platform/config/machine_vars.py`)
-  and checks the roots against it.
+  and checks the roots and the running machine against it. The device fact is checked against
+  `resolve_device()`, the device compare solves on and fits a `fit_device = "auto"` coarse space
+  on (`assignments/comparison_batch.py::run_compare_unit`), so once it matches both resolve to
+  the device the file names.
 - `enter_stage_machine(checkout, settings) -> StageMachine(facts, placement)` takes the checked
   vars, then applies `machine.threads` through
   `platform/process_threads.py::apply_threads`: torch's pool and every BLAS/OpenMP pool
@@ -271,7 +281,8 @@ collapse every closure to `src/neuralls`, so a stage's code dep is its file-leve
 ## Runtime versions (`runtime_versions.py`)
 
 - `runtime_versions(lock_text)` reads `uv.lock` with `tomllib` and pins each `RuntimePackage`
-  (torch, torchalg, dlkit, numpy, scipy, h5py, polars, pyarrow); other packages (dev tools) are
+  (torch, torchalg, dlkit, lightning, optuna, numpy, scipy, h5py, polars, pyarrow: lightning
+  runs dlkit's training loop and optuna its search trials, so both shape a trained model); other packages (dev tools) are
   not recorded, so their bumps rerun nothing. A registry package is a `ReleasePin(version)`; a
   git package is a `GitPin(commit)`, the commit after `#` in its locked source, since its version
   string is the same on every commit (dlkit, sourced from its git `develop` branch in

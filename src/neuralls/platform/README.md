@@ -502,7 +502,9 @@ from an earlier run of the same deps, so the file says when each method was meas
 implies every other file. `FileWorkflowFailureSink` (a `WorkflowFailureSink`) writes
 `outcome.toml` holding `[failed]`: the failure context's `phase`, `method`, `dataset` and
 `matrix_id`, the `exception_type` and the `reason`
-(`reporting/method_outcome.py` is the one codec). The workload's config digest must be
+(`reporting/method_outcome.py` is the one codec). Both TOML files are written atomically
+(`storage/text_files.py::write_checkout_text`), so an interrupted compare never leaves a torn
+`outcome.toml`. The workload's config digest must be
 `benchmark_events.method_config_digest` of its method config, the canonical digest of the
 mapping `method_config.toml` stores, so the reader recomputes it from the directory alone.
 New TOML files sort their keys. `stored_benchmark.read_result_directory` reads a path-only
