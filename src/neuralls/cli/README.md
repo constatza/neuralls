@@ -47,9 +47,8 @@ config file lists other configs.
 
 ## Printed text
 
-Commands print the plain text of typed presentations through `composition/display.py`
-(`assignment_label`, `generation_label`): a training line names the model and the dataset it
-trained on, and a dataset line is its stamped scientific description. A compare line is a
+Commands print the plain text of typed presentations: a training line names the model and the
+dataset it trained on (`render_training_label`), and a dataset line (`composition/display.py::generation_label`) is its stamped scientific description. A compare line is a
 method's result directory, which ends in the method's result identifier, and its outcome. A
 command never prints a registry id as a name; MLflow run ids and file paths appear only as such. Profile subcommands print the
 user's profile names, which are settings keys rather than scientific entities.

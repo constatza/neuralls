@@ -202,19 +202,25 @@ wrote another.
 `neuralls pipeline adopt` brings data a machine generated before DVC ran its stages into the
 first `dvc.lock` without a rerun. `adopt_checkout(checkout, settings)` takes the roots of
 `checked_machine_vars` (the paths DVC will hash), renders the checkout (`render_checkout`) and
-hands its `data_stages(graph)` to `adopt_stages(stages, checkout, roots)`.
+hands its `data_stages(graph)` to `adopt_stages(stages, checkout, roots, settings)`.
 
 - `data_stages` reads each stage's kind from its unit dep (`unit_kind_of`): a `FamilyStage(name,
-  outs)` or a `DatasetStage(name, outs, manifest, timing)`; compare and report stages are left
-  out.
+  outs, unit)` or a `DatasetStage(name, outs, manifest, timing)`; compare and report stages are
+  left out. A dataset stage without exactly one `manifest.json` out and one cached timing out is
+  `DataStageShapeError(reason, stage)`.
 - A stage with an out missing under this machine's roots is `NotGenerated(stage, missing)`,
-  left for `dvc repro`. A family whose directory exists is `FamilyAdopted(stage)`.
+  left for `dvc repro`. A family runs the check `neuralls generate-family` runs before it writes
+  (`composition/generation/family_generation.py::family_member_files` on its unit, loaded with
+  the machine's settings): a file under its directory that no member is raises
+  `StaleFamilyMembersError`, a member file that does not exist makes it `NotGenerated` with
+  those members, and otherwise it is `FamilyAdopted(stage)`.
 - A dataset whose timing file exists is `TimingKept(stage, file)` once the file reads as a
   timing (`InvalidGenerationTimingError` otherwise). Otherwise its timing comes from the files
   alone, never an earlier identity: `platform/storage/generation_timing.py::manifest_generation_timing`
   reads the manifest's old `generation_duration_seconds` and `generation_peak_memory_bytes`
-  (both, or neither for an `UnrecordedGeneration`; one alone or a malformed value is
-  `InvalidManifestTimingError(path)`), and adopt writes it: `TimingWritten(stage, file, timing)`.
+  (both, or neither for an `UnrecordedGeneration(MANIFEST_WITHOUT_TIMING)`, fixed text with no
+  path, since the timing is a cached out equal on every machine; one alone or a malformed value
+  is `InvalidManifestTimingError(path)`), and adopt writes it: `TimingWritten(stage, file, timing)`.
 - `Adoption(stages).commit_targets()` is every stage but the `NotGenerated` ones, the targets of
   the `dvc commit -f` line the command prints; `describe_adoption` is each stage's line.
 
