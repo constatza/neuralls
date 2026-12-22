@@ -8,8 +8,9 @@ YAML.
 ## Types
 
 - `paths.py`
-  - `DataRoot` (`raw`, `processed`, `output`): a machine data root, the key under `roots` in the
-    git-ignored vars file each machine writes.
+  - `DataRoot` (`raw`, `processed`, `output`, `archive`): a machine data root, the key under
+    `roots` in the git-ignored vars file each machine writes; `archive` is the write-once
+    checkpoint archive training keeps every model in.
   - `RootedPath(root, relative)`: a path under a data root, rendered `${roots.<root>}/<relative>`
     so the committed `dvc.yaml` is the same on every machine.
   - `RepoPath(path)`: a path inside the checkout, relative to its root.
@@ -43,7 +44,8 @@ YAML.
 - `machine.py`: the git-ignored `pipeline/machine.yaml`.
   - `RootSpelling(text)`: one root as `dvc.yaml` reads it, non-empty and forward slashes only
     (`InvalidRootSpellingError(text)`); `RootSpelling.of(path)` is `path.as_posix()`.
-  - `MachineRoots(raw, processed, output)`: the three `RootSpelling`s; `spelling(root)`.
+  - `MachineRoots(raw, processed, output, archive)`: one `RootSpelling` per `DataRoot`;
+    `spelling(root)`.
   - `MachineFacts(host, cpu_model, cpu_logical_count, threads, device)`: what a timing depends
     on besides code and library versions (those are the code and runtime-version deps). Every
     fact is reported: a collector that cannot read one raises

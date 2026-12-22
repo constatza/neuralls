@@ -366,8 +366,9 @@ other.
 The fit is not setup: a POD basis is fitted once per method before its timed setups, and each
 setup only forms the transfer and coarse matrix from it. `OfflineStages.fit_origin()` states where a
 method's fit happened without a stored field, from the fit stage's provenance: `InlineFit` for a
-`MeasuredFit` (inside the comparison), `FitJob` for a `Known` (always `HISTORICAL`) or `Unavailable`
-one (a fit job outside the comparison), `NoFit` when no fit stage applies. What each fit and setup
+`MeasuredFit` (inside the comparison) or an `Unavailable` one (an inline fit that failed before any
+timed run), `FitJob` for a `Known` (always `HISTORICAL`: a trained model's fit-record wall time),
+`NoFit` when no fit stage applies. What each fit and setup
 timer includes and excludes is in `measurement-protocol.md`.
 **Online time per pair** is solve time plus that matrix's measured setup.
 
@@ -645,13 +646,17 @@ split with train rows; a trained method is charged its training time and the tra
 share of its training dataset's generation, `Unavailable` when its models were trained on several
 datasets or folds.
 
-`models/cost.py::FitRecord(wall_time_s, dataset, folds, split_digest, extra_feature_names,
-tracking)` is what a `train-*` stage writes beside its checkpoint
+`models/fit_record.py::FitRecord(wall_time_s, dataset, folds, split_digest, extra_feature_names,
+checkpoint, tracking)` is what a `train-*` stage writes beside its checkpoint
 (`fits/<case>/<config>/<assignment>.toml`, codec `platform/storage/trained_model.py`): the
 training's wall time, the dataset and `FitFolds` it read, the content digest of the pinned
 `split.json` it read, so a regenerated split is told from the one the model was fit on, the extra
-dataset arrays the network takes, and `tracking`, the run it logged to live (`TrackedRun(uri,
-run_id)` or `Untracked`), for viewing only. `FitRecord.fit_cost()` is its `Known` `HISTORICAL` fit
+dataset arrays the network takes, `checkpoint`, the `CheckpointMd5` of the checkpoint the job
+wrote (32 lowercase hex digits; `archive_name()` is `<md5>.ckpt`, the archived copy's name under
+the archive root), and `tracking`, the run it logged to live (`TrackedRun(uri, run_id)` or
+`Untracked`), for viewing only. A field that breaks the record's invariant is
+`FitRecordFieldError(reason)`, `reason` an `InvalidFitRecordReason`, the one list of reasons the
+record's codec also reports. `FitRecord.fit_cost()` is its `Known` `HISTORICAL` fit
 stage. Compare and the report read a trained model's cost and data from it alone, never from a
 tracking store.
 `recorded_seconds` returns the seconds of a `Known` cost and `None` otherwise.

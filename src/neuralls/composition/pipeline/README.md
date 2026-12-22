@@ -77,7 +77,9 @@ and the runtime-versions document.
   `pipeline/code/train.toml`, `pipeline/runtime-versions.toml` and the params dep
   `pipeline/machine.yaml: machine`, since the fit record keeps the training's wall time. Outs: the
   checkpoint, uncached and persisted (heavy, it never leaves the machine that trained it), and
-  the cached fit record, which DVC pushes. The unit document is `train_unit_document` of the
+  the cached fit record, which DVC pushes. Training also keeps a write-once copy of the
+  checkpoint, `<md5>.ckpt` in the archive root, which is no out: the record names it by the md5
+  it carries, so a result computed from an older model still finds that model after a retrain. The unit document is `train_unit_document` of the
   narrowed case: only the assignment (its `display_name` titles the runs), its job (path and
   `architecture`), its dataset source and the case's notation, which the run names render; the
   systems, the compare and report settings and the job's and dataset's `display_name` are not
@@ -161,8 +163,13 @@ with: its file options replaced by these. No `[source] matrix_path` is
 
 `assignments/compare_inputs.py::compare_inputs(unit, config_dir, settings, models) -> CompareInputs(configs,
 dataset_files, trained_models, raw_vectors)` is the one resolver of what a compare stage reads besides its
-unit, each path once: the render declares it and the stage checks it before running
-(`require_compare_inputs`, `MissingCompareInputsError(missing)`). A fit dataset is the
+unit, each path once: the render declares it and `run_compare_unit` checks it before running
+(`require_compare_inputs`, `MissingCompareInputsError(missing)`), then checks every trained model
+the method loads with `comparison/trained_methods.py::require_current_models`: its fit record of
+the dataset and split as they are now, its checkpoint's md5 the one the record names
+(`StaleFitRecordError`, `OTHER_CHECKPOINT` when another training replaced the file). Both checks
+come before the result directory is emptied, so neither `neuralls compare` nor the stage ever
+runs a model its record does not describe. A fit dataset is the
 `InlineFit.fit_dataset` of each method the unit solves with, declared or generated from a POD
 recipe assignment (`fit_dataset_dirs`, from `compare_units.py::case_method_specs`). A method that
 loads trained models adds each model's checkpoint and fit record (`trained_models`, from the
@@ -198,7 +205,7 @@ a git pin's commit from `direct_url.json`), then enters the machine (below). `ru
 holding the unit. `run_train_unit_file` loads the unit as a case and trains its assignment through
 `assignments/training_batch.py::train_unit` (`neuralls train`'s core) into the checkpoint and fit
 record `TrainTarget` names; a failed training raises `TrainingFailedError(assignment, error)`, so
-the stage exits non-zero and DVC records nothing. `run_compare_unit_file` loads the unit as a case, checks its inputs and runs its
+the stage exits non-zero and DVC records nothing. `run_compare_unit_file` loads the unit as a case and runs its
 one method through `assignments/comparison_batch.py::run_compare_unit` (`neuralls compare`'s core)
 into `results/<case>/<config>/<method>` of the checkout holding the unit; the method's own failure
 is its `[failed]` outcome and the stage exits 0. `run_report_unit_file` loads the unit as a case
@@ -217,7 +224,8 @@ run opened. A family whose output directory holds a file no member writes fails 
 through the profile's roots; if they differed, DVC would hash one directory while the stage
 wrote another.
 
-- `profile_roots(settings)` spells the three roots as the file does, each a
+- `profile_roots(settings)` spells the four roots (raw, processed, output and the checkpoint
+  archive, `roots.archive`, which every stage needs as it needs the raw root) as the file does, each a
   `domain/pipeline/machine.py::RootSpelling` (`Path.as_posix()`: forward slashes, a UNC share
   `//host/share/...`); an unset one is `UnsetRootError(variable)`.
 - `write_machine(checkout, settings, threads)` (`neuralls pipeline machine`) writes the roots
