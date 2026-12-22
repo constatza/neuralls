@@ -1,0 +1,47 @@
+# domain/pipeline
+
+Pure DVC pipeline graph: the stages `neuralls pipeline render` writes to `dvc.yaml`, and the
+document itself as plain data. No I/O, clock or environment; it depends only on `neuralls.shared`
+(`tach.toml`). Composition builds the stages (one builder function per stage kind) and writes the
+YAML.
+
+## Types
+
+- `paths.py`
+  - `DataRoot` (`raw`, `processed`, `output`): a machine data root, the key under `roots` in the
+    git-ignored vars file each machine writes.
+  - `RootedPath(root, relative)`: a path under a data root, rendered `${roots.<root>}/<relative>`
+    so the committed `dvc.yaml` is the same on every machine.
+  - `RepoPath(path)`: a path inside the checkout, relative to its root.
+  - Both reject an absolute, empty, `..`-carrying or backslashed path with
+    `PipelinePathError(path, reason: PathRejection)`.
+- `stage.py`
+  - `StageName(value)`: `[a-z0-9-]+` (DVC reserves `@` for `foreach` and rejects `/`);
+    `StageName.sanitize(text)` lowercases and turns every run of other characters into one
+    hyphen, trimmed (`dataset/cg10_ANI-64k` gives `dataset-cg10-ani-64k`). `StageNameError(text)`.
+  - `Dep = PathDep(RepoPath | RootedPath) | ParamsDep(file: RepoPath, keys)`; a params dep names
+    at least one key (`ParamsDepError(file)`), since DVC reads a keyless entry as the whole file.
+  - `Out = CachedOut(RepoPath) | UncachedOut(RootedPath)`. Data on the share is never cached
+    (too large) and never deleted before a rerun (deleting a file a past run opened fails on the
+    share), so its stage overwrites it in place.
+  - `Stage(name, cmd, deps, outs)`: one type for every stage kind. It rejects an empty command
+    (`EmptyCommandError`), an unsafe token (`UnsafeCommandTokenError(stage, token)`) and a path
+    named twice among deps and outs, or a params file named twice
+    (`DuplicateStagePathError(stage, path)`).
+  - `PipelineGraph(stages)`: stages in render order; two with one name raise
+    `DuplicateStageNameError(name)`.
+- `dvc_document.py`: `to_dvc_document(graph, vars_files)`, the `dvc.yaml` mapping.
+
+## Rendering rules
+
+- `vars`: the vars files in the given order; omitted when there are none.
+- `stages`: graph order; per stage the keys `cmd`, `deps`, `params`, `outs`, an empty one
+  omitted. Deps and outs keep the order the builder gives, so one set of inputs always renders
+  one file and the builder groups them (unit, configs, data, code).
+- `cmd`: the tokens joined with single spaces, never quoted. Each token must match
+  `[A-Za-z0-9_./-]+`, the characters both POSIX sh and Windows cmd pass through unchanged;
+  quoting rules differ between the two shells, so a token needing them is rejected, not quoted.
+  A launcher is therefore a bare command name or a forward-slash path without spaces.
+- `deps`: path deps as their rendered paths.
+- `params`: one `{file: [keys]}` entry per params dep.
+- `outs`: a cached out as its path; an uncached out as `{path: {cache: false, persist: true}}`.
