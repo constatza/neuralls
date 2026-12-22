@@ -8,6 +8,7 @@ string, so no caller can name a run after a registry id.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Literal, assert_never
@@ -104,6 +105,56 @@ def session_stage(phase: SessionPhase) -> SessionStage:
 
 
 @dataclass(frozen=True, slots=True)
+class OneRevision:
+    """Every method of a session ran at one code revision."""
+
+    revision: str
+
+
+@dataclass(frozen=True, slots=True)
+class MixedRevisions:
+    """The methods of a session ran at more than one code revision.
+
+    Attributes:
+        revisions: Each distinct revision, sorted; an unreported one is among them as
+            `Unreported`.
+    """
+
+    revisions: tuple[str | Unreported, ...]
+
+    def __post_init__(self) -> None:
+        """Require at least two distinct revisions, sorted."""
+        if len(set(self.revisions)) < 2 or list(self.revisions) != sorted(
+            set(self.revisions), key=str
+        ):
+            raise ValueError(
+                f"mixed revisions are two or more, distinct and sorted: {self.revisions}"
+            )
+
+
+type SessionRevision = OneRevision | MixedRevisions | Unreported
+"""The code revision a session ran at: one, several, or not reported."""
+
+
+def session_revision(revisions: Iterable[str | Unreported]) -> SessionRevision:
+    """The revision of a session whose methods ran at ``revisions``.
+
+    Raises:
+        ValueError: ``revisions`` is empty.
+    """
+    distinct = sorted(set(revisions), key=str)
+    match distinct:
+        case []:
+            raise ValueError("a session runs at least one revision")
+        case [Unreported() as unreported]:
+            return unreported
+        case [str() as revision]:
+            return OneRevision(revision)
+        case _:
+            return MixedRevisions(tuple(distinct))
+
+
+@dataclass(frozen=True, slots=True)
 class SessionRunName:
     """A session root run: its stage, when it started and the code revision it ran.
 
@@ -113,7 +164,7 @@ class SessionRunName:
 
     stage: SessionStage
     started: datetime
-    revision: str | Unreported
+    revision: SessionRevision
 
 
 @dataclass(frozen=True, slots=True)

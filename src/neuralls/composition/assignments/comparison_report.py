@@ -19,6 +19,7 @@ from typing import assert_never
 from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.assignment_subjects import case_notation
 from neuralls.composition.assignments.comparison_batch import NoComparisonsError
+from neuralls.composition.assignments.presentation_preflight import describe_method
 from neuralls.composition.assignments.report_inputs import (
     ReportedMethodInput,
     ReportTarget,
@@ -39,8 +40,14 @@ from neuralls.composition.comparison.postprocessing.report_inputs import (
 from neuralls.composition.comparison.postprocessing.system_figures import write_system_figures
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.split_pinning import require_pinned_split
+from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.domain.benchmarking.selection import ReferenceFailed
 from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.presentation.methods import (
+    MethodPresentationCandidate,
+    PreparedMethodPresentation,
+)
+from neuralls.domain.presentation.planner import prepare_alone
 from neuralls.domain.solver.models.benchmark_events import SolveConverged
 from neuralls.domain.solver.models.report_scope import System
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
@@ -66,6 +73,7 @@ from neuralls.platform.reporting.stored_benchmark import (
 )
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.platform.storage.generation_timing import read_kept_timing
+from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.digest import Digest, content_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
@@ -258,7 +266,7 @@ def _read_one(
                     expected,
                     target.compare_stage(method.name),
                 )
-            return ReadFailed(failure, path, digest)
+            return ReadFailed(failure, path, digest, _presentation_alone(method))
         case CompletedResult() as result:
             recorded = (result.method.name, result.method.config_digest)
             if recorded != expected:
@@ -273,6 +281,23 @@ def _read_one(
             return ReadCompleted(result, path, digest, generation)
         case unreachable:
             assert_never(unreachable)
+
+
+def _presentation_alone(method: ReportedMethodInput) -> PreparedMethodPresentation:
+    """The method as its compare unit, which runs it alone, presents it.
+
+    Raises:
+        MissingDatasetProvenanceError: Its fit dataset was written without provenance.
+        StageInputsStale: Its fit dataset has no pinned split.
+    """
+    configured = describe_method(
+        method.config,
+        method.origin,
+        load_dataset_presentation,
+        FS_SPLIT_STORE,
+        fit_data=FS_FIT_DATA,
+    )
+    return prepare_alone(MethodPresentationCandidate(method.name, configured))
 
 
 def _reference_failures(reads: Sequence[ReadOutcome]) -> dict[PreconditionerName, ReferenceFailed]:

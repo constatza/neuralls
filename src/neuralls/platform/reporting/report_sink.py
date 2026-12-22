@@ -31,6 +31,7 @@ from neuralls.domain.benchmarking.selection import NoReferenceConfigured
 from neuralls.domain.presentation.methods import MissingMethodPresentationError
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, session_title
+from neuralls.domain.solver.models.cost import OfflineStages, StageCost
 from neuralls.domain.solver.models.figure_scope import (
     AllDatasetsScope,
     DatasetScope,
@@ -74,6 +75,7 @@ from neuralls.platform.reporting.figure_text import scope_label
 from neuralls.platform.reporting.group_plots import GroupStyler, write_outcome_plots
 from neuralls.platform.reporting.method_figures import METHOD_PLOTS, draw_method_figure
 from neuralls.platform.reporting.method_outcome import OutcomeTable
+from neuralls.platform.reporting.offline_cost_codec import decode_stage, encode_stage
 from neuralls.platform.reporting.report_metrics import (
     comparison_metrics,
     convergence_metrics,
@@ -142,21 +144,34 @@ MISSING_OUTCOME: Final = "missing"
 """What ``methods.toml`` states for a method that has no result directory."""
 
 
-def methods_payload(reads: Sequence[ReadOutcome]) -> dict[str, dict[str, dict[str, str]]]:
+GENERATION_FIELD: Final = "generation"
+"""``methods.toml`` table of a completed method: the generation its fit read, charged once."""
+
+OFFLINE_FIELD: Final = "offline"
+"""``methods.toml`` table of a completed method: generation and fit together."""
+
+
+def methods_payload(reads: Sequence[ReadOutcome]) -> dict[str, dict[str, dict[str, object]]]:
     """``methods.toml`` as TOML-ready data: each method's result path, digest and outcome.
 
-    A method without a result directory is listed with its path and the ``missing`` outcome.
+    A completed method also states its charged generation and its whole offline cost, each a
+    stage table whose status says whether it applies, is known or is unavailable, so an
+    unknown cost is stated, never a zero. A method without a result directory is listed with
+    its path and the ``missing`` outcome.
     """
     return {"methods": {str(read.method): _method_entry(read) for read in reads}}
 
 
-def _method_entry(read: ReadOutcome) -> dict[str, str]:
+def _method_entry(read: ReadOutcome) -> dict[str, object]:
     match read:
-        case ReadCompleted(path=path, digest=digest):
+        case ReadCompleted(path=path, digest=digest, generation=generation, result=result):
+            offline = OfflineStages(generation=generation, fit=result.method.fit)
             return {
                 "path": path.as_posix(),
                 "digest": digest,
                 "outcome": OutcomeTable.COMPLETED.value,
+                GENERATION_FIELD: encode_stage(offline.charged_generation()),
+                OFFLINE_FIELD: encode_stage(offline.combined()),
             }
         case ReadFailed(path=path, digest=digest):
             return {"path": path.as_posix(), "digest": digest, "outcome": OutcomeTable.FAILED.value}
@@ -189,8 +204,27 @@ def scope_run_name(
 
 
 @dataclass(frozen=True, slots=True)
-class ListedResult:
-    """A method's result directory as ``methods.toml`` lists it: read, completed or failed.
+class ListedCompleted:
+    """A completed method's result directory as ``methods.toml`` lists it.
+
+    Attributes:
+        method: The method.
+        path: The result directory, relative to the checkout.
+        digest: The `content_digest` of the directory when the report read it.
+        generation: The generation its fit read, as the report charged it.
+        offline: Generation and fit together.
+    """
+
+    method: PreconditionerName
+    path: PurePosixPath
+    digest: Digest
+    generation: StageCost
+    offline: StageCost
+
+
+@dataclass(frozen=True, slots=True)
+class ListedFailed:
+    """A failed method's result directory as ``methods.toml`` lists it.
 
     Attributes:
         method: The method.
@@ -211,6 +245,9 @@ class ListedMissing:
     path: PurePosixPath
 
 
+type ListedResult = ListedCompleted | ListedFailed
+"""A method ``methods.toml`` lists with a result directory the report read."""
+
 type ListedMethod = ListedResult | ListedMissing
 """One method of a report as its ``methods.toml`` lists it."""
 
@@ -219,19 +256,40 @@ def read_methods_file(path: Path) -> tuple[ListedMethod, ...]:
     """Every method ``methods.toml`` at ``path`` lists, in file order.
 
     Raises:
-        KeyError: An entry lacks its path, digest or outcome.
-        ValueError: An outcome is unknown, or a digest malformed.
+        KeyError: An entry lacks a field its outcome requires.
+        TypeError: A field has the wrong type.
+        ValueError: An outcome is unknown, or a digest or a cost malformed.
     """
     entries = tomllib.loads(path.read_text(encoding="utf-8"))["methods"]
     return tuple(_listed(PreconditionerName(name), entry) for name, entry in entries.items())
 
 
-def _listed(method: PreconditionerName, entry: Mapping[str, str]) -> ListedMethod:
-    location = PurePosixPath(entry["path"])
-    if entry["outcome"] == MISSING_OUTCOME:
+def _listed(method: PreconditionerName, entry: Mapping[str, object]) -> ListedMethod:
+    location = PurePosixPath(_text(entry, "path"))
+    outcome = _text(entry, "outcome")
+    if outcome == MISSING_OUTCOME:
         return ListedMissing(method, location)
-    OutcomeTable(entry["outcome"])
-    return ListedResult(method, location, parse_digest(entry["digest"]))
+    digest = parse_digest(_text(entry, "digest"))
+    match OutcomeTable(outcome):
+        case OutcomeTable.COMPLETED:
+            return ListedCompleted(
+                method,
+                location,
+                digest,
+                generation=decode_stage(entry[GENERATION_FIELD], GENERATION_FIELD),
+                offline=decode_stage(entry[OFFLINE_FIELD], OFFLINE_FIELD),
+            )
+        case OutcomeTable.FAILED:
+            return ListedFailed(method, location, digest)
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _text(entry: Mapping[str, object], key: str) -> str:
+    value = entry[key]
+    if not isinstance(value, str):
+        raise TypeError(f"methods.toml field {key} must be a string")
+    return value
 
 
 def read_metrics_file(path: Path) -> dict[str, float]:
@@ -241,7 +299,9 @@ def read_metrics_file(path: Path) -> dict[str, float]:
         TypeError: A value is not a number.
     """
     payload = tomllib.loads(path.read_text(encoding="utf-8"))
-    if not all(isinstance(value, int | float) for value in payload.values()):
+    if not all(
+        isinstance(value, int | float) and not isinstance(value, bool) for value in payload.values()
+    ):
         raise TypeError(f"every metric of {path} must be a number")
     return {key: float(value) for key, value in payload.items()}
 
@@ -457,7 +517,11 @@ class OpenReport:
         return FinalizedReport()
 
     def _run_names(self) -> RunNames:
-        """The session title, each method's run name and the name of every scope below the root."""
+        """The session title, the run name of each completed or failed method and of every scope below the root.
+
+        A failed method is named by the presentation the report described it with, so its
+        run reads like every other method's.
+        """
         scopes: dict[ReportScope, str] = {}
         for scope in self._scopes.values():
             current: ReportScope | None = scope
@@ -465,13 +529,19 @@ class OpenReport:
                 scopes.setdefault(current, scope_run_name(current, self.notation, self.datasets))
                 current = parent_scope(current)
         title = session_title([ComparisonScopePresentation(d) for d in self.datasets.values()])
+        prepared = {
+            **{method.name: method.presentation.prepared for method in self.methods},
+            **{
+                read.method: read.presentation
+                for read in self.results
+                if isinstance(read, ReadFailed)
+            },
+        }
         return RunNames(
             session=render_session_title(title, self.notation),
             methods={
-                method.name: render_method_label(
-                    method.presentation.prepared.compact, self.notation
-                )
-                for method in self.methods
+                name: render_method_label(presentation.compact, self.notation)
+                for name, presentation in prepared.items()
             },
             scopes=dict(sorted(scopes.items(), key=lambda item: scope_directory(item[0]).parts)),
         )

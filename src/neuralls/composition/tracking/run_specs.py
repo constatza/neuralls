@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Final, Literal
 
 from neuralls.domain.presentation.run_names import (
     EvaluationRunName,
@@ -23,6 +23,7 @@ from neuralls.domain.presentation.run_names import (
     TrainingRunName,
     TrainingSubject,
     Untimed,
+    session_revision,
     session_stage,
 )
 from neuralls.domain.presentation.titles import (
@@ -152,9 +153,12 @@ class SessionRunTags:
             **root_run_tags(self.phase, self.config),
             **title_tags(render_session_title(self.title, self.notation)),
             "case_config_path": self.case_config_path,
-            "started_at": self.started_at,
+            STARTED_AT_TAG: self.started_at,
         }
 
+
+STARTED_AT_TAG: Final = "started_at"
+"""Root-run tag holding when the session started, local ISO time."""
 
 CONFIG_TAG = "neuralls.config"
 """Root-run tag holding the case config key, ``<case>/<config>``."""
@@ -223,7 +227,9 @@ def build_session_run_spec(
     start time and code revision; what it ran on is its ``title`` tag and description.
     """
     started = started or datetime.now()
-    run = NamedRun(SessionRunName(session_stage(phase), started, revision), notation)
+    run = NamedRun(
+        SessionRunName(session_stage(phase), started, session_revision((revision,))), notation
+    )
     tags = SessionRunTags(
         phase=phase,
         case_config_path=case_config_path.as_posix(),

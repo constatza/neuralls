@@ -6,16 +6,19 @@ and logs them into the experiment ``neuralls/<case>/<config>`` as the tree a com
 always had: a session run, one child per method result, and a report root under the session
 with one nested run per matrix set and RHS type.
 
-Every read and check comes before the first write. Each listed result must still hold the
-content the report read (its ``content_digest`` equals the one ``methods.toml`` records), so
-the published methods are the ones the published figures were drawn from. A report is
+Every read and check comes before the first write: the report must be complete (its
+``figure_index.toml``, written last, is there), each listed result must still hold the
+content the report read (its ``content_digest`` equals the one ``methods.toml`` records) and
+the outcome it listed, and every params, metrics and file list a run logs is decoded up front.
+So the published methods are the ones the published figures were drawn from. A report is
 published once: the session carries the report's ``content_digest``, and publishing a report
-whose digest a finished session already carries writes nothing.
+whose digest a finished session already carries writes nothing. A publish that stops part way
+leaves its session FAILED, which does not count: the report is published again.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
@@ -24,12 +27,21 @@ from typing import Final, Protocol, assert_never
 
 from mlflow.tracking import MlflowClient
 
-from neuralls.composition.tracking.run_specs import iso_timestamp, root_run_tags, title_tags
+from neuralls.composition.tracking.run_specs import (
+    STARTED_AT_TAG,
+    iso_timestamp,
+    root_run_tags,
+    title_tags,
+)
 from neuralls.domain.presentation.run_names import (
     COMPARISON_SESSION_PHASE,
     REPORT_PHASE,
+    MixedRevisions,
+    OneRevision,
     SessionPhase,
+    SessionRevision,
     SessionRunName,
+    session_revision,
     session_stage,
 )
 from neuralls.domain.solver.models.report_scope import AllMatrixSets, ReportScope
@@ -37,12 +49,17 @@ from neuralls.domain.solver.reporting.report_levels import level_of_scope
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.method_outcome import MethodFailed, OutcomeTable
 from neuralls.platform.reporting.report_sink import (
+    MATRIX_SETS_DIR,
     METHODS_FILE,
     METRICS_FILE,
     REPORTS_DIRNAME,
+    RHS_TYPES_DIR,
     ROOT_SCOPE_DIR,
+    ListedCompleted,
+    ListedFailed,
     ListedMissing,
     ListedResult,
     read_methods_file,
@@ -60,32 +77,37 @@ from neuralls.platform.reporting.stored_benchmark import (
 from neuralls.platform.tracking.method_run import (
     ENVIRONMENT_PARAM_PREFIX,
     METHOD_ARTIFACT_DIR,
+    CompletedRunRecord,
+    WorkloadOutcome,
+    completed_run_record,
     failure_tags,
-    method_metrics,
-    method_params,
     method_tags,
 )
 from neuralls.platform.tracking.mlflow import resolve_session_tracking
 from neuralls.platform.tracking.publish_store import REPORT_DIGEST_TAG, MlflowPublishStore
 from neuralls.platform.tracking.run_names import render_session_run_name
 from neuralls.platform.tracking.run_writer import MlflowRunWriter, RunWriter, open_run
-from neuralls.platform.tracking.scope_params import scope_params
+from neuralls.platform.tracking.runtime_environment import checkout_revision
+from neuralls.platform.tracking.scope_params import REPORT_LEVEL_KEY, scope_params
 from neuralls.platform.tracking.scope_run_tree import MlflowRunTree, ScopeRunTree
 from neuralls.shared.digest import Digest, content_digest
-from neuralls.shared.runtime_environment import MachineEnvironment, Unreported, encode_machine
+from neuralls.shared.runtime_environment import (
+    MachineEnvironment,
+    RuntimeEnvironment,
+    Unreported,
+    encode_machine,
+)
 from neuralls.shared.types import PreconditionerName
 
 REVISION_TAG: Final = "neuralls.revision"
-"""Session tag holding the revisions its methods ran at, sorted and comma-joined."""
+"""Session tag holding the revision its methods ran at; several are sorted and comma-joined."""
+
+LOCK_COMMIT_TAG: Final = "neuralls.lock_commit"
+"""Session tag holding the commit of the checkout published from: on the run branch, the
+commit whose ``dvc.lock`` records the results."""
 
 MACHINE_TAG: Final = "neuralls.machine"
 """Session tag holding the host its methods were timed on."""
-
-STARTED_AT_TAG: Final = "started_at"
-"""Session tag holding when the publish started, local ISO time."""
-
-REPORT_LEVEL_TAG: Final = "report_level"
-"""Tag holding the report level a report run covers."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +157,38 @@ class NotAReportDirectoryError(ValueError):
         )
 
 
+class IncompleteReportError(ValueError):
+    """A report directory without its figure index: the report that wrote it never finished.
+
+    Attributes:
+        directory: The report directory.
+    """
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        super().__init__(
+            f"report '{directory}' has no {FIGURE_INDEX_FILE}: its report did not finish; "
+            "re-run the report before publishing"
+        )
+
+
+class UnknownScopeDirectoryError(ValueError):
+    """A file of a report lies under a matrix-set or RHS-type directory no named scope owns.
+
+    Attributes:
+        directory: The report directory.
+        path: The file, relative to it.
+    """
+
+    def __init__(self, directory: Path, path: PurePosixPath) -> None:
+        self.directory = directory
+        self.path = path
+        super().__init__(
+            f"'{path}' of report '{directory}' lies in no scope its {RUN_NAMES_FILE} names; "
+            "re-run the report before publishing"
+        )
+
+
 class ResultDigestMismatchError(ValueError):
     """A result directory changed after the report read it.
 
@@ -158,22 +212,93 @@ class ResultDigestMismatchError(ValueError):
         )
 
 
-@dataclass(frozen=True, slots=True)
-class _VerifiedResult:
-    """A result directory ``methods.toml`` lists, checked unchanged and read back.
+class ListedOutcomeMismatchError(ValueError):
+    """A result directory holds another outcome than ``methods.toml`` lists for it.
 
     Attributes:
-        listed: The entry of ``methods.toml``.
-        directory: The result directory.
-        stored: What it holds: the completed method or its failure.
-        run_name: The name of its run: the report's rendered name of a completed method; a
-            failed method has no presentation, so its run is named by its method id.
+        method: The method.
+        listed: The outcome ``methods.toml`` lists.
+        stored: The outcome its result directory holds.
     """
 
-    listed: ListedResult
-    directory: Path
-    stored: StoredResult
+    def __init__(
+        self, method: PreconditionerName, listed: OutcomeTable, stored: OutcomeTable
+    ) -> None:
+        self.method = method
+        self.listed = listed
+        self.stored = stored
+        super().__init__(
+            f"method {method!r} is listed {listed.value} but its result holds "
+            f"{stored.value}; re-run the report before publishing"
+        )
+
+
+class PublishInterruptedError(RuntimeError):
+    """A publish stopped after its session was created; the session is marked FAILED.
+
+    A FAILED session does not count as a publish, so publishing the report again starts a
+    new session.
+
+    Attributes:
+        directory: The report directory.
+        session_run_id: The failed session's run.
+    """
+
+    def __init__(self, directory: Path, session_run_id: str, cause: Exception) -> None:
+        self.directory = directory
+        self.session_run_id = session_run_id
+        super().__init__(
+            f"publishing '{directory}' stopped part way ({type(cause).__name__}: {cause}); "
+            f"its session run {session_run_id} is marked FAILED and the next publish starts anew"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _Artifact:
+    """A file to log, at ``directory`` of its run's artifacts (``.`` is the root)."""
+
+    path: Path
+    directory: PurePosixPath
+
+
+@dataclass(frozen=True, slots=True)
+class _CompletedMethod:
+    """A completed method's run, decoded from its unchanged result directory.
+
+    Attributes:
+        listed: Its ``methods.toml`` entry.
+        run_name: The report's rendered name of the method.
+        record: The run's outcome, params and metrics.
+        environment: Where and at which revision the method was timed.
+        files: Every file of its result directory.
+    """
+
+    listed: ListedCompleted
     run_name: str
+    record: CompletedRunRecord
+    environment: RuntimeEnvironment
+    files: tuple[_Artifact, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _FailedMethod:
+    """A failed method's run, read from its unchanged result directory.
+
+    Attributes:
+        listed: Its ``methods.toml`` entry.
+        run_name: The report's rendered name of the method.
+        failure: Where and why it failed.
+        files: Every file of its result directory.
+    """
+
+    listed: ListedFailed
+    run_name: str
+    failure: MethodFailed
+    files: tuple[_Artifact, ...]
+
+
+type _MethodRun = _CompletedMethod | _FailedMethod
+"""One listed result as the run it is published as."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,16 +306,15 @@ class _ScopeMetrics:
     """A scope's ``metrics.toml``, logged as the metrics of the scope's run."""
 
     scope: ReportScope
-    metrics: Mapping[str, float]
+    metrics: dict[str, float]
 
 
 @dataclass(frozen=True, slots=True)
 class _ScopeArtifact:
-    """A file of a scope, logged into ``directory`` of the scope run's artifacts."""
+    """A file of a scope, logged into its scope run's artifacts."""
 
     scope: ReportScope
-    path: Path
-    directory: str | None
+    artifact: _Artifact
 
 
 type _Placement = _ScopeMetrics | _ScopeArtifact
@@ -199,20 +323,18 @@ type _Placement = _ScopeMetrics | _ScopeArtifact
 
 @dataclass(frozen=True, slots=True)
 class _SessionStamp:
-    """When the publish started, and the revisions and the machine its methods ran on."""
+    """When the publish started, what it ran at, and the checkout commit it was published from."""
 
     started: datetime
-    revisions: tuple[str | Unreported, ...]
+    revision: SessionRevision
     machine: MachineEnvironment
+    lock_commit: str | Unreported
 
     def run_name(self, phase: SessionPhase) -> str:
-        """The name of a root run: its stage, the start and the revision when it is one."""
-        match self.revisions:
-            case (revision,):
-                shown = revision
-            case _:
-                shown = Unreported.UNKNOWN
-        return render_session_run_name(SessionRunName(session_stage(phase), self.started, shown))
+        """The name of a root run: its stage, the start and its revision."""
+        return render_session_run_name(
+            SessionRunName(session_stage(phase), self.started, self.revision)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,7 +343,7 @@ class _ReadReport:
 
     key: CaseConfigKey
     digest: Digest
-    results: tuple[_VerifiedResult, ...]
+    methods: tuple[_MethodRun, ...]
     names: RunNames
     placements: tuple[_Placement, ...]
 
@@ -249,16 +371,30 @@ def publish_report(
     store: PublishStore,
     writer: RunWriter,
     started: datetime,
+    lock_commit: str | Unreported,
 ) -> PublishOutcome:
     """Log the report in ``directory`` and the results it read, unless it is already published.
 
+    Args:
+        directory: The report directory, ``reports/<case>/<config>`` of ``checkout``.
+        checkout: The checkout holding the report and its results.
+        store: The experiments and earlier publishes.
+        writer: Where the runs are written.
+        started: When the publish started.
+        lock_commit: The checkout's commit, tagged on the session.
+
     Raises:
         NotAReportDirectoryError: ``directory`` is not ``reports/<case>/<config>``.
+        IncompleteReportError: The report has no figure index.
         ResultDigestMismatchError: A listed result changed after the report read it.
+        ListedOutcomeMismatchError: A result holds another outcome than the report lists.
+        IncompleteRunNamesError: ``run_names.toml`` names not every method or scope.
+        UnknownScopeDirectoryError: A file lies in a scope directory no scope names.
         NoCompletedMethodError: The report lists no completed method.
+        PublishInterruptedError: A write failed after the session was created.
     """
     report = _read_report(directory, checkout)
-    stamp = _session_stamp(report.results, started)
+    stamp = _session_stamp(report.methods, started, lock_commit)
     experiment_id = store.experiment(report.key.experiment_name)
     match store.published_session(experiment_id, report.digest):
         case str() as session_run_id:
@@ -266,16 +402,10 @@ def publish_report(
         case None:
             pass
     with _open_session(writer, experiment_id, report, stamp) as session_run_id:
-        writer.log_params(
-            session_run_id,
-            {
-                f"{ENVIRONMENT_PARAM_PREFIX}{key}": value
-                for key, value in encode_machine(stamp.machine).items()
-            },
-        )
-        for result in report.results:
-            _log_method(writer, experiment_id, session_run_id, result)
-        _log_report(writer, experiment_id, session_run_id, report, stamp)
+        try:
+            _log_session(writer, experiment_id, session_run_id, report, stamp)
+        except Exception as error:
+            raise PublishInterruptedError(directory, session_run_id, error) from error
     return Published(session_run_id)
 
 
@@ -283,27 +413,30 @@ def publish_report_directory(directory: Path, settings: NeurallsSettings) -> Pub
     """Publish the report in ``directory`` to this machine's tracking store."""
     store = resolve_session_tracking(settings).store
     client = MlflowClient(tracking_uri=store.uri)
+    checkout = find_checkout_root(directory)
     return publish_report(
         directory,
-        find_checkout_root(directory),
+        checkout,
         MlflowPublishStore(store, client),
         MlflowRunWriter(client),
         datetime.now(),
+        checkout_revision(checkout.path),
     )
 
 
 def _read_report(directory: Path, checkout: CheckoutRoot) -> _ReadReport:
     """Read the report and each result it lists, checking every result is still what it read."""
     key = report_key(directory, checkout)
+    if not (directory / FIGURE_INDEX_FILE).is_file():
+        raise IncompleteReportError(directory)
     digest = content_digest(directory)
     listed = _listed_results(read_methods_file(directory / METHODS_FILE))
-    directories = tuple(_unchanged(entry, checkout) for entry in listed)
-    names = read_run_names(directory / RUN_NAMES_FILE)
-    results = tuple(
-        _read_result(entry, result_dir, names)
-        for entry, result_dir in zip(listed, directories, strict=True)
+    names = read_run_names(directory / RUN_NAMES_FILE, [entry.method for entry in listed])
+    methods = tuple(
+        _read_result(entry, _unchanged(entry, checkout), names.methods[entry.method])
+        for entry in listed
     )
-    return _ReadReport(key, digest, results, names, _placements(directory, names.scopes))
+    return _ReadReport(key, digest, methods, names, _placements(directory, names.scopes))
 
 
 def _listed_results(entries: Sequence[ListedResult | ListedMissing]) -> tuple[ListedResult, ...]:
@@ -311,7 +444,7 @@ def _listed_results(entries: Sequence[ListedResult | ListedMissing]) -> tuple[Li
     found: list[ListedResult] = []
     for entry in entries:
         match entry:
-            case ListedResult():
+            case ListedCompleted() | ListedFailed():
                 found.append(entry)
             case ListedMissing():
                 pass
@@ -333,20 +466,59 @@ def _unchanged(listed: ListedResult, checkout: CheckoutRoot) -> Path:
     return directory
 
 
-def _read_result(listed: ListedResult, directory: Path, names: RunNames) -> _VerifiedResult:
+def _read_result(listed: ListedResult, directory: Path, run_name: str) -> _MethodRun:
+    """The run of an unchanged result: its outcome checked against the listed one, decoded.
+
+    Raises:
+        ListedOutcomeMismatchError: The result holds another outcome than ``listed``.
+    """
     stored = read_result_directory(ResultDirectory(directory))
-    match stored:
-        case CompletedResult():
-            run_name = names.methods[listed.method]
-        case MethodFailed():
-            run_name = str(listed.method)
+    files = tuple(
+        _Artifact(
+            path, PurePosixPath(METHOD_ARTIFACT_DIR, path.relative_to(directory).parent.as_posix())
+        )
+        for path in _files(directory)
+    )
+    match listed:
+        case ListedCompleted():
+            match stored:
+                case CompletedResult():
+                    record = completed_run_record(stored, listed)
+                    return _CompletedMethod(listed, run_name, record, stored.environment, files)
+                case MethodFailed():
+                    raise ListedOutcomeMismatchError(
+                        listed.method, OutcomeTable.COMPLETED, _stored_outcome(stored)
+                    )
+                case unreachable:
+                    assert_never(unreachable)
+        case ListedFailed():
+            match stored:
+                case MethodFailed():
+                    return _FailedMethod(listed, run_name, stored, files)
+                case CompletedResult():
+                    raise ListedOutcomeMismatchError(
+                        listed.method, OutcomeTable.FAILED, _stored_outcome(stored)
+                    )
+                case unreachable:
+                    assert_never(unreachable)
         case unreachable:
             assert_never(unreachable)
-    return _VerifiedResult(listed, directory, stored, run_name)
 
 
-def _session_stamp(results: Sequence[_VerifiedResult], started: datetime) -> _SessionStamp:
-    """The session's start, its methods' revisions and their machine.
+def _stored_outcome(stored: StoredResult) -> OutcomeTable:
+    match stored:
+        case CompletedResult():
+            return OutcomeTable.COMPLETED
+        case MethodFailed():
+            return OutcomeTable.FAILED
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _session_stamp(
+    methods: Sequence[_MethodRun], started: datetime, lock_commit: str | Unreported
+) -> _SessionStamp:
+    """The session's start, its methods' revision, their machine and the checkout's commit.
 
     The report already required its completed methods to share one machine, and their
     results are unchanged since, so the first one's machine is every one's.
@@ -354,11 +526,24 @@ def _session_stamp(results: Sequence[_VerifiedResult], started: datetime) -> _Se
     Raises:
         NoCompletedMethodError: No result completed.
     """
-    completed = [r.stored for r in results if isinstance(r.stored, CompletedResult)]
+    completed = [m.environment for m in methods if isinstance(m, _CompletedMethod)]
     if not completed:
         raise NoCompletedMethodError
-    revisions = tuple(sorted({result.environment.revision for result in completed}, key=str))
-    return _SessionStamp(started, revisions, completed[0].environment.machine)
+    revision = session_revision(environment.revision for environment in completed)
+    return _SessionStamp(started, revision, completed[0].machine, lock_commit)
+
+
+def _revision_tag(revision: SessionRevision) -> str:
+    """The ``neuralls.revision`` value: the revision, several comma-joined, or ``unknown``."""
+    match revision:
+        case OneRevision(revision=one):
+            return one
+        case MixedRevisions(revisions=several):
+            return ",".join(str(each) for each in several)
+        case Unreported():
+            return str(revision)
+        case unreachable:
+            assert_never(unreachable)
 
 
 def _placements(directory: Path, scopes: Iterable[ReportScope]) -> tuple[_Placement, ...]:
@@ -366,6 +551,10 @@ def _placements(directory: Path, scopes: Iterable[ReportScope]) -> tuple[_Placem
 
     The root directory is all matrix sets; a scope's ``metrics.toml`` becomes its run's
     metrics, every other file an artifact at its path below the scope's directory.
+
+    Raises:
+        UnknownScopeDirectoryError: A file lies under ``matrix_sets/`` or ``rhs_types/`` of
+            no scope ``run_names.toml`` names.
     """
     scope_dirs: dict[PurePosixPath, ReportScope] = {
         ROOT_SCOPE_DIR: AllMatrixSets(),
@@ -375,15 +564,14 @@ def _placements(directory: Path, scopes: Iterable[ReportScope]) -> tuple[_Placem
     for path in _files(directory):
         relative = PurePosixPath(path.relative_to(directory).as_posix())
         scope_dir = next(parent for parent in relative.parents if parent in scope_dirs)
-        scope = scope_dirs[scope_dir]
         within = relative.relative_to(scope_dir)
+        if within.parent.parts[:1] in ((MATRIX_SETS_DIR,), (RHS_TYPES_DIR,)):
+            raise UnknownScopeDirectoryError(directory, relative)
+        scope = scope_dirs[scope_dir]
         if within == PurePosixPath(METRICS_FILE):
             placements.append(_ScopeMetrics(scope, read_metrics_file(path)))
             continue
-        folder = within.parent
-        placements.append(
-            _ScopeArtifact(scope, path, None if folder == ROOT_SCOPE_DIR else folder.as_posix())
-        )
+        placements.append(_ScopeArtifact(scope, _Artifact(path, within.parent)))
     return tuple(placements)
 
 
@@ -399,52 +587,75 @@ def _open_session(
         **root_run_tags(COMPARISON_SESSION_PHASE, report.key),
         **title_tags(report.names.session),
         REPORT_DIGEST_TAG: str(report.digest),
-        REVISION_TAG: ",".join(str(revision) for revision in stamp.revisions),
+        REVISION_TAG: _revision_tag(stamp.revision),
+        LOCK_COMMIT_TAG: str(stamp.lock_commit),
         MACHINE_TAG: str(stamp.machine.host),
         STARTED_AT_TAG: iso_timestamp(stamp.started),
     }
     return open_run(writer, experiment_id, stamp.run_name(COMPARISON_SESSION_PHASE), tags)
 
 
+def _log_session(
+    writer: RunWriter,
+    experiment_id: str,
+    session_run_id: str,
+    report: _ReadReport,
+    stamp: _SessionStamp,
+) -> None:
+    """The session's machine params, one run per method and the report tree."""
+    writer.log_params(
+        session_run_id,
+        {
+            f"{ENVIRONMENT_PARAM_PREFIX}{key}": value
+            for key, value in encode_machine(stamp.machine).items()
+        },
+    )
+    for method in report.methods:
+        _log_method(writer, experiment_id, session_run_id, method)
+    _log_report(writer, experiment_id, session_run_id, report, stamp)
+
+
 def _log_method(
-    writer: RunWriter, experiment_id: str, session_run_id: str, result: _VerifiedResult
+    writer: RunWriter, experiment_id: str, session_run_id: str, method: _MethodRun
 ) -> None:
     """One method run under the session.
 
     A completed method logs its params, metrics and files; a failed one its failure, as a
     failed run.
     """
-    match result.stored:
-        case CompletedResult() as completed:
+    match method:
+        case _CompletedMethod(listed=listed, run_name=name, record=record, files=files):
             with open_run(
                 writer,
                 experiment_id,
-                result.run_name,
-                method_tags(result.listed, OutcomeTable.COMPLETED),
+                name,
+                method_tags(listed, record.outcome),
                 parent_run_id=session_run_id,
             ) as run_id:
-                writer.log_params(run_id, method_params(completed))
-                writer.log_metrics(run_id, method_metrics(result.directory, completed))
-                _log_result_files(writer, run_id, result.directory)
-        case MethodFailed() as failed:
+                writer.log_params(run_id, record.params)
+                writer.log_metrics(run_id, record.metrics)
+                _log_artifacts(writer, run_id, files)
+        case _FailedMethod(listed=listed, run_name=name, failure=failure, files=files):
             with open_run(
                 writer,
                 experiment_id,
-                result.run_name,
-                {**method_tags(result.listed, OutcomeTable.FAILED), **failure_tags(failed)},
+                name,
+                {**method_tags(listed, WorkloadOutcome.FAILED), **failure_tags(failure)},
                 parent_run_id=session_run_id,
                 ended="FAILED",
             ) as run_id:
-                _log_result_files(writer, run_id, result.directory)
+                _log_artifacts(writer, run_id, files)
         case unreachable:
             assert_never(unreachable)
 
 
-def _log_result_files(writer: RunWriter, run_id: str, directory: Path) -> None:
-    """Every file of a result directory, at its path below ``method_workload/``."""
-    for path in _files(directory):
-        folder = PurePosixPath(METHOD_ARTIFACT_DIR) / path.relative_to(directory).parent.as_posix()
-        writer.log_artifact(run_id, path, folder.as_posix())
+def _log_artifacts(writer: RunWriter, run_id: str, artifacts: Iterable[_Artifact]) -> None:
+    """Each file at its directory of the run's artifacts; ``.`` is the artifact root."""
+    for artifact in artifacts:
+        folder = artifact.directory
+        writer.log_artifact(
+            run_id, artifact.path, None if folder == ROOT_SCOPE_DIR else folder.as_posix()
+        )
 
 
 def _log_report(
@@ -459,7 +670,7 @@ def _log_report(
     tags = {
         **root_run_tags(REPORT_PHASE, report.key),
         **title_tags(report.names.session),
-        REPORT_LEVEL_TAG: level_of_scope(root).value,
+        REPORT_LEVEL_KEY: level_of_scope(root).value,
     }
     with open_run(
         writer, experiment_id, stamp.run_name(REPORT_PHASE), tags, parent_run_id=session_run_id
@@ -471,7 +682,7 @@ def _log_report(
             match placement:
                 case _ScopeMetrics(metrics=metrics):
                     writer.log_metrics(run_id, metrics)
-                case _ScopeArtifact(path=path, directory=folder):
-                    writer.log_artifact(run_id, path, folder)
+                case _ScopeArtifact(artifact=artifact):
+                    _log_artifacts(writer, run_id, (artifact,))
                 case unreachable:
                     assert_never(unreachable)

@@ -12,6 +12,8 @@ from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import (
     EditorialTrainingSubject,
     EvaluationRunName,
+    MixedRevisions,
+    OneRevision,
     RunName,
     RunTimestamp,
     SessionRunName,
@@ -71,14 +73,19 @@ def test_run_name_renders_its_exact_text(
     ("name", "expected"),
     [
         pytest.param(
-            SessionRunName("compare", STARTED, REVISION),
+            SessionRunName("compare", STARTED, OneRevision(REVISION)),
             "compare · 2026-11-18 07:26 · d5d807fe",
             id="compare",
         ),
         pytest.param(
-            SessionRunName("train", STARTED, f"{REVISION}-dirty"),
+            SessionRunName("train", STARTED, OneRevision(f"{REVISION}-dirty")),
             "train · 2026-11-18 07:26 · d5d807fe-dirty",
             id="train-dirty",
+        ),
+        pytest.param(
+            SessionRunName("compare", STARTED, MixedRevisions((REVISION, f"{REVISION}-dirty"))),
+            "compare · 2026-11-18 07:26 · mixed revisions",
+            id="compare-mixed",
         ),
         pytest.param(
             SessionRunName("eval", STARTED, Unreported.UNKNOWN),

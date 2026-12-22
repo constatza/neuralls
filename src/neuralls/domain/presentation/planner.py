@@ -26,6 +26,7 @@ from neuralls.shared.scientific_description.models import FieldKey, ScientificFa
 from neuralls.shared.types import SystemId
 
 __all__ = [
+    "prepare_alone",
     "prepare_presentations",
     "reduce_realized_facts",
 ]
@@ -50,6 +51,19 @@ def prepare_presentations(
         for candidate in unvalidated.methods
     )
     return PreparedComparisonPresentation(methods=methods, scope=unvalidated.scope)
+
+
+def prepare_alone(candidate: MethodPresentationCandidate) -> PreparedMethodPresentation:
+    """Prepare a method as the only member of its cohort, as its compare unit prepares it.
+
+    A compare unit runs one method, so the compact label it stores has no peer to tell the
+    method apart from; this gives the same label to a method whose compare stored none.
+    """
+    return PreparedMethodPresentation(
+        method_id=candidate.method_id,
+        configured=candidate.presentation,
+        compact_facts=_compact_facts(candidate, (candidate,)),
+    )
 
 
 def reduce_realized_facts(

@@ -62,7 +62,7 @@ def pinned_process(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(runtime_environment.platform, "processor", lambda: "")
     monkeypatch.setattr(runtime_environment.platform, "node", lambda: "fixture-host")
     monkeypatch.setattr(installed_packages.metadata, "version", lambda name: "0.7.0")
-    monkeypatch.setattr(runtime_environment, "_git_revision", lambda directory: "a" * 40)
+    monkeypatch.setattr(runtime_environment, "checkout_revision", lambda directory: "a" * 40)
     monkeypatch.setattr(runtime_environment, "_torchalg_revision", lambda: "b" * 40)
 
 

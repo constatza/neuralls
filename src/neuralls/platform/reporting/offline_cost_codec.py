@@ -1,10 +1,14 @@
-"""The stored form of a method's measured fit: the ``[fit]`` table of ``summary.toml``.
+"""The stored form of an offline stage: a fit in ``summary.toml``, or a cost in ``methods.toml``.
 
-The fit states its ``status`` and carries exactly the fields of that status, so a fit that
+A method's measured fit is the ``[fit]`` table of its ``summary.toml``; a report lists each
+completed method's charged generation and whole offline cost in ``methods.toml``.
+
+A stage states its ``status`` and carries exactly the fields of that status, so a stage that
 is unavailable stores no number and one that does not apply stores nothing else; a measured fit
-adds its timed samples and device. Only the fit is stored: the generation share of a method's
-offline cost is charged by the report, from the dataset timings, so a new generation timing never
-reruns compare. The status and fit-origin names are also the names cost-breakdown tables use.
+adds its timed samples and device. Compare stores only the fit: the generation share of a
+method's offline cost is charged by the report, from the dataset timings, so a new generation
+timing never reruns compare. The status and fit-origin names are also the names
+cost-breakdown tables use.
 """
 
 from __future__ import annotations
@@ -76,14 +80,15 @@ def encode_fit_stage(fit: InlineFitStage) -> StagePayload:
     """The ``[fit]`` table of ``summary.toml`` for the fit measured inside the comparison."""
     match fit:
         case MeasuredFit(cost=cost, samples_seconds=samples, device=device):
-            return {**_encode_stage(cost), "samples_seconds": list(samples), "device": device.value}
+            return {**encode_stage(cost), "samples_seconds": list(samples), "device": device.value}
         case NotApplicable() | Unavailable():
-            return _encode_stage(fit)
+            return encode_stage(fit)
         case unreachable:
             assert_never(unreachable)
 
 
-def _encode_stage(cost: StageCost) -> StagePayload:
+def encode_stage(cost: StageCost) -> StagePayload:
+    """A stage cost as a table that states its ``status`` and only that status's fields."""
     status = stage_status(cost)
     match cost:
         case NotApplicable():
@@ -110,7 +115,7 @@ def decode_fit_stage(payload: object) -> InlineFitStage:
         TypeError: The table is missing or a field has the wrong type.
         ValueError: A known fit was not measured, or a number is out of range.
     """
-    stage = _decode_stage(payload, "fit")
+    stage = decode_stage(payload, "fit")
     match stage:
         case Known(provenance=CostProvenance.MEASURED) if isinstance(payload, dict):
             return MeasuredFit(
@@ -132,7 +137,13 @@ def _samples(value: object) -> tuple[float, ...]:
     return tuple(_non_negative_seconds(sample, "fit sample") for sample in value)
 
 
-def _decode_stage(payload: object, name: str) -> StageCost:
+def decode_stage(payload: object, name: str) -> StageCost:
+    """Read a stage table back; ``name`` names the stage in errors.
+
+    Raises:
+        TypeError: The table is missing or a field has the wrong type.
+        ValueError: The status is unknown, or a number is out of range.
+    """
     if not isinstance(payload, dict):
         raise TypeError(f"offline {name} stage is missing")
     match StageStatus(payload.get("status")):

@@ -18,7 +18,9 @@ from neuralls.domain.presentation.render import render_dataset, render_method, r
 from neuralls.domain.presentation.run_names import (
     EditorialTrainingSubject,
     EvaluationRunName,
+    MixedRevisions,
     NamedRun,
+    OneRevision,
     RunName,
     RunStamp,
     RunTimestamp,
@@ -48,6 +50,9 @@ RUN_NAME_PROFILE = RenderProfile(name="run_name", include_context=False)
 _PART_SEPARATOR = " | "
 _COLLECTION_SEPARATOR = "; "
 _SESSION_SEPARATOR = " · "
+
+MIXED_REVISIONS_TEXT = "mixed revisions"
+"""What a session name shows in place of a revision when its methods ran at several."""
 _SESSION_STARTED_FORMAT = "%Y-%m-%d %H:%M"
 _REVISION_LENGTH = 8
 _DIRTY_SUFFIX = "-dirty"
@@ -152,8 +157,15 @@ def render_session_run_name(name: SessionRunName) -> str:
     report it reads from files, where no case notation is at hand.
     """
     parts = [name.stage, name.started.strftime(_SESSION_STARTED_FORMAT)]
-    if not isinstance(name.revision, Unreported):
-        parts.append(_short_revision(name.revision))
+    match name.revision:
+        case OneRevision(revision=revision):
+            parts.append(_short_revision(revision))
+        case MixedRevisions():
+            parts.append(MIXED_REVISIONS_TEXT)
+        case Unreported():
+            pass
+        case unreachable:
+            assert_never(unreachable)
     return _SESSION_SEPARATOR.join(parts)
 
 

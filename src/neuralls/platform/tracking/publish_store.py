@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from mlflow.tracking import MlflowClient
 
 from neuralls.platform.config.tracking_store import TrackingStore
-from neuralls.platform.tracking.mlflow import ensure_experiment, quote_filter_value
+from neuralls.platform.tracking.mlflow import ensure_experiment_on, quote_filter_value
 from neuralls.shared.digest import Digest
 
 REPORT_DIGEST_TAG = "neuralls.report_digest"
@@ -18,14 +18,17 @@ _FINISHED = "FINISHED"
 
 @dataclass(frozen=True, slots=True)
 class MlflowPublishStore:
-    """Finds or creates experiments of ``store`` and finds sessions published into them."""
+    """Finds or creates experiments of ``store`` and finds sessions published into them.
+
+    ``client`` is bound to ``store``; every lookup and creation goes through it.
+    """
 
     store: TrackingStore
     client: MlflowClient
 
     def experiment(self, name: str) -> str:
         """The id of the experiment ``name``, created with the store's artifact location if new."""
-        return ensure_experiment(name, self.store)
+        return ensure_experiment_on(self.client, name, self.store)
 
     def published_session(self, experiment_id: str, report_digest: Digest) -> str | None:
         """The finished session run published from the report of ``report_digest``, if any.

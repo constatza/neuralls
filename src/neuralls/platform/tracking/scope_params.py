@@ -17,14 +17,16 @@ from neuralls.domain.solver.models.report_scope import (
 from neuralls.domain.solver.reporting.report_levels import level_of_scope
 from neuralls.shared.rhs_recipe import recipe_key
 
-PARAM_REPORT_LEVEL = "report_level"
+REPORT_LEVEL_KEY = "report_level"
+"""The param, and the tag, holding the report level a report run covers."""
+
 PARAM_DATASET_ID = "dataset_id"
 PARAM_RECIPE_KEY = "recipe_key"
 
 
 def scope_params(scope: ReportScope) -> dict[str, str]:
     """The scope identity of a report run, as MLflow param values."""
-    level = {PARAM_REPORT_LEVEL: level_of_scope(scope).value}
+    level = {REPORT_LEVEL_KEY: level_of_scope(scope).value}
     match scope:
         case AllMatrixSets():
             return level

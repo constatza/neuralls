@@ -17,8 +17,13 @@ from typing import Any, assert_never
 
 import polars as pl
 
-from neuralls.domain.presentation.methods import ExecutedMethod
+from neuralls.domain.presentation.methods import ExecutedMethod, PreparedMethodPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
+from neuralls.domain.solver.models.benchmark_events import (
+    MeasuredPeakMemory,
+    PeakMemory,
+    UnknownPeakMemory,
+)
 from neuralls.domain.solver.models.cost import GenerationCost, InlineFitStage, OfflineStages
 from neuralls.domain.solver.models.system_provenance import SystemProvenance
 from neuralls.platform.config.models.preconditioner import (
@@ -26,6 +31,8 @@ from neuralls.platform.config.models.preconditioner import (
     parse_preconditioner_config,
 )
 from neuralls.platform.reporting.benchmark_events import (
+    MEASURED_MEMORY_STATUS,
+    UNKNOWN_MEMORY_STATUS,
     MethodBenchmarkArtifacts,
     method_config_digest,
     read_convergence,
@@ -112,16 +119,45 @@ class StoredMethod(MethodResult):
 
 
 @dataclass(frozen=True, slots=True)
+class WorkloadTotals:
+    """A completed method's counts, workload sums and peak memory, as its ``summary.toml`` holds.
+
+    Attributes:
+        n_planned_rhs: Systems the method planned.
+        n_attempted_rhs: Systems it attempted to solve.
+        n_converged: Systems whose solve converged.
+        workload_setup_s: Setup seconds over the workload.
+        workload_setup_amortized_s: Setup seconds, each shared setup split among its systems.
+        workload_solve_s: Solve seconds over the workload.
+        workload_online_s: Setup plus solve seconds.
+        workload_online_amortized_s: Amortized setup plus solve seconds.
+        peak_memory: The workload's peak memory, measured or explicitly unknown.
+    """
+
+    n_planned_rhs: int
+    n_attempted_rhs: int
+    n_converged: int
+    workload_setup_s: float
+    workload_setup_amortized_s: float
+    workload_solve_s: float
+    workload_online_s: float
+    workload_online_amortized_s: float
+    peak_memory: PeakMemory
+
+
+@dataclass(frozen=True, slots=True)
 class CompletedResult:
-    """A completed method's result directory: its workload, datasets and environment.
+    """A completed method's result directory: its workload, totals, datasets and environment.
 
     Attributes:
         method: The method's validated workload artifacts.
+        totals: Its counts, workload sums and peak memory, from its summary.
         datasets: The presentation of each dataset the method ran on.
         environment: The execution environment the method was timed in.
     """
 
     method: MethodResult
+    totals: WorkloadTotals
     datasets: Mapping[DatasetId, DatasetPresentation]
     environment: RuntimeEnvironment
 
@@ -169,11 +205,15 @@ class ReadFailed:
         failure: Where and why the method stopped.
         path: The result directory, relative to the checkout.
         digest: The `content_digest` of the result directory.
+        presentation: The method as its compare unit would have presented it, described from
+            the case's configuration: a failed result stores no presentation, and its run
+            is still named by one.
     """
 
     failure: MethodFailed
     path: PurePosixPath
     digest: Digest
+    presentation: PreparedMethodPresentation
 
     @property
     def method(self) -> PreconditionerName:
@@ -285,7 +325,7 @@ def read_result_directory(source: ResultDirectory) -> StoredResult:
             pass
         case unreachable:
             assert_never(unreachable)
-    method, datasets = _read_method(directory)
+    method, totals, datasets = _read_method(directory)
     recomputed = method_config_digest(
         _load_toml(directory / MethodBenchmarkArtifacts().method_config)
     )
@@ -293,6 +333,7 @@ def read_result_directory(source: ResultDirectory) -> StoredResult:
         raise ConfigDigestMismatchError(directory, method.config_digest, recomputed)
     return CompletedResult(
         method=method,
+        totals=totals,
         datasets=datasets,
         environment=decode_environment(_string_fields(_load_toml(directory / ENVIRONMENT_FILE))),
     )
@@ -311,7 +352,7 @@ def _string_fields(payload: Mapping[str, object]) -> dict[str, str]:
 
 def _read_method(
     directory: Path,
-) -> tuple[MethodResult, Mapping[DatasetId, DatasetPresentation]]:
+) -> tuple[MethodResult, WorkloadTotals, Mapping[DatasetId, DatasetPresentation]]:
     """Read and cross-validate the workload artifacts of one method in ``directory``."""
     artifacts = MethodBenchmarkArtifacts()
     setup_path = directory / artifacts.setup_events
@@ -358,7 +399,61 @@ def _read_method(
         solve_attempts=solve_attempts,
         convergence=convergence,
     )
-    return method, stored.datasets
+    return method, _decode_totals(summary), stored.datasets
+
+
+def _decode_totals(summary: Mapping[str, Any]) -> WorkloadTotals:
+    """The counts, workload sums and peak memory of a summary.
+
+    Raises:
+        TypeError: A table is missing, or a count or a sum is not a number of its kind.
+        ValueError: The memory status is unknown.
+    """
+    counts = _summary_table(summary, "counts")
+    online = _summary_table(summary, "online")
+    memory = _summary_table(summary, "memory")
+    return WorkloadTotals(
+        n_planned_rhs=_count(counts, "planned_rhs"),
+        n_attempted_rhs=_count(counts, "attempted_rhs"),
+        n_converged=_count(counts, "converged"),
+        workload_setup_s=_seconds(online, "workload_setup_s"),
+        workload_setup_amortized_s=_seconds(online, "workload_setup_amortized_s"),
+        workload_solve_s=_seconds(online, "workload_solve_s"),
+        workload_online_s=_seconds(online, "workload_online_s"),
+        workload_online_amortized_s=_seconds(online, "workload_online_amortized_s"),
+        peak_memory=_peak_memory(memory),
+    )
+
+
+def _summary_table(summary: Mapping[str, Any], name: str) -> Mapping[str, object]:
+    table = summary.get(name)
+    if not isinstance(table, dict):
+        raise TypeError(f"summary [{name}] must be a table")
+    return table
+
+
+def _count(table: Mapping[str, object], key: str) -> int:
+    value = table.get(key)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise TypeError(f"summary count {key} must be an integer")
+    return value
+
+
+def _seconds(table: Mapping[str, object], key: str) -> float:
+    value = table.get(key)
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        raise TypeError(f"summary sum {key} must be a number")
+    return float(value)
+
+
+def _peak_memory(memory: Mapping[str, object]) -> PeakMemory:
+    match memory.get("status"):
+        case status if status == MEASURED_MEMORY_STATUS:
+            return MeasuredPeakMemory(_count(memory, "peak_bytes"))
+        case status if status == UNKNOWN_MEMORY_STATUS:
+            return UnknownPeakMemory()
+        case status:
+            raise ValueError(f"summary memory status must be measured or unknown, got {status!r}")
 
 
 def read_stored_benchmark(reads: Sequence[ReadOutcome]) -> StoredBenchmark:

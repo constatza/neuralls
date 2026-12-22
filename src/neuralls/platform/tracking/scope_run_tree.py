@@ -9,7 +9,7 @@ from typing import Protocol
 from neuralls.domain.solver.models.report_scope import ReportScope, parent_scope
 from neuralls.domain.solver.reporting.report_levels import level_of_scope
 from neuralls.platform.tracking.run_writer import RunWriter
-from neuralls.platform.tracking.scope_params import scope_params
+from neuralls.platform.tracking.scope_params import REPORT_LEVEL_KEY, scope_params
 
 REPORT_SCOPE_PHASE = "report_scope"
 """Phase tag of every non-root run of a report tree; the root carries ``report``."""
@@ -70,7 +70,7 @@ class ScopeRunTree:
         run_id = self.runs.child_run(
             self.run_id(parent, root_run_id),
             self.name_of(scope),
-            {"phase": REPORT_SCOPE_PHASE, "report_level": level_of_scope(scope).value},
+            {"phase": REPORT_SCOPE_PHASE, REPORT_LEVEL_KEY: level_of_scope(scope).value},
             scope_params(scope),
         )
         self._run_ids[scope] = run_id

@@ -9,6 +9,9 @@ from neuralls.shared.constants import PROJECT_NAME
 
 _SEPARATORS = ("/", "\\")
 
+_RELATIVE_SEGMENTS = (".", "..")
+"""Segments that name a directory relative to their place instead of one of their own."""
+
 
 @dataclass(frozen=True, slots=True)
 class CaseConfigKey:
@@ -23,8 +26,9 @@ class CaseConfigKey:
         config: The case config file's stem.
 
     Raises:
-        ValueError: When either part is empty or holds a path separator, which would add a
-            level to every path and name the key builds.
+        ValueError: When either part is empty, ``.`` or ``..``, holds a path separator or
+            whitespace: each would add, drop or blur a level of every path, experiment and
+            stage name the key builds.
     """
 
     case: str
@@ -33,7 +37,12 @@ class CaseConfigKey:
     def __post_init__(self) -> None:
         """Require two single, non-empty path segments."""
         for part in (self.case, self.config):
-            if not part or any(separator in part for separator in _SEPARATORS):
+            if (
+                not part
+                or part in _RELATIVE_SEGMENTS
+                or any(separator in part for separator in _SEPARATORS)
+                or any(character.isspace() for character in part)
+            ):
                 raise ValueError(f"a case config key part must be one path segment, got {part!r}")
 
     @classmethod

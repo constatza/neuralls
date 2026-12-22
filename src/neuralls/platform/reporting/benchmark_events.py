@@ -61,6 +61,12 @@ from neuralls.shared.types import (
     NoFitDataEvidence,
 )
 
+MEASURED_MEMORY_STATUS = "measured"
+"""``[memory] status`` of a summary whose workload peak memory was measured."""
+
+UNKNOWN_MEMORY_STATUS = "unknown"
+"""``[memory] status`` of a summary whose workload peak memory is unknown."""
+
 
 @dataclass(frozen=True, slots=True)
 class MethodBenchmarkArtifacts:
@@ -334,8 +340,8 @@ def _write_summary(workload: MethodWorkload, summary: MethodWorkloadSummary, pat
 
 def _memory_fields(memory: PeakMemory) -> tuple[int | None, str]:
     if isinstance(memory, MeasuredPeakMemory):
-        return memory.bytes, "measured"
-    return None, "unknown"
+        return memory.bytes, MEASURED_MEMORY_STATUS
+    return None, UNKNOWN_MEMORY_STATUS
 
 
 def _validate_config_digest(digest: Digest) -> None:

@@ -67,7 +67,7 @@ def _torchalg_version() -> str | Unreported:
     return installed_version(TORCHALG_DISTRIBUTION) or Unreported.UNKNOWN
 
 
-def _git_revision(directory: Path) -> str | Unreported:
+def checkout_revision(directory: Path) -> str | Unreported:
     """The commit (`<sha>[-dirty]`) of the checkout containing `directory`, if there is one.
 
     `--exclude=*` ignores every tag, so the result is always a commit hash and never a tag name.
@@ -103,7 +103,7 @@ def _torchalg_revision() -> str | Unreported:
 
 def neuralls_revision() -> str | Unreported:
     """The git revision of the running neuralls checkout, as a method's environment records it."""
-    return _git_revision(PACKAGE_DIRECTORY)
+    return checkout_revision(PACKAGE_DIRECTORY)
 
 
 def _device_name(device: torch.device) -> str:

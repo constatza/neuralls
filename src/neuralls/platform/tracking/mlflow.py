@@ -158,7 +158,11 @@ def ensure_experiment(name: str, store: TrackingStore) -> str:
     server's proxy keeps them under the experiment's name, a sqlite store in its
     ``artifact_root``.
     """
-    client = MlflowClient(tracking_uri=store.uri)
+    return ensure_experiment_on(MlflowClient(tracking_uri=store.uri), name, store)
+
+
+def ensure_experiment_on(client: MlflowClient, name: str, store: TrackingStore) -> str:
+    """`ensure_experiment` through ``client``, a client bound to ``store``."""
     existing = client.get_experiment_by_name(name)
     if existing:
         _assert_remote_artifact_location(

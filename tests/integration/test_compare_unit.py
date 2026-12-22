@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 import pytest
 import tomli_w
@@ -42,10 +44,14 @@ from neuralls.composition.comparison.models import (
 )
 from neuralls.composition.pipeline.report_stage import run_report_unit_file
 from neuralls.composition.publishing.publish import (
+    LOCK_COMMIT_TAG,
     AlreadyPublished,
+    IncompleteReportError,
     Published,
+    PublishInterruptedError,
     PublishOutcome,
     ResultDigestMismatchError,
+    UnknownScopeDirectoryError,
     publish_report,
     publish_report_directory,
 )
@@ -79,7 +85,11 @@ from neuralls.platform.reporting.report_sink import (
     scope_directory,
 )
 from neuralls.platform.reporting.result_directory import OUTCOME_FILE, read_outcome
-from neuralls.platform.reporting.run_names_file import RUN_NAMES_FILE, read_run_names
+from neuralls.platform.reporting.run_names_file import (
+    RUN_NAMES_FILE,
+    IncompleteRunNamesError,
+    read_run_names,
+)
 from neuralls.platform.reporting.split_records import SPLITS_FILE
 from neuralls.platform.tracking.method_run import METHOD_ARTIFACT_DIR
 from neuralls.platform.tracking.run_writer import PARENT_RUN_TAG
@@ -254,6 +264,20 @@ def _fail_realized_facts(monkeypatch: pytest.MonkeyPatch, *methods: str) -> None
     monkeypatch.setattr(_preconditioner_setup, "_realized_facts", realized_facts)
 
 
+def _fail_setup(monkeypatch: pytest.MonkeyPatch, *methods: str) -> None:
+    """Fail building each of ``methods`` on every matrix: a recoverable setup failure."""
+    original_build = comparison_run._build_scheduled
+
+    def build(
+        service: PreconditionerService, matrix: torch.Tensor, config: PreconditionerConfig
+    ) -> Preconditioner:
+        if config.name in methods:
+            raise RuntimeError("injected recoverable setup failure")
+        return original_build(service, matrix, config)
+
+    monkeypatch.setattr(comparison_run, "_build_scheduled", build)
+
+
 def test_a_method_failing_while_it_executes_is_its_failed_outcome_at_its_matrix(
     checkout: Path,
     case_path: CaseConfigPath,
@@ -336,16 +360,7 @@ def test_a_recoverable_setup_failure_completes_the_method_and_spares_the_next(
     neuralls_settings: NeurallsSettings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    original_build = comparison_run._build_scheduled
-
-    def fail_identity(
-        service: PreconditionerService, matrix: torch.Tensor, config: PreconditionerConfig
-    ) -> Preconditioner:
-        if config.name == "identity":
-            raise RuntimeError("injected recoverable setup failure")
-        return original_build(service, matrix, config)
-
-    monkeypatch.setattr(comparison_run, "_build_scheduled", fail_identity)
+    _fail_setup(monkeypatch, "identity")
 
     compared = _compare(case_path, neuralls_settings)
 
@@ -414,6 +429,14 @@ def test_the_report_unit_writes_the_report_from_the_result_directories(
                 "path": f"results/cases/sweep/{name}",
                 "digest": content_digest(_result_dir(checkout, name)),
                 "outcome": outcomes[str(name)],
+                **(
+                    {
+                        "generation": {"status": "not_applicable"},
+                        "offline": {"status": "not_applicable"},
+                    }
+                    if outcomes[str(name)] == "completed"
+                    else {}
+                ),
             }
             for name in METHODS
         }
@@ -496,6 +519,21 @@ def test_a_result_of_another_method_or_configuration_is_stale(
 STARTED = datetime(2026, 12, 22, 9, 30, 0)
 """When every publish of these tests starts."""
 
+LOCK_COMMIT = "0123456789abcdef0123456789abcdef01234567"
+"""The checkout commit every recorded publish of these tests is tagged with."""
+
+
+def _no_failure(_monkeypatch: pytest.MonkeyPatch) -> None:
+    """Inject nothing: every method completes."""
+
+
+def _identity_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fail_realized_facts(monkeypatch, "identity")
+
+
+def _identity_setups_fail(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fail_setup(monkeypatch, "identity")
+
 
 @pytest.fixture
 def report_dir(
@@ -507,11 +545,10 @@ def report_dir(
 ) -> Path:
     """The case's report directory, written from its compared result directories.
 
-    Parametrized indirectly by the methods whose compare fails; by default none does.
+    Parametrized indirectly by the failure injected into compare; by default none is.
     """
-    failing: tuple[str, ...] = getattr(request, "param", ())
-    if failing:
-        _fail_realized_facts(monkeypatch, *failing)
+    inject: Callable[[pytest.MonkeyPatch], None] = getattr(request, "param", _no_failure)
+    inject(monkeypatch)
     _compare(case_path, neuralls_settings)
     (report,) = run_report_unit_file(_write_report_unit(case_path, checkout), neuralls_settings)
     return report
@@ -520,24 +557,31 @@ def report_dir(
 def _publish_recorded(
     report: Path, checkout: Path, writer: RecordingRunWriter, store: RecordingPublishStore
 ) -> PublishOutcome:
-    return publish_report(report, CheckoutRoot(checkout), store, writer, STARTED)
+    return publish_report(report, CheckoutRoot(checkout), store, writer, STARTED, LOCK_COMMIT)
 
 
 @pytest.mark.parametrize(
-    ("report_dir", "failed"),
-    [((), ()), (("identity",), ("identity",))],
-    ids=["all-completed", "one-failed"],
+    ("report_dir", "identity"),
+    [
+        (_no_failure, ("FINISHED", "completed")),
+        (_identity_fails, ("FAILED", "failed")),
+        (_identity_setups_fail, ("FINISHED", "completed_with_failures")),
+    ],
+    ids=["all-completed", "one-failed", "one-with-failed-setups"],
     indirect=["report_dir"],
 )
 @pytest.mark.usefixtures("no_tracking_store")
 @pytest.mark.figure_placeholders
 def test_a_report_is_published_once_with_one_run_per_method_result(
-    checkout: Path, report_dir: Path, failed: tuple[str, ...]
+    checkout: Path, report_dir: Path, identity: tuple[str, str]
 ) -> None:
-    """The second publish finds the first session by the report's digest and writes nothing."""
+    """The second publish finds the first session by the report's digest and writes nothing.
+
+    Every method run, a failed one's too, is named by the report's run names.
+    """
     writer = RecordingRunWriter()
     store = RecordingPublishStore(writer)
-    names = read_run_names(report_dir / RUN_NAMES_FILE)
+    names = read_run_names(report_dir / RUN_NAMES_FILE, METHODS)
 
     first = _publish_recorded(report_dir, checkout, writer, store)
     published = list(writer.runs)
@@ -554,12 +598,100 @@ def test_a_report_is_published_once_with_one_run_per_method_result(
         published,
         ["neuralls/cases/sweep"],
     )
+    assert writer.runs["run-1"].tags[LOCK_COMMIT_TAG] == LOCK_COMMIT
     assert methods == {
-        str(name): (str(name), "FAILED", "failed")
-        if name in failed
-        else (names.methods[name], "FINISHED", "completed")
-        for name in METHODS
+        "identity": (names.methods[METHODS[0]], *identity),
+        "jacobi": (names.methods[METHODS[1]], "FINISHED", "completed"),
     }
+
+
+@dataclass(slots=True)
+class _FailingArtifactWriter(RecordingRunWriter):
+    """Fails every artifact upload while ``failing``, as a store that went away would."""
+
+    failing: bool = True
+
+    def log_artifact(self, run_id: str, local_path: Path, directory: str | None) -> None:
+        if self.failing:
+            raise OSError("artifact store unreachable")
+        RecordingRunWriter.log_artifact(self, run_id, local_path, directory)
+
+
+@pytest.mark.usefixtures("no_tracking_store")
+@pytest.mark.figure_placeholders
+def test_a_publish_that_stopped_part_way_is_published_again(
+    checkout: Path, report_dir: Path
+) -> None:
+    """The stopped publish names its FAILED session; that session does not count as published."""
+    writer = _FailingArtifactWriter()
+    store = RecordingPublishStore(writer)
+
+    with pytest.raises(PublishInterruptedError) as raised:
+        _publish_recorded(report_dir, checkout, writer, store)
+    failed_runs = len(writer.runs)
+    writer.failing = False
+    again = _publish_recorded(report_dir, checkout, writer, store)
+
+    assert (raised.value.directory, raised.value.session_run_id) == (report_dir, "run-1")
+    assert (writer.runs["run-1"].status, again) == ("FAILED", Published(f"run-{failed_runs + 1}"))
+
+
+def _drop_figure_index(report: Path) -> None:
+    (report / FIGURE_INDEX_FILE).unlink()
+
+
+def _add_stray_scope_file(report: Path) -> None:
+    stray = report / MATRIX_SETS_DIR / "stray" / "figure.png"
+    stray.parent.mkdir(parents=True)
+    stray.write_bytes(b"")
+
+
+def _forget_method_names(report: Path) -> None:
+    path = report / RUN_NAMES_FILE
+    payload = tomllib.loads(path.read_text(encoding="utf-8"))
+    path.write_text(tomli_w.dumps({**payload, "methods": {}}), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("damage", "error", "fields"),
+    [
+        (_drop_figure_index, IncompleteReportError, lambda e, report: e.directory == report),
+        (
+            _add_stray_scope_file,
+            UnknownScopeDirectoryError,
+            lambda e, report: (
+                (e.directory, e.path)
+                == (report, PurePosixPath(MATRIX_SETS_DIR, "stray", "figure.png"))
+            ),
+        ),
+        (
+            _forget_method_names,
+            IncompleteRunNamesError,
+            lambda e, report: (
+                (e.path, e.methods, e.scopes) == (report / RUN_NAMES_FILE, METHODS, ())
+            ),
+        ),
+    ],
+    ids=["no-figure-index", "file-in-unnamed-scope", "unnamed-methods"],
+)
+@pytest.mark.usefixtures("no_tracking_store")
+@pytest.mark.figure_placeholders
+def test_a_report_that_is_not_whole_is_not_published(
+    checkout: Path,
+    report_dir: Path,
+    damage: Callable[[Path], None],
+    error: type[Exception],
+    fields: Callable[[Any, Path], bool],
+) -> None:
+    """A partial report, a file in no named scope or a run with no name stops before any write."""
+    damage(report_dir)
+    writer = RecordingRunWriter()
+    store = RecordingPublishStore(writer)
+
+    with pytest.raises(error) as raised:
+        _publish_recorded(report_dir, checkout, writer, store)
+
+    assert (fields(raised.value, report_dir), writer.runs, store.experiments) == (True, {}, [])
 
 
 @pytest.mark.usefixtures("no_tracking_store")
@@ -604,7 +736,7 @@ def test_a_published_report_is_its_session_tree_in_the_store(
 ) -> None:
     """Session, method runs and the report root with one run per scope, under neuralls/."""
     monkeypatch.setenv("MLFLOW_TRACKING_URI", mlflow_tracking_uri)
-    names = read_run_names(report_dir / RUN_NAMES_FILE)
+    names = read_run_names(report_dir / RUN_NAMES_FILE, METHODS)
 
     outcome = publish_report_directory(report_dir, neuralls_settings)
 

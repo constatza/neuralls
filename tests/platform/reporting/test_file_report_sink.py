@@ -18,8 +18,8 @@ from neuralls.domain.benchmarking.selection import NoReferenceConfigured
 from neuralls.domain.presentation.methods import ExecutedMethod, PreparedComparisonPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
-from neuralls.domain.solver.models.benchmark_events import SystemTag
-from neuralls.domain.solver.models.cost import NotApplicable
+from neuralls.domain.solver.models.benchmark_events import SystemTag, UnknownPeakMemory
+from neuralls.domain.solver.models.cost import NotApplicable, Unavailable
 from neuralls.domain.solver.models.figure_scope import (
     MethodScope,
     RecipeScope,
@@ -101,6 +101,7 @@ from neuralls.platform.reporting.stored_benchmark import (
     ReadOutcome,
     ResultMissing,
     StoredMethod,
+    WorkloadTotals,
 )
 from neuralls.platform.tracking.run_names import render_method_label, render_session_title
 from neuralls.shared.runtime_environment import RuntimeEnvironment, Unreported
@@ -160,17 +161,27 @@ def stored_methods(
 FAILED_METHOD = PreconditionerName("broken")
 MISSING_METHOD = PreconditionerName("absent")
 FAILED_DIGEST = "sha256:" + "f" * 64
+UNTIMED_METHOD = PreconditionerName(METHOD_NAMES[0])
+UNTIMED_GENERATION = Unavailable("no generation timing")
+"""The generation of ``UNTIMED_METHOD``: listed as unavailable, never as zero seconds."""
+TOTALS = WorkloadTotals(1, 1, 1, 0.5, 0.5, 0.25, 0.75, 0.75, UnknownPeakMemory())
+"""The summary totals of every completed method; the report never reads them."""
 
 
 @pytest.fixture
-def results(stored_methods: tuple[StoredMethod, ...]) -> tuple[ReadOutcome, ...]:
+def results(
+    stored_methods: tuple[StoredMethod, ...],
+    prepared_cohort: Callable[..., PreparedComparisonPresentation],
+) -> tuple[ReadOutcome, ...]:
     """Every stored method completed, plus one method that failed and one never run."""
     completed = tuple(
         ReadCompleted(
-            CompletedResult(method, {}, RuntimeEnvironment(SESSION_MACHINE, Unreported.UNKNOWN)),
+            CompletedResult(
+                method, TOTALS, {}, RuntimeEnvironment(SESSION_MACHINE, Unreported.UNKNOWN)
+            ),
             method.source.path,
             method.source.digest,
-            NotApplicable(),
+            UNTIMED_GENERATION if method.name == UNTIMED_METHOD else NotApplicable(),
         )
         for method in stored_methods
     )
@@ -183,7 +194,12 @@ def results(stored_methods: tuple[StoredMethod, ...]) -> tuple[ReadOutcome, ...]
     )
     return (
         *completed,
-        ReadFailed(failure, _result_path(FAILED_METHOD), FAILED_DIGEST),
+        ReadFailed(
+            failure,
+            _result_path(FAILED_METHOD),
+            FAILED_DIGEST,
+            prepared_cohort(FAILED_METHOD).method(FAILED_METHOD),
+        ),
         ResultMissing(MISSING_METHOD, _result_path(MISSING_METHOD)),
     )
 
@@ -756,11 +772,15 @@ def test_finalize_writes_the_methods_splits_and_index_files(
     sink.finalize()
 
     datasets = {DATASET: dataset_presentation}
-    assert read_run_names(root / RUN_NAMES_FILE) == RunNames(
+    named = (*(method.name for method in stored_methods), FAILED_METHOD)
+    assert read_run_names(root / RUN_NAMES_FILE, named) == RunNames(
         session=render_session_title(ComparisonScopePresentation(dataset_presentation), notation),
         methods={
-            method.name: render_method_label(method.presentation.prepared.compact, notation)
-            for method in stored_methods
+            **{
+                method.name: render_method_label(method.presentation.prepared.compact, notation)
+                for method in stored_methods
+            },
+            FAILED_METHOD: f"Method {FAILED_METHOD}",
         },
         scopes={
             scope: scope_run_name(scope, notation, datasets)
@@ -775,6 +795,20 @@ def test_finalize_writes_the_methods_splits_and_index_files(
                 "path": method.source.path.as_posix(),
                 "digest": method.source.digest,
                 "outcome": "completed",
+                **(
+                    {
+                        "generation": {"status": "unavailable", "reason": "no generation timing"},
+                        "offline": {
+                            "status": "unavailable",
+                            "reason": "generation: no generation timing",
+                        },
+                    }
+                    if method.name == UNTIMED_METHOD
+                    else {
+                        "generation": {"status": "not_applicable"},
+                        "offline": {"status": "not_applicable"},
+                    }
+                ),
             }
             for method in stored_methods
         }
