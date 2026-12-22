@@ -43,6 +43,7 @@ class RuntimePackage(StrEnum):
     TORCHALG = "torchalg"
     DLKIT = "dlkit"
     LIGHTNING = "lightning"
+    PYTORCH_LIGHTNING = "pytorch-lightning"
     OPTUNA = "optuna"
     NUMPY = "numpy"
     SCIPY = "scipy"

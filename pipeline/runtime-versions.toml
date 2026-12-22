@@ -11,6 +11,9 @@ commit = "d4d759ee32253b05ac58fb9271a54c8d75932b96"
 [lightning]
 version = "2.6.6"
 
+[pytorch-lightning]
+version = "2.6.6"
+
 [optuna]
 version = "5.0.0"
 
