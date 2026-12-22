@@ -29,12 +29,14 @@ from neuralls.composition.assignments.comparison_resolution import (
     ResolvedComparisonSpecs,
 )
 from neuralls.composition.comparison.models import ComparisonParams
+from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.preconditioners.descriptions import MissingArchitectureNameError
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.methods import DuplicateMethodPresentationError
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.checkpoint_refs import TrainedAssignmentRefConfig
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.dataset_source import DatasetFile
@@ -45,10 +47,17 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
 )
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.storage.generation_timing import (
+    FsGenerationTimingStore,
+    InvalidGenerationTimingError,
+    dataset_timing_path,
+)
 from neuralls.platform.storage.manifest import MissingDatasetProvenanceError
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.scientific_description.models import ScientificDescription
+from neuralls.shared.scientific_description.policy import NotationPolicy
+from neuralls.shared.types import DatasetId
 from tests.comparison_support import (
     write_experiments_config,
 )
@@ -98,28 +107,30 @@ def resolved_specs(monkeypatch: pytest.MonkeyPatch) -> ResolvedSpecs:
     return install
 
 
-def _run_expecting_abort(
+def _run_expecting_abort[E: Exception](
     tmp_path: Path,
     settings: NeurallsSettings,
     tracking: RecordingTrackingServices,
-    error: type[Exception],
-) -> None:
+    error: type[E],
+    timings: GenerationTimingStore,
+) -> pytest.ExceptionInfo[E]:
     experiments_config = tmp_path / "experiments.toml"
     write_experiments_config(experiments_config, with_comparisons=True)
     with (
         patch(
             "neuralls.composition.assignments.comparison_prepare.resolve_comparison_config",
-            return_value=MagicMock(),
+            return_value=MagicMock(notation_policy=NotationPolicy.default()),
         ),
-        pytest.raises(error),
+        pytest.raises(error) as raised,
     ):
         run_comparison_batch(
             CaseConfigPath.resolve(experiments_config),
             ComparisonParams(),
             settings,
             tracking=tracking,
-            timings=InMemoryGenerationTimingStore(),
+            timings=timings,
         )
+    return raised
 
 
 @pytest.mark.usefixtures(
@@ -142,7 +153,11 @@ class TestPresentationFailureAbortsTheBatch:
         )
 
         _run_expecting_abort(
-            tmp_path, neuralls_settings, fake_tracking, MissingArchitectureNameError
+            tmp_path,
+            neuralls_settings,
+            fake_tracking,
+            MissingArchitectureNameError,
+            InMemoryGenerationTimingStore(),
         )
 
         assert calls, "resolution ran, so the failure came from presentation"
@@ -162,7 +177,11 @@ class TestPresentationFailureAbortsTheBatch:
         calls = resolved_specs([spec])
 
         _run_expecting_abort(
-            tmp_path, neuralls_settings, fake_tracking, MissingDatasetProvenanceError
+            tmp_path,
+            neuralls_settings,
+            fake_tracking,
+            MissingDatasetProvenanceError,
+            InMemoryGenerationTimingStore(),
         )
 
         assert calls
@@ -180,10 +199,42 @@ class TestPresentationFailureAbortsTheBatch:
         calls = resolved_specs([pod_spec(first, 10), pod_spec(second, 10)])
 
         _run_expecting_abort(
-            tmp_path, neuralls_settings, fake_tracking, DuplicateMethodPresentationError
+            tmp_path,
+            neuralls_settings,
+            fake_tracking,
+            DuplicateMethodPresentationError,
+            InMemoryGenerationTimingStore(),
         )
 
         assert calls
+        assert fake_tracking.runs.sessions == []
+
+    def test_a_malformed_generation_timing_of_a_fit_dataset(
+        self,
+        tmp_path: Path,
+        neuralls_settings: NeurallsSettings,
+        resolved_specs: ResolvedSpecs,
+        fake_tracking: RecordingTrackingServices,
+        twin_pod_dataset_dirs: tuple[Path, Path],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        fit_dir, _ = twin_pod_dataset_dirs
+        resolved_specs([pod_spec(fit_dir, 10)])
+        monkeypatch.setattr(comparison_prepare, "comparison_identity", MagicMock())
+        checkout = CheckoutRoot(tmp_path / "checkout")
+        timing_path = dataset_timing_path(checkout, DatasetId(fit_dir.name))
+        timing_path.parent.mkdir(parents=True)
+        timing_path.write_text("duration_seconds = ", encoding="utf-8")
+
+        raised = _run_expecting_abort(
+            tmp_path,
+            neuralls_settings,
+            fake_tracking,
+            InvalidGenerationTimingError,
+            FsGenerationTimingStore(checkout),
+        )
+
+        assert raised.value.path == timing_path
         assert fake_tracking.runs.sessions == []
 
 

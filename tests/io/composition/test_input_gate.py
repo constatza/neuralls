@@ -1,4 +1,4 @@
-"""Comparison refuses datasets without provenance or a split pinned under today's config."""
+"""Comparison refuses datasets not generated, without provenance or a split pinned under today's config."""
 
 from __future__ import annotations
 
@@ -47,6 +47,16 @@ def _generate_and_pin(config: DataConfigFile) -> Path:
     split = plan_split(load_matrix_sample_index(dataset_dir), config.split)
     pin_split(dataset_dir, split, config.split, FS_SPLIT_STORE)
     return dataset_dir
+
+
+def test_a_dataset_never_generated_asks_for_generation(
+    data_config: DataConfigFile, served_config: list[DataConfigFile]
+) -> None:
+    served_config.append(data_config)
+
+    with pytest.raises(StageInputsStale) as raised:
+        _gate(data_config)
+    assert raised.value.reason is StageInputsStaleReason.NOT_GENERATED
 
 
 def test_a_missing_split_asks_for_generation(

@@ -25,7 +25,7 @@ from neuralls.composition.comparison.models import (
     CompletedMethodWorkload,
     ResolvedMethod,
 )
-from neuralls.composition.generation.ports import GenerationTimingStore, SplitStore
+from neuralls.composition.generation.ports import GenerationTimings, SplitStore
 from neuralls.composition.preconditioners import coarsening
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.benchmark_events import SetupCompleted, SetupFailed
@@ -52,7 +52,6 @@ from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import CostProvenance, DatasetId
 from tests.composition.workload_support import matrix_bundle
 from tests.fakes.fit_data import FakeFitData
-from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.fakes.split_store import InMemorySplitStore
 from tests.loaders_support import CPU
 from tests.presentation_support import PreparedMethodFactory
@@ -115,7 +114,7 @@ def _run_pod(
         training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
-        timings=InMemoryGenerationTimingStore(),
+        timings={},
     )
 
 
@@ -183,7 +182,7 @@ def test_the_offline_cost_is_resolved_once_per_method_and_shared_by_every_matrix
         *,
         runs: MlflowClient,
         splits: SplitStore,
-        timings: GenerationTimingStore,
+        timings: GenerationTimings,
         measured_fit: StageCost,
         run_costs: dict[str, Known] | None,
     ) -> OfflineStages:
@@ -205,7 +204,7 @@ def test_the_offline_cost_is_resolved_once_per_method_and_shared_by_every_matrix
         training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
-        timings=InMemoryGenerationTimingStore(),
+        timings={},
     )
 
     assert resolved == [training_runs]

@@ -1,11 +1,13 @@
-"""Refuse to compare against datasets without provenance or a current pinned split.
+"""Refuse to compare against datasets that are not generated, lack provenance or a current split.
 
 Comparison selects systems out of an existing pinned test fold and never generates,
 splits or trains anything itself. Whether a dataset is current with its config and
 sources is DVC's job, not this gate's. This gate proves, before any planning, that each
-dataset it will read carries provenance and a split matching its `[split]` config, so a
-dataset missing either fails with the stage to run instead of silently comparing on the
-wrong folds.
+dataset it will read was generated and carries provenance and a split matching its `[split]`
+config, so a dataset missing any fails with the stage to run instead of silently comparing on
+the wrong folds. It also reads the generation timings the methods' offline costs charge, before
+any session opens or any basis is fitted, so a malformed timing fails the case up front rather
+than a method after its fit.
 """
 
 from __future__ import annotations
@@ -14,7 +16,9 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
+from neuralls.composition.comparison.method_data_origin import MethodDataOrigin, fit_dataset_id
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
+from neuralls.composition.generation.ports import GenerationTimings, GenerationTimingStore
 from neuralls.composition.generation.split_pinning import plan_split, split_is_current
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
 from neuralls.platform.config.loaders import load_data_config
@@ -22,6 +26,7 @@ from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.registry import resolve_dataset_source
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
+from neuralls.platform.storage.manifest import manifest_path_for
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
 from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND
 from neuralls.shared.digest import content_digest
@@ -47,8 +52,8 @@ def require_current_inputs(
         What each dataset's pinned split holds out, in the order the ids first appear.
 
     Raises:
-        StageInputsStale: Naming the dataset and the stage to run first.
-        FileNotFoundError: A dataset has not been generated (it has no manifest).
+        StageInputsStale: Naming the dataset and the stage to run first; its reason is
+            ``NOT_GENERATED`` for a dataset without a manifest.
         ValueError: A pinned split puts a row, or a matrix of a multi-matrix dataset, in both
             the fit and the test folds.
     """
@@ -58,6 +63,12 @@ def require_current_inputs(
             resolve_dataset_source(case_cfg, config_dir, dataset_id), settings
         )
         dataset_dir = resolve_dataset_dir(case_cfg, config_dir, dataset_id, settings)
+        if not manifest_path_for(dataset_dir).is_file():
+            raise StageInputsStale(
+                StageInputsStaleReason.NOT_GENERATED,
+                f"Dataset '{dataset_id}' has not been generated: '{dataset_dir}' holds no "
+                f"manifest. Run `{REGENERATE_DATASETS_COMMAND}` first.",
+            )
         if read_dataset_manifest(dataset_dir).provenance is None:
             raise StageInputsStale(
                 StageInputsStaleReason.NO_PROVENANCE,
@@ -84,3 +95,20 @@ def require_current_inputs(
             )
         )
     return tuple(records)
+
+
+def read_generation_timings(
+    origins: Iterable[MethodDataOrigin], store: GenerationTimingStore
+) -> GenerationTimings:
+    """The generation timing of every dataset a method fit reads, each read once.
+
+    A dataset without a kept timing has no entry, and its methods' generation cost is
+    unavailable.
+
+    Raises:
+        InvalidGenerationTimingError: A kept timing is malformed.
+    """
+    dataset_ids = dict.fromkeys(
+        dataset for origin in origins if (dataset := fit_dataset_id(origin)) is not None
+    )
+    return {dataset: usage for dataset in dataset_ids if (usage := store.read(dataset)) is not None}

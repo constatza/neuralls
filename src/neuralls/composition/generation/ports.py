@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Protocol
 
 from dlkit.infrastructure.types.split import IndexSplit
 
-from neuralls.platform.storage.generation_timing import DatasetGenerationTiming
+from neuralls.shared.device import ResourceUsage
+from neuralls.shared.types import DatasetId
 
 
 class SplitStore(Protocol):
@@ -31,12 +33,27 @@ class SplitStore(Protocol):
 
 
 class GenerationTimingStore(Protocol):
-    """Where each dataset's generation timing lives, keyed by its dataset directory."""
+    """Where each dataset's generation timing lives, keyed by the dataset's id."""
 
-    def read(self, dataset_dir: Path) -> DatasetGenerationTiming | None:
-        """The timing of the generation that wrote ``dataset_dir``, or ``None`` when none was kept."""
+    def read(self, dataset: DatasetId) -> ResourceUsage | None:
+        """The wall time and peak memory of the generation that wrote ``dataset``.
+
+        ``None`` when none was kept.
+
+        Raises:
+            InvalidGenerationTimingError: When a kept timing is malformed.
+        """
         ...
 
-    def write(self, dataset_dir: Path, timing: DatasetGenerationTiming) -> Path:
-        """Keep ``timing`` for ``dataset_dir``, replacing any earlier one; return the timing file."""
+    def write(self, dataset: DatasetId, usage: ResourceUsage) -> Path:
+        """Keep ``usage`` for ``dataset``, replacing any earlier one; return the timing file."""
         ...
+
+    def discard(self, dataset: DatasetId) -> None:
+        """Remove the kept timing of ``dataset``, if any."""
+        ...
+
+
+type GenerationTimings = Mapping[DatasetId, ResourceUsage]
+"""Timings read from a `GenerationTimingStore` before a comparison runs; a dataset without a
+kept timing has no entry."""

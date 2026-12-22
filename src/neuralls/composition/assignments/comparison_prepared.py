@@ -24,6 +24,7 @@ from neuralls.composition.comparison.models import (
     PlannedSystem,
     is_comparison_outcome,
 )
+from neuralls.composition.generation.ports import GenerationTimings
 from neuralls.composition.tracking.run_specs import (
     comparison_run,
 )
@@ -151,12 +152,14 @@ class PreparedComparisonBatch:
     reach MLflow or a numerical kernel. A comparison that is a reuse hit or a failure
     carries its outcome; one that must execute carries its prepared execution. Item ``i``
     is the state of planned system ``i``. ``split_records`` holds what the pinned split of every
-    dataset the case reads held out.
+    dataset the case reads held out, and ``generation_timings`` the kept generation timing of
+    every dataset an executing method's fit read.
     """
 
     items: tuple[PendingComparison, ...]
     planned: tuple[PlannedSystem, ...]
     split_records: tuple[DatasetSplitRecord, ...]
+    generation_timings: GenerationTimings
 
     def __post_init__(self) -> None:
         """Require item ``i`` to be the state of planned system ``i``."""

@@ -14,5 +14,5 @@ def test_a_build_returns_its_duration_and_peak_memory(
 ) -> None:
     timing = build_test_dataset(source_spec, dataset_spec, str(tmp_path / "dataset")).timing
 
-    assert timing.duration_seconds > 0
+    assert timing.wall_time_seconds > 0
     assert timing.peak_memory_bytes >= 0

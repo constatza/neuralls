@@ -18,6 +18,7 @@ from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.base import load_matrix
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
+from neuralls.shared.types import DatasetId
 
 
 def _pin_split(dataset_dir: Path, config: DataConfigFile) -> None:
@@ -37,8 +38,10 @@ def process_data_from_config(
     and synthetic data generation through the same unified pipeline. It always
     writes the dataset its config names, replacing one already there: deciding
     whether an existing dataset is current is DVC's job, not this function's.
-    Once the dataset and its split are written, the generation's timing is kept in
-    ``timings``, outside the dataset directory.
+    The dataset's earlier timing is discarded before the build and the new one kept in
+    ``timings``, outside the dataset directory, only once the dataset and its split are
+    written: a generation that fails part-way leaves no timing, never the previous
+    generation's.
 
     Args:
         source: Where the dataset configuration is read from.
@@ -66,6 +69,8 @@ def process_data_from_config(
     matrix: np.ndarray | None = (
         None if _is_glob_expression(matrix_path) else load_matrix(Path(matrix_path))
     )
+    dataset = DatasetId(config.id)
+    timings.discard(dataset)
     try:
         generated = process_config(
             config,
@@ -77,5 +82,5 @@ def process_data_from_config(
     except ValidationError as exc:
         raise ValueError(str(exc)) from exc
     _pin_split(generated.directory, config)
-    timings.write(generated.directory, generated.timing)
+    timings.write(dataset, generated.timing)
     return generated.directory

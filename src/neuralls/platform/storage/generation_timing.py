@@ -1,36 +1,36 @@
 """What generating one dataset cost, kept in the checkout's ``timings/`` workspace.
 
 The timing is not in the dataset's ``manifest.json``: the comparison depends on the manifest, so
-its bytes must be equal across two generations of one config, and a wall time never is.
+its bytes must be equal across two generations of one config, and a wall time never is. It lives
+at ``<checkout>/timings/datasets/<dataset id>.toml``, keyed by the dataset's id
+(`DataConfigFile.id`), so DVC caches and pushes it from the machine that generated the dataset
+while the heavy data never leaves that machine.
 """
 
 from __future__ import annotations
 
+import math
+import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Final, TypeIs
 
 import tomli_w
+from loguru import logger
 
 from neuralls.platform.config.checkout import CheckoutRoot
+from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND
+from neuralls.shared.device import ResourceUsage
+from neuralls.shared.types import DatasetId
+
+TIMINGS_DIRNAME: Final = "timings"
+DATASET_TIMINGS_DIRNAME: Final = "datasets"
+TIMING_SUFFIX: Final = ".toml"
+PARTIAL_SUFFIX: Final = ".partial"
 
 _DURATION_KEY: Final = "duration_seconds"
 _PEAK_MEMORY_KEY: Final = "peak_memory_bytes"
-
-
-@dataclass(frozen=True, slots=True)
-class DatasetGenerationTiming:
-    """Wall time and peak memory of the generation that wrote one dataset.
-
-    Attributes:
-        duration_seconds: Wall time of the whole build, every strategy and the storage writes.
-        peak_memory_bytes: Process peak-RSS growth during the build, a lower bound
-            (`shared/device.py::track_resource_usage`).
-    """
-
-    duration_seconds: float
-    peak_memory_bytes: int
 
 
 class InvalidGenerationTimingError(ValueError):
@@ -43,44 +43,88 @@ class InvalidGenerationTimingError(ValueError):
     def __init__(self, path: Path) -> None:
         self.path = path
         super().__init__(
-            f"Generation timing '{path}' lacks a numeric '{_DURATION_KEY}' or "
-            f"'{_PEAK_MEMORY_KEY}'. Regenerate the dataset to rewrite it."
+            f"Generation timing '{path}' is not a TOML table with a finite, non-negative "
+            f"'{_DURATION_KEY}' and a non-negative integer '{_PEAK_MEMORY_KEY}'. Run "
+            f"`{REGENERATE_DATASETS_COMMAND}` to rewrite it."
         )
 
 
-def write_dataset_timing(path: Path, timing: DatasetGenerationTiming) -> None:
-    """Write ``timing`` to ``path``, creating its directory."""
+def dataset_timing_path(checkout: CheckoutRoot, dataset: DatasetId) -> Path:
+    """``<checkout>/timings/datasets/<dataset id>.toml``."""
+    return checkout.path / TIMINGS_DIRNAME / DATASET_TIMINGS_DIRNAME / f"{dataset}{TIMING_SUFFIX}"
+
+
+def write_dataset_timing(path: Path, usage: ResourceUsage) -> None:
+    """Write ``usage`` to ``path``, creating its directory.
+
+    The file is written beside ``path`` and renamed into place, so ``path`` either does not
+    exist or holds a complete timing even after an interrupted run.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {_DURATION_KEY: timing.duration_seconds, _PEAK_MEMORY_KEY: timing.peak_memory_bytes}
-    path.write_text(tomli_w.dumps(payload), encoding="utf-8")
+    payload = {_DURATION_KEY: usage.wall_time_seconds, _PEAK_MEMORY_KEY: usage.peak_memory_bytes}
+    staging = path.with_name(path.name + PARTIAL_SUFFIX)
+    staging.write_text(tomli_w.dumps(payload), encoding="utf-8")
+    os.replace(staging, path)
 
 
-def read_dataset_timing(path: Path) -> DatasetGenerationTiming:
+def _is_duration(value: object) -> TypeIs[int | float]:
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0
+    )
+
+
+def _is_byte_count(value: object) -> TypeIs[int]:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def read_dataset_timing(path: Path) -> ResourceUsage:
     """The timing written to ``path``.
 
     Raises:
         FileNotFoundError: When ``path`` does not exist.
-        InvalidGenerationTimingError: When it holds no timing.
+        InvalidGenerationTimingError: When it is not TOML, or holds no finite, non-negative
+            duration and non-negative integer peak memory.
     """
-    payload = tomllib.loads(path.read_text(encoding="utf-8"))
+    try:
+        payload = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as error:
+        raise InvalidGenerationTimingError(path) from error
     seconds = payload.get(_DURATION_KEY)
     peak = payload.get(_PEAK_MEMORY_KEY)
-    if not isinstance(seconds, int | float) or not isinstance(peak, int):
+    if not _is_duration(seconds) or not _is_byte_count(peak):
         raise InvalidGenerationTimingError(path)
-    return DatasetGenerationTiming(float(seconds), peak)
+    return ResourceUsage(float(seconds), peak)
 
 
 @dataclass(frozen=True, slots=True)
 class FsGenerationTimingStore:
-    """Keeps each dataset's timing at its `CheckoutRoot.dataset_timing_path`."""
+    """Keeps each dataset's timing at its `dataset_timing_path` in ``checkout``."""
 
     checkout: CheckoutRoot
 
-    def read(self, dataset_dir: Path) -> DatasetGenerationTiming | None:
-        path = self.checkout.dataset_timing_path(dataset_dir)
-        return read_dataset_timing(path) if path.exists() else None
+    def read(self, dataset: DatasetId) -> ResourceUsage | None:
+        """The kept timing of ``dataset``; ``None``, with one warning naming the file, if none."""
+        path = dataset_timing_path(self.checkout, dataset)
+        if not path.exists():
+            logger.warning(
+                "No generation timing for dataset '{}' at '{}': its generation cost is "
+                "unavailable. Run `{}` to record one.",
+                dataset,
+                path,
+                REGENERATE_DATASETS_COMMAND,
+            )
+            return None
+        return read_dataset_timing(path)
 
-    def write(self, dataset_dir: Path, timing: DatasetGenerationTiming) -> Path:
-        path = self.checkout.dataset_timing_path(dataset_dir)
-        write_dataset_timing(path, timing)
+    def write(self, dataset: DatasetId, usage: ResourceUsage) -> Path:
+        """Keep ``usage`` for ``dataset``, replacing any earlier timing; return the file."""
+        path = dataset_timing_path(self.checkout, dataset)
+        write_dataset_timing(path, usage)
         return path
+
+    def discard(self, dataset: DatasetId) -> None:
+        """Remove the kept timing of ``dataset``, if any."""
+        dataset_timing_path(self.checkout, dataset).unlink(missing_ok=True)

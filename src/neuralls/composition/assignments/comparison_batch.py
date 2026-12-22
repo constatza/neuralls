@@ -80,7 +80,6 @@ def _run_session(
     experiment_id: str,
     case_config_path: Path,
     tracking: TrackingServices,
-    timings: GenerationTimingStore,
 ) -> list[ComparisonOutcome]:
     """Execute the batch inside one session parent run and project the workloads to outcomes."""
     pending = batch.items
@@ -120,7 +119,6 @@ def _run_session(
                 batch,
                 session=session,
                 training_runs=tracking.client(topology.store),
-                timings=timings,
                 device=device,
                 fit_device=fit_device,
             )
@@ -173,7 +171,8 @@ def run_loaded_comparison_batch(
         params: Comparison execution parameters (`force`).
         settings: Resolved runtime settings.
         tracking: Source of the MLflow clients, lease managers and reuse lookups.
-        timings: Where each dataset's generation timing is read for the offline cost.
+        timings: Where each dataset's generation timing is read, before any session opens,
+            for the offline cost.
 
     Returns:
         List of comparison outcomes, one per planned system, in plan order
@@ -197,6 +196,7 @@ def run_loaded_comparison_batch(
             settings,
             tracking,
             stack,
+            timings,
         )
         partition = partition_pending(batch.items)
         if not partition.executions:
@@ -209,5 +209,5 @@ def run_loaded_comparison_batch(
                 for item in batch.items
             ]
         return _run_session(
-            batch, partition.executions, topology, experiment_id, case_path, tracking, timings
+            batch, partition.executions, topology, experiment_id, case_path, tracking
         )

@@ -36,7 +36,10 @@ from neuralls.composition.comparison.config_assembler import (
     resolve_comparison_config,
     resolve_dataset_dir,
 )
-from neuralls.composition.comparison.input_gate import require_current_inputs
+from neuralls.composition.comparison.input_gate import (
+    read_generation_timings,
+    require_current_inputs,
+)
 from neuralls.composition.comparison.method_data_origin import (
     CheckpointBased,
     MethodDataOrigin,
@@ -58,6 +61,7 @@ from neuralls.composition.comparison.source_handlers import (
 )
 from neuralls.composition.comparison.spec_consistency import validate_dataset_specs_consistent
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
+from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.identity.comparison import (
     comparison_identity,
     preconditioner_identities,
@@ -300,6 +304,7 @@ def prepare_comparison_batch(
     settings: NeurallsSettings,
     tracking: TrackingServices,
     stack: contextlib.ExitStack,
+    timings: GenerationTimingStore,
 ) -> PreparedComparisonBatch:
     """Plan, resolve and presentation-validate every system of the case.
 
@@ -312,6 +317,7 @@ def prepare_comparison_batch(
     A scientific presentation error (a dataset without provenance, a neural method
     without a display name, two indistinguishable methods) propagates out of this function,
     so no MLflow run is opened and no method executes for a case that cannot be described.
+    Likewise for a malformed generation timing in ``timings`` of a dataset a method's fit reads.
 
     Returns:
         The prepared batch: one outcome-or-prepared-execution per planned system, in plan order.
@@ -355,8 +361,19 @@ def prepare_comparison_batch(
             stack.enter_context(prepared.cleanup)
         pending.append(prepared)
     validate_dataset_specs_consistent(planned_systems, _identities_by_entry_id(pending))
+    generation_timings = read_generation_timings(
+        (
+            origin
+            for execution in partition_pending(pending).executions
+            for origin in execution.origins_by_method.values()
+        ),
+        timings,
+    )
     return PreparedComparisonBatch(
-        items=tuple(pending), planned=planned_systems, split_records=split_records
+        items=tuple(pending),
+        planned=planned_systems,
+        split_records=split_records,
+        generation_timings=generation_timings,
     )
 
 

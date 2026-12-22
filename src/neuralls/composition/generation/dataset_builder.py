@@ -19,14 +19,13 @@ from neuralls.domain.generation.sample_writer import StrategyRowCount
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
 from neuralls.platform.storage.dense_stream import STREAMED_DENSE_FORMATS
-from neuralls.platform.storage.generation_timing import DatasetGenerationTiming
 from neuralls.platform.storage.manifest_io import (
     load_dataset_manifest,
     read_dataset_manifest,
     save_dataset_manifest,
 )
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
-from neuralls.shared.device import track_resource_usage
+from neuralls.shared.device import ResourceUsage, track_resource_usage
 from neuralls.shared.types import DatasetFormat, MatrixFormat, MatrixReplication, SparsityPattern
 
 _GENERATION_DEVICE = torch.device("cpu")
@@ -113,7 +112,7 @@ class GeneratedDataset:
     """
 
     directory: Path
-    timing: DatasetGenerationTiming
+    timing: ResourceUsage
 
 
 def _streamed_writer_for(
@@ -206,8 +205,4 @@ def build_dataset(
             source=source_provenance, generation=describe_dataset_generation(spec, realized)
         ),
     )
-    measured = usage()
-    return GeneratedDataset(
-        dataset_path,
-        DatasetGenerationTiming(measured.wall_time_seconds, measured.peak_memory_bytes),
-    )
+    return GeneratedDataset(dataset_path, usage())

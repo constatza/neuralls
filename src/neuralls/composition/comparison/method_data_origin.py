@@ -30,6 +30,7 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.shared.digest import Digest, content_digest
 from neuralls.shared.types import (
+    DatasetId,
     InlineFitEvidence,
     MethodDataEvidence,
     NoFitDataEvidence,
@@ -124,6 +125,38 @@ class CheckpointBased:
 
 
 type MethodDataOrigin = NoFitData | InlineFit | CheckpointBased
+
+
+def dataset_id_of(dataset_dir: Path) -> DatasetId:
+    """The id of the dataset generated into ``dataset_dir``.
+
+    Generation writes a dataset to ``<data_dir>/<id>`` (`DataConfigFile.id`), so a dataset
+    directory's name is the id its generation timing is kept under.
+    """
+    return DatasetId(dataset_dir.name)
+
+
+def fit_dataset_id(origin: MethodDataOrigin) -> DatasetId | None:
+    """The dataset a fit of ``origin`` read, whose generation it is charged a share of.
+
+    ``None`` for a method with nothing fitted and for a checkpoint whose training dataset
+    could not be verified: neither is charged any generation.
+    """
+    match origin:
+        case NoFitData():
+            return None
+        case InlineFit():
+            return dataset_id_of(origin.fit_dataset)
+        case CheckpointBased(training_data=training_data):
+            match training_data:
+                case VerifiedTrainingDataset(dataset=dataset_dir):
+                    return dataset_id_of(dataset_dir)
+                case TrainingDataUnavailable():
+                    return None
+                case _ as unreachable:
+                    assert_never(unreachable)
+        case _ as unreachable:
+            assert_never(unreachable)
 
 
 def origin_evidence(origin: MethodDataOrigin) -> MethodDataEvidence:

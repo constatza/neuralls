@@ -1,8 +1,8 @@
-"""The git checkout a config belongs to, and the layout of the records a stage keeps in it.
+"""The git checkout a config belongs to.
 
-Small stage records (dataset generation timings) live in the checkout's workspace rather than
-beside the data: DVC caches and pushes them from the machine that ran the stage, and the
-desktop pulls them, while the heavy data never leaves its machine.
+Small stage records (dataset generation timings, `platform/storage/generation_timing.py`) live in
+the checkout's workspace rather than beside the data: DVC caches and pushes them from the machine
+that ran the stage, and the desktop pulls them, while the heavy data never leaves its machine.
 """
 
 from __future__ import annotations
@@ -14,25 +14,12 @@ from typing import Final
 GIT_MARKER: Final = ".git"
 """Marks a checkout root: a directory in a plain clone, a file in a linked worktree."""
 
-TIMINGS_DIRNAME: Final = "timings"
-DATASET_TIMINGS_DIRNAME: Final = "datasets"
-TIMING_SUFFIX: Final = ".toml"
-
 
 @dataclass(frozen=True, slots=True)
 class CheckoutRoot:
     """The root directory of the git checkout a stage runs from."""
 
     path: Path
-
-    def dataset_timing_path(self, dataset_dir: Path) -> Path:
-        """``timings/datasets/<dataset id>.toml``; a dataset's id is its directory's name."""
-        return (
-            self.path
-            / TIMINGS_DIRNAME
-            / DATASET_TIMINGS_DIRNAME
-            / f"{dataset_dir.name}{TIMING_SUFFIX}"
-        )
 
 
 class CheckoutNotFoundError(ValueError):

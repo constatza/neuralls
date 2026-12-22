@@ -111,4 +111,5 @@ def prepared_batch_of(systems: list[MagicMock]) -> PreparedComparisonBatch:
         items=tuple(systems),
         planned=tuple(system.planned for system in systems),
         split_records=(),
+        generation_timings={},
     )

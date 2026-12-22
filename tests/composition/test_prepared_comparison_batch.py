@@ -109,7 +109,10 @@ def test_batch_accepts_executions_and_outcomes_matching_the_plan(
     reused = ComparisonReused(comparison_id="b", run=comparison_run)
 
     batch = PreparedComparisonBatch(
-        items=(execution(first), reused), planned=(first, second), split_records=()
+        items=(execution(first), reused),
+        planned=(first, second),
+        split_records=(),
+        generation_timings={},
     )
 
     assert batch.planned == (first, second)
@@ -120,7 +123,10 @@ def test_session_reuse_checks_resolved_method_data_origin(
 ) -> None:
     planned = planned_system("a")
     batch = PreparedComparisonBatch(
-        items=(execution(planned),), planned=(planned,), split_records=()
+        items=(execution(planned),),
+        planned=(planned,),
+        split_records=(),
+        generation_timings={},
     )
     with patch(
         "neuralls.composition.assignments.comparison_schedule.find_reusable_benchmark_method",
@@ -141,6 +147,7 @@ def test_batch_rejects_an_execution_of_a_different_planned_system(
             items=(execution(second), execution(first)),
             planned=(first, second),
             split_records=(),
+            generation_timings={},
         )
 
 
@@ -151,7 +158,9 @@ def test_batch_rejects_an_outcome_of_a_different_comparison(
     other = ComparisonReused(comparison_id="zzz", run=comparison_run)
 
     with pytest.raises(ValueError, match="planned system"):
-        PreparedComparisonBatch(items=(other,), planned=(first,), split_records=())
+        PreparedComparisonBatch(
+            items=(other,), planned=(first,), split_records=(), generation_timings={}
+        )
 
 
 def test_execution_rejects_a_presentation_whose_methods_differ_from_the_resolved_specs(
@@ -261,4 +270,6 @@ def test_prepared_batch_item_count_must_match_the_plan() -> None:
     )
 
     with pytest.raises(ValueError, match="one item per planned system"):
-        PreparedComparisonBatch(items=(), planned=(object(),), split_records=())  # type: ignore[arg-type]
+        PreparedComparisonBatch(
+            items=(), planned=(object(),), split_records=(), generation_timings={}
+        )  # type: ignore[arg-type]

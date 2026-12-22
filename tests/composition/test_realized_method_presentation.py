@@ -47,7 +47,6 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import ComputeDevice, DatasetId, MatrixId, PreconditionerName, SystemId
 from neuralls.shared.workflow_failures import ComparisonMatrixFailureContext, ComparisonMatrixPhase
 from tests.composition.workload_support import matrix_bundle
-from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.fakes.report_sink import RecordingReportSink
 from tests.loaders_support import CPU
 from tests.measurement_support import NO_REFERENCE
@@ -162,7 +161,7 @@ def execute(
             training_runs=training_runs,
             device=CPU,
             fit_device=CPU,
-            timings=InMemoryGenerationTimingStore(),
+            timings={},
         )
 
     return run

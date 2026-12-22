@@ -418,7 +418,10 @@ def run_assignment_sweep(
         `composition.assignments.case_pipeline.run_case_pipeline()`, which
         composes `generate_batch()`, this sweep, and `run_comparison_batch()`:
         >>> from neuralls.composition.assignments.case_pipeline import run_case_pipeline
-        >>> run_case_pipeline(case_config_path, settings)
+        >>> from neuralls.composition.generation.default_services import generation_timings_for
+        >>> run_case_pipeline(
+        ...     case_config_path, settings, timings=generation_timings_for(case_config_path.path)
+        ... )
 
     Example:
         >>> sweep = run_assignment_sweep(

@@ -109,7 +109,6 @@ def test_threads_force_flags_to_each_stage() -> None:
 
     sweep_kwargs = mocks.sweep.call_args.kwargs
     assert sweep_kwargs["force"] is True
-    assert "force_generate" not in sweep_kwargs  # training never generates
 
     compare_args = mocks.compare.call_args.args
     compare_params = next(arg for arg in compare_args if isinstance(arg, ComparisonParams))

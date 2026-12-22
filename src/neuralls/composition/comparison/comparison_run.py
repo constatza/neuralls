@@ -40,7 +40,7 @@ from neuralls.composition.comparison.models import (
     canonical_method_config,
 )
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
-from neuralls.composition.generation.ports import GenerationTimingStore
+from neuralls.composition.generation.ports import GenerationTimings
 from neuralls.composition.preconditioners.checkpoint_store import CheckpointLoaders, CheckpointStore
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.domain.presentation.methods import (
@@ -561,7 +561,7 @@ def execute_method_workload(
     params: SolverParams,
     settings: NeurallsSettings,
     training_runs: MlflowClient,
-    timings: GenerationTimingStore,
+    timings: GenerationTimings,
     device: torch.device,
     fit_device: torch.device,
 ) -> CompletedMethodWorkload:

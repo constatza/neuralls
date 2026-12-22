@@ -1,6 +1,7 @@
 """Generation and fit costs for a validated method data origin.
 
-Generation is always historical: the timing its generation kept in the checkout's ``timings/``.
+Generation is always historical: the timing its generation kept in the checkout's ``timings/``,
+read before the comparison runs (`input_gate.read_generation_timings`).
 The fit is the measured fit of a method fitted inside the comparison, or the recorded wall time of
 the training runs a checkpoint came from.
 """
@@ -20,9 +21,10 @@ from neuralls.composition.comparison.method_data_origin import (
     NoFitData,
     TrainingDataUnavailable,
     VerifiedTrainingDataset,
+    dataset_id_of,
     fold_rows,
 )
-from neuralls.composition.generation.ports import GenerationTimingStore, SplitStore
+from neuralls.composition.generation.ports import GenerationTimings, SplitStore
 from neuralls.domain.solver.models.cost import (
     FitFolds,
     FitStage,
@@ -36,8 +38,8 @@ from neuralls.domain.solver.models.cost import (
     TrainShareOfGeneration,
     Unavailable,
 )
-from neuralls.platform.storage.generation_timing import DatasetGenerationTiming
 from neuralls.platform.tracking.run_duration import run_wall_seconds
+from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import CostProvenance
 
 NO_GENERATION_TIMING: Final = "no generation timing is recorded for the fit dataset"
@@ -48,14 +50,15 @@ def resolve_offline_cost(
     *,
     runs: MlflowClient,
     splits: SplitStore,
-    timings: GenerationTimingStore,
+    timings: GenerationTimings,
     measured_fit: InlineFitStage,
     run_costs: Mapping[str, Known | Unavailable] | None = None,
 ) -> OfflineStages:
     """Attribute offline stages to the prepared method's validated dependencies.
 
     ``measured_fit`` is what the method's fit inside the comparison cost
-    (`_method_fit.fit_cost`); it is the fit stage of an `InlineFit` origin.
+    (`_method_fit.fit_cost`); it is the fit stage of an `InlineFit` origin. ``timings`` were
+    read before the comparison ran, so no timing file is read here.
     """
     return OfflineStages(
         generation=resolve_generation_cost(origin, splits, timings),
@@ -115,7 +118,7 @@ def _training_runs_cost(
 
 
 def resolve_generation_cost(
-    origin: MethodDataOrigin, splits: SplitStore, timings: GenerationTimingStore
+    origin: MethodDataOrigin, splits: SplitStore, timings: GenerationTimings
 ) -> GenerationCost:
     """Charge the share of its dataset's generation that the method's fit read.
 
@@ -129,12 +132,14 @@ def resolve_generation_cost(
             return NotApplicable()
         case InlineFit(fit_dataset=dataset_dir):
             return _share_of_generation(
-                timings.read(dataset_dir), splits.read(dataset_dir), FitFolds.TRAIN
+                timings.get(dataset_id_of(dataset_dir)), splits.read(dataset_dir), FitFolds.TRAIN
             )
         case CheckpointBased(training_data=training_data):
             match training_data:
                 case VerifiedTrainingDataset(dataset=dataset_dir, split=pinned, folds=folds):
-                    return _share_of_generation(timings.read(dataset_dir), pinned.split, folds)
+                    return _share_of_generation(
+                        timings.get(dataset_id_of(dataset_dir)), pinned.split, folds
+                    )
                 case TrainingDataUnavailable(reason=reason):
                     return Unavailable(reason)
                 case unreachable:
@@ -144,7 +149,7 @@ def resolve_generation_cost(
 
 
 def _share_of_generation(
-    timing: DatasetGenerationTiming | None, split: IndexSplit | None, folds: FitFolds
+    timing: ResourceUsage | None, split: IndexSplit | None, folds: FitFolds
 ) -> GenerationCost:
     if timing is None:
         return Unavailable(NO_GENERATION_TIMING)
@@ -152,7 +157,7 @@ def _share_of_generation(
         return Unavailable("the fit dataset has no pinned split to take the train share of")
     if not split.train:
         return Unavailable("the fit dataset's pinned split has no train rows")
-    whole = Known(timing.duration_seconds, timing.peak_memory_bytes, CostProvenance.HISTORICAL)
+    whole = Known(timing.wall_time_seconds, timing.peak_memory_bytes, CostProvenance.HISTORICAL)
     total_rows = len(split.train) + len(split.validation) + len(split.test)
     return TrainShareOfGeneration(
         whole, TrainShare.of_rows(fold_rows(split, folds), total_rows, folds)

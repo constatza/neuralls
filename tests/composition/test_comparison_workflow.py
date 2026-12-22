@@ -51,7 +51,7 @@ from neuralls.composition.comparison.models import (
     ResolvedComparisonInput,
     ResolvedMethod,
 )
-from neuralls.composition.generation.ports import GenerationTimingStore
+from neuralls.composition.generation.ports import GenerationTimings
 from neuralls.domain.identity import IdentityTag, Reused, StageIdentity
 from neuralls.domain.presentation.methods import PreparedMethodPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
@@ -490,7 +490,7 @@ def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
             splits=InMemorySplitStore(),
             measured_fit=NotApplicable(),
             run_costs=prepared.training_run_costs,
-            timings=InMemoryGenerationTimingStore(),
+            timings={},
         )
         assert offline.generation == Unavailable("training dataset config is unavailable")
         assert offline.fit == Known(3.0, None, CostProvenance.HISTORICAL)
@@ -734,7 +734,7 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
         params: SolverParams,
         settings: NeurallsSettings,
         training_runs: MlflowClient,
-        timings: GenerationTimingStore,
+        timings: GenerationTimings,
         device: torch.device,
         fit_device: torch.device,
     ) -> CompletedMethodWorkload:
