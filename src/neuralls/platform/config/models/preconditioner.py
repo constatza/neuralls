@@ -7,6 +7,7 @@ They support both factory creation and scheduling/comparison concerns.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterator, Sequence
 from enum import StrEnum
 from typing import Annotated, Literal, cast
 
@@ -22,6 +23,7 @@ from pydantic import (
 )
 
 from neuralls.platform.config.models.checkpoint_refs import (
+    CheckpointRefBearing,
     NeuralCheckpointRef,
     RegisteredModelRefConfig,
 )
@@ -726,3 +728,32 @@ _StrictPreconditionerConfig = Annotated[
 PreconditionerConfig = _StrictPreconditionerConfig
 
 parse_preconditioner_config = TypeAdapter(PreconditionerConfig).validate_python
+
+
+def iter_checkpoint_refs(
+    specs: Sequence[PreconditionerConfig],
+) -> Iterator[tuple[str, NeuralCheckpointRef]]:
+    """Yield every ``(label, ref)`` pair reachable from these specs, in spec order.
+
+    The single traversal of the ``CheckpointRefBearing`` protocol for every question
+    about a preconditioner list's checkpoint dependencies: whether anything needs
+    resolving, which assignments are referenced, which checkpoints a comparison
+    depends on. Specs that bear no checkpoint ref (static preconditioners, a POD
+    coarsening fitted inside the comparison) contribute nothing.
+    """
+    for spec in specs:
+        if isinstance(spec, CheckpointRefBearing):
+            yield from spec.checkpoint_refs()
+
+
+def referenced_assignment_ids(specs: Sequence[PreconditionerConfig]) -> tuple[str, ...]:
+    """Assignment ids the specs' checkpoint refs name, first reference first, without repeats.
+
+    An assignment one of them names is claimed by that preconditioner: the comparison
+    does not also auto-generate a method for it. A stable order keeps logs reproducible.
+    """
+    return tuple(
+        dict.fromkeys(
+            ref.assignment for _, ref in iter_checkpoint_refs(specs) if ref.assignment is not None
+        )
+    )

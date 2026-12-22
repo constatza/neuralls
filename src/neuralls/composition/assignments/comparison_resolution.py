@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, assert_never
@@ -38,10 +38,6 @@ from neuralls.composition.identity.training import (
 from neuralls.composition.tracking.services import TrackingServices
 from neuralls.domain.identity import StageIdentity
 from neuralls.platform.config.loaders import load_data_config
-from neuralls.platform.config.models.checkpoint_refs import (
-    CheckpointRefBearing,
-    NeuralCheckpointRef,
-)
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.dataset_identity import resolve_dataset_identity
 from neuralls.platform.config.models.dataset_source import DatasetSource
@@ -53,6 +49,8 @@ from neuralls.platform.config.models.pod_job import PODJobConfig
 from neuralls.platform.config.models.preconditioner import (
     NeuralPreconditionerConfig,
     PreconditionerConfig,
+    iter_checkpoint_refs,
+    referenced_assignment_ids,
 )
 from neuralls.platform.config.registry import get_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
@@ -89,25 +87,6 @@ def resolve_neural_preconditioners(
     return solver_specs
 
 
-def _iter_checkpoint_refs(
-    specs: Sequence[PreconditionerConfig],
-) -> Iterator[tuple[PreconditionerConfig, str, NeuralCheckpointRef]]:
-    """Yield every ``(spec, label, ref)`` triple reachable from these specs.
-
-    The single traversal of the `CheckpointRefBearing` protocol used by every
-    consumer that asks a question about a comparison's checkpoint dependencies
-    — "does anything need resolving", "which assignments are referenced",
-    "what identity do the resolved checkpoints have". Specs that bear no
-    checkpoint ref (static preconditioners, a POD coarsening fitted inside the
-    comparison) simply contribute nothing.
-    """
-    for spec in specs:
-        if not isinstance(spec, CheckpointRefBearing):
-            continue
-        for label, ref in spec.checkpoint_refs():
-            yield spec, label, ref
-
-
 def needs_model_resolution(specs: tuple[PreconditionerConfig, ...]) -> bool:
     """Return True when any checkpoint-bearing preconditioner needs model_ref lookup.
 
@@ -115,24 +94,7 @@ def needs_model_resolution(specs: tuple[PreconditionerConfig, ...]) -> bool:
     every checkpoint-bearing spec, including a neural coarsening inside AMG, triggers
     resolution through one dispatch point, no per-kind branching.
     """
-    return any(ref.model_ref is not None for _, _, ref in _iter_checkpoint_refs(specs))
-
-
-def referenced_assignment_ids(
-    specs: tuple[PreconditionerConfig, ...],
-) -> tuple[str, ...]:
-    """Return assignment ids explicitly referenced by checkpoint-bearing specs.
-
-    Order is first-reference-wins, deduplicated — callers resolve one model
-    context per id, and a stable order keeps their logs reproducible.
-    """
-    return tuple(
-        dict.fromkeys(
-            ref.assignment
-            for _, _, ref in _iter_checkpoint_refs(specs)
-            if ref.assignment is not None
-        )
-    )
+    return any(ref.model_ref is not None for _, ref in iter_checkpoint_refs(specs))
 
 
 def _assignment_training_identity(
@@ -421,7 +383,7 @@ def checkpoint_digests(specs: Sequence[PreconditionerConfig]) -> dict[str, Diges
     """
     digests: dict[str, Digest] = {}
     for index, spec in enumerate(specs):
-        for _, label, ref in _iter_checkpoint_refs([spec]):
+        for label, ref in iter_checkpoint_refs([spec]):
             checkpoint_path = ref.resolved_checkpoint_path
             if checkpoint_path is None:
                 continue

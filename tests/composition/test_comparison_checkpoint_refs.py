@@ -17,7 +17,6 @@ import pytest
 from neuralls.composition.assignments.comparison_resolution import (
     existing_assignment_ids,
     needs_model_resolution,
-    referenced_assignment_ids,
 )
 from neuralls.platform.config.models.checkpoint_refs import (
     LatestMatching,
@@ -35,6 +34,7 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
+    referenced_assignment_ids,
 )
 
 type NeuralSpecFactory = Callable[..., NeuralPreconditionerConfig]
