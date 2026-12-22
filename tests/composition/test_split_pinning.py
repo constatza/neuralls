@@ -6,9 +6,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from dlkit.infrastructure.types.split import IndexSplit, RatioSplitStrategy
+from dlkit.infrastructure.types.split import RatioSplitStrategy
 
-from neuralls.composition.generation.split_pinning import pin_split, plan_split, split_is_current
+from neuralls.composition.generation.split_pinning import pin_split, plan_split
 from neuralls.platform.config.models.data_models import SplitConfig
 from tests.fakes.split_store import InMemorySplitStore
 
@@ -91,17 +91,3 @@ def test_changed_config_replaces_the_split(many_matrix_index: np.ndarray) -> Non
 
     assert store.read(_DATASET) == replaced
     assert store.writes == [_DATASET, _DATASET]
-
-
-def test_a_split_is_current_only_when_it_is_pinned_and_equal(
-    many_matrix_index: np.ndarray,
-) -> None:
-    store = InMemorySplitStore()
-    split = plan_split(many_matrix_index, _CFG)
-    stale = IndexSplit(train=(0,), validation=(1,), test=(2,), predict=None)
-
-    assert not split_is_current(_DATASET, split, store)
-    store.write(_DATASET, stale)
-    assert not split_is_current(_DATASET, split, store)
-    store.write(_DATASET, split)
-    assert split_is_current(_DATASET, split, store)

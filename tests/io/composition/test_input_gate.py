@@ -1,4 +1,4 @@
-"""Comparison refuses datasets not generated, without provenance or a split pinned under today's config."""
+"""Comparison refuses datasets not generated, without provenance or without a pinned split."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from neuralls.composition.comparison import config_assembler, input_gate
+from neuralls.composition.comparison import config_assembler
 from neuralls.composition.comparison.input_gate import require_current_inputs
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.processing import process_config
 from neuralls.composition.generation.split_pinning import pin_split, plan_split
-from neuralls.platform.config.models.data_models import DataConfigFile, SplitConfig, StrategyConfig
+from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND, SPLIT_FILENAME
@@ -28,11 +28,10 @@ type ConfigFactory = Callable[..., DataConfigFile]
 def served_config(monkeypatch: pytest.MonkeyPatch) -> list[DataConfigFile]:
     """The gate reads whichever config this list holds, standing in for the registry."""
     served: list[DataConfigFile] = []
-    for module in (input_gate, config_assembler):
-        monkeypatch.setattr(
-            module, "resolve_dataset_source", lambda *_args: DatasetFile(Path("ds.toml"))
-        )
-        monkeypatch.setattr(module, "load_data_config", lambda *_args: served[0])
+    monkeypatch.setattr(
+        config_assembler, "resolve_dataset_source", lambda *_args: DatasetFile(Path("ds.toml"))
+    )
+    monkeypatch.setattr(config_assembler, "load_data_config", lambda *_args: served[0])
     return served
 
 
@@ -65,26 +64,9 @@ def test_a_missing_split_asks_for_generation(
 
     (dataset_dir / SPLIT_FILENAME).unlink()
 
-    with pytest.raises(StageInputsStale):
+    with pytest.raises(StageInputsStale) as raised:
         _gate(data_config)
-
-
-def test_a_split_config_change_is_stale_without_regenerating_the_dataset(
-    data_config: DataConfigFile, served_config: list[DataConfigFile]
-) -> None:
-    ten_rows = data_config.model_copy(
-        update={
-            "generation": data_config.generation.model_copy(
-                update={"strategy": [StrategyConfig(name="neutral_ones", samples=10)]}
-            )
-        }
-    )
-    _generate_and_pin(ten_rows)
-    changed = ten_rows.model_copy(update={"split": SplitConfig(test_ratio=0.5, val_ratio=0.0)})
-    served_config.append(changed)
-
-    with pytest.raises(StageInputsStale):
-        _gate(changed)
+    assert raised.value.reason is StageInputsStaleReason.SPLIT_MISSING
 
 
 def test_a_dataset_generated_before_provenance_existed_is_stale_and_names_the_command(

@@ -1,11 +1,12 @@
-"""Refuse to compare against datasets that are not generated, lack provenance or a current split.
+"""Refuse to compare against datasets that are not generated or lack provenance or a split.
 
 Comparison selects systems out of an existing pinned test fold and never generates,
-splits or trains anything itself. Whether a dataset is current with its config and
-sources is DVC's job, not this gate's. This gate proves, before any planning, that each
-dataset it will read was generated and carries provenance and a split matching its `[split]`
-config, so a dataset missing any fails with the stage to run instead of silently comparing on
-the wrong folds. It also reads the generation timings the methods' offline costs charge, before
+splits or trains anything itself. Whether a dataset and its split are current with its config
+and sources is DVC's job, not this gate's: the dataset stage's unit holds the `[split]`
+section, so a split edit reruns the stage. This gate proves, before any planning, that each
+dataset it will read was generated and carries provenance and a pinned split whose fit and
+test folds are disjoint, so a dataset missing any fails with the stage to run instead of
+silently comparing on the wrong folds. It also reads the generation timings the methods' offline costs charge, before
 any session opens or any basis is fitted, so a malformed timing fails the case up front rather
 than a method after its fit.
 """
@@ -19,11 +20,9 @@ from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
 from neuralls.composition.comparison.method_data_origin import MethodDataOrigin, fit_dataset_id
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.ports import GenerationTimings, GenerationTimingStore
-from neuralls.composition.generation.split_pinning import plan_split, split_is_current
+from neuralls.composition.generation.split_pinning import require_pinned_split
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
-from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.experiments import CaseConfig
-from neuralls.platform.config.registry import resolve_dataset_source
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.platform.storage.manifest import manifest_path_for
@@ -40,7 +39,7 @@ def require_current_inputs(
     settings: NeurallsSettings,
     dataset_ids: Iterable[str],
 ) -> tuple[DatasetSplitRecord, ...]:
-    """Check each dataset carries provenance and a split matching its `[split]` config.
+    """Check each dataset carries provenance and a pinned split with disjoint fit and test folds.
 
     Args:
         case_cfg: The validated case config.
@@ -53,15 +52,13 @@ def require_current_inputs(
 
     Raises:
         StageInputsStale: Naming the dataset and the stage to run first; its reason is
-            ``NOT_GENERATED`` for a dataset without a manifest.
+            ``NOT_GENERATED`` for a dataset without a manifest, ``SPLIT_MISSING`` for one
+            without a pinned split.
         ValueError: A pinned split puts a row, or a matrix of a multi-matrix dataset, in both
             the fit and the test folds.
     """
     records: list[DatasetSplitRecord] = []
     for dataset_id in dict.fromkeys(dataset_ids):
-        data_cfg = load_data_config(
-            resolve_dataset_source(case_cfg, config_dir, dataset_id), settings
-        )
         dataset_dir = resolve_dataset_dir(case_cfg, config_dir, dataset_id, settings)
         if not manifest_path_for(dataset_dir).is_file():
             raise StageInputsStale(
@@ -76,22 +73,15 @@ def require_current_inputs(
                 f"was generated before provenance was recorded): run "
                 f"`{REGENERATE_DATASETS_COMMAND}` to rewrite it.",
             )
-        matrix_sample_index = load_matrix_sample_index(dataset_dir)
-        planned = plan_split(matrix_sample_index, data_cfg.split)
-        if not split_is_current(dataset_dir, planned, FS_SPLIT_STORE):
-            raise StageInputsStale(
-                StageInputsStaleReason.SPLIT_NOT_CURRENT,
-                f"Dataset '{dataset_id}' has no pinned split matching its [split] config: "
-                "run `neuralls generate` (or `neuralls run`) first.",
-            )
+        split = require_pinned_split(dataset_dir, FS_SPLIT_STORE)
         records.append(
             build_split_record(
                 DatasetId(dataset_id),
                 content_digest(FS_SPLIT_STORE.require(dataset_dir)),
-                train=planned.train,
-                validation=planned.validation,
-                test=planned.test,
-                matrix_sample_index=matrix_sample_index,
+                train=split.train,
+                validation=split.validation,
+                test=split.test,
+                matrix_sample_index=load_matrix_sample_index(dataset_dir),
             )
         )
     return tuple(records)

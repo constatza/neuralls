@@ -85,11 +85,6 @@ def plan_split(matrix_sample_index: np.ndarray, cfg: SplitConfig) -> IndexSplit:
     )
 
 
-def split_is_current(dataset_dir: Path, split: IndexSplit, store: SplitStore) -> bool:
-    """Whether the dataset's pinned split exists and equals `split`. Read-only."""
-    return store.read(dataset_dir) == split
-
-
 def require_pinned_split(dataset_dir: Path, store: SplitStore) -> IndexSplit:
     """The split pinned for ``dataset_dir``.
 
