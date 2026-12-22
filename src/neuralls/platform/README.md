@@ -408,10 +408,8 @@ text is produced where MLflow (or dlkit, which opens the training and evaluation
 handed a name (`run_name_text`), so a run cannot be named from an id, a slug, a path or a
 class name. A session root run renders as
 `"{stage} · {YYYY-MM-DD HH:MM} · {revision}"`, the revision cut to 8 characters with
-any `-dirty` suffix kept and omitted when unreported; `render_session_title` renders
-its scientific title for the `title` tag and run description, applying the
-"Comparison matrix set: ..." prefix to a dataset title only for a comparison
-session. Assignment training/evaluation subjects keep their own typed labels. Tags keep
+any `-dirty` suffix kept and omitted when unreported; `render_session_title(title, notation)` renders
+its scientific title for the `title` tag and run description. Assignment training/evaluation subjects keep their own typed labels. Tags keep
 machine ids in `*_id` fields (`assignment_id`, `dataset_id`, `job_id`) and rendered text in
 `*_label` fields (`assignment_label`); metric keys stay machine-safe and are never labels.
 The report reads a method's name from the `name` key of its result's `method_config.toml`.
@@ -477,7 +475,7 @@ provenance that is not the planned systems in plan order. The persisted configur
 omitted and a dataset source keeps its TOML form, so the report can parse it back into a
 config.
 
-**Runtime environment.** `shared/runtime_environment.py` holds the frozen `RuntimeEnvironment` and its string codec (`encode_environment`, `decode_environment`), shared by the result directories and the figure cards. `tracking/runtime_environment.py::collect_runtime_environment(device)` is the one impure reader (platform, os, torch, `importlib.metadata`, `git describe --always --dirty --exclude=*` of the neuralls checkout (a commit hash, never a tag name) and the commit in torchalg's `direct_url.json`; the CPU model comes from `/proc/cpuinfo`, then `platform.processor()`, and any fact the platform cannot report is the explicit `Unreported.UNKNOWN`, never a raise); `encode_environment` flattens it to the stable string fields `device` (CUDA device name or `cpu`), `cpu_model`, `cpu_logical_count`, `torch_threads`, `torch_version`, `torchalg_version`, `python_version`, `revision` and `torchalg_revision`, which a compare method's result directory stores as `environment.toml`. `decode_environment` reads them back from `environment.toml`; the report requires every completed method's machine (all but `revision`) to agree and every figure card cites that machine in `[source.environment]` and each method's revision in `[source.revisions]`. `collect_machine_facts(device, threads)` reads the same host, CPU and device facts, without revision and versions, for `pipeline/machine.yaml`; unlike the runtime environment it raises `UnreportedMachineFactError(fact)` for a fact it cannot read, since every timing is keyed on it. They are constant for one method's process, so its result directory stores them once and no parquet table or per-row record repeats them. No dtype is recorded: the stored datasets are pinned to float64 by the readers and no comparison-level dtype setting exists.
+**Runtime environment.** `shared/runtime_environment.py` holds the frozen `RuntimeEnvironment` and its string codec (`encode_environment`, `decode_environment`), shared by the result directories and the figure cards. `tracking/runtime_environment.py::collect_runtime_environment(device)` is the one impure reader (platform, the host's network name from `platform.node()` among them, os, torch, `importlib.metadata`, `git describe --always --dirty --exclude=*` of the neuralls checkout (a commit hash, never a tag name) and the commit in torchalg's `direct_url.json`; the CPU model comes from `/proc/cpuinfo`, then `platform.processor()`, and any fact the platform cannot report is the explicit `Unreported.UNKNOWN`, never a raise); `encode_environment` flattens it to the stable string fields `host`, `device` (CUDA device name or `cpu`), `cpu_model`, `cpu_logical_count`, `torch_threads`, `torch_version`, `torchalg_version`, `python_version`, `revision` and `torchalg_revision`, which a compare method's result directory stores as `environment.toml`. `decode_environment` reads them back from `environment.toml` strictly: exactly those keys, only the text `unknown` as `Unreported` (see `shared/README.md`); the report requires every completed method's machine (all but `revision`, so the host too) to agree and every figure card cites that machine in `[source.environment]` and each method's revision in `[source.revisions]`. `collect_machine_facts(device, threads)` reads the same host, CPU and device facts, without revision and versions, for `pipeline/machine.yaml`; unlike the runtime environment it raises `UnreportedMachineFactError(fact)` for a fact it cannot read, since every timing is keyed on it. They are constant for one method's process, so its result directory stores them once and no parquet table or per-row record repeats them. No dtype is recorded: the stored datasets are pinned to float64 by the readers and no comparison-level dtype setting exists.
 
 A report root carries `splits.toml` (`reporting/split_records.py`) beside `figure_index.toml`: one table per recorded dataset id (the report unit's datasets and every fit dataset) with the pinned split's content digest, train/validation/test row counts, the matrix ids of the fit (train and validation) and test folds, and the separation (`single_matrix_shared`, whose one matrix is in every fold by design, or `matrix_disjoint`). The report builds each record from the dataset's `split.json` and `dataset.h5` (`domain/solver/models/split_record.py::build_split_record`), so a dataset without a pinned split stops the report, and a split whose fit and test folds share a row, or a matrix of a multi-matrix dataset, is a `ValueError`.
 
@@ -487,21 +485,24 @@ A report root carries `splits.toml` (`reporting/split_records.py`) beside `figur
 `MethodBenchmarkArtifacts` set above, `environment.toml` (the `RuntimeEnvironment` string codec)
 and, last, `outcome.toml` holding an empty `[completed]` table, so a `[completed]` outcome
 implies every other file. `FileWorkflowFailureSink` (a `WorkflowFailureSink`) writes
-`outcome.toml` holding `[failed]`: the failure context with a `scope` of `batch`, `method` or
-`matrix`, its `phase` and fields, the `exception_type` and the `reason`
+`outcome.toml` holding `[failed]`: the failure context's `phase`, `method`, `dataset` and
+`matrix_id`, the `exception_type` and the `reason`
 (`reporting/method_outcome.py` is the one codec). The workload's config digest must be
 `benchmark_events.method_config_digest` of its method config, the canonical digest of the
 mapping `method_config.toml` stores, so the reader recomputes it from the directory alone.
 New TOML files sort their keys. `stored_benchmark.read_result_directory` reads a path-only
 `ResultDirectory` back as the `MethodFailed` outcome or a `CompletedResult` (a `MethodResult`,
-its dataset presentations and its environment), raising `ConfigDigestMismatchError` when
+its dataset presentations and its environment), raising `IncompleteResultError(directory)` when
+it has no `outcome.toml` (its run never finished) and `ConfigDigestMismatchError` when
 `summary.toml`'s digest is not the recomputed one.
 
 A report reads every method's result directory back through
 `reporting/stored_benchmark.py`: `read_result_directory` gives each `MethodFailed` outcome or
-`CompletedResult`, and `read_stored_benchmark` joins the completed ones, each as a `ReadResult`
-(the result, its path relative to the checkout, its `shared/digest.py::content_digest` and the
-generation share the report charges it), into a `StoredBenchmark` of `StoredMethod`s (a
+`CompletedResult`. The report holds every method as one `ReadOutcome`: `ReadCompleted` (the
+result, its path relative to the checkout, its `shared/digest.py::content_digest` and the
+generation share the report charges it), `ReadFailed` (the `MethodFailed` outcome, path and
+digest) or `ResultMissing` (no result directory, only where it would lie).
+`read_stored_benchmark` joins the completed ones into a `StoredBenchmark` of `StoredMethod`s (a
 `MethodResult` plus its `ResultSource`, the path, digest and revision, and its generation cost;
 `StoredMethod.offline` is its `OfflineStages`), their dataset presentations and their one
 machine. It rejects anything inconsistent: a presentation of another method, events for systems
@@ -510,8 +511,9 @@ two methods that planned different systems (`PlannedSystemsMismatchError(first, 
 on different machines (`MachineMismatchError(first, other, first_machine, other_machine)`), and
 no completed method at all (`NoCompletedMethodError`). The report root's `methods.toml`
 (`report_sink.py::methods_payload`) lists, per method, the `path` and `digest` of the result it
-read and its `outcome` (`completed` or `failed`), so a report names the exact results it was
-drawn from.
+read and its `outcome` (`completed` or `failed`, `reporting/method_outcome.py::OutcomeTable`),
+or for a method without one its path and the outcome `missing`, so a report names the exact
+results it was drawn from and the methods it lacks.
 The stored config keeps each dataset source in its TOML form, so a report-time
 `pod_color_key` colour key groups methods by their fit dataset.
 

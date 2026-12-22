@@ -430,7 +430,7 @@ distribution and stopping rule.
 - the reference selection types and `resolve_reference_selection`, the state of the configured
   reference (`ReferenceSetting`) on one system given the methods whose completed result planned
   it and the methods whose result records a failure (`selection.py`); an unavailable reference
-  carries its cause, `ReferenceFailed(reason)` or `ReferenceNotRun`.
+  carries its cause, `ReferenceFailed(exception_type, reason)` or `ReferenceNotRun`.
 
 They are described under "Profiles, paired comparisons and break-even over the observation view".
 

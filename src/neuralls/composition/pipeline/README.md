@@ -17,11 +17,13 @@ UnitPathRejection)` (`NOT_UNDER_UNITS`, `UNKNOWN_KIND`). A compare unit is
 names; `CompareTarget.of_unit` reads case, config and method back from it (else
 `NOT_A_COMPARE_UNIT`), so the stage finds its result directory, `results/<case>/<config>/<method>`
 (`CompareTarget.result`), from where its unit lies. A report unit is
-`pipeline/units/report/<case>/<config>.toml`, the place `report_inputs.py::ReportTarget` names;
-`ReportTarget.of_unit` reads case and config back from it (else `NOT_A_REPORT_UNIT`), so the
+`pipeline/units/report/<case>/<config>.toml` (`report_stage.py::report_unit_path`) of the
+`assignments/report_inputs.py::ReportTarget` it reports; `report_target_of_unit` reads case and
+config back from it (else `NOT_A_REPORT_UNIT`), so the
 stage finds every method's result directory, `results/<case>/<config>/<method>`
 (`ReportTarget.result`), and its report directory, `reports/<case>/<config>`
-(`ReportTarget.report`). Every family writes its members to `family_out(name)`,
+(`ReportTarget.report`). `ReportTarget.compare_stage(method)` and `ReportTarget.report_stage()`
+own the stage names. Every family writes its members to `family_out(name)`,
 `${roots.raw}/families/<name>` under `FAMILIES_DIR`, so the render can tell a source whose family
 config is missing from a hand-placed raw file.
 
@@ -66,7 +68,8 @@ and the runtime-versions document.
   timed on another machine or with another thread count reruns. Out: the cached
   `results/<case>/<config>/<method>`. The unit document is `case_unit_document` of the narrowed
   case, notation and report settings at their defaults, so restyling a report reruns no compare.
-  The shell refuses a method that loads a trained checkpoint (`rules.py::CheckpointMethodError`)
+  The shell refuses a method that loads a trained checkpoint
+  (`assignments/checkpoint_methods.py::CheckpointMethodError`)
   and two methods of one name (`DuplicateMethodNameError`); a case that plans no system has no
   compare stage.
 - `report-<case>-<config>`: one stage per case config with a comparison. Deps: its unit, then
@@ -74,7 +77,8 @@ and the runtime-versions document.
   (each a compare stage's out, so DVC runs the report after them), `dataset.h5` and `split.json`
   of each of the unit's datasets and each fit dataset, whose pinned splits `splits.toml` records,
   and `timings/datasets/<id>.toml` of each fit dataset, whose generation time the fit's offline
-  cost charges a share of; then `pipeline/code/report.toml` and
+  cost charges a share of (a fit dataset in no case's datasets has no stage writing its timing:
+  `FitDatasetNotRenderedError(stage, path)`); then `pipeline/code/report.toml` and
   `pipeline/runtime-versions.toml`. It times nothing, so it reads no machine params: a result,
   dataset, timing, unit or code change reruns it, a new generation timing reruns it and no
   compare. Out: the cached `reports/<case>/<config>`. The unit document is `case_unit_document`
@@ -125,21 +129,24 @@ archive strategy's files (its own glob, else the generation-level or `[source]` 
 with: its file options replaced by these. No `[source] matrix_path` is
 `MissingMatrixSourceError(dataset_id)`. A family stage reads nothing besides its unit.
 
-`compare_inputs.py::compare_inputs(unit, config_dir, settings) -> CompareInputs(configs,
+`assignments/compare_inputs.py::compare_inputs(unit, config_dir, settings) -> CompareInputs(configs,
 dataset_files, raw_vectors)` is the one resolver of what a compare stage reads besides its
 unit, each path once: the render declares it and the stage checks it before running
 (`require_compare_inputs`, `MissingCompareInputsError(missing)`). A fit dataset is the
 `InlineFit.fit_dataset` of each method the unit solves with, declared or generated from a POD
-recipe assignment (`fit_dataset_dirs`, from `method_origins`).
+recipe assignment (`fit_dataset_dirs`, from `compare_units.py::case_method_specs`).
 
-`report_inputs.py::report_inputs(unit, config_dir, settings, *, checkout, target) ->
-ReportInputs(configs, methods, dataset_dirs, timings)` is the one resolver of what a report
+`assignments/report_inputs.py::report_inputs(unit, config_dir, settings, *, checkout, target) ->
+ReportInputs(configs, methods, dataset_dirs, fit_timings)` is the one resolver of what a report
 stage reads besides its unit: the render declares `ReportInputs.files` and
 `assignments/comparison_report.py::run_report_unit` reads exactly what it lists. `methods` holds
-one `ReportedMethodInput(name, result, origin)` per method of the case, in case order: its result
-directory and its data origin, which decides the generation share it is charged.
-`dataset_dirs` are the unit's datasets, then each fit dataset not among them; `timings` the
-generation timing file of each fit dataset.
+one `ReportedMethodInput(config, result)` per method of the case, in case order: the
+configuration the case declares, which its stored result must have run (`StaleResultError`
+otherwise) and whose data origin decides the generation share it is charged, and its result
+directory. `dataset_dirs` are the unit's datasets, then each fit dataset not among them;
+`fit_timings` maps each fit dataset directory to its generation timing file. A fit dataset is
+read whole (`dataset.h5`, `split.json`, `manifest.json`), since its files are in its method's
+configuration digest.
 
 ## Stage runners (`stage_runner.py`, `stage_start.py`, `family_stage.py`, `dataset_stage.py`, `compare_stage.py`, `report_stage.py`)
 
