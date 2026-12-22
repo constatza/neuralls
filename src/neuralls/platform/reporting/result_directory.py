@@ -34,7 +34,7 @@ from neuralls.platform.reporting.method_outcome import (
     encode_outcome,
 )
 from neuralls.shared.digest import Digest, Json
-from neuralls.shared.runtime_environment import RuntimeEnvironment, encode_environment
+from neuralls.shared.runtime_environment import RuntimeEnvironment, Unreported, encode_environment
 from neuralls.shared.types import DatasetId, SystemId
 from neuralls.shared.workflow_failures import WorkflowFailureContext
 
@@ -57,6 +57,22 @@ def result_location(case: str, config: str, method: str) -> PurePosixPath:
         method: The method's result identifier.
     """
     return PurePosixPath(RESULTS_DIRNAME, case, config, method)
+
+
+@dataclass(frozen=True, slots=True)
+class ResultSource:
+    """Where a report read one method's result, what it held, and the code that wrote it.
+
+    Attributes:
+        path: The result directory, relative to the checkout
+            (``results/<case>/<config>/<method>``).
+        digest: The `content_digest` of the directory as the report read it.
+        revision: The neuralls revision the method ran at, from its ``environment.toml``.
+    """
+
+    path: PurePosixPath
+    digest: Digest
+    revision: str | Unreported
 
 
 def read_outcome(directory: Path) -> MethodOutcome:

@@ -1,25 +1,25 @@
 """The validated, typed view of stored compare method artifacts.
 
 This is the only boundary a report reads through: a malformed or inconsistent artifact set is
-rejected here, so downstream code operates on validated types and never on raw files. Methods
-are read from a compare session's downloaded method runs (``MethodDirectory``) or from a
-method's result directory (``ResultDirectory``), which also records its outcome and
-environment.
+rejected here, so downstream code operates on validated types and never on raw files. Each
+method is read from its result directory (``ResultDirectory``), which also records its outcome
+and environment; ``read_stored_benchmark`` then checks that the completed methods compare like
+with like: the same planned systems, timed on the same machine.
 """
 
 from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, fields
-from pathlib import Path
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
 from typing import Any, assert_never
 
 import polars as pl
 
 from neuralls.domain.presentation.methods import ExecutedMethod
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.solver.models.cost import OfflineStages
+from neuralls.domain.solver.models.cost import GenerationCost, InlineFitStage, OfflineStages
 from neuralls.domain.solver.models.system_provenance import SystemProvenance
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
@@ -39,27 +39,20 @@ from neuralls.platform.reporting.method_outcome import (
     MethodFailed,
     decode_outcome,
 )
-from neuralls.platform.reporting.offline_cost_codec import decode_offline_cost
+from neuralls.platform.reporting.offline_cost_codec import decode_fit_stage
 from neuralls.platform.reporting.result_directory import (
     ENVIRONMENT_FILE,
     OUTCOME_FILE,
     ConfigDigestMismatchError,
+    ResultSource,
 )
-from neuralls.shared.runtime_environment import RuntimeEnvironment, decode_environment
-from neuralls.shared.types import DatasetId, PreconditionerName, RunId
-
-
-@dataclass(frozen=True, slots=True)
-class MethodDirectory:
-    """A downloaded method artifact directory and the MLflow run it was logged in.
-
-    ``config_digest`` is the digest the run was tagged with; the stored summary must agree, so
-    artifacts copied from or overwritten by another run are rejected.
-    """
-
-    run_id: RunId
-    path: Path
-    config_digest: str
+from neuralls.shared.digest import Digest
+from neuralls.shared.runtime_environment import (
+    MachineEnvironment,
+    RuntimeEnvironment,
+    decode_environment,
+)
+from neuralls.shared.types import DatasetId, PreconditionerName
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,8 +73,8 @@ class MethodResult:
             content digests, not the paths used at compute time; it serves plot-style
             derivation, never a rebuild.
         presentation: The method's scientific presentation with its realized facts.
-        offline: The generation and fit cost of the method's artifact, as recorded when it
-            ran; paid once per artifact, not per workload.
+        fit: The fit of the method's coarse space, as measured when it ran; paid once per
+            method, not per workload.
         systems: Every planned system with its solver settings, in plan order.
         setup_events: Setup-event table.
         solve_attempts: Solve-attempt table, linked to ``setup_events``.
@@ -92,7 +85,7 @@ class MethodResult:
     config_digest: str
     config: PreconditionerConfig
     presentation: ExecutedMethod
-    offline: OfflineStages
+    fit: InlineFitStage
     systems: tuple[SystemProvenance, ...]
     setup_events: pl.DataFrame
     solve_attempts: pl.DataFrame
@@ -101,9 +94,21 @@ class MethodResult:
 
 @dataclass(frozen=True, slots=True)
 class StoredMethod(MethodResult):
-    """A method read from a compare session, with the method child run it was logged in."""
+    """A completed method as a report draws it: its workload, its source and its offline cost.
 
-    run_id: RunId
+    Attributes:
+        source: Where its result lies, the digest of what the report read, and its revision.
+        generation: The share of its fit dataset's generation that its fit read, charged by
+            the report from the dataset timings.
+    """
+
+    source: ResultSource
+    generation: GenerationCost
+
+    @property
+    def offline(self) -> OfflineStages:
+        """Generation and fit, the method's one-off cost beside every workload."""
+        return OfflineStages(generation=self.generation, fit=self.fit)
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,26 +132,78 @@ type StoredResult = CompletedResult | MethodFailed
 
 @dataclass(frozen=True, slots=True)
 class StoredBenchmark:
-    """Every method of one compare session, with the presentation of each dataset they ran on."""
+    """Every completed method of a report, the datasets they ran on and their one machine."""
 
     methods: tuple[StoredMethod, ...]
     datasets: Mapping[DatasetId, DatasetPresentation]
+    machine: MachineEnvironment
 
 
-def read_stored_method(
-    source: MethodDirectory,
-) -> tuple[StoredMethod, Mapping[DatasetId, DatasetPresentation]]:
-    """Read and cross-validate one method run's downloaded artifact directory.
+@dataclass(frozen=True, slots=True)
+class ReadResult:
+    """A completed result as the report read it.
 
-    Returns the method and the presentations of the datasets it ran on.
+    Attributes:
+        result: The validated result directory.
+        path: The result directory, relative to the checkout.
+        digest: The `content_digest` of the result directory.
+        generation: The generation share the report charges the method's fit.
     """
-    method, datasets = _read_method(source.path)
-    if method.config_digest != source.config_digest:
-        raise ValueError(
-            f"summary in {source.path} does not match the digest of run {source.run_id}"
+
+    result: CompletedResult
+    path: PurePosixPath
+    digest: Digest
+    generation: GenerationCost
+
+
+class NoCompletedMethodError(ValueError):
+    """A report has no completed method to draw."""
+
+    def __init__(self) -> None:
+        super().__init__("a report needs at least one completed method")
+
+
+class PlannedSystemsMismatchError(ValueError):
+    """Two methods of a report planned different systems, so their results do not pair.
+
+    Attributes:
+        first: The method whose planned systems the others are checked against.
+        other: The method that planned other systems.
+    """
+
+    def __init__(self, first: PreconditionerName, other: PreconditionerName) -> None:
+        self.first = first
+        self.other = other
+        super().__init__(
+            f"methods {first!r} and {other!r} planned different systems; re-run compare for both"
         )
-    shared = {field.name: getattr(method, field.name) for field in fields(MethodResult)}
-    return StoredMethod(run_id=source.run_id, **shared), datasets
+
+
+class MachineMismatchError(ValueError):
+    """Two methods of a report were timed on different machines or library builds.
+
+    Attributes:
+        first: The method whose machine the others are checked against.
+        other: The method timed elsewhere.
+        first_machine: The machine of ``first``.
+        other_machine: The machine of ``other``.
+    """
+
+    def __init__(
+        self,
+        first: PreconditionerName,
+        other: PreconditionerName,
+        first_machine: MachineEnvironment,
+        other_machine: MachineEnvironment,
+    ) -> None:
+        self.first = first
+        self.other = other
+        self.first_machine = first_machine
+        self.other_machine = other_machine
+        super().__init__(
+            f"methods {first!r} and {other!r} were timed on different machines "
+            f"({first_machine} and {other_machine}); time both on one machine"
+        )
 
 
 def read_result_directory(source: ResultDirectory) -> StoredResult:
@@ -231,7 +288,7 @@ def _read_method(
         config_digest=str(summary["method"]["config_digest"]),
         config=config,
         presentation=stored.method,
-        offline=decode_offline_cost(summary.get("offline")),
+        fit=decode_fit_stage(summary.get("fit")),
         systems=systems,
         setup_events=setup_events,
         solve_attempts=solve_attempts,
@@ -240,18 +297,47 @@ def _read_method(
     return method, stored.datasets
 
 
-def read_stored_benchmark(directories: Sequence[MethodDirectory]) -> StoredBenchmark:
-    """Read the artifact directory of every method of a session into one validated benchmark."""
-    if not directories:
-        raise ValueError("a stored benchmark needs at least one method")
+def read_stored_benchmark(results: Sequence[ReadResult]) -> StoredBenchmark:
+    """Check that the completed results compare like with like, and join them.
+
+    Raises:
+        NoCompletedMethodError: ``results`` is empty.
+        ValueError: A method is read twice, or two methods present one dataset differently.
+        PlannedSystemsMismatchError: Two methods planned different systems.
+        MachineMismatchError: Two methods were timed on different machines.
+    """
+    if not results:
+        raise NoCompletedMethodError
+    first = results[0].result
     methods: dict[PreconditionerName, StoredMethod] = {}
     datasets: dict[DatasetId, DatasetPresentation] = {}
-    for directory in directories:
-        method, method_datasets = read_stored_method(directory)
+    for read in results:
+        method = read.result.method
         if method.name in methods:
             raise ValueError(f"method {method.name} is stored more than once")
-        methods[method.name] = method
-        for dataset, presentation in method_datasets.items():
+        if method.systems != first.method.systems:
+            raise PlannedSystemsMismatchError(first.method.name, method.name)
+        machine = read.result.environment.machine
+        if machine != first.environment.machine:
+            raise MachineMismatchError(
+                first.method.name, method.name, first.environment.machine, machine
+            )
+        for dataset, presentation in read.result.datasets.items():
             if datasets.setdefault(dataset, presentation) != presentation:
                 raise ValueError(f"methods present dataset {dataset} differently")
-    return StoredBenchmark(methods=tuple(methods.values()), datasets=datasets)
+        methods[method.name] = StoredMethod(
+            name=method.name,
+            config_digest=method.config_digest,
+            config=method.config,
+            presentation=method.presentation,
+            fit=method.fit,
+            systems=method.systems,
+            setup_events=method.setup_events,
+            solve_attempts=method.solve_attempts,
+            convergence=method.convergence,
+            source=ResultSource(read.path, read.digest, read.result.environment.revision),
+            generation=read.generation,
+        )
+    return StoredBenchmark(
+        methods=tuple(methods.values()), datasets=datasets, machine=first.environment.machine
+    )

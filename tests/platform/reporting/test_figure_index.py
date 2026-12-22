@@ -1,10 +1,10 @@
-"""The figure index is derived from cards and must list exactly the uploaded figures."""
+"""The figure index is derived from cards and must list exactly the written figures."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 from tests.figure_support import figure_card
@@ -14,7 +14,6 @@ from neuralls.domain.solver.models.figure_scope import FigureScope, RecipeScope
 from neuralls.platform.reporting.figure_card import FigureCard
 from neuralls.platform.reporting.figure_formats import FIGURE_FORMATS, FigureFormat, figure_file
 from neuralls.platform.reporting.figure_index import (
-    ArtifactLocation,
     CardDescribesOtherFigureError,
     FigureCardMissingError,
     FigureIndexEntry,
@@ -23,6 +22,7 @@ from neuralls.platform.reporting.figure_index import (
     IncompleteFigureRecordsReason,
     InvalidFigureIndexError,
     InvalidFigureIndexReason,
+    ReportFile,
     index_of,
     index_payload,
     read_figure_index,
@@ -36,6 +36,9 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 
 DIRECTORY = "group_reports"
 SPLITS = "splits.toml"
+ROOT = "."
+CHILD = "matrix_sets/ds"
+SCOPES = (ROOT, CHILD)
 
 
 @pytest.fixture
@@ -55,60 +58,60 @@ def card_of(
     return build
 
 
-def _file(run_id: str, stem: str, figure_format: FigureFormat) -> ArtifactLocation:
-    return ArtifactLocation(run_id, f"{DIRECTORY}/{figure_file(stem, figure_format)}")
+def _in(scope: str, name: str) -> ReportFile:
+    return ReportFile(PurePosixPath(scope, DIRECTORY, name))
 
 
-def _figure(run_id: str, stem: str) -> list[ArtifactLocation]:
-    return [_file(run_id, stem, figure_format) for figure_format in FIGURE_FORMATS]
+def _file(scope: str, stem: str, figure_format: FigureFormat) -> ReportFile:
+    return _in(scope, figure_file(stem, figure_format))
 
 
-def _card(run_id: str, stem: str) -> ArtifactLocation:
-    return ArtifactLocation(run_id, f"{DIRECTORY}/{stem}.toml")
+def _figure(scope: str, stem: str) -> list[ReportFile]:
+    return [_file(scope, stem, figure_format) for figure_format in FIGURE_FORMATS]
 
 
-def _table(run_id: str, stem: str) -> ArtifactLocation:
-    return ArtifactLocation(run_id, f"{DIRECTORY}/{stem}.parquet")
+def _card(scope: str, stem: str) -> ReportFile:
+    return _in(scope, f"{stem}.toml")
+
+
+def _table(scope: str, stem: str) -> ReportFile:
+    return _in(scope, f"{stem}.parquet")
 
 
 @pytest.fixture
 def complete(
     card_of: Callable[[str], FigureCard],
-) -> tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]]:
-    """Two group figures, one in each of two runs, sharing a stem, each with card and table."""
+) -> tuple[list[ReportFile], dict[ReportFile, FigureCard]]:
+    """Two group figures, one in each of two scopes, sharing a stem, each with card and table."""
     uploaded = [
         location
-        for run_id in ("root", "child")
+        for scope in SCOPES
         for location in (
-            *_figure(run_id, "residual"),
-            _card(run_id, "residual"),
-            _table(run_id, "residual"),
+            *_figure(scope, "residual"),
+            _card(scope, "residual"),
+            _table(scope, "residual"),
         )
     ]
-    cards = {_card(run_id, "residual"): card_of("residual") for run_id in ("root", "child")}
+    cards = {_card(scope, "residual"): card_of("residual") for scope in SCOPES}
     return uploaded, cards
 
 
 def test_index_lists_every_card_with_where_it_is_and_what_it_shows(
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
+    complete: tuple[list[ReportFile], dict[ReportFile, FigureCard]],
 ) -> None:
     _, cards = complete
 
     entries = index_of(cards)
 
-    assert {(e.run_id, e.artifact_paths, e.card) for e in entries} == {
-        (
-            run_id,
-            (f"{DIRECTORY}/residual.png",),
-            f"{DIRECTORY}/residual.toml",
-        )
-        for run_id in ("root", "child")
+    assert {(e.paths, e.card) for e in entries} == {
+        ((str(_file(scope, "residual", FigureFormat.PNG)),), str(_card(scope, "residual")))
+        for scope in SCOPES
     }
     assert {e.kind for e in entries} == {card.metadata.kind for card in cards.values()}
 
 
 def test_complete_records_pass_verification(
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
+    complete: tuple[list[ReportFile], dict[ReportFile, FigureCard]],
 ) -> None:
     uploaded, cards = complete
 
@@ -116,45 +119,43 @@ def test_complete_records_pass_verification(
 
 
 def test_a_figure_without_a_card_is_rejected(
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
+    complete: tuple[list[ReportFile], dict[ReportFile, FigureCard]],
 ) -> None:
     uploaded, cards = complete
-    uploaded.extend(_figure("root", "orphan"))
+    uploaded.extend(_figure(ROOT, "orphan"))
 
     with pytest.raises(FigureCardMissingError) as error:
         verify_figure_records(uploaded, cards, index_of(cards))
-    assert error.value.figure == ArtifactLocation("root", f"{DIRECTORY}/orphan")
+    assert error.value.figure == _in(ROOT, "orphan")
 
 
-type Cards = dict[ArtifactLocation, FigureCard]
-type Records = tuple[list[ArtifactLocation], Cards]
-type IndexEdit = Callable[[list[ArtifactLocation], Cards], Sequence[FigureIndexEntry]]
+type Cards = dict[ReportFile, FigureCard]
+type Records = tuple[list[ReportFile], Cards]
+type IndexEdit = Callable[[list[ReportFile], Cards], Sequence[FigureIndexEntry]]
 
 
-def _drop_a_table(uploaded: list[ArtifactLocation], cards: Cards) -> Sequence[FigureIndexEntry]:
-    uploaded.remove(_table("child", "residual"))
+def _drop_a_table(uploaded: list[ReportFile], cards: Cards) -> Sequence[FigureIndexEntry]:
+    uploaded.remove(_table(CHILD, "residual"))
     return index_of(cards)
 
 
-def _drop_a_figure(uploaded: list[ArtifactLocation], cards: Cards) -> Sequence[FigureIndexEntry]:
-    for location in _figure("child", "residual"):
+def _drop_a_figure(uploaded: list[ReportFile], cards: Cards) -> Sequence[FigureIndexEntry]:
+    for location in _figure(CHILD, "residual"):
         uploaded.remove(location)
     return index_of(cards)
 
 
-def _index_a_ghost(uploaded: list[ArtifactLocation], cards: Cards) -> Sequence[FigureIndexEntry]:
-    ghost = replace(index_of(cards)[0], artifact_paths=(f"{DIRECTORY}/ghost.png",))
+def _index_a_ghost(uploaded: list[ReportFile], cards: Cards) -> Sequence[FigureIndexEntry]:
+    ghost = replace(index_of(cards)[0], paths=(str(_in(ROOT, "ghost.png")),))
     return [*index_of(cards), ghost]
 
 
-def _index_one_figure(uploaded: list[ArtifactLocation], cards: Cards) -> Sequence[FigureIndexEntry]:
+def _index_one_figure(uploaded: list[ReportFile], cards: Cards) -> Sequence[FigureIndexEntry]:
     return index_of(cards)[:1]
 
 
-def _index_other_cards(
-    uploaded: list[ArtifactLocation], cards: Cards
-) -> Sequence[FigureIndexEntry]:
-    return [replace(entry, card=f"{DIRECTORY}/other.toml") for entry in index_of(cards)]
+def _index_other_cards(uploaded: list[ReportFile], cards: Cards) -> Sequence[FigureIndexEntry]:
+    return [replace(entry, card=str(_in(ROOT, "other.toml"))) for entry in index_of(cards)]
 
 
 @pytest.mark.parametrize(
@@ -188,13 +189,13 @@ def test_incomplete_figure_records_are_rejected_with_their_reason(
 
 
 def test_a_table_beside_a_history_figure_is_rejected(
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
+    complete: tuple[list[ReportFile], dict[ReportFile, FigureCard]],
     method_metadata_of: Callable[[FigureScope], MethodFigureMetadata],
     scope: RecipeScope,
     notation: NotationPolicy,
 ) -> None:
     uploaded, cards = complete
-    cards[_card("root", "residual")] = figure_card(
+    cards[_card(ROOT, "residual")] = figure_card(
         "residual", "Title", method_metadata_of(scope), notation
     )
 
@@ -204,16 +205,16 @@ def test_a_table_beside_a_history_figure_is_rejected(
 
 
 def test_a_card_naming_another_file_is_rejected(
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
+    complete: tuple[list[ReportFile], dict[ReportFile, FigureCard]],
     card_of: Callable[[str], FigureCard],
 ) -> None:
     uploaded, cards = complete
-    cards[_card("root", "residual")] = card_of("energy")
+    cards[_card(ROOT, "residual")] = card_of("energy")
 
     with pytest.raises(CardDescribesOtherFigureError) as error:
         verify_figure_records(uploaded, cards, index_of(cards))
     assert (error.value.card, error.value.described, error.value.figure) == (
-        _card("root", "residual"),
+        _card(ROOT, "residual"),
         "energy",
         "residual",
     )
@@ -221,7 +222,7 @@ def test_a_card_naming_another_file_is_rejected(
 
 def test_index_round_trips_through_toml_without_card_parameters(
     tmp_path: Path,
-    complete: tuple[list[ArtifactLocation], dict[ArtifactLocation, FigureCard]],
+    complete: tuple[list[ReportFile], dict[ReportFile, FigureCard]],
 ) -> None:
     _, cards = complete
     entries = index_of(cards)
@@ -231,7 +232,7 @@ def test_index_round_trips_through_toml_without_card_parameters(
 
     assert read_figure_index(path) == entries
     assert all(
-        set(entry) == {"run_id", "artifact_paths", "card", "kind", "level", "scope"}
+        set(entry) == {"paths", "card", "kind", "level", "scope"}
         for entry in index_payload(entries, SPLITS)["figures"]
     )
 
@@ -243,8 +244,7 @@ def test_index_entry_missing_a_field_is_rejected() -> None:
                 "splits": SPLITS,
                 "figures": [
                     {
-                        "run_id": "r",
-                        "artifact_paths": ["a.png"],
+                        "paths": ["a.png"],
                         "kind": "k",
                         "level": "l",
                         "scope": "s",

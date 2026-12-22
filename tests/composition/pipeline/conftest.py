@@ -7,7 +7,13 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from neuralls.composition.pipeline import compare_stage, dataset_stage, family_stage, stage_start
+from neuralls.composition.pipeline import (
+    compare_stage,
+    dataset_stage,
+    family_stage,
+    report_stage,
+    stage_start,
+)
 from neuralls.composition.pipeline.code_closure import (
     ModuleKind,
     ModuleName,
@@ -107,7 +113,7 @@ def sources() -> SourceTree:
         "neuralls",
         {
             ModuleName(module.__name__): SourceModule(ModuleKind.MODULE, "")
-            for module in (family_stage, dataset_stage, compare_stage, stage_start)
+            for module in (family_stage, dataset_stage, compare_stage, report_stage, stage_start)
         },
     )
 

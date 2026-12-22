@@ -27,7 +27,6 @@ from neuralls.domain.solver.reporting.matrix_breakdown import MATRIX_BREAKDOWN_S
 from neuralls.domain.solver.reporting.metrics import MetricId
 from neuralls.domain.solver.reporting.report_levels import ReportLevelName
 from neuralls.domain.solver.reporting.summary import SUMMARY_SCHEMA, Population
-from neuralls.platform.reporting.benchmark_events import METHOD_ARTIFACT_DIR
 from neuralls.platform.reporting.figure_evidence import (
     FigureInterval,
     FigureTimingEvidence,
@@ -35,9 +34,10 @@ from neuralls.platform.reporting.figure_evidence import (
     SetupSharing,
 )
 from neuralls.platform.reporting.figure_formats import FigureTarget
+from neuralls.platform.reporting.result_directory import ResultSource
 from neuralls.shared.rhs_recipe import RhsRecipe
 from neuralls.shared.scientific_description.policy import RenderProfile
-from neuralls.shared.types import DatasetId, PreconditionerName, RunId
+from neuralls.shared.types import DatasetId, PreconditionerName
 
 CARD_PROFILE = RenderProfile(name="card", include_context=True)
 """Figure cards store the scope's full text on one line; wrapping is a drawing concern."""
@@ -232,7 +232,7 @@ class ReferenceSelectionKind(StrEnum):
 class ReferenceUnavailableCauseKind(StrEnum):
     """The card's name for why a configured reference is unavailable."""
 
-    RUN_FAILED = "run_failed"
+    FAILED = "failed"
     NOT_RUN = "not_run"
 
 
@@ -273,19 +273,27 @@ class FigureMethod:
 
 @dataclass(frozen=True, slots=True)
 class FigureSource:
-    """The stored artifacts of one method run that a figure was computed from."""
+    """The stored result files of one method that a figure was computed from.
 
-    run_id: RunId
+    Attributes:
+        method: The method whose result was read.
+        result: Its result directory, the directory's digest and the revision that wrote it.
+        artifact_paths: The files of the result directory the figure read.
+    """
+
+    method: PreconditionerName
+    result: ResultSource
     artifact_paths: tuple[str, ...]
 
 
-def method_source(run_id: RunId, *artifacts: Path) -> FigureSource:
-    """The source of a figure: ``artifacts`` of the method workload logged in ``run_id``."""
+def method_source(
+    method: PreconditionerName, result: ResultSource, *artifacts: Path
+) -> FigureSource:
+    """The source of a figure: ``artifacts`` of the result directory of ``method``."""
     return FigureSource(
-        run_id=run_id,
-        artifact_paths=tuple(
-            f"{METHOD_ARTIFACT_DIR}/{artifact.as_posix()}" for artifact in artifacts
-        ),
+        method=method,
+        result=result,
+        artifact_paths=tuple(artifact.as_posix() for artifact in artifacts),
     )
 
 

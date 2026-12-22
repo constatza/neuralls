@@ -1,10 +1,10 @@
-"""A fixed session environment for tests that build figure cards, uploaders and report sinks."""
+"""A fixed machine and environment for tests that build figure cards, result directories and reports."""
 
 from __future__ import annotations
 
-from neuralls.shared.runtime_environment import RuntimeEnvironment
+from neuralls.shared.runtime_environment import MachineEnvironment, RuntimeEnvironment
 
-SESSION_ENVIRONMENT = RuntimeEnvironment(
+SESSION_MACHINE = MachineEnvironment(
     device_name="cpu",
     cpu_model="Fixture CPU 9000",
     cpu_logical_count=12,
@@ -12,7 +12,9 @@ SESSION_ENVIRONMENT = RuntimeEnvironment(
     torch_version="2.99.0",
     torchalg_version="0.7.0",
     python_version="3.14.1",
-    revision="a" * 40,
     torchalg_revision="b" * 40,
 )
 """Every fact reported, so a card round trip shows each one."""
+
+SESSION_ENVIRONMENT = RuntimeEnvironment(SESSION_MACHINE, revision="a" * 40)
+"""The machine at a fixed neuralls revision."""

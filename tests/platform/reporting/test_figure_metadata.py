@@ -4,14 +4,14 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from tests.environment_support import SESSION_ENVIRONMENT
-from tests.figure_support import SESSION_RUN_ID, figure_card
+from tests.environment_support import SESSION_MACHINE
+from tests.figure_support import JACOBI_RESULT, figure_card
 
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
     NoReferenceConfigured,
+    ReferenceFailed,
     ReferenceNotRun,
-    ReferenceRunFailed,
     ReferenceUnavailable,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
@@ -55,7 +55,7 @@ from neuralls.platform.reporting.figure_metadata import (
 from neuralls.shared.rhs_recipe import SinusoidalRecipe
 from neuralls.shared.scientific_description.policy import NotationPolicy, RenderTarget
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
-from neuralls.shared.types import MatrixId, PreconditionerName, RunId
+from neuralls.shared.types import MatrixId, PreconditionerName
 
 FIGURE = "performance_profile_fine_x_online"
 CONTEXT = SolverTimingContext(
@@ -143,7 +143,6 @@ def test_card_of_each_scope_kind_round_trips_through_toml(
         }
     ]
     assert payload["source"] == {
-        "session_run_id": SESSION_RUN_ID,
         "environment": {
             "device": "cpu",
             "cpu_model": "Fixture CPU 9000",
@@ -152,18 +151,16 @@ def test_card_of_each_scope_kind_round_trips_through_toml(
             "torch_version": "2.99.0",
             "torchalg_version": "0.7.0",
             "python_version": "3.14.1",
-            "revision": "a" * 40,
             "torchalg_revision": "b" * 40,
         },
-        "methods": [
-            {
-                "run_id": "method-run",
-                "artifact_paths": [
-                    "method_workload/setup_events.parquet",
-                    "method_workload/summary.toml",
-                ],
+        "methods": {
+            "jacobi": {
+                "path": JACOBI_RESULT.path.as_posix(),
+                "digest": JACOBI_RESULT.digest,
+                "artifact_paths": ["setup_events.parquet", "summary.toml"],
             }
-        ],
+        },
+        "revisions": {"jacobi": "a" * 40},
     }
     assert read_figure_card(path) == card
 
@@ -206,7 +203,7 @@ def test_method_metadata_rejects_a_group_figure_kind(
         {"reference_selection": ConfiguredReference(PreconditionerName("jacobi"))},
         {
             "reference_selection": ReferenceUnavailable(
-                PreconditionerName("ic0"), ReferenceRunFailed(RunId("run-ic0"))
+                PreconditionerName("ic0"), ReferenceFailed("RuntimeError: setup diverged")
             )
         },
         {"reference_selection": ReferenceUnavailable(PreconditionerName("ic0"), ReferenceNotRun())},
@@ -215,7 +212,7 @@ def test_method_metadata_rejects_a_group_figure_kind(
     ids=[
         "no-reference",
         "configured-reference",
-        "reference-run-failed",
+        "reference-failed",
         "reference-not-run",
         *(f"level-{name.value}" for name in ReportLevelName),
     ],
@@ -244,9 +241,9 @@ def test_every_reference_selection_and_report_level_survives_the_card(
             lambda payload: payload["scope"].pop("display"), "display", id="scope_display"
         ),
         pytest.param(
-            lambda payload: payload["source"]["methods"][0].pop("run_id"),
-            "run_id",
-            id="source_run_id",
+            lambda payload: payload["source"]["methods"]["jacobi"].pop("digest"),
+            "digest",
+            id="source_digest",
         ),
     ],
 )
@@ -327,9 +324,7 @@ def test_card_must_name_its_files_by_a_stem_without_directories(
     metadata_of: Callable[[FigureScope], GroupFigureMetadata],
 ) -> None:
     with pytest.raises(ValueError):
-        FigureCard(
-            stem, "Title", "display", SESSION_RUN_ID, metadata_of(scope), SESSION_ENVIRONMENT
-        )
+        FigureCard(stem, "Title", "display", metadata_of(scope), SESSION_MACHINE)
 
 
 def test_staged_figure_files_must_carry_the_planned_stem(

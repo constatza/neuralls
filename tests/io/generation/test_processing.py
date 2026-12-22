@@ -8,9 +8,8 @@ import numpy as np
 import pytest
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
-from neuralls.composition.comparison._offline_cost import resolve_generation_cost
-from neuralls.composition.comparison.input_gate import read_generation_timings
 from neuralls.composition.comparison.method_data_origin import InlineFit
+from neuralls.composition.comparison.postprocessing.generation_share import generation_share
 from neuralls.composition.generation import process_data
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.process_data import process_data_from_config
@@ -96,14 +95,12 @@ matrix_format = "dense"
 def test_a_fit_on_a_generated_dataset_is_charged_its_generation(
     ones_config: Path, neuralls_settings: NeurallsSettings
 ) -> None:
-    """Generation keeps the timing under the key the comparison reads it by."""
+    """Generation keeps the timing under the key the report reads it by."""
     timings = InMemoryGenerationTimingStore()
     dataset_dir = process_data_from_config(DatasetFile(ones_config), neuralls_settings, timings)
     origin = InlineFit(PODCoarseningConfig(dataset_dir=dataset_dir))
 
-    cost = resolve_generation_cost(
-        origin, FS_SPLIT_STORE, read_generation_timings([origin], timings)
-    )
+    cost = generation_share(origin, FS_SPLIT_STORE, timings)
 
     assert isinstance(cost, TrainShareOfGeneration)
 

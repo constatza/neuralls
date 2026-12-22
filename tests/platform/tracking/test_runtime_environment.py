@@ -1,4 +1,4 @@
-"""The runtime environment is collected from the process and flattened to stable `env.*` params."""
+"""The runtime environment is collected from the process and read back from its string fields."""
 
 from __future__ import annotations
 
@@ -13,14 +13,14 @@ from neuralls.domain.pipeline.machine import MachineFact, UnreportedMachineFactE
 from neuralls.platform import installed_packages
 from neuralls.platform.tracking import runtime_environment
 from neuralls.platform.tracking.runtime_environment import (
-    ENV_PARAM_PREFIX,
     collect_machine_facts,
     collect_runtime_environment,
-    read_environment_params,
 )
 from neuralls.shared.runtime_environment import (
+    MachineEnvironment,
     RuntimeEnvironment,
     Unreported,
+    decode_environment,
     encode_environment,
 )
 
@@ -45,12 +45,9 @@ def absent_cpuinfo(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def logged_params() -> dict[str, str]:
-    """The `env.*` params a session run logged for `SESSION_ENVIRONMENT`."""
-    return {
-        f"{ENV_PARAM_PREFIX}{key}": value
-        for key, value in encode_environment(SESSION_ENVIRONMENT).items()
-    }
+def encoded() -> dict[str, str]:
+    """The fields a result directory's ``environment.toml`` holds for `SESSION_ENVIRONMENT`."""
+    return encode_environment(SESSION_ENVIRONMENT)
 
 
 @pytest.fixture
@@ -71,15 +68,17 @@ def test_collects_the_cpu_environment(cpuinfo_file: Path) -> None:
     env = collect_runtime_environment(torch.device("cpu"), cpuinfo_path=cpuinfo_file)
 
     assert env == RuntimeEnvironment(
-        device_name="cpu",
-        cpu_model="Fixture CPU 9000 @ 3.2GHz",
-        cpu_logical_count=12,
-        torch_threads=6,
-        torch_version="2.99.0",
-        torchalg_version="0.7.0",
-        python_version="3.14.1",
+        MachineEnvironment(
+            device_name="cpu",
+            cpu_model="Fixture CPU 9000 @ 3.2GHz",
+            cpu_logical_count=12,
+            torch_threads=6,
+            torch_version="2.99.0",
+            torchalg_version="0.7.0",
+            python_version="3.14.1",
+            torchalg_revision="b" * 40,
+        ),
         revision="a" * 40,
-        torchalg_revision="b" * 40,
     )
 
 
@@ -91,7 +90,7 @@ def test_collects_the_cuda_device_name(cpuinfo_file: Path, monkeypatch: pytest.M
 
     env = collect_runtime_environment(torch.device("cuda"), cpuinfo_path=cpuinfo_file)
 
-    assert env.device_name == "Fixture GPU"
+    assert env.machine.device_name == "Fixture GPU"
 
 
 @pytest.mark.usefixtures("pinned_process")
@@ -102,7 +101,7 @@ def test_cpu_model_falls_back_to_the_platform_processor(
 
     env = collect_runtime_environment(torch.device("cpu"), cpuinfo_path=absent_cpuinfo)
 
-    assert env.cpu_model == "Fallback CPU"
+    assert env.machine.cpu_model == "Fallback CPU"
 
 
 @pytest.mark.usefixtures("pinned_process")
@@ -117,31 +116,24 @@ def test_collection_survives_every_unreported_fact(
 
     env = collect_runtime_environment(torch.device("cpu"), cpuinfo_path=absent_cpuinfo)
 
-    assert (env.cpu_model, env.cpu_logical_count, env.torchalg_version) == (
+    machine = env.machine
+    assert (machine.cpu_model, machine.cpu_logical_count, machine.torchalg_version) == (
         Unreported.UNKNOWN,
         Unreported.UNKNOWN,
         Unreported.UNKNOWN,
     )
 
 
-def test_the_logged_params_read_back_as_the_environment(logged_params: dict[str, str]) -> None:
-    assert read_environment_params(logged_params) == SESSION_ENVIRONMENT
+def test_the_encoded_fields_read_back_as_the_environment(encoded: dict[str, str]) -> None:
+    assert decode_environment(encoded) == SESSION_ENVIRONMENT
 
 
-def test_a_session_that_logged_no_environment_reads_back_as_unreported() -> None:
-    env = read_environment_params({"unrelated": "value"})
+def test_missing_fields_read_back_as_unreported(encoded: dict[str, str]) -> None:
+    fields = {key: value for key, value in encoded.items() if "revision" not in key}
 
-    assert env == RuntimeEnvironment(*(Unreported.UNKNOWN,) * 9)
+    env = decode_environment(fields)
 
-
-def test_a_session_logged_before_revisions_were_recorded_reports_them_unknown(
-    logged_params: dict[str, str],
-) -> None:
-    params = {key: value for key, value in logged_params.items() if "revision" not in key}
-
-    env = read_environment_params(params)
-
-    assert (env.revision, env.torchalg_revision, env.device_name) == (
+    assert (env.revision, env.machine.torchalg_revision, env.machine.device_name) == (
         Unreported.UNKNOWN,
         Unreported.UNKNOWN,
         "cpu",

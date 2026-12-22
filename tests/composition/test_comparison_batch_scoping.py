@@ -39,7 +39,7 @@ from neuralls.domain.presentation.planner import prepare_presentations
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.domain.solver.models import MeasuredPeakMemory
-from neuralls.domain.solver.models.cost import NO_OFFLINE_COST
+from neuralls.domain.solver.models.cost import NotApplicable
 from neuralls.domain.solver.models.workload import MethodWorkload, MethodWorkloadSummary
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.comparison import GaussianRhsSourceModel
@@ -131,7 +131,7 @@ def _completed(
         setup_events=(),
         solve_attempts=(),
         diagnostics=(),
-        offline_cost=NO_OFFLINE_COST,
+        offline_fit=NotApplicable(),
         workload_peak_memory=MeasuredPeakMemory(0),
         config_digest="sha256:" + "0" * 64,
         method_config={"name": str(name)},

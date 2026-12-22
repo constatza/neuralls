@@ -4,11 +4,10 @@ Comparison selects systems out of an existing pinned test fold and never generat
 splits or trains anything itself. Whether a dataset and its split are current with its config
 and sources is DVC's job, not this gate's: the dataset stage's unit holds the `[split]`
 section, so a split edit reruns the stage. This gate proves, before any planning, that each
-dataset it will read was generated to the end and carries provenance and a pinned split whose fit and
-test folds are disjoint, so a dataset missing any fails with the stage to run instead of
-silently comparing on the wrong folds. It also reads the generation timings the methods' offline costs charge, before
-any basis is fitted, so a malformed timing fails the unit up front rather than its method
-after its fit.
+dataset it will read was generated to the end and carries provenance and a pinned split, so a
+dataset missing any fails with the stage to run instead of silently comparing on the wrong
+folds. The report checks that each split's fit and test folds are disjoint when it records the
+split beside its figures.
 """
 
 from __future__ import annotations
@@ -18,9 +17,7 @@ from pathlib import Path
 from typing import assert_never
 
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
-from neuralls.composition.comparison.method_data_origin import MethodDataOrigin, fit_dataset_id
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
-from neuralls.composition.generation.ports import GenerationTimings, GenerationTimingStore
 from neuralls.composition.generation.split_pinning import require_pinned_split
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.settings import NeurallsSettings
@@ -40,7 +37,7 @@ def require_current_inputs(
     settings: NeurallsSettings,
     dataset_ids: Iterable[str],
 ) -> None:
-    """Check each dataset carries provenance and a pinned split with disjoint fit and test folds.
+    """Check each dataset was generated to the end and carries provenance and a pinned split.
 
     Args:
         case_cfg: The validated case config.
@@ -53,8 +50,6 @@ def require_current_inputs(
             ``NOT_GENERATED`` for a dataset without a manifest, ``GENERATION_INCOMPLETE`` for
             one whose last build did not finish, ``NO_PROVENANCE`` for one without provenance,
             ``SPLIT_MISSING`` for one without a pinned split.
-        ValueError: A pinned split puts a row, or a matrix of a multi-matrix dataset, in both
-            the fit and the test folds.
     """
     for dataset_id in dict.fromkeys(dataset_ids):
         dataset_dir = resolve_dataset_dir(case_cfg, config_dir, dataset_id, settings)
@@ -92,20 +87,3 @@ def _require_generated(dataset_id: str, dataset_dir: Path) -> None:
             return
         case unreachable:
             assert_never(unreachable)
-
-
-def read_generation_timings(
-    origins: Iterable[MethodDataOrigin], store: GenerationTimingStore
-) -> GenerationTimings:
-    """The generation timing of every dataset a method fit reads, each read once.
-
-    A dataset without a kept timing has no entry, and its methods' generation cost is
-    unavailable.
-
-    Raises:
-        InvalidGenerationTimingError: A kept timing is malformed.
-    """
-    dataset_ids = dict.fromkeys(
-        dataset for origin in origins if (dataset := fit_dataset_id(origin)) is not None
-    )
-    return {dataset: usage for dataset in dataset_ids if (usage := store.read(dataset)) is not None}

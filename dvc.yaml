@@ -1674,7 +1674,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -1692,7 +1691,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -1710,7 +1708,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -1728,7 +1725,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -1874,7 +1870,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-45x15/split.json
     - ${roots.processed}/gaussian-cg10-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg10-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -1896,7 +1891,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-45x15/split.json
     - ${roots.processed}/smoother-filtered-probes-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/smoother-filtered-probes-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -1914,7 +1908,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-45x15/split.json
     - ${roots.processed}/gaussian-cg10-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg10-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -1936,7 +1929,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-45x15/split.json
     - ${roots.processed}/smoother-filtered-probes-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/smoother-filtered-probes-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2070,7 +2062,6 @@ stages:
     - ${roots.processed}/gaussian-cg0-45x15/split.json
     - ${roots.processed}/gaussian-cg0-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg0-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2092,7 +2083,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-45x15/split.json
     - ${roots.processed}/gaussian-cg10-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg10-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2110,7 +2100,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-45x15.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2196,7 +2185,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg50-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2218,7 +2206,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg50-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2240,7 +2227,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg50-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2262,7 +2248,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg50-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2412,7 +2397,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg10-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg10-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2434,7 +2418,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-45x15randomE/split.json
     - ${roots.processed}/smoother-filtered-probes-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/smoother-filtered-probes-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2456,7 +2439,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg10-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg10-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2478,7 +2460,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-45x15randomE/split.json
     - ${roots.processed}/smoother-filtered-probes-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/smoother-filtered-probes-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2548,7 +2529,6 @@ stages:
     - ${roots.processed}/gaussian-cg0-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg0-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg0-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2570,7 +2550,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg10-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg10-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2592,7 +2571,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg50-45x15randomE/manifest.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-45x15randomE.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2674,7 +2652,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-93x31/split.json
     - ${roots.processed}/gaussian-cg50-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2692,7 +2669,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-93x31/split.json
     - ${roots.processed}/gaussian-cg50-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2710,7 +2686,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-93x31/split.json
     - ${roots.processed}/gaussian-cg50-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2728,7 +2703,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-93x31/split.json
     - ${roots.processed}/gaussian-cg50-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2874,7 +2848,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg10-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2896,7 +2869,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-93x31/split.json
     - ${roots.processed}/smoother-filtered-probes-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/smoother-filtered-probes-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2914,7 +2886,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg10-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -2936,7 +2907,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-93x31/split.json
     - ${roots.processed}/smoother-filtered-probes-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/smoother-filtered-probes-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3006,7 +2976,6 @@ stages:
     - ${roots.processed}/gaussian-cg0-93x31/split.json
     - ${roots.processed}/gaussian-cg0-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg0-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3028,7 +2997,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg10-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3046,7 +3014,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-93x31/split.json
     - ${roots.processed}/gaussian-cg50-93x31/manifest.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
-    - timings/datasets/gaussian-cg50-93x31.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3131,7 +3098,6 @@ stages:
     - ${roots.processed}/cg10-ani-16k/dataset.h5
     - ${roots.processed}/cg10-ani-16k/split.json
     - ${roots.processed}/cg10-ani-16k/manifest.json
-    - timings/datasets/cg10-ani-16k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3167,7 +3133,6 @@ stages:
     - ${roots.processed}/cg10-ani-16k/dataset.h5
     - ${roots.processed}/cg10-ani-16k/split.json
     - ${roots.processed}/cg10-ani-16k/manifest.json
-    - timings/datasets/cg10-ani-16k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3188,7 +3153,6 @@ stages:
     - ${roots.processed}/cg10-ani-16k/dataset.h5
     - ${roots.processed}/cg10-ani-16k/split.json
     - ${roots.processed}/cg10-ani-16k/manifest.json
-    - timings/datasets/cg10-ani-16k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3284,7 +3248,6 @@ stages:
     - ${roots.processed}/cg10-ani-32k/dataset.h5
     - ${roots.processed}/cg10-ani-32k/split.json
     - ${roots.processed}/cg10-ani-32k/manifest.json
-    - timings/datasets/cg10-ani-32k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3320,7 +3283,6 @@ stages:
     - ${roots.processed}/cg10-ani-32k/dataset.h5
     - ${roots.processed}/cg10-ani-32k/split.json
     - ${roots.processed}/cg10-ani-32k/manifest.json
-    - timings/datasets/cg10-ani-32k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3341,7 +3303,6 @@ stages:
     - ${roots.processed}/cg10-ani-32k/dataset.h5
     - ${roots.processed}/cg10-ani-32k/split.json
     - ${roots.processed}/cg10-ani-32k/manifest.json
-    - timings/datasets/cg10-ani-32k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3437,7 +3398,6 @@ stages:
     - ${roots.processed}/cg10-ani-64k/dataset.h5
     - ${roots.processed}/cg10-ani-64k/split.json
     - ${roots.processed}/cg10-ani-64k/manifest.json
-    - timings/datasets/cg10-ani-64k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3473,7 +3433,6 @@ stages:
     - ${roots.processed}/cg10-ani-64k/dataset.h5
     - ${roots.processed}/cg10-ani-64k/split.json
     - ${roots.processed}/cg10-ani-64k/manifest.json
-    - timings/datasets/cg10-ani-64k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3494,7 +3453,6 @@ stages:
     - ${roots.processed}/cg10-ani-64k/dataset.h5
     - ${roots.processed}/cg10-ani-64k/split.json
     - ${roots.processed}/cg10-ani-64k/manifest.json
-    - timings/datasets/cg10-ani-64k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3590,7 +3548,6 @@ stages:
     - ${roots.processed}/cg10-elasticity-16k/dataset.h5
     - ${roots.processed}/cg10-elasticity-16k/split.json
     - ${roots.processed}/cg10-elasticity-16k/manifest.json
-    - timings/datasets/cg10-elasticity-16k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3626,7 +3583,6 @@ stages:
     - ${roots.processed}/cg10-elasticity-16k/dataset.h5
     - ${roots.processed}/cg10-elasticity-16k/split.json
     - ${roots.processed}/cg10-elasticity-16k/manifest.json
-    - timings/datasets/cg10-elasticity-16k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3647,7 +3603,6 @@ stages:
     - ${roots.processed}/cg10-elasticity-16k/dataset.h5
     - ${roots.processed}/cg10-elasticity-16k/split.json
     - ${roots.processed}/cg10-elasticity-16k/manifest.json
-    - timings/datasets/cg10-elasticity-16k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3743,7 +3698,6 @@ stages:
     - ${roots.processed}/cg10-elasticity-32k/dataset.h5
     - ${roots.processed}/cg10-elasticity-32k/split.json
     - ${roots.processed}/cg10-elasticity-32k/manifest.json
-    - timings/datasets/cg10-elasticity-32k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3779,7 +3733,6 @@ stages:
     - ${roots.processed}/cg10-elasticity-32k/dataset.h5
     - ${roots.processed}/cg10-elasticity-32k/split.json
     - ${roots.processed}/cg10-elasticity-32k/manifest.json
-    - timings/datasets/cg10-elasticity-32k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3800,7 +3753,6 @@ stages:
     - ${roots.processed}/cg10-elasticity-32k/dataset.h5
     - ${roots.processed}/cg10-elasticity-32k/split.json
     - ${roots.processed}/cg10-elasticity-32k/manifest.json
-    - timings/datasets/cg10-elasticity-32k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3896,7 +3848,6 @@ stages:
     - ${roots.processed}/cg10-elasticity-64k/dataset.h5
     - ${roots.processed}/cg10-elasticity-64k/split.json
     - ${roots.processed}/cg10-elasticity-64k/manifest.json
-    - timings/datasets/cg10-elasticity-64k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3932,7 +3883,6 @@ stages:
     - ${roots.processed}/cg10-elasticity-64k/dataset.h5
     - ${roots.processed}/cg10-elasticity-64k/split.json
     - ${roots.processed}/cg10-elasticity-64k/manifest.json
-    - timings/datasets/cg10-elasticity-64k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -3953,7 +3903,6 @@ stages:
     - ${roots.processed}/cg10-elasticity-64k/dataset.h5
     - ${roots.processed}/cg10-elasticity-64k/split.json
     - ${roots.processed}/cg10-elasticity-64k/manifest.json
-    - timings/datasets/cg10-elasticity-64k.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4045,7 +3994,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg50-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4062,7 +4010,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg50-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4079,7 +4026,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg50-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4096,7 +4042,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg50-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4241,7 +4186,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg10-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4262,7 +4206,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4283,7 +4226,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg10-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4304,7 +4246,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4382,7 +4323,6 @@ stages:
     - ${roots.processed}/gaussian-cg0-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg0-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg0-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg0-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4403,7 +4343,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg10-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4420,7 +4359,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg50-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4501,7 +4439,6 @@ stages:
     - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg1-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4522,7 +4459,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg10-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4543,7 +4479,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4564,7 +4499,6 @@ stages:
     - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg40-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4585,7 +4519,6 @@ stages:
     - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg5-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4606,7 +4539,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu1-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4627,7 +4559,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu10-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4648,7 +4579,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4669,7 +4599,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu40-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4690,7 +4619,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu5-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4711,7 +4639,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4732,7 +4659,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4753,7 +4679,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4774,7 +4699,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4795,7 +4719,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4816,7 +4739,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4837,7 +4759,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4858,7 +4779,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4879,7 +4799,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4900,7 +4819,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4921,7 +4839,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4942,7 +4859,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4963,7 +4879,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -4984,7 +4899,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5005,7 +4919,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5022,7 +4935,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5043,7 +4955,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/dataset.h5
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/split.json
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/manifest.json
-    - timings/datasets/gaussian-cg20-rectangular-high-condition-2000.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5064,7 +4975,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/dataset.h5
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/split.json
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/manifest.json
-    - timings/datasets/gaussian-cg20-rectangular-high-condition-250.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5085,7 +4995,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/dataset.h5
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/split.json
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/manifest.json
-    - timings/datasets/gaussian-cg20-rectangular-high-condition-500.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5106,7 +5015,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5127,7 +5035,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-2000.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5148,7 +5055,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-250.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5169,7 +5075,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-500.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5190,7 +5095,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-5000.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5211,7 +5115,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-seed43-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5232,7 +5135,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5253,7 +5155,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/manifest.json
-    - timings/datasets/gaussian-cg20-n1000-seed44-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5274,7 +5175,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/manifest.json
-    - timings/datasets/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5310,7 +5210,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n280-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5331,7 +5230,6 @@ stages:
     - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg40-n4460-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5352,7 +5250,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n280-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5373,7 +5270,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k40-n4460-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5469,7 +5365,6 @@ stages:
     - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg1-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5490,7 +5385,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg10-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5511,7 +5405,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5532,7 +5425,6 @@ stages:
     - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg40-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5553,7 +5445,6 @@ stages:
     - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg5-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5574,7 +5465,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k1-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5595,7 +5485,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k10-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5616,7 +5505,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5637,7 +5525,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k40-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5658,7 +5545,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k5-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5679,7 +5565,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5700,7 +5585,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5721,7 +5605,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5742,7 +5625,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5763,7 +5645,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5784,7 +5665,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5805,7 +5685,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5826,7 +5705,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5847,7 +5725,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5868,7 +5745,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5889,7 +5765,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5910,7 +5785,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n2230-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5931,7 +5805,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n280-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5952,7 +5825,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n4460-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5973,7 +5845,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/manifest.json
-    - timings/datasets/gaussian-cg20-n560-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -5994,7 +5865,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6015,7 +5885,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n2230-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6036,7 +5905,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n280-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6057,7 +5925,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n4460-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6078,7 +5945,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-n560-spectral-3d-field.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6095,7 +5961,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6112,7 +5977,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6129,7 +5993,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6146,7 +6009,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6283,7 +6145,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg10-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6304,7 +6165,6 @@ stages:
     - ${roots.processed}/gaussian-cg100-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg100-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg100-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg100-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6325,7 +6185,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg20-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg20-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg20-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6346,7 +6205,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6367,7 +6225,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/manifest.json
-    - timings/datasets/smoother-filtered-probes-k10-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6388,7 +6245,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/manifest.json
-    - timings/datasets/smoother-filtered-probes-k100-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6409,7 +6265,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6430,7 +6285,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/manifest.json
-    - timings/datasets/smoother-filtered-probes-k50-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6447,7 +6301,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg10-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6468,7 +6321,6 @@ stages:
     - ${roots.processed}/gaussian-cg100-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg100-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg100-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg100-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6489,7 +6341,6 @@ stages:
     - ${roots.processed}/gaussian-cg20-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg20-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg20-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg20-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6510,7 +6361,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6531,7 +6381,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/manifest.json
-    - timings/datasets/smoother-filtered-probes-k10-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6552,7 +6401,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/manifest.json
-    - timings/datasets/smoother-filtered-probes-k100-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6573,7 +6421,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/manifest.json
-    - timings/datasets/smoother-filtered-probes-k20-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6594,7 +6441,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/manifest.json
-    - timings/datasets/smoother-filtered-probes-k50-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6660,7 +6506,6 @@ stages:
     - ${roots.processed}/gaussian-cg0-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg0-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg0-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg0-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6681,7 +6526,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg10-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6698,7 +6542,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1000x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6775,7 +6618,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6792,7 +6634,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6809,7 +6650,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6826,7 +6666,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6963,7 +6802,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg10-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg10-spheres-1x/manifest.json
-    - timings/datasets/gaussian-cg10-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -6984,7 +6822,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-spheres-1x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-spheres-1x/split.json
     - ${roots.processed}/smoother-filtered-probes-spheres-1x/manifest.json
-    - timings/datasets/smoother-filtered-probes-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7001,7 +6838,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg10-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg10-spheres-1x/manifest.json
-    - timings/datasets/gaussian-cg10-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7022,7 +6858,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-spheres-1x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-spheres-1x/split.json
     - ${roots.processed}/smoother-filtered-probes-spheres-1x/manifest.json
-    - timings/datasets/smoother-filtered-probes-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7088,7 +6923,6 @@ stages:
     - ${roots.processed}/gaussian-cg0-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg0-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg0-spheres-1x/manifest.json
-    - timings/datasets/gaussian-cg0-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7109,7 +6943,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg10-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg10-spheres-1x/manifest.json
-    - timings/datasets/gaussian-cg10-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7126,7 +6959,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-1x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7203,7 +7035,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-50x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7220,7 +7051,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-50x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7237,7 +7067,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-50x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7254,7 +7083,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-50x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7391,7 +7219,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg10-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg10-spheres-50x/manifest.json
-    - timings/datasets/gaussian-cg10-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7412,7 +7239,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-spheres-50x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-spheres-50x/split.json
     - ${roots.processed}/smoother-filtered-probes-spheres-50x/manifest.json
-    - timings/datasets/smoother-filtered-probes-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7429,7 +7255,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg10-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg10-spheres-50x/manifest.json
-    - timings/datasets/gaussian-cg10-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7450,7 +7275,6 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-spheres-50x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-spheres-50x/split.json
     - ${roots.processed}/smoother-filtered-probes-spheres-50x/manifest.json
-    - timings/datasets/smoother-filtered-probes-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7516,7 +7340,6 @@ stages:
     - ${roots.processed}/gaussian-cg0-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg0-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg0-spheres-50x/manifest.json
-    - timings/datasets/gaussian-cg0-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7537,7 +7360,6 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg10-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg10-spheres-50x/manifest.json
-    - timings/datasets/gaussian-cg10-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7554,7 +7376,6 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-50x/manifest.json
-    - timings/datasets/gaussian-cg50-spheres-50x.toml
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -7622,3 +7443,1183 @@ stages:
       - machine
     outs:
     - results/spheres-50x/stop-search/jacobi
+  report-45x15-coarse-dim-search:
+    cmd: neuralls stage pipeline/units/report/45x15/coarse-dim-search.toml
+    deps:
+    - pipeline/units/report/45x15/coarse-dim-search.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/pod-rank200.toml
+    - configs/jobs/pod/pod-rank300.toml
+    - results/45x15/coarse-dim-search/identity
+    - results/45x15/coarse-dim-search/jacobi
+    - results/45x15/coarse-dim-search/ic0
+    - results/45x15/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01
+    - results/45x15/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/45x15/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01
+    - results/45x15/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01
+    - results/45x15/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_45x15
+    - results/45x15/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_45x15
+    - results/45x15/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_45x15
+    - results/45x15/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_45x15
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - timings/datasets/gaussian-cg50-45x15.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/45x15/coarse-dim-search
+  report-45x15-default:
+    cmd: neuralls stage pipeline/units/report/45x15/default.toml
+    deps:
+    - pipeline/units/report/45x15/default.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - configs/datasets/train/45x15/smoother-filtered-probes.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/45x15/default/identity
+    - results/45x15/default/jacobi
+    - results/45x15/default/ic0
+    - results/45x15/default/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/45x15/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15
+    - results/45x15/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15
+    - results/45x15/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_45x15
+    - results/45x15/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_45x15
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/smoother-filtered-probes-45x15/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-45x15/split.json
+    - timings/datasets/gaussian-cg10-45x15.toml
+    - timings/datasets/smoother-filtered-probes-45x15.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/45x15/default
+  report-45x15-default-search:
+    cmd: neuralls stage pipeline/units/report/45x15/default-search.toml
+    deps:
+    - pipeline/units/report/45x15/default-search.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - results/45x15/default-search/identity
+    - results/45x15/default-search/jacobi
+    - results/45x15/default-search/ic0
+    - results/45x15/default-search/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p25_omegaauto
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/45x15/default-search
+  report-45x15-stop-search:
+    cmd: neuralls stage pipeline/units/report/45x15/stop-search.toml
+    deps:
+    - pipeline/units/report/45x15/stop-search.toml
+    - configs/datasets/train/45x15/gaussian-cg0.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/45x15/stop-search/identity
+    - results/45x15/stop-search/jacobi
+    - results/45x15/stop-search/ic0
+    - results/45x15/stop-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/45x15/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg0_45x15
+    - results/45x15/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15
+    - results/45x15/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_45x15
+    - ${roots.processed}/gaussian-cg0-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg0-45x15/split.json
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - timings/datasets/gaussian-cg0-45x15.toml
+    - timings/datasets/gaussian-cg10-45x15.toml
+    - timings/datasets/gaussian-cg50-45x15.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/45x15/stop-search
+  report-45x15randome-coarse-dim-search:
+    cmd: neuralls stage pipeline/units/report/45x15randomE/coarse-dim-search.toml
+    deps:
+    - pipeline/units/report/45x15randomE/coarse-dim-search.toml
+    - configs/datasets/train/45x15randomE/gaussian-cg50.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/pod-rank200.toml
+    - configs/jobs/pod/pod-rank300.toml
+    - results/45x15randomE/coarse-dim-search/identity
+    - results/45x15randomE/coarse-dim-search/jacobi
+    - results/45x15randomE/coarse-dim-search/ic0
+    - results/45x15randomE/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01
+    - results/45x15randomE/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/45x15randomE/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01
+    - results/45x15randomE/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01
+    - results/45x15randomE/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_45x15randome
+    - results/45x15randomE/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_45x15randome
+    - results/45x15randomE/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_45x15randome
+    - results/45x15randomE/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_45x15randome
+    - ${roots.processed}/gaussian-cg50-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - timings/datasets/gaussian-cg50-45x15randomE.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/45x15randomE/coarse-dim-search
+  report-45x15randome-default:
+    cmd: neuralls stage pipeline/units/report/45x15randomE/default.toml
+    deps:
+    - pipeline/units/report/45x15randomE/default.toml
+    - configs/datasets/train/45x15randomE/gaussian-cg10.toml
+    - configs/datasets/train/45x15randomE/smoother-filtered-probes.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/45x15randomE/default/identity
+    - results/45x15randomE/default/jacobi
+    - results/45x15randomE/default/ic0
+    - results/45x15randomE/default/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/45x15randomE/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15randome
+    - results/45x15randomE/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15randome
+    - results/45x15randomE/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_45x15randome
+    - results/45x15randomE/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_45x15randome
+    - ${roots.processed}/gaussian-cg10-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15randomE/split.json
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - timings/datasets/gaussian-cg10-45x15randomE.toml
+    - timings/datasets/smoother-filtered-probes-45x15randomE.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/45x15randomE/default
+  report-45x15randome-stop-search:
+    cmd: neuralls stage pipeline/units/report/45x15randomE/stop-search.toml
+    deps:
+    - pipeline/units/report/45x15randomE/stop-search.toml
+    - configs/datasets/train/45x15randomE/gaussian-cg0.toml
+    - configs/datasets/train/45x15randomE/gaussian-cg10.toml
+    - configs/datasets/train/45x15randomE/gaussian-cg50.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/45x15randomE/stop-search/identity
+    - results/45x15randomE/stop-search/jacobi
+    - results/45x15randomE/stop-search/ic0
+    - results/45x15randomE/stop-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/45x15randomE/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg0_45x15randome
+    - results/45x15randomE/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15randome
+    - results/45x15randomE/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_45x15randome
+    - ${roots.processed}/gaussian-cg0-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-cg0-45x15randomE/split.json
+    - ${roots.processed}/gaussian-cg10-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15randomE/split.json
+    - ${roots.processed}/gaussian-cg50-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - timings/datasets/gaussian-cg0-45x15randomE.toml
+    - timings/datasets/gaussian-cg10-45x15randomE.toml
+    - timings/datasets/gaussian-cg50-45x15randomE.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/45x15randomE/stop-search
+  report-93x31-coarse-dim-search:
+    cmd: neuralls stage pipeline/units/report/93x31/coarse-dim-search.toml
+    deps:
+    - pipeline/units/report/93x31/coarse-dim-search.toml
+    - configs/datasets/train/93x31/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/pod-rank200.toml
+    - configs/jobs/pod/pod-rank300.toml
+    - results/93x31/coarse-dim-search/identity
+    - results/93x31/coarse-dim-search/jacobi
+    - results/93x31/coarse-dim-search/ic0
+    - results/93x31/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01
+    - results/93x31/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/93x31/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01
+    - results/93x31/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01
+    - results/93x31/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_93x31
+    - results/93x31/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_93x31
+    - results/93x31/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_93x31
+    - results/93x31/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_93x31
+    - ${roots.processed}/gaussian-cg50-93x31/dataset.h5
+    - ${roots.processed}/gaussian-cg50-93x31/split.json
+    - timings/datasets/gaussian-cg50-93x31.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/93x31/coarse-dim-search
+  report-93x31-default:
+    cmd: neuralls stage pipeline/units/report/93x31/default.toml
+    deps:
+    - pipeline/units/report/93x31/default.toml
+    - configs/datasets/train/93x31/gaussian-cg10.toml
+    - configs/datasets/train/93x31/smoother-filtered-probes.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/93x31/default/identity
+    - results/93x31/default/jacobi
+    - results/93x31/default/ic0
+    - results/93x31/default/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/93x31/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_93x31
+    - results/93x31/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_93x31
+    - results/93x31/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_93x31
+    - results/93x31/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_93x31
+    - ${roots.processed}/gaussian-cg10-93x31/dataset.h5
+    - ${roots.processed}/gaussian-cg10-93x31/split.json
+    - ${roots.processed}/smoother-filtered-probes-93x31/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-93x31/split.json
+    - timings/datasets/gaussian-cg10-93x31.toml
+    - timings/datasets/smoother-filtered-probes-93x31.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/93x31/default
+  report-93x31-stop-search:
+    cmd: neuralls stage pipeline/units/report/93x31/stop-search.toml
+    deps:
+    - pipeline/units/report/93x31/stop-search.toml
+    - configs/datasets/train/93x31/gaussian-cg0.toml
+    - configs/datasets/train/93x31/gaussian-cg10.toml
+    - configs/datasets/train/93x31/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/93x31/stop-search/identity
+    - results/93x31/stop-search/jacobi
+    - results/93x31/stop-search/ic0
+    - results/93x31/stop-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/93x31/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg0_93x31
+    - results/93x31/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_93x31
+    - results/93x31/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_93x31
+    - ${roots.processed}/gaussian-cg0-93x31/dataset.h5
+    - ${roots.processed}/gaussian-cg0-93x31/split.json
+    - ${roots.processed}/gaussian-cg10-93x31/dataset.h5
+    - ${roots.processed}/gaussian-cg10-93x31/split.json
+    - ${roots.processed}/gaussian-cg50-93x31/dataset.h5
+    - ${roots.processed}/gaussian-cg50-93x31/split.json
+    - timings/datasets/gaussian-cg0-93x31.toml
+    - timings/datasets/gaussian-cg10-93x31.toml
+    - timings/datasets/gaussian-cg50-93x31.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/93x31/stop-search
+  report-ani-16k-default:
+    cmd: neuralls stage pipeline/units/report/ani-16k/default.toml
+    deps:
+    - pipeline/units/report/ani-16k/default.toml
+    - configs/datasets/train/ani-16k/cg10.toml
+    - configs/datasets/test/ani-16k/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml
+    - configs/jobs/pod/local-sa-r2-eta0.3-levels3.toml
+    - results/ani-16k/default/jacobi
+    - results/ani-16k/default/ic0
+    - results/ani-16k/default/amg_levels3_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto
+    - results/ani-16k/default/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/ani-16k/default/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/ani-16k/default/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/ani-16k/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_ani_16k
+    - results/ani-16k/default/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_seed0_data_cg10_ani_16k
+    - results/ani-16k/default/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_seed0_data_cg10_ani_16k
+    - ${roots.processed}/cg10-ani-16k/dataset.h5
+    - ${roots.processed}/cg10-ani-16k/split.json
+    - ${roots.processed}/gaussian-eval-ani-16k/dataset.h5
+    - ${roots.processed}/gaussian-eval-ani-16k/split.json
+    - timings/datasets/cg10-ani-16k.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/ani-16k/default
+  report-ani-32k-default:
+    cmd: neuralls stage pipeline/units/report/ani-32k/default.toml
+    deps:
+    - pipeline/units/report/ani-32k/default.toml
+    - configs/datasets/train/ani-32k/cg10.toml
+    - configs/datasets/test/ani-32k/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/local-sa-r2-eta0.9-levels4.toml
+    - configs/jobs/pod/local-sa-r2-eta0.3-levels4.toml
+    - results/ani-32k/default/jacobi
+    - results/ani-32k/default/ic0
+    - results/ani-32k/default/amg_levels4_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto
+    - results/ani-32k/default/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/ani-32k/default/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/ani-32k/default/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/ani-32k/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_ani_32k
+    - results/ani-32k/default/amg_levels4_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_seed0_data_cg10_ani_32k
+    - results/ani-32k/default/amg_levels4_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_seed0_data_cg10_ani_32k
+    - ${roots.processed}/cg10-ani-32k/dataset.h5
+    - ${roots.processed}/cg10-ani-32k/split.json
+    - ${roots.processed}/gaussian-eval-ani-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-ani-32k/split.json
+    - timings/datasets/cg10-ani-32k.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/ani-32k/default
+  report-ani-64k-default:
+    cmd: neuralls stage pipeline/units/report/ani-64k/default.toml
+    deps:
+    - pipeline/units/report/ani-64k/default.toml
+    - configs/datasets/train/ani-64k/cg10.toml
+    - configs/datasets/test/ani-64k/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/local-sa-r2-eta0.9-levels4.toml
+    - configs/jobs/pod/local-sa-r2-eta0.3-levels4.toml
+    - results/ani-64k/default/jacobi
+    - results/ani-64k/default/ic0
+    - results/ani-64k/default/amg_levels4_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto
+    - results/ani-64k/default/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/ani-64k/default/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/ani-64k/default/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/ani-64k/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_ani_64k
+    - results/ani-64k/default/amg_levels4_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_seed0_data_cg10_ani_64k
+    - results/ani-64k/default/amg_levels4_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_seed0_data_cg10_ani_64k
+    - ${roots.processed}/cg10-ani-64k/dataset.h5
+    - ${roots.processed}/cg10-ani-64k/split.json
+    - ${roots.processed}/gaussian-eval-ani-64k/dataset.h5
+    - ${roots.processed}/gaussian-eval-ani-64k/split.json
+    - timings/datasets/cg10-ani-64k.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/ani-64k/default
+  report-elasticity-16k-default:
+    cmd: neuralls stage pipeline/units/report/elasticity-16k/default.toml
+    deps:
+    - pipeline/units/report/elasticity-16k/default.toml
+    - configs/datasets/train/elasticity-16k/cg10.toml
+    - configs/datasets/test/elasticity-16k/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml
+    - configs/jobs/pod/local-sa-r2-eta0.3-levels3.toml
+    - results/elasticity-16k/default/jacobi
+    - results/elasticity-16k/default/ic0
+    - results/elasticity-16k/default/amg_levels3_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto
+    - results/elasticity-16k/default/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-16k/default/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-16k/default/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-16k/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_elasticity_16k
+    - results/elasticity-16k/default/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_seed0_data_cg10_elasticity_16k
+    - results/elasticity-16k/default/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_seed0_data_cg10_elasticity_16k
+    - ${roots.processed}/cg10-elasticity-16k/dataset.h5
+    - ${roots.processed}/cg10-elasticity-16k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-16k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-16k/split.json
+    - timings/datasets/cg10-elasticity-16k.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/elasticity-16k/default
+  report-elasticity-32k-default:
+    cmd: neuralls stage pipeline/units/report/elasticity-32k/default.toml
+    deps:
+    - pipeline/units/report/elasticity-32k/default.toml
+    - configs/datasets/train/elasticity-32k/cg10.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml
+    - configs/jobs/pod/local-sa-r2-eta0.3-levels3.toml
+    - results/elasticity-32k/default/jacobi
+    - results/elasticity-32k/default/ic0
+    - results/elasticity-32k/default/amg_levels3_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto
+    - results/elasticity-32k/default/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-32k/default/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-32k/default/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-32k/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_elasticity_32k
+    - results/elasticity-32k/default/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_seed0_data_cg10_elasticity_32k
+    - results/elasticity-32k/default/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_seed0_data_cg10_elasticity_32k
+    - ${roots.processed}/cg10-elasticity-32k/dataset.h5
+    - ${roots.processed}/cg10-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - timings/datasets/cg10-elasticity-32k.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/elasticity-32k/default
+  report-elasticity-64k-default:
+    cmd: neuralls stage pipeline/units/report/elasticity-64k/default.toml
+    deps:
+    - pipeline/units/report/elasticity-64k/default.toml
+    - configs/datasets/train/elasticity-64k/cg10.toml
+    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml
+    - configs/jobs/pod/local-sa-r2-eta0.3-levels4.toml
+    - results/elasticity-64k/default/jacobi
+    - results/elasticity-64k/default/ic0
+    - results/elasticity-64k/default/amg_levels3_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto
+    - results/elasticity-64k/default/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-64k/default/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-64k/default/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-64k/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_elasticity_64k
+    - results/elasticity-64k/default/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_seed0_data_cg10_elasticity_64k
+    - results/elasticity-64k/default/amg_levels4_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_seed0_data_cg10_elasticity_64k
+    - ${roots.processed}/cg10-elasticity-64k/dataset.h5
+    - ${roots.processed}/cg10-elasticity-64k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-64k/split.json
+    - timings/datasets/cg10-elasticity-64k.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/elasticity-64k/default
+  report-rectangular-high-condition-coarse-dim-search:
+    cmd: neuralls stage pipeline/units/report/rectangular-high-condition/coarse-dim-search.toml
+    deps:
+    - pipeline/units/report/rectangular-high-condition/coarse-dim-search.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/pod-rank200.toml
+    - configs/jobs/pod/pod-rank300.toml
+    - results/rectangular-high-condition/coarse-dim-search/identity
+    - results/rectangular-high-condition/coarse-dim-search/jacobi
+    - results/rectangular-high-condition/coarse-dim-search/ic0
+    - results/rectangular-high-condition/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01
+    - results/rectangular-high-condition/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/rectangular-high-condition/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01
+    - results/rectangular-high-condition/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01
+    - results/rectangular-high-condition/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_rectangular_high_condition
+    - results/rectangular-high-condition/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_rectangular_high_condition
+    - results/rectangular-high-condition/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_rectangular_high_condition
+    - results/rectangular-high-condition/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_rectangular_high_condition
+    - ${roots.processed}/gaussian-cg50-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg50-rectangular-high-condition/split.json
+    - timings/datasets/gaussian-cg50-rectangular-high-condition.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/rectangular-high-condition/coarse-dim-search
+  report-rectangular-high-condition-default:
+    cmd: neuralls stage pipeline/units/report/rectangular-high-condition/default.toml
+    deps:
+    - pipeline/units/report/rectangular-high-condition/default.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/rectangular-high-condition/default/identity
+    - results/rectangular-high-condition/default/jacobi
+    - results/rectangular-high-condition/default/ic0
+    - results/rectangular-high-condition/default/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/rectangular-high-condition/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_rectangular_high_condition
+    - results/rectangular-high-condition/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_rectangular_high_condition
+    - results/rectangular-high-condition/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_rectangular_high_condition
+    - results/rectangular-high-condition/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_rectangular_high_condition
+    - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/split.json
+    - timings/datasets/gaussian-cg10-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-rectangular-high-condition.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/rectangular-high-condition/default
+  report-rectangular-high-condition-stop-search:
+    cmd: neuralls stage pipeline/units/report/rectangular-high-condition/stop-search.toml
+    deps:
+    - pipeline/units/report/rectangular-high-condition/stop-search.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg0.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/rectangular-high-condition/stop-search/identity
+    - results/rectangular-high-condition/stop-search/jacobi
+    - results/rectangular-high-condition/stop-search/ic0
+    - results/rectangular-high-condition/stop-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/rectangular-high-condition/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg0_rectangular_high_condition
+    - results/rectangular-high-condition/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_rectangular_high_condition
+    - results/rectangular-high-condition/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_rectangular_high_condition
+    - ${roots.processed}/gaussian-cg0-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg0-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg50-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg50-rectangular-high-condition/split.json
+    - timings/datasets/gaussian-cg0-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg10-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg50-rectangular-high-condition.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/rectangular-high-condition/stop-search
+  report-rectangular-high-condition-study-depth:
+    cmd: neuralls stage pipeline/units/report/rectangular-high-condition/study-depth.toml
+    deps:
+    - pipeline/units/report/rectangular-high-condition/study-depth.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20-n1000.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-n1000.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg-depth.sweep.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/rectangular-high-condition/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg1_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg5_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg40_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu1_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu5_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu10_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu40_n1000_rectangular_high_condition
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/split.json
+    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg1-n1000-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg5-n1000-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg10-n1000-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg40-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu1-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu5-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu10-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu40-n1000-rectangular-high-condition.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/rectangular-high-condition/study-depth
+  report-rectangular-high-condition-study-metric:
+    cmd: neuralls stage pipeline/units/report/rectangular-high-condition/study-metric.toml
+    deps:
+    - pipeline/units/report/rectangular-high-condition/study-metric.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20-n1000.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-n1000.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/pod-rank100-energy.toml
+    - results/rectangular-high-condition/study-metric/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-metric/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_energy_data_gaussian_cg20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-metric/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-metric/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_energy_data_smoother_filtered_probes_nu20_n1000_rectangular_high_condition
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
+    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/rectangular-high-condition/study-metric
+  report-rectangular-high-condition-study-rank:
+    cmd: neuralls stage pipeline/units/report/rectangular-high-condition/study-rank.toml
+    deps:
+    - pipeline/units/report/rectangular-high-condition/study-rank.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20-n1000.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-n1000.toml
+    - configs/jobs/pod/r5.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank20.toml
+    - configs/jobs/pod/r50.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/rectangular-high-condition/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank5_n-1_data_gaussian_cg20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank5_n-1_data_smoother_filtered_probes_nu20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_nu20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank20_n-1_data_gaussian_cg20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank20_n-1_data_smoother_filtered_probes_nu20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank50_n-1_data_gaussian_cg20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank50_n-1_data_smoother_filtered_probes_nu20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu20_n1000_rectangular_high_condition
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
+    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/rectangular-high-condition/study-rank
+  report-rectangular-high-condition-study-samples:
+    cmd: neuralls stage pipeline/units/report/rectangular-high-condition/study-samples.toml
+    deps:
+    - pipeline/units/report/rectangular-high-condition/study-samples.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20-n1000.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-n1000.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.sweep.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/rectangular-high-condition/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_rectangular_high_condition
+    - results/rectangular-high-condition/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu20_n1000_rectangular_high_condition
+    - results/rectangular-high-condition/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_rectangular_high_condition_250
+    - results/rectangular-high-condition/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_rectangular_high_condition_500
+    - results/rectangular-high-condition/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_rectangular_high_condition_2000
+    - results/rectangular-high-condition/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu20_rectangular_high_condition_250
+    - results/rectangular-high-condition/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu20_rectangular_high_condition_500
+    - results/rectangular-high-condition/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu20_rectangular_high_condition_2000
+    - results/rectangular-high-condition/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu20_rectangular_high_condition_5000
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/split.json
+    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg20-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg20-rectangular-high-condition-250.toml
+    - timings/datasets/gaussian-cg20-rectangular-high-condition-500.toml
+    - timings/datasets/gaussian-cg20-rectangular-high-condition-2000.toml
+    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-250.toml
+    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-500.toml
+    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-2000.toml
+    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-5000.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/rectangular-high-condition/study-samples
+  report-rectangular-high-condition-study-seed-43:
+    cmd: neuralls stage pipeline/units/report/rectangular-high-condition/study-seed-43.toml
+    deps:
+    - pipeline/units/report/rectangular-high-condition/study-seed-43.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20-seed.sweep.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-seed.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/rectangular-high-condition/study-seed-43/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_seed43_rectangular_high_condition
+    - results/rectangular-high-condition/study-seed-43/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu20_n1000_seed43_rectangular_high_condition
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/split.json
+    - timings/datasets/gaussian-cg20-n1000-seed43-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/rectangular-high-condition/study-seed-43
+  report-rectangular-high-condition-study-seed-44:
+    cmd: neuralls stage pipeline/units/report/rectangular-high-condition/study-seed-44.toml
+    deps:
+    - pipeline/units/report/rectangular-high-condition/study-seed-44.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20-seed.sweep.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-seed.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/rectangular-high-condition/study-seed-44/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_seed44_rectangular_high_condition
+    - results/rectangular-high-condition/study-seed-44/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_nu20_n1000_seed44_rectangular_high_condition
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/split.json
+    - timings/datasets/gaussian-cg20-n1000-seed44-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/rectangular-high-condition/study-seed-44
+  report-spectral-3d-field-default:
+    cmd: neuralls stage pipeline/units/report/spectral-3d-field/default.toml
+    deps:
+    - pipeline/units/report/spectral-3d-field/default.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg40-n4460.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k40-n4460.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spectral-3d-field/default/identity
+    - results/spectral-3d-field/default/jacobi
+    - results/spectral-3d-field/default/ic0
+    - results/spectral-3d-field/default/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/spectral-3d-field/default/asa_levels2_k3_iters5_maxcoarse10_theta0p05_omega1p33333_seed0
+    - results/spectral-3d-field/default/bamg_levels10_kr8_eta4_cycles2_nu5_delta0p7_thetaad0p5_caliber4_gamma1p5_lsrTrue_maxcoarse10_seed0
+    - results/spectral-3d-field/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n280_spectral_3d_field
+    - results/spectral-3d-field/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k20_n280_spectral_3d_field
+    - results/spectral-3d-field/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg40_n4460_spectral_3d_field
+    - results/spectral-3d-field/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k40_n4460_spectral_3d_field
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/split.json
+    - timings/datasets/gaussian-cg20-n280-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n280-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg40-n4460-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k40-n4460-spectral-3d-field.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spectral-3d-field/default
+  report-spectral-3d-field-study-depth:
+    cmd: neuralls stage pipeline/units/report/spectral-3d-field/study-depth.toml
+    deps:
+    - pipeline/units/report/spectral-3d-field/study-depth.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg-depth.sweep.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spectral-3d-field/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg1_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg5_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg40_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k1_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k5_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k10_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-depth/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k40_n1120_spectral_3d_field
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/split.json
+    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg1-n1120-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg5-n1120-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg10-n1120-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg40-n1120-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k1-n1120-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k5-n1120-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k10-n1120-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k40-n1120-spectral-3d-field.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spectral-3d-field/study-depth
+  report-spectral-3d-field-study-rank:
+    cmd: neuralls stage pipeline/units/report/spectral-3d-field/study-rank.toml
+    deps:
+    - pipeline/units/report/spectral-3d-field/study-rank.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/r50.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/pod-rank200.toml
+    - configs/jobs/pod/pod-rank300.toml
+    - results/spectral-3d-field/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_k20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank50_n-1_data_gaussian_cg20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank50_n-1_data_smoother_filtered_probes_k20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_smoother_filtered_probes_k20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-rank/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_smoother_filtered_probes_k20_n1120_spectral_3d_field
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
+    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spectral-3d-field/study-rank
+  report-spectral-3d-field-study-samples:
+    cmd: neuralls stage pipeline/units/report/spectral-3d-field/study-samples.toml
+    deps:
+    - pipeline/units/report/spectral-3d-field/study-samples.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spectral-3d-field/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k20_n1120_spectral_3d_field
+    - results/spectral-3d-field/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n280_spectral_3d_field
+    - results/spectral-3d-field/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n560_spectral_3d_field
+    - results/spectral-3d-field/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n2230_spectral_3d_field
+    - results/spectral-3d-field/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n4460_spectral_3d_field
+    - results/spectral-3d-field/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k20_n280_spectral_3d_field
+    - results/spectral-3d-field/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k20_n560_spectral_3d_field
+    - results/spectral-3d-field/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k20_n2230_spectral_3d_field
+    - results/spectral-3d-field/study-samples/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k20_n4460_spectral_3d_field
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/split.json
+    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg20-n280-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg20-n560-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg20-n2230-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg20-n4460-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n280-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n560-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n2230-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n4460-spectral-3d-field.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spectral-3d-field/study-samples
+  report-spheres-1000x-coarse-dim-search:
+    cmd: neuralls stage pipeline/units/report/spheres-1000x/coarse-dim-search.toml
+    deps:
+    - pipeline/units/report/spheres-1000x/coarse-dim-search.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/pod-rank200.toml
+    - configs/jobs/pod/pod-rank300.toml
+    - results/spheres-1000x/coarse-dim-search/identity
+    - results/spheres-1000x/coarse-dim-search/jacobi
+    - results/spheres-1000x/coarse-dim-search/ic0
+    - results/spheres-1000x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01
+    - results/spheres-1000x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/spheres-1000x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01
+    - results/spheres-1000x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01
+    - results/spheres-1000x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_spheres_1000x
+    - results/spheres-1000x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_1000x
+    - results/spheres-1000x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_spheres_1000x
+    - results/spheres-1000x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_spheres_1000x
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
+    - timings/datasets/gaussian-cg50-spheres-1000x.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spheres-1000x/coarse-dim-search
+  report-spheres-1000x-default:
+    cmd: neuralls stage pipeline/units/report/spheres-1000x/default.toml
+    deps:
+    - pipeline/units/report/spheres-1000x/default.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg50.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg-depth.sweep.toml
+    - configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spheres-1000x/default/identity
+    - results/spheres-1000x/default/jacobi
+    - results/spheres-1000x/default/ic0
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg20_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg100_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg100_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_k10_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_k20_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_k50_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_k100_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k10_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k20_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k50_spheres_1000x
+    - results/spheres-1000x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_k100_spheres_1000x
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/split.json
+    - timings/datasets/gaussian-cg10-spheres-1000x.toml
+    - timings/datasets/gaussian-cg50-spheres-1000x.toml
+    - timings/datasets/gaussian-cg20-spheres-1000x.toml
+    - timings/datasets/gaussian-cg100-spheres-1000x.toml
+    - timings/datasets/smoother-filtered-probes-k10-spheres-1000x.toml
+    - timings/datasets/smoother-filtered-probes-k20-spheres-1000x.toml
+    - timings/datasets/smoother-filtered-probes-k50-spheres-1000x.toml
+    - timings/datasets/smoother-filtered-probes-k100-spheres-1000x.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spheres-1000x/default
+  report-spheres-1000x-stop-search:
+    cmd: neuralls stage pipeline/units/report/spheres-1000x/stop-search.toml
+    deps:
+    - pipeline/units/report/spheres-1000x/stop-search.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg0.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spheres-1000x/stop-search/identity
+    - results/spheres-1000x/stop-search/jacobi
+    - results/spheres-1000x/stop-search/ic0
+    - results/spheres-1000x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/spheres-1000x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg0_spheres_1000x
+    - results/spheres-1000x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_1000x
+    - results/spheres-1000x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_1000x
+    - ${roots.processed}/gaussian-cg0-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg0-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
+    - timings/datasets/gaussian-cg0-spheres-1000x.toml
+    - timings/datasets/gaussian-cg10-spheres-1000x.toml
+    - timings/datasets/gaussian-cg50-spheres-1000x.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spheres-1000x/stop-search
+  report-spheres-1x-coarse-dim-search:
+    cmd: neuralls stage pipeline/units/report/spheres-1x/coarse-dim-search.toml
+    deps:
+    - pipeline/units/report/spheres-1x/coarse-dim-search.toml
+    - configs/datasets/train/spheres-1x/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/pod-rank200.toml
+    - configs/jobs/pod/pod-rank300.toml
+    - results/spheres-1x/coarse-dim-search/identity
+    - results/spheres-1x/coarse-dim-search/jacobi
+    - results/spheres-1x/coarse-dim-search/ic0
+    - results/spheres-1x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01
+    - results/spheres-1x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/spheres-1x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01
+    - results/spheres-1x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01
+    - results/spheres-1x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_spheres_1x
+    - results/spheres-1x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_1x
+    - results/spheres-1x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_spheres_1x
+    - results/spheres-1x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_spheres_1x
+    - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
+    - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
+    - timings/datasets/gaussian-cg50-spheres-1x.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spheres-1x/coarse-dim-search
+  report-spheres-1x-default:
+    cmd: neuralls stage pipeline/units/report/spheres-1x/default.toml
+    deps:
+    - pipeline/units/report/spheres-1x/default.toml
+    - configs/datasets/train/spheres-1x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1x/smoother-filtered-probes.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spheres-1x/default/identity
+    - results/spheres-1x/default/jacobi
+    - results/spheres-1x/default/ic0
+    - results/spheres-1x/default/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/spheres-1x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_spheres_1x
+    - results/spheres-1x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_1x
+    - results/spheres-1x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_spheres_1x
+    - results/spheres-1x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_spheres_1x
+    - ${roots.processed}/gaussian-cg10-spheres-1x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1x/split.json
+    - ${roots.processed}/smoother-filtered-probes-spheres-1x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-spheres-1x/split.json
+    - timings/datasets/gaussian-cg10-spheres-1x.toml
+    - timings/datasets/smoother-filtered-probes-spheres-1x.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spheres-1x/default
+  report-spheres-1x-stop-search:
+    cmd: neuralls stage pipeline/units/report/spheres-1x/stop-search.toml
+    deps:
+    - pipeline/units/report/spheres-1x/stop-search.toml
+    - configs/datasets/train/spheres-1x/gaussian-cg0.toml
+    - configs/datasets/train/spheres-1x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1x/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spheres-1x/stop-search/identity
+    - results/spheres-1x/stop-search/jacobi
+    - results/spheres-1x/stop-search/ic0
+    - results/spheres-1x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/spheres-1x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg0_spheres_1x
+    - results/spheres-1x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_1x
+    - results/spheres-1x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_1x
+    - ${roots.processed}/gaussian-cg0-spheres-1x/dataset.h5
+    - ${roots.processed}/gaussian-cg0-spheres-1x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1x/split.json
+    - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
+    - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
+    - timings/datasets/gaussian-cg0-spheres-1x.toml
+    - timings/datasets/gaussian-cg10-spheres-1x.toml
+    - timings/datasets/gaussian-cg50-spheres-1x.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spheres-1x/stop-search
+  report-spheres-50x-coarse-dim-search:
+    cmd: neuralls stage pipeline/units/report/spheres-50x/coarse-dim-search.toml
+    deps:
+    - pipeline/units/report/spheres-50x/coarse-dim-search.toml
+    - configs/datasets/train/spheres-50x/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/pod-rank200.toml
+    - configs/jobs/pod/pod-rank300.toml
+    - results/spheres-50x/coarse-dim-search/identity
+    - results/spheres-50x/coarse-dim-search/jacobi
+    - results/spheres-50x/coarse-dim-search/ic0
+    - results/spheres-50x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01
+    - results/spheres-50x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/spheres-50x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01
+    - results/spheres-50x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01
+    - results/spheres-50x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_spheres_50x
+    - results/spheres-50x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_50x
+    - results/spheres-50x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_spheres_50x
+    - results/spheres-50x/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_spheres_50x
+    - ${roots.processed}/gaussian-cg50-spheres-50x/dataset.h5
+    - ${roots.processed}/gaussian-cg50-spheres-50x/split.json
+    - timings/datasets/gaussian-cg50-spheres-50x.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spheres-50x/coarse-dim-search
+  report-spheres-50x-default:
+    cmd: neuralls stage pipeline/units/report/spheres-50x/default.toml
+    deps:
+    - pipeline/units/report/spheres-50x/default.toml
+    - configs/datasets/train/spheres-50x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-50x/smoother-filtered-probes.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spheres-50x/default/identity
+    - results/spheres-50x/default/jacobi
+    - results/spheres-50x/default/ic0
+    - results/spheres-50x/default/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/spheres-50x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_spheres_50x
+    - results/spheres-50x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_50x
+    - results/spheres-50x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_spheres_50x
+    - results/spheres-50x/default/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_spheres_50x
+    - ${roots.processed}/gaussian-cg10-spheres-50x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-50x/split.json
+    - ${roots.processed}/smoother-filtered-probes-spheres-50x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-spheres-50x/split.json
+    - timings/datasets/gaussian-cg10-spheres-50x.toml
+    - timings/datasets/smoother-filtered-probes-spheres-50x.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spheres-50x/default
+  report-spheres-50x-stop-search:
+    cmd: neuralls stage pipeline/units/report/spheres-50x/stop-search.toml
+    deps:
+    - pipeline/units/report/spheres-50x/stop-search.toml
+    - configs/datasets/train/spheres-50x/gaussian-cg0.toml
+    - configs/datasets/train/spheres-50x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-50x/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spheres-50x/stop-search/identity
+    - results/spheres-50x/stop-search/jacobi
+    - results/spheres-50x/stop-search/ic0
+    - results/spheres-50x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/spheres-50x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg0_spheres_50x
+    - results/spheres-50x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_50x
+    - results/spheres-50x/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_50x
+    - ${roots.processed}/gaussian-cg0-spheres-50x/dataset.h5
+    - ${roots.processed}/gaussian-cg0-spheres-50x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-50x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-50x/split.json
+    - ${roots.processed}/gaussian-cg50-spheres-50x/dataset.h5
+    - ${roots.processed}/gaussian-cg50-spheres-50x/split.json
+    - timings/datasets/gaussian-cg0-spheres-50x.toml
+    - timings/datasets/gaussian-cg10-spheres-50x.toml
+    - timings/datasets/gaussian-cg50-spheres-50x.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spheres-50x/stop-search

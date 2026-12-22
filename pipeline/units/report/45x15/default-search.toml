@@ -1,0 +1,69 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+jobs = []
+comparisons = []
+comparison_sweeps = []
+assignments = []
+
+[[datasets]]
+path = "../../../../configs/datasets/train/45x15/gaussian-cg50.toml"
+display_name = "Gaussian CG-50 45x15"
+
+[comparison_baseline]
+rtol = 1e-06
+atol = 1e-14
+max_iterations = 100
+stopping_criterion = "residual_norm"
+m_max = 20
+rhs_scaling = "none"
+fit_device = "auto"
+
+[comparison_baseline.system_scaling]
+kind = "gershgorin"
+dimension_factor = "sqrt_n"
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "identity"
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "jacobi"
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "ic0"
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "amg"
+n_levels = 2
+pre_smoothing_steps = 2
+post_smoothing_steps = 2
+
+[comparison_baseline.preconditioners.coarsening]
+method = "aggregation"
+theta = 0.25
+
+[comparison_baseline.timing]
+repeats = 3
+warmup = 1
+statistic = "median"
+
+[comparison_baseline.figure_style]
+label_rotation_deg = 30.0
+min_box_samples = 5
+min_violin_samples = 30
+show_titles = false
+
+[comparison_baseline.presentation]
+rendering = "mathtext"
+
+[comparison_baseline.presentation.symbols]

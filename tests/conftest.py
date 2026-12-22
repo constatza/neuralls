@@ -175,8 +175,9 @@ def skip_figure_encoding(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
 
     Figures and images are not test subjects, so a str/Path target is not rendered.
     Non-path targets (file-like buffers) still reach the original `savefig`.
-    A test whose real MLflow store logs the figure path opts in with
-    `@pytest.mark.figure_placeholders`: the path then gets an empty placeholder file.
+    A test whose real MLflow store logs the figure path, or whose report directory copies
+    it, opts in with `@pytest.mark.figure_placeholders`: the path then gets an empty
+    placeholder file.
     """
     original = matplotlib.figure.Figure.savefig
     leave_placeholder = request.node.get_closest_marker("figure_placeholders") is not None

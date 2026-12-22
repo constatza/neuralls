@@ -1,0 +1,99 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+jobs = [
+    { id = "pod-c5", path = "../../../../configs/jobs/pod/r5.toml" },
+    { id = "pod-c10", path = "../../../../configs/jobs/pod/pod-rank10.toml" },
+    { id = "pod-c20", path = "../../../../configs/jobs/pod/pod-rank20.toml" },
+    { id = "pod-c50", path = "../../../../configs/jobs/pod/r50.toml" },
+    { id = "pod-c100", path = "../../../../configs/jobs/pod/pod-rank100.toml" },
+]
+comparisons = []
+comparison_sweeps = []
+
+[[assignments]]
+id = "pod-c5-gaussian-cg20-n1000-rectangular-high-condition"
+dataset = "gaussian-cg20-n1000-rectangular-high-condition"
+job = "pod-c5"
+
+[[assignments]]
+id = "pod-c5-smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
+dataset = "smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
+job = "pod-c5"
+
+[[assignments]]
+id = "pod-c10-gaussian-cg20-n1000-rectangular-high-condition"
+dataset = "gaussian-cg20-n1000-rectangular-high-condition"
+job = "pod-c10"
+
+[[assignments]]
+id = "pod-c10-smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
+dataset = "smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
+job = "pod-c10"
+
+[[assignments]]
+id = "pod-c20-gaussian-cg20-n1000-rectangular-high-condition"
+dataset = "gaussian-cg20-n1000-rectangular-high-condition"
+job = "pod-c20"
+
+[[assignments]]
+id = "pod-c20-smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
+dataset = "smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
+job = "pod-c20"
+
+[[assignments]]
+id = "pod-c50-gaussian-cg20-n1000-rectangular-high-condition"
+dataset = "gaussian-cg20-n1000-rectangular-high-condition"
+job = "pod-c50"
+
+[[assignments]]
+id = "pod-c50-smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
+dataset = "smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
+job = "pod-c50"
+
+[[assignments]]
+id = "pod-c100-gaussian-cg20-n1000-rectangular-high-condition"
+dataset = "gaussian-cg20-n1000-rectangular-high-condition"
+job = "pod-c100"
+
+[[assignments]]
+id = "pod-c100-smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
+dataset = "smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
+job = "pod-c100"
+
+[[datasets]]
+path = "../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml"
+
+[[datasets]]
+path = "../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20-n1000.toml"
+
+[[datasets]]
+path = "../../../../configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-n1000.toml"
+
+[comparison_baseline]
+rtol = 1e-06
+atol = 1e-14
+max_iterations = 100
+stopping_criterion = "residual_norm"
+m_max = 20
+rhs_scaling = "none"
+preconditioners = []
+fit_device = "auto"
+
+[comparison_baseline.system_scaling]
+kind = "gershgorin"
+dimension_factor = "sqrt_n"
+
+[comparison_baseline.timing]
+repeats = 3
+warmup = 1
+statistic = "median"
+
+[comparison_baseline.figure_style]
+label_rotation_deg = 30.0
+min_box_samples = 5
+min_violin_samples = 30
+show_titles = false
+
+[comparison_baseline.presentation]
+rendering = "mathtext"
+
+[comparison_baseline.presentation.symbols]

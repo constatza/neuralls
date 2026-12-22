@@ -20,7 +20,6 @@ from neuralls.composition.assignments.comparison_batch import (
     run_comparison_batch,
 )
 from neuralls.composition.config import CaseConfigPath, load_case_settings
-from neuralls.composition.generation.default_services import generation_timings_for
 from neuralls.shared.constants import EXIT_FAILURE, SYMBOL_CHECKMARK
 
 os.environ.setdefault("MPLBACKEND", "Agg")
@@ -55,11 +54,7 @@ def compare_case(
     def run_one(config: Path) -> None:
         try:
             settings = load_case_settings(env_file, profile=profile)
-            methods = run_comparison_batch(
-                CaseConfigPath.resolve(config),
-                settings,
-                timings=generation_timings_for(config),
-            )
+            methods = run_comparison_batch(CaseConfigPath.resolve(config), settings)
         except Exception as exc:  # noqa: BLE001
             fail_workflow("Comparison workflow", exc)
 

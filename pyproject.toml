@@ -126,7 +126,7 @@ markers = [
     "benchmark: numerical algorithm benchmarks and exactness tests",
     "integration: integration tests that test full workflows",
     "deferred_io(plan): test file does real IO outside the IO-boundary test directories until the named future refactor (dataset-fixture-io) removes it",
-    "figure_placeholders: real MLflow store logs figure paths, so Figure.savefig leaves an empty placeholder file",
+    "figure_placeholders: a real MLflow store or report directory takes figure files, so Figure.savefig leaves an empty placeholder file",
 ]
 
 [tool.uv]

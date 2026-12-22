@@ -32,7 +32,11 @@ from neuralls.platform.reporting.stored_benchmark import (
     ResultDirectory,
     read_result_directory,
 )
-from neuralls.shared.runtime_environment import RuntimeEnvironment, Unreported
+from neuralls.shared.runtime_environment import (
+    MachineEnvironment,
+    RuntimeEnvironment,
+    Unreported,
+)
 from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
 from neuralls.shared.workflow_failures import (
     ComparisonBatchFailureContext,
@@ -45,15 +49,17 @@ from neuralls.shared.workflow_failures import (
 )
 
 ENVIRONMENT = RuntimeEnvironment(
-    device_name="cpu",
-    cpu_model="Test CPU",
-    cpu_logical_count=16,
-    torch_threads=4,
-    torch_version="2.9.1",
-    torchalg_version="0.5.0",
-    python_version="3.13.1",
+    MachineEnvironment(
+        device_name="cpu",
+        cpu_model="Test CPU",
+        cpu_logical_count=16,
+        torch_threads=4,
+        torch_version="2.9.1",
+        torchalg_version="0.5.0",
+        python_version="3.13.1",
+        torchalg_revision=Unreported.UNKNOWN,
+    ),
     revision="5132b697",
-    torchalg_revision=Unreported.UNKNOWN,
 )
 OTHER_DIGEST = "sha256:" + "b" * 64
 
@@ -103,13 +109,13 @@ def test_a_completed_method_reads_back_from_its_result_directory(
         method.name,
         method.config_digest,
         method.presentation,
-        method.offline,
+        method.fit,
         method.systems,
     ) == (
         jacobi.method,
         jacobi.config_digest,
         jacobi.presentation,
-        jacobi.offline_cost,
+        jacobi.offline_fit,
         provenance_for(jacobi.planned),
     )
     assert method.setup_events.equals(build_setup_frame(jacobi.setup_events))

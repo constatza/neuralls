@@ -167,7 +167,6 @@ def execute_unit(
             datasets=datasets,
             params=first.cfg.general.params,
             settings=first.settings,
-            timings=batch.generation_timings,
             device=device,
             fit_device=fit_device,
         )

@@ -1,14 +1,15 @@
-"""The typed inputs a report draws from, rebuilt from a compare session's stored artifacts."""
+"""The typed inputs a report draws from, rebuilt from its methods' result directories."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 import polars as pl
 
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
+    ReferenceFailed,
     ReferenceSelection,
     ReferenceSetting,
     resolve_reference_selection,
@@ -33,8 +34,9 @@ from neuralls.platform.config.models.preconditioner_family import (
     pod_color_key,
     preconditioner_family,
 )
+from neuralls.platform.reporting.result_directory import ResultSource
 from neuralls.platform.reporting.stored_benchmark import StoredBenchmark, StoredMethod
-from neuralls.shared.types import DatasetId, PreconditionerName, RunId, SystemId
+from neuralls.shared.types import DatasetId, PreconditionerName, SystemId
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +44,7 @@ class ReportedMethod:
     """One method's events and presentation as the report levels consume them."""
 
     method: PreconditionerName
-    run_id: RunId
+    source: ResultSource
     config_digest: str
     planned: tuple[SystemTag, ...]
     setup_events: tuple[MatrixSetupEvent, ...]
@@ -53,7 +55,7 @@ class ReportedMethod:
 
 @dataclass(frozen=True, slots=True)
 class ReportInputs:
-    """Everything a report needs from one compare session."""
+    """Everything a report needs from its methods' results."""
 
     stored: StoredBenchmark
     methods: tuple[ReportedMethod, ...]
@@ -67,7 +69,7 @@ class ReportInputs:
 def _reported_method(stored: StoredMethod) -> ReportedMethod:
     return ReportedMethod(
         method=stored.name,
-        run_id=stored.run_id,
+        source=stored.source,
         config_digest=stored.config_digest,
         planned=tuple(system.tag for system in stored.systems),
         setup_events=decode_setup_frame(stored.setup_events),
@@ -108,65 +110,72 @@ def observation_view(methods: Sequence[StoredMethod]) -> pl.DataFrame:
     )
 
 
-class ReferenceNotInSessionError(ValueError):
-    """The configured reference names no method child of the session, whatever its status.
+class ReferenceNotAMethodError(ValueError):
+    """The configured reference names none of the report's methods.
 
     A misspelt or never-compared reference is a configuration error, not a per-system outcome.
+
+    Attributes:
+        reference: The configured reference.
+        methods: The report's methods, sorted.
     """
 
     def __init__(self, reference: PreconditionerName, methods: list[PreconditionerName]) -> None:
         self.reference = reference
         self.methods = methods
         super().__init__(
-            f"reference_preconditioner {reference!r} is not a method of the session; "
+            f"reference_preconditioner {reference!r} is not a method of the report; "
             f"its methods are {[str(method) for method in methods]}"
         )
 
 
 def system_references(
     stored: StoredBenchmark,
-    unfinished: Mapping[PreconditionerName, RunId],
+    methods: Collection[PreconditionerName],
+    failed: Mapping[PreconditionerName, ReferenceFailed],
     setting: ReferenceSetting,
 ) -> dict[SystemId, ReferenceSelection]:
-    """The configured reference's state on each system, from the method runs of the session.
+    """The configured reference's state on each system, from the methods' results.
 
-    ``stored`` holds the FINISHED method runs, ``unfinished`` maps each method whose run did
-    not finish to that run. A configured reference is unavailable on a system where no
-    FINISHED method run of it planned the system; a reference whose setup failed or whose
-    solve diverged there planned it, so it stays configured and its pairs are censored.
+    ``methods`` are every method of the report, whatever its result; ``stored`` holds the
+    completed ones and ``failed`` maps each method whose result records a failure to it. A
+    configured reference is unavailable on a system where no completed result of it planned
+    the system: `ReferenceFailed` when its result records a failure, else `ReferenceNotRun`
+    (it has no result directory). A reference whose setup failed or whose solve diverged there
+    planned it, so it stays configured and its pairs are censored.
 
     Raises:
-        ReferenceNotInSessionError: The configured reference is no method of the session.
+        ReferenceNotAMethodError: The configured reference is none of ``methods``.
     """
-    methods = {method.name for method in stored.methods} | unfinished.keys()
     if isinstance(setting, ConfiguredReference) and setting.name not in methods:
-        raise ReferenceNotInSessionError(setting.name, sorted(methods))
+        raise ReferenceNotAMethodError(setting.name, sorted(methods))
     compared: dict[SystemId, set[PreconditionerName]] = {}
     for method in stored.methods:
         for system in method.systems:
             compared.setdefault(system.tag.system_id, set()).add(method.name)
     return {
-        system_id: resolve_reference_selection(setting, methods_of_system, unfinished)
+        system_id: resolve_reference_selection(setting, methods_of_system, failed)
         for system_id, methods_of_system in compared.items()
     }
 
 
 def report_inputs(
     stored: StoredBenchmark,
-    unfinished: Mapping[PreconditionerName, RunId],
+    methods: Collection[PreconditionerName],
+    failed: Mapping[PreconditionerName, ReferenceFailed],
     setting: ReferenceSetting,
 ) -> ReportInputs:
     """Rebuild typed events and solver contexts from a validated stored benchmark.
 
-    ``setting`` is the report's configured reference, resolved here per system against the
-    stored methods and the ``unfinished`` method runs of the session.
+    ``setting`` is the report's configured reference, resolved here per system against
+    ``methods``, the completed methods in ``stored`` and the ``failed`` ones.
     """
     systems = [system for method in stored.methods for system in method.systems]
     return ReportInputs(
         stored=stored,
         methods=tuple(_reported_method(method) for method in stored.methods),
         datasets=stored.datasets,
-        references=system_references(stored, unfinished, setting),
+        references=system_references(stored, methods, failed, setting),
         solver_contexts={system.tag.system_id: system.solver for system in systems},
         convergence=concat_convergence(stored.methods),
         observations=observation_view(stored.methods),

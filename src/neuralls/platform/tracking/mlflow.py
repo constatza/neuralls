@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,14 +37,7 @@ class MlflowRunConfig:
     workspace_root: Path
 
 
-_MLFLOW_METRIC_SEGMENT_PATTERN = re.compile(r"[^A-Za-z0-9_.-]+")
 _LOCAL_ARTIFACT_SCHEME = "file"
-
-
-def sanitize_metric_key_segment(name: str, default: str = "unnamed") -> str:
-    """Return an MLflow-safe metric key segment."""
-    sanitized = _MLFLOW_METRIC_SEGMENT_PATTERN.sub("_", name).strip("._-")
-    return sanitized or default
 
 
 def quote_filter_value(value: str) -> str:

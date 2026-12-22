@@ -109,5 +109,4 @@ def prepared_batch_of(systems: list[MagicMock]) -> PreparedComparisonBatch:
     """Wrap fake prepared executions in the batch type execution requires."""
     return PreparedComparisonBatch(
         items=tuple(systems),
-        generation_timings={},
     )

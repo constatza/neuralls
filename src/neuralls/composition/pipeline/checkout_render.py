@@ -17,10 +17,14 @@ from neuralls.composition.pipeline.render import (
     PRODUCTION_LAUNCHER,
     LoadedCase,
     LoadedCompareUnit,
+    LoadedComparison,
     LoadedFamily,
+    LoadedReport,
+    NoComparison,
     RenderedPipeline,
     render_pipeline,
 )
+from neuralls.composition.pipeline.report_inputs import ReportTarget, report_inputs
 from neuralls.composition.pipeline.runtime_versions import read_runtime_versions
 from neuralls.composition.pipeline.workspace import (
     WorkspaceDiff,
@@ -35,6 +39,7 @@ from neuralls.platform.config.loaders import (
     load_symbolic_data_config,
     load_symbolic_family_config,
 )
+from neuralls.platform.config.units import report_unit
 from neuralls.platform.storage.pipeline_workspace import FsPipelineWorkspace
 
 _CASES_DIR: Final = Path("configs", "cases")
@@ -47,9 +52,9 @@ _PROBE: Final = "dvc.yaml"
 
 
 def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
-    """Load the case config at ``path``, its datasets and its compare units with ``roots``.
+    """Load the case config at ``path``, its datasets, compare units and report unit with ``roots``.
 
-    A case that plans no system (only trains) has no compare unit.
+    A case that plans no system (only trains) has no compare or report unit.
 
     Args:
         path: The case config, absolute and inside ``roots.repo_root``.
@@ -62,19 +67,28 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
     """
     case = load_symbolic_case_config(path, roots)
     config_dir = path.parent
-    units = (
-        compare_units(case, config_dir, roots.settings)
-        if case.comparisons or case.comparison_sweeps
-        else ()
-    )
-    return LoadedCase(
-        repo_path(path, roots.repo_root),
-        tuple(load_symbolic_data_config(entry.source, roots) for entry in case.datasets),
+    location = repo_path(path, roots.repo_root)
+    datasets = tuple(load_symbolic_data_config(entry.source, roots) for entry in case.datasets)
+    if not case.comparisons and not case.comparison_sweeps:
+        return LoadedCase(location, datasets, NoComparison())
+    report = report_unit(case)
+    comparison = LoadedComparison(
         tuple(
             LoadedCompareUnit(unit, compare_inputs(unit.case, config_dir, roots.settings))
-            for unit in units
+            for unit in compare_units(case, config_dir, roots.settings)
+        ),
+        LoadedReport(
+            report,
+            report_inputs(
+                report,
+                config_dir,
+                roots.settings,
+                checkout=roots.repo_root,
+                target=ReportTarget(path.parent.name, path.stem),
+            ),
         ),
     )
+    return LoadedCase(location, datasets, comparison)
 
 
 def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:

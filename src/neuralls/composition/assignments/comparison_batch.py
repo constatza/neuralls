@@ -29,7 +29,6 @@ from neuralls.composition.assignments.comparison_execute import (
     execute_unit,
 )
 from neuralls.composition.assignments.comparison_prepare import prepare_comparison_batch
-from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.pipeline.rules import require_checkpoint_free_methods
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
@@ -99,7 +98,6 @@ def run_compare_unit(
     settings: NeurallsSettings,
     *,
     result_dir: Path,
-    timings: GenerationTimingStore,
 ) -> MethodOutcome:
     """Run the one method of ``unit`` and write its result directory ``result_dir``.
 
@@ -112,7 +110,6 @@ def run_compare_unit(
             anchors the unit's registry paths. It is not read here.
         settings: Runtime settings.
         result_dir: The method's result directory.
-        timings: Where each dataset's generation timing is read, for the offline cost.
 
     Returns:
         The outcome ``result_dir`` records.
@@ -127,7 +124,7 @@ def run_compare_unit(
     require_checkpoint_free_methods(unit, unit_path.parent, settings)
     if result_dir.exists():
         shutil.rmtree(result_dir)
-    batch = prepare_comparison_batch(unit, unit_path, settings, timings)
+    batch = prepare_comparison_batch(unit, unit_path, settings)
     device = resolve_device()
     fit_device = batch_fit_device(batch, solver_device=device)
     warm_up_device(device)
@@ -152,23 +149,19 @@ def run_compare_unit(
 def run_comparison_batch(
     case_config_path: CaseConfigPath,
     settings: NeurallsSettings,
-    *,
-    timings: GenerationTimingStore,
 ) -> tuple[ComparedMethod, ...]:
     """Load the case config from disk and run its compare units, one after another.
 
     The disk edge of `run_loaded_comparison_batch`.
     """
     master_cfg, _ = load_validated_case_config(case_config_path.path, settings)
-    return run_loaded_comparison_batch(master_cfg, case_config_path, settings, timings=timings)
+    return run_loaded_comparison_batch(master_cfg, case_config_path, settings)
 
 
 def run_loaded_comparison_batch(
     master_cfg: CaseConfig,
     case_config_path: CaseConfigPath,
     settings: NeurallsSettings,
-    *,
-    timings: GenerationTimingStore,
 ) -> tuple[ComparedMethod, ...]:
     """Run every compare unit of an already-loaded case config, in method order.
 
@@ -194,7 +187,6 @@ def run_loaded_comparison_batch(
             case_config_path.path,
             settings,
             result_dir=directory,
-            timings=timings,
         )
         compared.append(ComparedMethod(unit.name, directory, outcome))
     return tuple(compared)

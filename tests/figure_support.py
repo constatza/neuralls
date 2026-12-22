@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import PurePosixPath
 
 from neuralls.domain.solver.models.cost import NO_OFFLINE_COST, OfflineStages
 from neuralls.domain.solver.models.group_outcomes import GroupReport
@@ -14,9 +15,15 @@ from neuralls.platform.reporting.figure_recipes import (
     GroupFigureRecipe,
     group_recipes,
 )
+from neuralls.platform.reporting.result_directory import ResultSource
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import PreconditionerName, SessionRunId
-from tests.environment_support import SESSION_ENVIRONMENT
+from neuralls.shared.types import PreconditionerName
+from tests.environment_support import SESSION_MACHINE
+
+JACOBI_RESULT = ResultSource(
+    PurePosixPath("results/case/config/jacobi"), "sha256:" + "c" * 64, "a" * 40
+)
+"""Where the fixture figures' method was read from."""
 
 GROUP_VARIANTS: tuple[tuple[GroupFigureRecipe, FigureVariant], ...] = tuple(
     (recipe, variant) for recipe in group_recipes() for variant in recipe.variants
@@ -25,7 +32,6 @@ GROUP_VARIANTS: tuple[tuple[GroupFigureRecipe, FigureVariant], ...] = tuple(
 VARIANT_BY_STEM: Mapping[str, FigureVariant] = {
     variant.stem: variant for _, variant in GROUP_VARIANTS
 }
-SESSION_RUN_ID = SessionRunId("session-run")
 
 VARIANT_METRIC: Mapping[str, MetricId] = {
     "ecdf_iterations": MetricId.ITERATIONS,
@@ -51,7 +57,6 @@ def figure_card(
         stem,
         title,
         metadata,
-        session_run_id=SESSION_RUN_ID,
-        environment=SESSION_ENVIRONMENT,
+        environment=SESSION_MACHINE,
         notation=notation,
     )

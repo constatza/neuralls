@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 
 from neuralls.application.models import AssignmentSucceeded
 from neuralls.cli.main import app
+from neuralls.composition.assignments.case_pipeline import NotCompared
 from neuralls.composition.assignments.comparison_batch import (
     ComparedMethod,
     MethodCompleted,
@@ -314,7 +315,7 @@ def test_run_invokes_batch_workflow(
                 assignment_id="exp-1", presentation=training_presentation, mlflow_run_id="run-1"
             )
         ],
-        [],
+        NotCompared(),
     )
 
     result = runner.invoke(app, ["run", str(config)])
@@ -339,7 +340,7 @@ def test_run_force_train_reaches_the_pipeline(
     config = tmp_path / "case.toml"
     config.write_text("", encoding="utf-8")
     mock_load_settings.return_value = MagicMock()
-    mock_run_case_pipeline.return_value = ([], ())
+    mock_run_case_pipeline.return_value = ([], NotCompared())
 
     result = runner.invoke(app, ["run", str(config), "--force-train"])
 

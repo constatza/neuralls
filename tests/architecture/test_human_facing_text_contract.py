@@ -142,14 +142,6 @@ SCOPES: dict[str, SinkScope] = {
                 "for session and method runs, the session's stored name for its report root run, "
                 "scope_run_name for report scope runs",
             ),
-            Allowed(
-                FILE_NAME_ID,
-                "platform/tracking/report_sink.py",
-                "system_key",
-                "a system's metric keys and artifact directory inside its RHS-type run need a "
-                "machine key unique per run; only the planned system id is, and the figure "
-                "file names in that directory stay rendered slugs",
-            ),
         ),
     ),
     "cli-and-logs": SinkScope(
@@ -234,6 +226,33 @@ SCOPES: dict[str, SinkScope] = {
                 "platform/reporting/result_directory.py",
                 "record",
                 "records the exception class of a failed method in its outcome file, never drawn",
+            ),
+            Allowed(
+                FILE_NAME_ID,
+                "platform/reporting/report_sink.py",
+                "system_key",
+                "a system's directory and metric keys inside its RHS type's directory need a "
+                "machine key unique per report; only the planned system id is, and the figure "
+                "file names in that directory stay rendered slugs",
+            ),
+            Allowed(
+                FILE_NAME_ID,
+                "platform/reporting/report_sink.py",
+                "scope_directory",
+                "a scope's directory is a machine key unique per report, the dataset id and the "
+                "recipe key; its figures' human text lives in their cards",
+            ),
+            Allowed(
+                PATH_AS_NAME,
+                "platform/reporting/figure_index.py",
+                "name",
+                "the file name of a report file, a machine key the index cites, never drawn",
+            ),
+            Allowed(
+                PATH_AS_NAME,
+                "platform/reporting/figure_records.py",
+                "_record_with_card",
+                "copies a staged figure file into its scope directory under its own file name",
             ),
         ),
     ),

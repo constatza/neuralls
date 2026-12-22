@@ -140,11 +140,12 @@ def test_a_compare_unit_holds_only_what_solving_with_its_method_reads(
     assert narrow_to_method(case, method) == parse_case(expected)
 
 
-def test_the_report_unit_holds_the_methods_the_report_settings_and_the_notation(
+def test_the_report_unit_holds_the_methods_their_datasets_the_report_settings_and_the_notation(
     case: CaseConfig, parse_case: CaseParser
 ) -> None:
+    """The system datasets stay too: the report records their pinned splits."""
     expected = case_payload(
-        datasets=("train",),
+        datasets=("train", "test", "family"),
         jobs=("net", "pod"),
         assignments=("neural-train", "pod-train"),
         preconditioners=[JACOBI, NEURAL],

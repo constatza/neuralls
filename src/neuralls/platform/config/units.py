@@ -98,12 +98,8 @@ def narrow_to_method(case: CaseConfig, method: CompareMethod) -> CaseConfig:
         case _ as unreachable:
             assert_never(unreachable)
     assignments = [entry for entry in case.assignments if entry.id in assignment_ids]
-    system_dataset_ids = {
-        *(entry.matrix_dataset for entry in case.comparisons),
-        *(entry.matrix_dataset for entry in case.comparison_sweeps),
-    }
     return _validated_case(
-        datasets=_datasets_named(case.datasets, assignments, system_dataset_ids),
+        datasets=_datasets_named(case.datasets, assignments, _system_dataset_ids(case)),
         jobs=_jobs_named(case.jobs, assignments),
         comparisons=case.comparisons,
         comparison_sweeps=case.comparison_sweeps,
@@ -115,17 +111,18 @@ def narrow_to_method(case: CaseConfig, method: CompareMethod) -> CaseConfig:
 
 
 def report_unit(case: CaseConfig) -> CaseConfig:
-    """The report unit: the case's methods, the report settings and the notation.
+    """The report unit: the case's methods, its datasets, the report settings and the notation.
 
     Kept: every preconditioner entry and every assignment with its job and dataset, which
     is what naming each method reads (an assignment-generated method is named from its
-    job config and its dataset directory), plus ``report`` and ``presentation``. Dropped
-    to their defaults: everything only compare reads, the systems (``comparisons``,
-    ``comparison_sweeps``) and the compare settings other than the method list, since the
-    report reads the planned systems, solver settings and results from what compare stored.
+    job config and its dataset directory), the datasets the systems are drawn from, whose
+    pinned splits the report records, plus ``report`` and ``presentation``. Dropped to their
+    defaults: the systems (``comparisons``, ``comparison_sweeps``) and the compare settings
+    other than the method list, since the report reads the planned systems, solver settings
+    and results from what compare stored.
     """
     return _validated_case(
-        datasets=_datasets_named(case.datasets, case.assignments, set()),
+        datasets=_datasets_named(case.datasets, case.assignments, _system_dataset_ids(case)),
         jobs=_jobs_named(case.jobs, case.assignments),
         comparisons=(),
         comparison_sweeps=(),
@@ -134,6 +131,14 @@ def report_unit(case: CaseConfig) -> CaseConfig:
         report=case.report,
         presentation=case.presentation,
     )
+
+
+def _system_dataset_ids(case: CaseConfig) -> set[str]:
+    """The datasets ``comparisons`` and ``comparison_sweeps`` draw their systems from."""
+    return {
+        *(entry.matrix_dataset for entry in case.comparisons),
+        *(entry.matrix_dataset for entry in case.comparison_sweeps),
+    }
 
 
 def _datasets_named(

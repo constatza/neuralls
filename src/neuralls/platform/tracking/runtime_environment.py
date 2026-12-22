@@ -1,7 +1,8 @@
-"""Collect and log the execution environment every timing of a comparison session depends on.
+"""Collect the execution environment every timing of a compare method depends on.
 
-The facts are constant for one session, so they are recorded once as parameters of the session
-run, never per row or in a parquet table (see `shared.runtime_environment`).
+The facts are constant for one method's process, so its result directory records them once in
+``environment.toml``, never per row or in a parquet table (see `shared.runtime_environment`).
+The machine facts a pipeline stage is keyed on are collected here too.
 """
 
 from __future__ import annotations
@@ -9,7 +10,6 @@ from __future__ import annotations
 import os
 import platform
 import subprocess
-from collections.abc import Mapping
 from pathlib import Path
 
 import torch
@@ -17,9 +17,9 @@ import torch
 from neuralls.domain.pipeline.machine import MachineFact, MachineFacts, UnreportedMachineFactError
 from neuralls.platform.installed_packages import installed_commit, installed_version
 from neuralls.shared.runtime_environment import (
+    MachineEnvironment,
     RuntimeEnvironment,
     Unreported,
-    decode_environment,
 )
 
 TORCHALG_DISTRIBUTION = "torchalg"
@@ -34,24 +34,11 @@ CPUINFO_MODEL_KEY = "model name"
 CPU_DEVICE_NAME = "cpu"
 """Device name recorded when the solves run on the CPU."""
 
-ENV_PARAM_PREFIX = "env."
-"""Prefix of the session run params that hold the environment facts."""
-
 PACKAGE_DIRECTORY = Path(__file__).resolve().parent
 """A directory inside the neuralls checkout, where its git revision is read."""
 
 GIT_TIMEOUT_SECONDS = 10
 """Upper bound on the git call that reads the checkout revision."""
-
-
-def read_environment_params(params: Mapping[str, str]) -> RuntimeEnvironment:
-    """The environment a session run logged; a session that did not log a fact reports it unknown."""
-    fields = {
-        key.removeprefix(ENV_PARAM_PREFIX): value
-        for key, value in params.items()
-        if key.startswith(ENV_PARAM_PREFIX)
-    }
-    return decode_environment(fields)
 
 
 def _cpuinfo_model(cpuinfo_path: Path) -> str | Unreported:
@@ -115,7 +102,7 @@ def _torchalg_revision() -> str | Unreported:
 
 
 def neuralls_revision() -> str | Unreported:
-    """The git revision of the running neuralls checkout, as a session's environment records it."""
+    """The git revision of the running neuralls checkout, as a method's environment records it."""
     return _git_revision(PACKAGE_DIRECTORY)
 
 
@@ -132,10 +119,10 @@ def collect_runtime_environment(
     """Read the environment of the running process; never raises for an unreported fact.
 
     Args:
-        device: Device the session's solves run on.
+        device: Device the method's solves run on.
         cpuinfo_path: Linux cpuinfo file to read the CPU model from.
     """
-    return RuntimeEnvironment(
+    machine = MachineEnvironment(
         device_name=_device_name(device),
         cpu_model=_cpu_model(cpuinfo_path),
         cpu_logical_count=os.cpu_count() or Unreported.UNKNOWN,
@@ -143,9 +130,9 @@ def collect_runtime_environment(
         torch_version=torch.__version__,
         torchalg_version=_torchalg_version(),
         python_version=platform.python_version(),
-        revision=neuralls_revision(),
         torchalg_revision=_torchalg_revision(),
     )
+    return RuntimeEnvironment(machine, neuralls_revision())
 
 
 def _reported[T](fact: MachineFact, value: T | Unreported) -> T:
@@ -168,7 +155,7 @@ def collect_machine_facts(
 
     The same readers as `collect_runtime_environment`, without the code revision and the
     library versions, which a stage's code and runtime-version deps already cover. Unlike a
-    session's environment, which records what it could read, a machine's facts key every
+    method's environment, which records what it could read, a machine's facts key every
     timing it takes, so none may be unknown.
 
     Args:

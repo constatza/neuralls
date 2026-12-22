@@ -17,7 +17,13 @@ from pathlib import Path
 from typing import assert_never
 
 from neuralls.composition.assignments.compare_units import CompareUnit
-from neuralls.composition.pipeline import compare_stage, dataset_stage, family_stage, stage_start
+from neuralls.composition.pipeline import (
+    compare_stage,
+    dataset_stage,
+    family_stage,
+    report_stage,
+    stage_start,
+)
 from neuralls.composition.pipeline.code_closure import (
     ModuleName,
     SourceTree,
@@ -37,6 +43,7 @@ from neuralls.composition.pipeline.layout import (
     family_out,
     unit_path,
 )
+from neuralls.composition.pipeline.report_inputs import ReportInputs, ReportTarget
 from neuralls.composition.pipeline.rules import require_hdf5
 from neuralls.composition.pipeline.runtime_versions import (
     RuntimeVersions,
@@ -57,6 +64,7 @@ from neuralls.domain.pipeline.stage import (
 )
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.models.data_models import DataConfigFile
+from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.family import FamilyConfigFile
 from neuralls.platform.config.settings import RootVariable
 from neuralls.platform.config.unit_writer import (
@@ -78,6 +86,7 @@ STAGE_COMMAND = "stage"
 _FAMILY_PREFIX = "family"
 _DATASET_PREFIX = "dataset"
 _COMPARE_PREFIX = "compare"
+_REPORT_PREFIX = "report"
 _DATASET_OUT_FILES = (HDF5_FILENAME, SPLIT_FILENAME, DATASET_MANIFEST_FILENAME)
 """The files a dataset stage writes into its dataset directory, in out order."""
 
@@ -114,21 +123,55 @@ class LoadedCompareUnit:
 
 
 @dataclass(frozen=True, slots=True)
+class LoadedReport:
+    """A report unit loaded with sentinel roots, with what its stage reads.
+
+    Attributes:
+        unit: The case narrowed to what the report reads (`report_unit`).
+        inputs: What its stage reads besides the unit (`report_inputs`).
+    """
+
+    unit: CaseConfig
+    inputs: ReportInputs
+
+
+@dataclass(frozen=True, slots=True)
+class LoadedComparison:
+    """A case's compare units, one per method in method order, and its report unit."""
+
+    compare: tuple[LoadedCompareUnit, ...]
+    report: LoadedReport
+
+
+@dataclass(frozen=True, slots=True)
+class NoComparison:
+    """A case that plans no system: it only trains, so it has no compare or report stage."""
+
+
+type CaseComparison = LoadedComparison | NoComparison
+"""What a case renders after its datasets: its compare and report stages, or none."""
+
+
+@dataclass(frozen=True, slots=True)
 class LoadedCase:
-    """A case config's datasets and compare units, each loaded with sentinel roots.
+    """A case config's datasets, compare units and report unit, each loaded with sentinel roots.
 
     Attributes:
         path: The case config file, relative to the checkout:
             ``configs/cases/<case>/<config>.toml``.
         datasets: The dataset config of each ``[[datasets]]`` entry, sweep members included,
             in entry order.
-        compare: One unit per compare method, in method order; none for a case that plans
-            no system.
+        comparison: Its compare and report units, or none for a case that plans no system.
     """
 
     path: RepoPath
     datasets: tuple[DataConfigFile, ...]
-    compare: tuple[LoadedCompareUnit, ...]
+    comparison: CaseComparison
+
+    @property
+    def target(self) -> ReportTarget:
+        """The case directory's name and the config's stem, which name its stages and outs."""
+        return ReportTarget(self.path.path.parent.name, self.path.path.stem)
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,7 +179,8 @@ class RenderedPipeline:
     """The stage graph and every file it reads that the render writes.
 
     Attributes:
-        graph: The stages: families, then datasets, then compare methods, each sorted by name.
+        graph: The stages: families, then datasets, then compare methods, then reports, each
+            sorted by name.
         units: Each stage's unit document by its path.
         code: Each stage kind's ``pipeline/code/<kind>.toml`` document by its path.
         runtime_versions: The ``pipeline/runtime-versions.toml`` document.
@@ -269,6 +313,8 @@ def _runner_module(kind: UnitKind) -> ModuleName:
             return ModuleName(dataset_stage.__name__)
         case UnitKind.COMPARE:
             return ModuleName(compare_stage.__name__)
+        case UnitKind.REPORT:
+            return ModuleName(report_stage.__name__)
         case unreachable:
             assert_never(unreachable)
 
@@ -428,7 +474,7 @@ def _dataset_stage(
 
 
 def _compare_stage(
-    case_path: RepoPath,
+    case: ReportTarget,
     loaded: LoadedCompareUnit,
     roots: SymbolicRoots,
     launcher: Sequence[str],
@@ -438,13 +484,12 @@ def _compare_stage(
     Timing depends on the machine, so the stage reads the machine facts as params: the same
     unit timed on another machine, or with another thread count, reruns.
     """
-    target = CompareTarget(case_path.path.parent.name, case_path.path.stem, loaded.unit.name)
+    target = CompareTarget(case.case, case.config, loaded.unit.name)
     name = StageName.sanitize(f"{_COMPARE_PREFIX}-{target.case}-{target.config}-{target.method}")
     inputs = loaded.inputs
     deps: tuple[Dep, ...] = (
         PathDep(target.unit),
         *(PathDep(pipeline_path(path, roots, name)) for path in inputs.files),
-        *(PathDep(RepoPath(dataset_timing_location(dataset))) for dataset in inputs.timings),
         PathDep(code_path(UnitKind.COMPARE)),
         PathDep(RUNTIME_VERSIONS_FILE),
         ParamsDep(MACHINE_VARS_FILE, (MACHINE_KEY,)),
@@ -459,6 +504,36 @@ def _compare_stage(
         loaded.unit.case, UnitLocation(_absolute(target.unit, roots), roots)
     )
     return stage, target.unit, document
+
+
+def _report_stage(
+    target: ReportTarget,
+    loaded: LoadedReport,
+    roots: SymbolicRoots,
+    launcher: Sequence[str],
+) -> tuple[Stage, Mapping[str, TomlValue]]:
+    """A case config's report stage: its unit, everything it reads, its report directory.
+
+    Its deps include every method's result directory, each a compare stage's out, so DVC runs
+    the report after its compare stages. The report times nothing, so it reads no machine
+    facts: it reruns only when a result, a dataset, a generation timing, the unit or the code
+    changes.
+    """
+    name = StageName.sanitize(f"{_REPORT_PREFIX}-{target.case}-{target.config}")
+    deps: tuple[Dep, ...] = (
+        PathDep(target.unit),
+        *(PathDep(pipeline_path(path, roots, name)) for path in loaded.inputs.files),
+        PathDep(code_path(UnitKind.REPORT)),
+        PathDep(RUNTIME_VERSIONS_FILE),
+    )
+    stage = Stage(
+        name=name,
+        cmd=_command(launcher, target.unit),
+        deps=deps,
+        outs=(CachedOut(target.report),),
+    )
+    document = case_unit_document(loaded.unit, UnitLocation(_absolute(target.unit, roots), roots))
+    return stage, document
 
 
 def _datasets(cases: Sequence[LoadedCase]) -> tuple[DataConfigFile, ...]:
@@ -488,7 +563,7 @@ def render_pipeline(
     launcher: Sequence[str],
     roots: SymbolicRoots,
 ) -> RenderedPipeline:
-    """Render the ``family-*``, ``dataset-*`` and ``compare-*`` stages of ``cases`` and ``families``.
+    """Render the ``family-*``, ``dataset-*``, ``compare-*`` and ``report-*`` stages.
 
     Args:
         cases: Every case config, its datasets and compare units loaded with ``roots``.
@@ -527,15 +602,24 @@ def render_pipeline(
         stage, document = _dataset_stage(config, family_outs, roots, launcher)
         stages.append(stage)
         units[unit_path(UnitKind.DATASET, config.id)] = document
-    compare = sorted(
-        (
-            _compare_stage(case.path, loaded, roots, launcher)
-            for case in cases
-            for loaded in case.compare
-        ),
-        key=lambda rendered: rendered[0].name.value,
-    )
-    for stage, unit, document in compare:
+    compare: list[tuple[Stage, RepoPath, Mapping[str, TomlValue]]] = []
+    reports: list[tuple[Stage, RepoPath, Mapping[str, TomlValue]]] = []
+    for case in cases:
+        match case.comparison:
+            case LoadedComparison(compare=methods, report=report):
+                compare.extend(
+                    _compare_stage(case.target, loaded, roots, launcher) for loaded in methods
+                )
+                stage, document = _report_stage(case.target, report, roots, launcher)
+                reports.append((stage, case.target.unit, document))
+            case NoComparison():
+                pass
+            case unreachable:
+                assert_never(unreachable)
+    for stage, unit, document in (
+        *sorted(compare, key=lambda rendered: rendered[0].name.value),
+        *sorted(reports, key=lambda rendered: rendered[0].name.value),
+    ):
         stages.append(stage)
         units[unit] = document
     return RenderedPipeline(

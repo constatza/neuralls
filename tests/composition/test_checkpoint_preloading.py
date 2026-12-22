@@ -228,7 +228,6 @@ def _run(
         settings=settings,
         device=CPU,
         fit_device=CPU,
-        timings={},
     )
 
 

@@ -40,9 +40,7 @@ from neuralls.domain.solver.models import (
     UnknownPeakMemory,
 )
 from neuralls.domain.solver.models.benchmark_events import MeasuredResidual
-from neuralls.domain.solver.models.cost import (
-    NO_OFFLINE_COST,
-)
+from neuralls.domain.solver.models.cost import NotApplicable
 from neuralls.domain.solver.models.workload import CompleteWorkloadSummary, MethodWorkloadSummary
 from neuralls.domain.solver.reporting.aggregation import summarize_method_workload
 from neuralls.domain.solver.reporting.event_frames import (
@@ -182,7 +180,7 @@ def workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWorkload:
         setup_events=setup,
         solve_attempts=attempts,
         diagnostics=(),
-        offline_cost=NO_OFFLINE_COST,
+        offline_fit=NotApplicable(),
         workload_peak_memory=MeasuredPeakMemory(512),
         config_digest="sha256:" + "a" * 64,
         method_config={"name": str(method)},
@@ -391,10 +389,7 @@ def test_summary_is_reconciled_from_canonical_frames_and_versioned(
         "peak_bytes": summary.workload_peak_memory.bytes,
         "status": "measured",
     }
-    assert payload["offline"] == {
-        "generation": {"status": "not_applicable"},
-        "fit": {"status": "not_applicable"},
-    }
+    assert payload["fit"] == {"status": "not_applicable"}
 
 
 def test_unknown_workload_memory_writes_status_without_toml_null(

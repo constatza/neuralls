@@ -7,14 +7,12 @@ the platform tracking adapter renders it when the run opens. Tags keep machine i
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
 from neuralls.domain.presentation.run_names import (
-    REPORT_PHASE,
     EvaluationRunName,
     NamedRun,
     RunStamp,
@@ -234,29 +232,6 @@ def build_session_run_spec(
         notation=notation,
     )
     return run, tags
-
-
-def build_report_run_spec(
-    *,
-    session_tags: Mapping[str, str],
-    notation: NotationPolicy,
-    config: str,
-    revision: str | Unreported,
-    started: datetime | None = None,
-) -> tuple[NamedRun, dict[str, str]]:
-    """Build (run, root tags) for a report root, the child of the session it renders.
-
-    Named like every session root, with the report's own stage, start and revision; it
-    carries the session's rendered title, when the session has one, as its own. Its config
-    key is the session's, since it sits in the session's experiment; ``config`` stands in
-    only for a session recorded before sessions carried one.
-    """
-    run = NamedRun(
-        SessionRunName(session_stage(REPORT_PHASE), started or datetime.now(), revision), notation
-    )
-    tags = root_run_tags(REPORT_PHASE, session_tags.get(CONFIG_TAG, config))
-    title = session_tags.get(TITLE_TAG)
-    return run, tags if title is None else {**tags, **title_tags(title)}
 
 
 def build_evaluation_run(presentation: TrainingPresentation) -> NamedRun:

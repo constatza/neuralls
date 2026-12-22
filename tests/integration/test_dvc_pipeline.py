@@ -1,5 +1,5 @@
-"""A rendered ``family-*``, ``dataset-*`` and ``compare-*`` pipeline run by real ``dvc`` in a scratch
-checkout.
+"""A rendered ``family-*``, ``dataset-*``, ``compare-*`` and ``report-*`` pipeline run by real
+``dvc`` in a scratch checkout.
 
 The checkout holds one toy family, one dataset globbing its construction members and one case
 comparing a POD-CG method fitted on the dataset's train fold over its test fold. Each
@@ -37,6 +37,7 @@ from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.loaders import load_symbolic_family_config
 from neuralls.platform.reporting.method_outcome import MethodCompleted
+from neuralls.platform.reporting.report_sink import METHODS_FILE
 from neuralls.platform.reporting.result_directory import read_outcome
 from neuralls.platform.storage.pipeline_workspace import FsPipelineWorkspace
 
@@ -54,6 +55,7 @@ JOB_CONFIG = Path("configs", "jobs", "pod.toml")
 CASE_CONFIG = Path("configs", "cases", "toy", "default.toml")
 COMPARE_PREFIX = "compare-toy-default-"
 """Every compare stage of the case; its one method's name ends the stage name."""
+REPORT_STAGE = "report-toy-default"
 _AMBIENT_VARIABLES = ("NEURALLS_PROFILE", "MLFLOW_TRACKING_URI", "NEURALLS_ENV_FILE")
 
 FAMILY_TOML = f"""
@@ -173,6 +175,10 @@ class Checkout:
     def mtimes(self) -> dict[Path, int]:
         return {path: path.stat().st_mtime_ns for path in self.outs()}
 
+    def report_mtime(self) -> int:
+        """When the case's report directory was last written: its ``methods.toml``'s time."""
+        return (self.root / "reports" / "toy" / "default" / METHODS_FILE).stat().st_mtime_ns
+
 
 def _render(root: Path) -> None:
     """Render the checkout's family and case as ``neuralls pipeline render`` would."""
@@ -248,9 +254,16 @@ def test_dvc_builds_skips_reruns_only_what_changed_and_regenerates_byte_equal(
 
     built = checkout.mtimes()
     compared = checkout.result_dirs()
+    reported = checkout.report_mtime()
     checkout.dvc("repro")
-    assert (checkout.mtimes(), checkout.result_dirs()) == (built, compared)
+    assert (checkout.mtimes(), checkout.result_dirs(), checkout.report_mtime()) == (
+        built,
+        compared,
+        reported,
+    )
 
+    # The solver settings are in the method's compare unit only; its new result reruns the
+    # report, which reads it.
     _write(checkout.root, CASE_CONFIG, _case_toml(rtol=1e-8))
     _render(checkout.root)
     assert checkout.stale_stages() == {compare_stage}
@@ -259,17 +272,23 @@ def test_dvc_builds_skips_reruns_only_what_changed_and_regenerates_byte_equal(
     rerun = checkout.result_dirs()
     assert rerun.keys() == compared.keys()
     assert rerun != compared
+    assert checkout.report_mtime() != reported
     assert checkout.stale_stages() == set()
 
     # A regenerated dataset is byte-equal, but its generation took another wall time, which
-    # the POD fit's offline cost charges a share of: the compare stage reruns.
+    # the report charges the POD fit a share of: the report reruns, the compare stage does not.
+    compared = checkout.result_dirs()
+    reported = checkout.report_mtime()
     checkout.dvc("repro", "--force", DATASET_STAGE)
     assert checkout.outs() == first
-    assert checkout.stale_stages() == {compare_stage}
+    assert checkout.stale_stages() == {REPORT_STAGE}
+    checkout.dvc("repro")
+    assert checkout.result_dirs() == compared
+    assert checkout.report_mtime() != reported
 
     _write(checkout.root, DATASET_CONFIG, _dataset_toml(samples=6))
     _render(checkout.root)
-    assert checkout.stale_stages() == {DATASET_STAGE, compare_stage}
+    assert checkout.stale_stages() == {DATASET_STAGE, compare_stage, REPORT_STAGE}
     family_files = {
         path: mtime for path, mtime in checkout.mtimes().items() if processed not in path.parents
     }
@@ -278,4 +297,4 @@ def test_dvc_builds_skips_reruns_only_what_changed_and_regenerates_byte_equal(
         path: mtime for path, mtime in checkout.mtimes().items() if processed not in path.parents
     } == family_files
     assert (processed / "split.json").read_bytes() != first[processed / "split.json"]
-    assert checkout.stale_stages() == {compare_stage}
+    assert checkout.stale_stages() == {compare_stage, REPORT_STAGE}

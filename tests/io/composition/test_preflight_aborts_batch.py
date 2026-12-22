@@ -1,7 +1,7 @@
 """A preparation error aborts the whole compare unit, through the real per-entry preparation.
 
 Nothing here replaces `prepare_comparison_entry`: only the comparison config and source
-validation are stubbed, so the tests fail if a presentation or timing error ever stops
+validation are stubbed, so the tests fail if a presentation error ever stops
 aborting preparation before the method runs.
 """
 
@@ -24,11 +24,9 @@ from neuralls.composition.assignments.comparison_prepare import (
 from neuralls.composition.assignments.comparison_resolution import (
     ComparisonResolutionContext,
 )
-from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
-from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import CaseConfig
@@ -37,21 +35,13 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
 )
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.storage.generation_timing import (
-    FsGenerationTimingStore,
-    InvalidGenerationTimingError,
-    dataset_timing_path,
-)
 from neuralls.platform.storage.manifest import MissingDatasetProvenanceError
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import DatasetId
 from tests.comparison_support import VIRTUAL_CASE_PATH, in_memory_case
 from tests.dataset_support import build_test_dataset, strip_provenance
-from tests.fakes.generation_timings import InMemoryGenerationTimingStore
-from tests.presentation_support import pod_spec
 
 type MethodSpecs = Callable[[list[PreconditionerConfig]], list[int]]
 
@@ -93,14 +83,13 @@ def method_specs(monkeypatch: pytest.MonkeyPatch) -> MethodSpecs:
 
 
 def _prepare_expecting_abort[E: Exception](
-    settings: NeurallsSettings, error: type[E], timings: GenerationTimingStore
+    settings: NeurallsSettings, error: type[E]
 ) -> pytest.ExceptionInfo[E]:
     with pytest.raises(error) as raised:
         prepare_comparison_batch(
             in_memory_case(with_comparisons=True, settings=settings),
             VIRTUAL_CASE_PATH,
             settings,
-            timings,
         )
     return raised
 
@@ -118,30 +107,9 @@ class TestPreparationFailureAbortsTheUnit:
         )
         calls = method_specs([spec])
 
-        _prepare_expecting_abort(
-            neuralls_settings, MissingDatasetProvenanceError, InMemoryGenerationTimingStore()
-        )
+        _prepare_expecting_abort(neuralls_settings, MissingDatasetProvenanceError)
 
         assert calls
-
-    def test_a_malformed_generation_timing_of_a_fit_dataset(
-        self,
-        tmp_path: Path,
-        neuralls_settings: NeurallsSettings,
-        method_specs: MethodSpecs,
-        pod_dataset_dir: Path,
-    ) -> None:
-        method_specs([pod_spec(pod_dataset_dir, 10)])
-        checkout = CheckoutRoot(tmp_path / "checkout")
-        timing_path = dataset_timing_path(checkout, DatasetId(pod_dataset_dir.name))
-        timing_path.parent.mkdir(parents=True)
-        timing_path.write_text("duration_seconds = ", encoding="utf-8")
-
-        raised = _prepare_expecting_abort(
-            neuralls_settings, InvalidGenerationTimingError, FsGenerationTimingStore(checkout)
-        )
-
-        assert raised.value.path == timing_path
 
 
 @pytest.fixture

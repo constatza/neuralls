@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
-from neuralls.composition.pipeline.render import LoadedCase, RenderedPipeline
+from neuralls.composition.pipeline.render import LoadedCase, NoComparison, RenderedPipeline
 from neuralls.composition.pipeline.workspace import (
     WorkspaceDiff,
     check_workspace,
@@ -31,7 +31,7 @@ def test_check_lists_changed_added_and_stale_files_and_render_fixes_them(
         LoadedCase(
             RepoPath(PurePosixPath("configs/cases/one.toml")),
             (dataset("ds", raw / "a.mtx"),),
-            (),
+            NoComparison(),
         )
     )
     committed = {

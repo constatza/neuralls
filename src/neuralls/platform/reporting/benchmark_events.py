@@ -46,7 +46,7 @@ from neuralls.domain.solver.reporting.event_frames import (
     validate_decoded_solve_frame,
     validate_setup_solve_frame_links,
 )
-from neuralls.platform.reporting.offline_cost_codec import encode_offline_cost
+from neuralls.platform.reporting.offline_cost_codec import encode_fit_stage
 from neuralls.platform.storage.facts_codec import (
     decode_dataset_presentation,
     decode_executed_method,
@@ -62,8 +62,6 @@ from neuralls.shared.types import (
     UnavailableCheckpointDataEvidence,
     VerifiedCheckpointDataEvidence,
 )
-
-METHOD_ARTIFACT_DIR = "method_workload"
 
 
 @dataclass(frozen=True, slots=True)
@@ -346,7 +344,7 @@ def _write_summary(workload: MethodWorkload, summary: MethodWorkloadSummary, pat
         counts = cast(dict[str, Any], dict(payload["counts"]))
         counts["missing_system_ids"] = list(summary.missing_system_ids)
         payload["counts"] = counts
-    payload["offline"] = encode_offline_cost(workload.offline_cost)
+    payload["fit"] = encode_fit_stage(workload.offline_fit)
     path.write_bytes(tomli_w.dumps(payload).encode("utf-8"))
 
 

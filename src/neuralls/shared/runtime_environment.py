@@ -1,10 +1,11 @@
-"""The execution environment every timing of a comparison session depends on.
+"""The execution environment every timing of a compare method depends on.
 
-A wall time is only comparable with another taken on the same device, CPU, thread count,
-library versions and code revision, so those facts are constant for one session. The session
-run records them once as parameters; reports read them back and cite them in each figure card.
-The record and its string codec live here because both the MLflow layer and the figure cards
-use it, and neither may import the other.
+A wall time is only comparable with another taken on the same device, CPU, thread count and
+library build, so a report requires those facts (the `MachineEnvironment`) to agree across its
+methods; the code revision may differ between methods and each figure card lists it per method.
+A method's result directory records its environment once; reports read it back and cite it in
+each figure card. The record and its string codec live here because both the result files and
+the figure cards use it, and neither may import the other.
 """
 
 from __future__ import annotations
@@ -21,11 +22,10 @@ class Unreported(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class RuntimeEnvironment:
-    """Execution environment of one comparison session.
+class MachineEnvironment:
+    """The machine and library build one method was timed on.
 
-    Every fact may be `Unreported`: collection reports what it could read, and a session
-    stored before a fact was recorded has no value for it.
+    Every fact may be `Unreported`: collection reports what it could read.
 
     Attributes:
         device_name: CUDA device name, or `CPU_DEVICE_NAME` when the solves run on the CPU.
@@ -35,8 +35,6 @@ class RuntimeEnvironment:
         torch_version: Installed torch version.
         torchalg_version: Installed `torchalg` version.
         python_version: Interpreter version.
-        revision: Git revision of the neuralls checkout, suffixed `-dirty` when it had
-            uncommitted changes.
         torchalg_revision: Git commit the installed `torchalg` was built from.
     """
 
@@ -47,23 +45,40 @@ class RuntimeEnvironment:
     torch_version: str | Unreported
     torchalg_version: str | Unreported
     python_version: str | Unreported
-    revision: str | Unreported
     torchalg_revision: str | Unreported
 
 
-def encode_environment(env: RuntimeEnvironment) -> dict[str, str]:
-    """The environment as stable string fields, one per fact."""
+@dataclass(frozen=True, slots=True)
+class RuntimeEnvironment:
+    """Execution environment of one compare method's process.
+
+    Attributes:
+        machine: The machine and library build the method was timed on.
+        revision: Git revision of the neuralls checkout, suffixed `-dirty` when it had
+            uncommitted changes.
+    """
+
+    machine: MachineEnvironment
+    revision: str | Unreported
+
+
+def encode_machine(machine: MachineEnvironment) -> dict[str, str]:
+    """The machine as stable string fields, one per fact."""
     return {
-        "device": str(env.device_name),
-        "cpu_model": str(env.cpu_model),
-        "cpu_logical_count": str(env.cpu_logical_count),
-        "torch_threads": str(env.torch_threads),
-        "torch_version": str(env.torch_version),
-        "torchalg_version": str(env.torchalg_version),
-        "python_version": str(env.python_version),
-        "revision": str(env.revision),
-        "torchalg_revision": str(env.torchalg_revision),
+        "device": str(machine.device_name),
+        "cpu_model": str(machine.cpu_model),
+        "cpu_logical_count": str(machine.cpu_logical_count),
+        "torch_threads": str(machine.torch_threads),
+        "torch_version": str(machine.torch_version),
+        "torchalg_version": str(machine.torchalg_version),
+        "python_version": str(machine.python_version),
+        "torchalg_revision": str(machine.torchalg_revision),
     }
+
+
+def encode_environment(env: RuntimeEnvironment) -> dict[str, str]:
+    """The environment as stable string fields: the machine's, plus ``revision``."""
+    return {**encode_machine(env.machine), "revision": str(env.revision)}
 
 
 def _text(fields: Mapping[str, str], key: str) -> str | Unreported:
@@ -76,9 +91,9 @@ def _count(fields: Mapping[str, str], key: str) -> int | Unreported:
     return int(text) if text.isdecimal() else Unreported.UNKNOWN
 
 
-def decode_environment(fields: Mapping[str, str]) -> RuntimeEnvironment:
-    """Rebuild an environment from `encode_environment` fields; a missing fact is unreported."""
-    return RuntimeEnvironment(
+def decode_machine(fields: Mapping[str, str]) -> MachineEnvironment:
+    """Rebuild a machine from `encode_machine` fields; a missing fact is unreported."""
+    return MachineEnvironment(
         device_name=_text(fields, "device"),
         cpu_model=_text(fields, "cpu_model"),
         cpu_logical_count=_count(fields, "cpu_logical_count"),
@@ -86,6 +101,10 @@ def decode_environment(fields: Mapping[str, str]) -> RuntimeEnvironment:
         torch_version=_text(fields, "torch_version"),
         torchalg_version=_text(fields, "torchalg_version"),
         python_version=_text(fields, "python_version"),
-        revision=_text(fields, "revision"),
         torchalg_revision=_text(fields, "torchalg_revision"),
     )
+
+
+def decode_environment(fields: Mapping[str, str]) -> RuntimeEnvironment:
+    """Rebuild an environment from `encode_environment` fields; a missing fact is unreported."""
+    return RuntimeEnvironment(decode_machine(fields), _text(fields, "revision"))

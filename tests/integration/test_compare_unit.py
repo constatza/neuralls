@@ -1,4 +1,5 @@
-"""A case's compare units run end to end into result directories, with no tracking store.
+"""A case's compare units run end to end into result directories, and its report unit reads
+them back into its report directory, with no tracking store.
 
 The real build, setup and solve pipeline runs a trivial Identity and a Jacobi method over a
 held-out sweep of a tiny two-matrix dataset; only the failure under test is injected.
@@ -15,7 +16,6 @@ import tomli_w
 import torch
 from mlflow.tracking import MlflowClient
 from tests.comparison_support import write_dataset_config
-from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.composition.assignments import comparison_schedule
@@ -26,15 +26,25 @@ from neuralls.composition.assignments.comparison_batch import (
 from neuralls.composition.assignments.comparison_execute import MatrixInputError
 from neuralls.composition.comparison import comparison_run
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
+from neuralls.composition.comparison._method_fit import MethodFit
 from neuralls.composition.comparison._preconditioner_setup import PreconditionerService
 from neuralls.composition.comparison.models import ResolvedComparisonInput
+from neuralls.composition.pipeline.report_stage import run_report_unit_file
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, MatrixProvenance
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.loaders import load_symbolic_case_config
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.unit_writer import UnitLocation, case_unit_document
+from neuralls.platform.config.units import report_unit
 from neuralls.platform.reporting.benchmark_events import MethodBenchmarkArtifacts
+from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.method_outcome import MethodCompleted, MethodFailed
+from neuralls.platform.reporting.report_sink import METHODS_FILE
 from neuralls.platform.reporting.result_directory import OUTCOME_FILE, read_outcome
+from neuralls.platform.reporting.split_records import SPLITS_FILE
+from neuralls.shared.digest import content_digest
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
     DatasetId,
@@ -108,9 +118,20 @@ def _result_dir(checkout: Path, method: PreconditionerName) -> Path:
 
 
 def _compare(case_path: CaseConfigPath, settings: NeurallsSettings) -> tuple[ComparedMethod, ...]:
-    return run_comparison_batch(case_path, settings, timings=InMemoryGenerationTimingStore())
+    return run_comparison_batch(case_path, settings)
 
 
+@pytest.fixture
+def no_tracking_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any attempt to open a tracking store."""
+
+    def no_store(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("compare and report must not open a tracking store")
+
+    monkeypatch.setattr(MlflowClient, "__init__", no_store)
+
+
+@pytest.mark.usefixtures("no_tracking_store")
 def test_every_method_writes_its_completed_result_directory_without_a_tracking_store(
     checkout: Path,
     case_path: CaseConfigPath,
@@ -118,11 +139,6 @@ def test_every_method_writes_its_completed_result_directory_without_a_tracking_s
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Each held-out matrix is loaded by its planned row and tagged with its provenance."""
-
-    def no_store(*_args: object, **_kwargs: object) -> None:
-        raise AssertionError("compare must not open a tracking store")
-
-    monkeypatch.setattr(MlflowClient, "__init__", no_store)
     inputs: list[ResolvedComparisonInput] = []
 
     def capture(
@@ -178,9 +194,9 @@ def test_a_method_failing_while_it_executes_is_its_failed_outcome(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fail(*_args: object, **_kwargs: object) -> None:
-        raise RuntimeError("offline cost exploded")
+        raise RuntimeError("fit exploded")
 
-    monkeypatch.setattr(comparison_run, "resolve_offline_cost", fail)
+    monkeypatch.setattr(comparison_run, "fit_method", fail)
 
     compared = _compare(case_path, neuralls_settings)
 
@@ -198,7 +214,7 @@ def test_a_method_failing_while_it_executes_is_its_failed_outcome(
                     method.name,
                     system_ids,
                 )
-                assert (exception_type, reason) == ("RuntimeError", "offline cost exploded")
+                assert (exception_type, reason) == ("RuntimeError", "fit exploded")
             case other:
                 pytest.fail(f"{method.name} should fail as a method, not {other!r}")
 
@@ -265,3 +281,75 @@ def test_a_recoverable_setup_failure_completes_the_method_and_spares_the_next(
         },
         "jacobi": {"planned_rhs": 4, "attempted_rhs": 4, "converged": 4},
     }
+
+
+def _write_report_unit(case_path: CaseConfigPath, checkout: Path) -> Path:
+    """The case's report unit, written where the renderer writes it."""
+    roots = SymbolicRoots.for_checkout(checkout)
+    unit = checkout / "pipeline" / "units" / "report" / "cases" / "sweep.toml"
+    unit.parent.mkdir(parents=True)
+    document = case_unit_document(
+        report_unit(load_symbolic_case_config(case_path.path, roots)), UnitLocation(unit, roots)
+    )
+    unit.write_bytes(tomli_w.dumps(document).encode("utf-8"))
+    return unit
+
+
+def _fail_identity_fit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail the identity method as a whole, before its first setup."""
+    original = comparison_run.fit_method
+
+    def fit(config: PreconditionerConfig, **kwargs: object) -> MethodFit:
+        if config.name == "identity":
+            raise RuntimeError("fit exploded")
+        return original(config, **kwargs)
+
+    monkeypatch.setattr(comparison_run, "fit_method", fit)
+
+
+@pytest.mark.parametrize(
+    ("fail_identity", "outcomes"),
+    [
+        (False, {"identity": "completed", "jacobi": "completed"}),
+        (True, {"identity": "failed", "jacobi": "completed"}),
+    ],
+    ids=["all-completed", "one-failed"],
+)
+@pytest.mark.usefixtures("no_tracking_store")
+@pytest.mark.figure_placeholders
+def test_the_report_unit_writes_the_report_from_the_result_directories(
+    checkout: Path,
+    case_path: CaseConfigPath,
+    neuralls_settings: NeurallsSettings,
+    monkeypatch: pytest.MonkeyPatch,
+    fail_identity: bool,
+    outcomes: dict[str, str],
+) -> None:
+    """``methods.toml`` cites each result as read; a failed one is listed and draws nothing."""
+    if fail_identity:
+        _fail_identity_fit(monkeypatch)
+    _compare(case_path, neuralls_settings)
+    unit = _write_report_unit(case_path, checkout)
+
+    (report,) = run_report_unit_file(unit, neuralls_settings)
+
+    assert report == checkout / "reports" / "cases" / "sweep"
+    assert tomllib.loads((report / METHODS_FILE).read_text(encoding="utf-8")) == {
+        "methods": {
+            str(name): {
+                "path": f"results/cases/sweep/{name}",
+                "digest": content_digest(_result_dir(checkout, name)),
+                "outcome": outcomes[str(name)],
+            }
+            for name in METHODS
+        }
+    }
+    index = tomllib.loads((report / FIGURE_INDEX_FILE).read_text(encoding="utf-8"))
+    assert index["splits"] == SPLITS_FILE
+    assert (report / SPLITS_FILE).is_file()
+    cards = [
+        tomllib.loads((report / figure["card"]).read_text(encoding="utf-8"))
+        for figure in index["figures"]
+    ]
+    cited = {name for card in cards for name in card["source"]["methods"]}
+    assert cited == {name for name, outcome in outcomes.items() if outcome == "completed"}

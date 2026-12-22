@@ -11,7 +11,7 @@ import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, assert_never
 
 import tomli_w
@@ -19,8 +19,8 @@ import tomli_w
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
     NoReferenceConfigured,
+    ReferenceFailed,
     ReferenceNotRun,
-    ReferenceRunFailed,
     ReferenceSelection,
     ReferenceUnavailable,
     ReferenceUnavailableCause,
@@ -86,6 +86,7 @@ from neuralls.platform.reporting.figure_metadata import (
     TimingPolicy,
 )
 from neuralls.platform.reporting.figure_planning import table_of
+from neuralls.platform.reporting.result_directory import ResultSource
 from neuralls.platform.storage.facts_codec import (
     decode_figure_scope,
     decode_method_presentation,
@@ -97,15 +98,16 @@ from neuralls.platform.storage.facts_codec import (
 from neuralls.shared.errors import ReasonedError
 from neuralls.shared.rhs_recipe import RhsRecipe, recipe_key
 from neuralls.shared.runtime_environment import (
-    RuntimeEnvironment,
-    decode_environment,
-    encode_environment,
+    MachineEnvironment,
+    Unreported,
+    decode_machine,
+    encode_machine,
 )
 from neuralls.shared.scientific_description.catalog import SEED
 from neuralls.shared.scientific_description.models import IntegerFact
 from neuralls.shared.scientific_description.policy import NotationPolicy, RenderTarget
 from neuralls.shared.system_scaling import RhsScaling, parse_system_scaling
-from neuralls.shared.types import DatasetId, PreconditionerName, RunId, SessionRunId
+from neuralls.shared.types import DatasetId, PreconditionerName
 
 CARD_SUFFIX = ".toml"
 """A card shares its figure's stem and directory; only the suffix differs."""
@@ -132,8 +134,8 @@ _REQUIRED_COUNTS: frozenset[str] = frozenset(
     {"n_matrices", "n_planned_rhs", "dataset_ids", "recipes", "recipe_counts", "recipe_weights"}
 )
 _REQUIRED_METHOD_FIELDS: frozenset[str] = frozenset({"method_id", "config_digest", "presentation"})
-_REQUIRED_SOURCE_FIELDS: frozenset[str] = frozenset({"session_run_id", "environment", "methods"})
-_REQUIRED_SOURCE_METHOD_FIELDS: frozenset[str] = frozenset({"run_id", "artifact_paths"})
+_REQUIRED_SOURCE_FIELDS: frozenset[str] = frozenset({"environment", "methods", "revisions"})
+_REQUIRED_SOURCE_METHOD_FIELDS: frozenset[str] = frozenset({"path", "digest", "artifact_paths"})
 
 
 class InvalidFigureCardReason(StrEnum):
@@ -150,6 +152,7 @@ class InvalidFigureCardReason(StrEnum):
     COHORT_NOT_THE_MIXTURE = "cohort_not_the_mixture"
     TIMING_WARNING_WITHOUT_SPREADS = "timing_warning_without_spreads"
     NOT_A_TABLE = "not_a_table"
+    REVISIONS_MISMATCH = "revisions_mismatch"
     MISSING_FIELDS = "missing_fields"
     NOT_AN_ARRAY_OF_TABLES = "not_an_array_of_tables"
     PARAMETERS_NOT_AN_ARRAY = "parameters_not_an_array"
@@ -186,26 +189,23 @@ class FigureCard:
         stem: File stem shared by the figure's files, one per figure format.
         title: The figure's fixed editorial title.
         scope_display: ``metadata.scope`` rendered as plain text.
-        session_run_id: The compare session the numbers were read from.
         metadata: The scientific context the figure was drawn with; its ``sources`` name the
-            method runs and artifacts the figure was computed from.
-        environment: The device, CPU, threads, library versions and code revisions of the
-            session that produced the timings, read from the session run.
+            result directories, their digests and revisions, and the files the figure was
+            computed from.
+        environment: The device, CPU, threads and library build every method of the figure
+            was timed on, read from the methods' ``environment.toml``.
     """
 
     stem: str
     title: str
     scope_display: str
-    session_run_id: SessionRunId
     metadata: FigureMetadata
-    environment: RuntimeEnvironment
+    environment: MachineEnvironment
 
     def __post_init__(self) -> None:
-        """Require a file stem and a session run id."""
+        """Require a file stem."""
         if not self.stem or Path(self.stem).name != self.stem:
             raise ValueError("figure card must name its files by a stem without directories")
-        if not self.session_run_id:
-            raise ValueError("figure card needs the session run id its numbers came from")
 
     @property
     def files(self) -> tuple[str, ...]:
@@ -223,8 +223,7 @@ def build_figure_card(
     title: str,
     metadata: FigureMetadata,
     *,
-    session_run_id: SessionRunId,
-    environment: RuntimeEnvironment,
+    environment: MachineEnvironment,
     notation: NotationPolicy,
 ) -> FigureCard:
     """The card of the figure with file stem ``stem``, rendering its scope as plain text."""
@@ -233,7 +232,6 @@ def build_figure_card(
         stem=stem,
         title=title,
         scope_display=render_figure_scope(metadata.scope, CARD_PROFILE, plain).text,
-        session_run_id=session_run_id,
         metadata=metadata,
         environment=environment,
     )
@@ -279,18 +277,16 @@ def _encode_reference(reference: ReferenceSelection) -> dict[str, Any]:
 def _encode_unavailable_cause(cause: ReferenceUnavailableCause) -> dict[str, str]:
     """The cause's typed fields plus the sentence a reader of the card sees."""
     match cause:
-        case ReferenceRunFailed(run_id=run_id):
+        case ReferenceFailed(reason=reason):
             return {
-                "cause": ReferenceUnavailableCauseKind.RUN_FAILED.value,
-                "run_id": str(run_id),
-                "reason": f"the reference's method run {run_id} did not finish",
+                "cause": ReferenceUnavailableCauseKind.FAILED.value,
+                "reason": reason,
             }
         case ReferenceNotRun():
             return {
                 "cause": ReferenceUnavailableCauseKind.NOT_RUN.value,
                 "reason": (
-                    "no finished run of the reference planned every system of the figure; "
-                    "a skip while compare resolved it is in the compare log"
+                    "the reference has no completed result planning every system of the figure"
                 ),
             }
         case unreachable:
@@ -311,8 +307,8 @@ def _decode_reference(payload: Mapping[str, Any]) -> ReferenceSelection:
 
 def _decode_unavailable_cause(payload: Mapping[str, Any]) -> ReferenceUnavailableCause:
     match ReferenceUnavailableCauseKind(payload["cause"]):
-        case ReferenceUnavailableCauseKind.RUN_FAILED:
-            return ReferenceRunFailed(RunId(payload["run_id"]))
+        case ReferenceUnavailableCauseKind.FAILED:
+            return ReferenceFailed(str(payload["reason"]))
         case ReferenceUnavailableCauseKind.NOT_RUN:
             return ReferenceNotRun()
 
@@ -664,12 +660,18 @@ def card_payload(card: FigureCard) -> dict[str, Any]:
         "reference": _encode_reference(metadata.reference_selection),
         "parameters": [_encode_solver_context(context) for context in metadata.solver_contexts],
         "source": {
-            "session_run_id": card.session_run_id,
-            "environment": encode_environment(card.environment),
-            "methods": [
-                {"run_id": str(source.run_id), "artifact_paths": list(source.artifact_paths)}
+            "environment": encode_machine(card.environment),
+            "methods": {
+                str(source.method): {
+                    "path": source.result.path.as_posix(),
+                    "digest": source.result.digest,
+                    "artifact_paths": list(source.artifact_paths),
+                }
                 for source in metadata.sources
-            ],
+            },
+            "revisions": {
+                str(source.method): str(source.result.revision) for source in metadata.sources
+            },
         },
     }
     match metadata:
@@ -742,7 +744,15 @@ def validate_figure_card(payload: Mapping[str, Any]) -> None:
             "figure card parameters is not an array of tables",
         )
     source = _require(card["source"], _REQUIRED_SOURCE_FIELDS, "source")
-    _require_tables(source["methods"], _REQUIRED_SOURCE_METHOD_FIELDS, "source method")
+    methods = _require(source["methods"], frozenset(), "source methods")
+    for method in methods.values():
+        _require(method, _REQUIRED_SOURCE_METHOD_FIELDS, "source method")
+    revisions = _require(source["revisions"], frozenset(methods), "source revisions")
+    if set(revisions) != set(methods):
+        raise InvalidFigureCardError(
+            InvalidFigureCardReason.REVISIONS_MISMATCH,
+            "figure card source revisions must name exactly its source methods",
+        )
 
 
 def _decode_group_metadata(kind: FigureKind, payload: Mapping[str, Any]) -> GroupFigureMetadata:
@@ -815,10 +825,15 @@ def _common_fields(kind: FigureKind, payload: Mapping[str, Any]) -> dict[str, An
         ),
         "sources": tuple(
             FigureSource(
-                run_id=RunId(str(source["run_id"])),
+                method=PreconditionerName(name),
+                result=ResultSource(
+                    path=PurePosixPath(str(source["path"])),
+                    digest=str(source["digest"]),
+                    revision=_revision(str(payload["source"]["revisions"][name])),
+                ),
                 artifact_paths=tuple(str(artifact) for artifact in source["artifact_paths"]),
             )
-            for source in payload["source"]["methods"]
+            for name, source in payload["source"]["methods"].items()
         ),
         "recipe_counts": tuple(int(count) for count in counts["recipe_counts"]),
         "recipe_weights": tuple(float(weight) for weight in counts["recipe_weights"]),
@@ -826,6 +841,10 @@ def _common_fields(kind: FigureKind, payload: Mapping[str, Any]) -> dict[str, An
             _decode_solver_context(context) for context in payload["parameters"]
         ),
     }
+
+
+def _revision(text: str) -> str | Unreported:
+    return Unreported.UNKNOWN if text == Unreported.UNKNOWN else text
 
 
 def decode_figure_card(payload: Mapping[str, Any]) -> FigureCard:
@@ -841,9 +860,8 @@ def decode_figure_card(payload: Mapping[str, Any]) -> FigureCard:
         stem=str(payload["stem"]),
         title=str(payload["title"]),
         scope_display=str(payload["scope"]["display"]),
-        session_run_id=SessionRunId(str(payload["source"]["session_run_id"])),
         metadata=metadata,
-        environment=decode_environment(
+        environment=decode_machine(
             {key: str(value) for key, value in payload["source"]["environment"].items()}
         ),
     )

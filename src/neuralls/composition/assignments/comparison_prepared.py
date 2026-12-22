@@ -8,7 +8,6 @@ from types import MappingProxyType
 
 from neuralls.composition.comparison.method_data_origin import MethodDataOrigin
 from neuralls.composition.comparison.models import PlannedSystem
-from neuralls.composition.generation.ports import GenerationTimings
 from neuralls.domain.presentation.methods import PreparedComparisonPresentation
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import ComparisonRegistryEntry
@@ -63,9 +62,7 @@ class PreparedComparisonBatch:
     """Every planned system of a compare unit, resolved and described; nothing has run.
 
     Execution accepts only this type, so an unvalidated cohort cannot reach a numerical
-    kernel. ``items`` are in plan order; ``generation_timings`` holds the kept generation
-    timing of every dataset a method's fit reads.
+    kernel. ``items`` are in plan order.
     """
 
     items: tuple[PreparedComparisonExecution, ...]
-    generation_timings: GenerationTimings

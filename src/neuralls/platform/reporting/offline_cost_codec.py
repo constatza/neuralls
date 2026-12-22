@@ -1,10 +1,10 @@
-"""The stored form of a method's offline cost: one table per stage inside ``summary.toml``.
+"""The stored form of a method's measured fit: the ``[fit]`` table of ``summary.toml``.
 
-Each stage states its ``status`` and carries exactly the fields of that status, so a stage that
-is unavailable stores no number and one that does not apply stores nothing else. A known
-generation is the whole dataset's ``dataset_seconds``, the ``train_share`` of them charged and the
-``fit_folds`` that share covers. A summary without the folds is rejected, so a method stored before
-they were recorded is run again rather than read with a share of unknown rows.
+The fit states its ``status`` and carries exactly the fields of that status, so a fit that
+is unavailable stores no number and one that does not apply stores nothing else; a measured fit
+adds its timed samples and device. Only the fit is stored: the generation share of a method's
+offline cost is charged by the report, from the dataset timings, so a new generation timing never
+reruns compare. The status and fit-origin names are also the names cost-breakdown tables use.
 """
 
 from __future__ import annotations
@@ -14,26 +14,20 @@ from enum import StrEnum
 from typing import assert_never
 
 from neuralls.domain.solver.models.cost import (
-    FitFolds,
     FitJob,
     FitOrigin,
-    FitStage,
-    GenerationCost,
     InlineFit,
+    InlineFitStage,
     Known,
     MeasuredFit,
     NoFit,
     NotApplicable,
-    OfflineStages,
     StageCost,
-    TrainShare,
-    TrainShareOfGeneration,
     Unavailable,
 )
 from neuralls.shared.types import CostProvenance, FitDevice
 
 type StagePayload = dict[str, str | int | float | list[float]]
-type OfflinePayload = dict[str, StagePayload]
 
 
 class StageStatus(StrEnum):
@@ -78,70 +72,12 @@ def fit_origin_kind(origin: FitOrigin) -> FitOriginKind:
             assert_never(unreachable)
 
 
-def encode_offline_cost(offline: OfflineStages) -> OfflinePayload:
-    """The ``[offline]`` tables of ``summary.toml`` for ``offline``."""
-    return {
-        "generation": _encode_generation(offline.generation),
-        "fit": _encode_fit(offline.fit),
-    }
-
-
-def decode_offline_cost(payload: object) -> OfflineStages:
-    """Read the ``[offline]`` tables back, rejecting a missing or malformed block."""
-    if not isinstance(payload, dict):
-        raise TypeError("the summary has no offline cost block")
-    return OfflineStages(
-        generation=_decode_generation(payload.get("generation")),
-        fit=_decode_fit(payload.get("fit")),
-    )
-
-
-def _encode_generation(cost: GenerationCost) -> StagePayload:
-    match cost:
-        case TrainShareOfGeneration(dataset=dataset, share=share):
-            stage: StagePayload = {
-                "status": StageStatus.KNOWN.value,
-                "dataset_seconds": dataset.wall_time_seconds,
-                "train_share": share.value,
-                "fit_folds": share.folds.value,
-                "provenance": dataset.provenance.value,
-            }
-            if dataset.peak_memory_bytes is not None:
-                stage["peak_bytes"] = dataset.peak_memory_bytes
-            return stage
-        case NotApplicable() | Unavailable():
-            return _encode_stage(cost)
-        case unreachable:
-            assert_never(unreachable)
-
-
-def _decode_generation(payload: object) -> GenerationCost:
-    if not isinstance(payload, dict):
-        raise TypeError("offline generation stage is missing")
-    match StageStatus(payload.get("status")):
-        case StageStatus.NOT_APPLICABLE:
-            return NotApplicable()
-        case StageStatus.KNOWN:
-            return TrainShareOfGeneration(
-                _decode_known(payload, "dataset_seconds", "generation"),
-                TrainShare(
-                    _number(payload.get("train_share"), "offline generation train share"),
-                    FitFolds(payload.get("fit_folds")),
-                ),
-            )
-        case StageStatus.UNAVAILABLE:
-            return _decode_unavailable(payload, "generation")
-        case unreachable:
-            assert_never(unreachable)
-
-
-def _encode_fit(fit: FitStage) -> StagePayload:
+def encode_fit_stage(fit: InlineFitStage) -> StagePayload:
+    """The ``[fit]`` table of ``summary.toml`` for the fit measured inside the comparison."""
     match fit:
         case MeasuredFit(cost=cost, samples_seconds=samples, device=device):
             return {**_encode_stage(cost), "samples_seconds": list(samples), "device": device.value}
-        case Known(provenance=CostProvenance.MEASURED):
-            raise ValueError("a measured fit stage is a MeasuredFit; a Known fit is historical")
-        case NotApplicable() | Known() | Unavailable():
+        case NotApplicable() | Unavailable():
             return _encode_stage(fit)
         case unreachable:
             assert_never(unreachable)
@@ -167,8 +103,13 @@ def _encode_stage(cost: StageCost) -> StagePayload:
             assert_never(unreachable)
 
 
-def _decode_fit(payload: object) -> FitStage:
-    """A measured fit states its samples and device; any other stage reads as `_decode_stage`."""
+def decode_fit_stage(payload: object) -> InlineFitStage:
+    """Read the ``[fit]`` table back: a measured fit states its samples and device.
+
+    Raises:
+        TypeError: The table is missing or a field has the wrong type.
+        ValueError: A known fit was not measured, or a number is out of range.
+    """
     stage = _decode_stage(payload, "fit")
     match stage:
         case Known(provenance=CostProvenance.MEASURED) if isinstance(payload, dict):
@@ -177,7 +118,9 @@ def _decode_fit(payload: object) -> FitStage:
                 _samples(payload.get("samples_seconds")),
                 FitDevice(payload.get("device")),
             )
-        case NotApplicable() | Known() | Unavailable():
+        case Known():
+            raise ValueError("a stored fit is measured inside the comparison, never historical")
+        case NotApplicable() | Unavailable():
             return stage
         case unreachable:
             assert_never(unreachable)

@@ -173,7 +173,9 @@ def _metadata(
             for method in drawn
         ),
         sources=tuple(
-            method_source(method.run_id, artifacts.convergence, artifacts.solve_attempts)
+            method_source(
+                method.method, method.source, artifacts.convergence, artifacts.solve_attempts
+            )
             for method in drawn
         ),
         recipe_counts=(1,),

@@ -28,7 +28,7 @@ from neuralls.domain.solver.models import (
     SolveConverged,
     SystemTag,
 )
-from neuralls.domain.solver.models.cost import NO_OFFLINE_COST
+from neuralls.domain.solver.models.cost import NotApplicable
 from neuralls.domain.solver.models.figure_scope import (
     AllDatasetsScope,
     DatasetScope,
@@ -111,7 +111,7 @@ def test_group_reporting_reduces_completed_workload_events(
             ),
         ),
         diagnostics=(),
-        offline_cost=NO_OFFLINE_COST,
+        offline_fit=NotApplicable(),
         workload_peak_memory=MeasuredPeakMemory(20),
         config_digest="sha256:" + "0" * 64,
         method_config={"name": "jacobi"},
@@ -162,7 +162,7 @@ def test_group_reporting_propagates_method_plot_styles(
         ),
         solve_attempts=(),
         diagnostics=(),
-        offline_cost=NO_OFFLINE_COST,
+        offline_fit=NotApplicable(),
         workload_peak_memory=MeasuredPeakMemory(10),
         config_digest="sha256:" + "1" * 64,
         method_config={"name": "identity"},
@@ -220,7 +220,7 @@ def identity_workload(
                 for tag in tags
             ),
             diagnostics=(),
-            offline_cost=NO_OFFLINE_COST,
+            offline_fit=NotApplicable(),
             workload_peak_memory=MeasuredPeakMemory(1),
             config_digest="sha256:" + "2" * 64,
             method_config={"name": "identity"},
@@ -388,7 +388,7 @@ def test_group_reporting_propagates_actual_solver_timing_context(
         setup_events=(),
         solve_attempts=(),
         diagnostics=(),
-        offline_cost=NO_OFFLINE_COST,
+        offline_fit=NotApplicable(),
         workload_peak_memory=MeasuredPeakMemory(1),
         config_digest="sha256:" + "3" * 64,
         method_config={"name": "identity"},
@@ -450,7 +450,7 @@ def test_group_reporting_keeps_aggregation_configuration_in_method_labels(
             setup_events=(),
             solve_attempts=(),
             diagnostics=(),
-            offline_cost=NO_OFFLINE_COST,
+            offline_fit=NotApplicable(),
             workload_peak_memory=MeasuredPeakMemory(1),
             config_digest="sha256:" + str(configs.index(config)) * 64,
             method_config={"name": config.name},

@@ -7,7 +7,6 @@ from pathlib import Path
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.comparison_batch import run_compare_unit
-from neuralls.composition.generation.default_services import generation_timings_for
 from neuralls.composition.pipeline.compare_inputs import compare_inputs, require_compare_inputs
 from neuralls.composition.pipeline.layout import (
     TOML_SUFFIX,
@@ -85,9 +84,7 @@ def run_compare_unit_file(unit: Path, settings: NeurallsSettings) -> tuple[Path,
     checkout = find_checkout_root(unit)
     target = CompareTarget.of_unit(repo_path(unit.resolve(), checkout.path))
     case, config_dir = load_validated_case_config(unit, settings)
-    require_compare_inputs(compare_inputs(case, config_dir, settings), checkout)
+    require_compare_inputs(compare_inputs(case, config_dir, settings))
     result_dir = checkout.path.joinpath(*target.result.path.parts)
-    run_compare_unit(
-        case, unit, settings, result_dir=result_dir, timings=generation_timings_for(unit)
-    )
+    run_compare_unit(case, unit, settings, result_dir=result_dir)
     return (result_dir,)

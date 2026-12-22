@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Protocol
 
@@ -52,8 +51,3 @@ class GenerationTimingStore(Protocol):
     def discard(self, dataset: DatasetId) -> None:
         """Remove the kept timing of ``dataset``, if any."""
         ...
-
-
-type GenerationTimings = Mapping[DatasetId, ResourceUsage]
-"""Timings read from a `GenerationTimingStore` before a comparison runs; a dataset without a
-kept timing has no entry."""

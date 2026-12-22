@@ -133,7 +133,7 @@ def _figure_metadata(
         for name in names
     )
     sources = tuple(
-        method_source(stored[name].run_id, *_source_artifacts(variant.metric, artifacts))
+        method_source(name, stored[name].source, *_source_artifacts(variant.metric, artifacts))
         for name in names
     )
     aggregation_rule = (

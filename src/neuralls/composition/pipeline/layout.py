@@ -40,6 +40,7 @@ class UnitKind(StrEnum):
     FAMILY = "family"
     DATASET = "dataset"
     COMPARE = "compare"
+    REPORT = "report"
 
 
 class UnitPathRejection(StrEnum):
@@ -50,6 +51,7 @@ class UnitPathRejection(StrEnum):
     NOT_A_COMPARE_UNIT = (
         "a compare unit lies at pipeline/units/compare/<case>/<config>/<method>.toml"
     )
+    NOT_A_REPORT_UNIT = "a report unit lies at pipeline/units/report/<case>/<config>.toml"
 
 
 class UnitPathError(ValueError):

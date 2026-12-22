@@ -1,8 +1,9 @@
-"""Run the full generate-train-compare pipeline for each given case config."""
+"""Run the full generate-train-compare-report pipeline for each given case config."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import assert_never
 
 import typer
 
@@ -13,7 +14,11 @@ from neuralls.cli.options import (
     EnvFileOption,
     ProfileOption,
 )
-from neuralls.composition.assignments.case_pipeline import run_case_pipeline
+from neuralls.composition.assignments.case_pipeline import (
+    Compared,
+    NotCompared,
+    run_case_pipeline,
+)
 from neuralls.composition.assignments.comparison_batch import MethodFailed
 from neuralls.composition.config import CaseConfigPath, load_case_settings
 from neuralls.composition.display import assignment_label
@@ -32,13 +37,13 @@ def run_case_pipeline_command(
     env_file: EnvFileOption = None,
     profile: ProfileOption = None,
 ) -> None:
-    """Generate datasets, train every assignment, and run comparisons for each case config."""
+    """Generate datasets, train every assignment, compare and report for each case config."""
 
     def run_one(config: Path) -> None:
         try:
             settings = load_case_settings(env_file, profile=profile)
             typer.echo(f"Running case pipeline from: {config}")
-            results, compared = run_case_pipeline(
+            results, comparison = run_case_pipeline(
                 case_config_path=CaseConfigPath.resolve(config),
                 settings=settings,
                 force_train=force_train,
@@ -57,11 +62,17 @@ def run_case_pipeline_command(
             detail = f" ({result.error})" if result.error else ""
             typer.echo(f"  {status} {assignment_label(result)}{detail}")
 
-        if compared:
-            typer.echo(f"Compared {len(compared)} methods:")
-            for ended in compared:
-                status = "FAILED" if isinstance(ended.outcome, MethodFailed) else "SUCCESS"
-                typer.echo(f"  {status} {ended.directory}")
+        match comparison:
+            case Compared(methods=compared, report=report):
+                typer.echo(f"Compared {len(compared)} methods:")
+                for ended in compared:
+                    status = "FAILED" if isinstance(ended.outcome, MethodFailed) else "SUCCESS"
+                    typer.echo(f"  {status} {ended.directory}")
+                typer.echo(f"Report: {report}")
+            case NotCompared():
+                compared = ()
+            case unreachable:
+                assert_never(unreachable)
 
         failures = [result for result in results if not result.is_success]
         failed_comparisons = [

@@ -12,12 +12,6 @@ from neuralls.domain.solver.models.benchmark_events import (
     ResidualMeasurement,
     UnmeasuredResidual,
 )
-from neuralls.domain.solver.models.cost import (
-    NO_OFFLINE_COST,
-    OfflineStages,
-    Unavailable,
-    recorded_seconds,
-)
 from neuralls.domain.solver.models.energy_error import (
     EnergyError,
     EnergyErrorBound,
@@ -56,8 +50,6 @@ class CGComparisonResult:
         helper_iterations: Iterations where step helper was invoked.
         helper_norms: Residual norms after step helper application.
         error: Error message if solver failed.
-        offline_cost: Dataset-generation and fit cost behind this preconditioner's
-            artifact; nothing is charged when the method has no such stage.
         setup_cost: Representative setup time for this method and matrix. The
             same measured event is copied to sibling RHS diagnostic results;
             summing these fields would count setup repeatedly.
@@ -142,12 +134,6 @@ class CGComparisonResult:
     timing_agreement: RepeatAgreement = field(default_factory=SingleRun)
     """Whether the timed solve repeats reproduced the first one's iteration count."""
 
-    offline_cost: OfflineStages = NO_OFFLINE_COST
-    """Dataset-generation and fit cost behind this preconditioner's artifact. The solver
-    layer knows nothing about either, so a fresh result has no offline cost; the composition
-    layer replaces it with the method's resolved cost. A comparison run never generates a
-    dataset or trains a model itself — those are separate, earlier pipeline stages."""
-
     setup_cost: float = 0.0
     """Full matrix setup time copied to this RHS diagnostic result, never an
     amortized share. Aggregate totals use the linked setup event once per matrix.
@@ -182,20 +168,6 @@ class CGComparisonResult:
                 return history
             case EnergyErrorBound() | EnergyErrorUnavailable() | EnergyErrorFailed():
                 return None
-
-    @property
-    def offline_time_seconds(self) -> float | None:
-        """Historical generation plus fit time, kept separate from online benchmark costs."""
-        return recorded_seconds(self.offline_cost.combined())
-
-    @property
-    def has_unavailable_cost(self) -> bool:
-        """True when an offline stage applies but its cost couldn't be resolved to a number.
-
-        ``setup_cost`` can no longer be unavailable — every preconditioner's
-        `.setup()` call is always measured.
-        """
-        return isinstance(self.offline_cost.combined(), Unavailable)
 
     @property
     def avg_iteration_time_seconds(self) -> float | None:

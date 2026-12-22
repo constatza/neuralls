@@ -21,7 +21,6 @@ from neuralls.composition.comparison._method_fit import (
     fit_method,
     fitted_coarse_space,
 )
-from neuralls.composition.comparison._offline_cost import resolve_offline_cost
 from neuralls.composition.comparison._preconditioner_setup import (
     PreconditionerService,
     _bind_extra_inputs,
@@ -39,7 +38,6 @@ from neuralls.composition.comparison.models import (
     canonical_method_config,
 )
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
-from neuralls.composition.generation.ports import GenerationTimings
 from neuralls.composition.preconditioners.checkpoint_store import CheckpointLoaders, CheckpointStore
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.domain.presentation.methods import (
@@ -71,7 +69,6 @@ from neuralls.domain.solver.models.benchmark_events import (
 )
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.config import SolverParams
-from neuralls.domain.solver.models.cost import OfflineStages
 from neuralls.domain.solver.models.energy_error import EnergyErrorFailed, EnergyErrorUnavailable
 from neuralls.domain.solver.models.plot_style import PreconditionerPlotStyle
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig, PreconditionerType
@@ -191,7 +188,6 @@ class _MethodRun:
             there, and a neural method's operands live there too
             (`_operand_device`). Every other method's operands stay on the CPU, so torchalg's
             placement in `solve_system` picks the device its solves run on.
-        offline_cost: One-off generation and fit cost attached to every result.
         observer: Tracks the workload's peak memory across setup and solves.
         method_text: The method as its log lines name it.
         reference_target_rel: Relative residual every reference solve of the run must reach.
@@ -202,7 +198,6 @@ class _MethodRun:
     fit: MethodFit
     params: SolverParams
     device: torch.device
-    offline_cost: OfflineStages
     observer: WorkloadMemoryObserver
     method_text: str
     reference_target_rel: float
@@ -348,7 +343,6 @@ def _solve_bundle(
                 member.tag.rhs_ordinal,
                 result.energy_error.reason,
             )
-        result = replace(result, offline_cost=run.offline_cost)
         diagnostics.append((member.tag.system_id, result))
         solve_peak = result.solve_peak_memory_bytes
         if solve_peak is not None:
@@ -559,7 +553,6 @@ def execute_method_workload(
     datasets: Mapping[DatasetId, DatasetPresentation],
     params: SolverParams,
     settings: NeurallsSettings,
-    timings: GenerationTimings,
     device: torch.device,
     fit_device: torch.device,
 ) -> CompletedMethodWorkload:
@@ -595,12 +588,6 @@ def execute_method_workload(
     attempts: list[SolveAttempt] = []
     diagnostics: list[tuple[SystemId, CGComparisonResult]] = []
     realizations: list[SystemRealization] = []
-    offline_cost = resolve_offline_cost(
-        origin,
-        splits=FS_SPLIT_STORE,
-        timings=timings,
-        measured_fit=fit_cost(method_fit),
-    )
     method_text = render_method_label(prepared.configured, _LOG_NOTATION)
     target = reference_target(params.rtol, params.reference_precision_margin)
     if target.is_clamped:
@@ -625,7 +612,6 @@ def execute_method_workload(
             fit=method_fit,
             params=params,
             device=device,
-            offline_cost=offline_cost,
             observer=observer,
             method_text=method_text,
             reference_target_rel=target.applied_rel,
@@ -648,7 +634,7 @@ def execute_method_workload(
         setup_events=tuple(setup_events),
         solve_attempts=tuple(attempts),
         diagnostics=tuple(diagnostics),
-        offline_cost=offline_cost,
+        offline_fit=fit_cost(method_fit),
         workload_peak_memory=MeasuredPeakMemory(observer.finish()),
         config_digest=method_config_digest(method_config),
         method_config=method_config,

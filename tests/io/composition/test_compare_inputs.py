@@ -1,4 +1,5 @@
-"""What a compare stage reads, from configs on disk, and its check that every input exists."""
+"""What a compare and a report stage read, from configs on disk, and the check that every compare
+input exists."""
 
 from __future__ import annotations
 
@@ -7,17 +8,25 @@ from pathlib import Path
 import pytest
 import tomli_w
 
+from neuralls.composition.comparison.method_data_origin import InlineFit, NoFitData
 from neuralls.composition.pipeline.compare_inputs import (
     CompareInputs,
     MissingCompareInputsError,
     compare_inputs,
     require_compare_inputs,
 )
-from neuralls.platform.config.checkout import CheckoutRoot
+from neuralls.composition.pipeline.report_inputs import (
+    ReportedMethodInput,
+    ReportInputs,
+    ReportTarget,
+    report_inputs,
+)
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.shared.types import DatasetId
+from neuralls.platform.config.units import report_unit
+from neuralls.shared.types import PreconditionerName
 from tests.comparison_support import write_dataset_config
+from tests.presentation_support import pod_spec
 
 _DATASET_FILES = ("dataset.h5", "split.json", "manifest.json")
 
@@ -66,7 +75,7 @@ def case_path(tmp_path: Path) -> Path:
     return case
 
 
-def test_compare_inputs_name_its_configs_datasets_raw_vectors_and_fit_timings(
+def test_compare_inputs_name_its_configs_datasets_and_raw_vectors(
     tmp_path: Path, case_path: Path, settings: NeurallsSettings
 ) -> None:
     case = load_case_config(case_path, settings)
@@ -85,12 +94,41 @@ def test_compare_inputs_name_its_configs_datasets_raw_vectors_and_fit_timings(
             *(processed / "fit" / file for file in _DATASET_FILES),
         ),
         raw_vectors=(tmp_path / "raw" / "lhs.txt",),
-        timings=(DatasetId("fit"),),
     )
     with pytest.raises(MissingCompareInputsError) as raised:
-        require_compare_inputs(inputs, CheckoutRoot(tmp_path))
-    assert raised.value.missing == (
-        *inputs.dataset_files,
-        *inputs.raw_vectors,
-        tmp_path / "timings" / "datasets" / "fit.toml",
+        require_compare_inputs(inputs)
+    assert raised.value.missing == (*inputs.dataset_files, *inputs.raw_vectors)
+
+
+def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_timings(
+    tmp_path: Path, case_path: Path, settings: NeurallsSettings
+) -> None:
+    """A fitted method is charged its fit dataset's generation, so its timing is an input."""
+    unit = report_unit(load_case_config(case_path, settings))
+    processed = tmp_path / "processed"
+
+    inputs = report_inputs(
+        unit,
+        case_path.parent,
+        settings,
+        checkout=tmp_path,
+        target=ReportTarget("toy", "default"),
+    )
+
+    pod = pod_spec(processed / "fit", 2)
+    results = tmp_path / "results" / "toy" / "default"
+    assert inputs == ReportInputs(
+        configs=(
+            tmp_path / "configs" / "datasets" / "fit.toml",
+            tmp_path / "configs" / "datasets" / "eval.toml",
+            tmp_path / "configs" / "jobs" / "pod.toml",
+        ),
+        methods=(
+            ReportedMethodInput(PreconditionerName("jacobi"), results / "jacobi", NoFitData()),
+            ReportedMethodInput(
+                PreconditionerName(pod.name), results / pod.name, InlineFit(pod.coarsening)
+            ),
+        ),
+        dataset_dirs=(processed / "fit", processed / "eval"),
+        timings=(tmp_path / "timings" / "datasets" / "fit.toml",),
     )

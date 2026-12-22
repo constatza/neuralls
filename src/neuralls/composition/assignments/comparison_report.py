@@ -1,23 +1,27 @@
-"""Report workflow: read a finished compare session back and log its figures and metrics.
+"""Report workflow: read a case config's result directories back and write its report directory.
 
-Never solves or times. The report is written as new runs nested under the session it renders,
-in the session's experiment, so a failure here cannot invalidate completed compute.
+Never solves, times or touches a tracking store. Each method's result directory
+(``results/<case>/<config>/<method>``) is read and checked against the others, its offline cost
+completed with the share of its fit dataset's generation, and the figures, cards, tables and
+metrics of every report level written into ``reports/<case>/<config>``, which is emptied first
+and removed again when the report fails, so it never holds a partial report.
 """
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import assert_never
 
 from loguru import logger
-from mlflow.exceptions import MlflowException
-from mlflow.tracking import MlflowClient
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.assignment_subjects import case_notation
-from neuralls.composition.assignments.comparison_topology import resolve_comparison_topology
-from neuralls.composition.assignments.failure_boundary import failure_boundary
+from neuralls.composition.assignments.comparison_batch import NoComparisonsError
+from neuralls.composition.comparison.method_data_origin import dataset_id_of
+from neuralls.composition.comparison.postprocessing.generation_share import generation_share
 from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
 from neuralls.composition.comparison.postprocessing.ports import ReportSink
 from neuralls.composition.comparison.postprocessing.report_inputs import (
@@ -25,222 +29,213 @@ from neuralls.composition.comparison.postprocessing.report_inputs import (
     report_inputs,
 )
 from neuralls.composition.comparison.postprocessing.system_figures import write_system_figures
-from neuralls.composition.tracking.run_specs import build_report_run_spec
-from neuralls.composition.tracking.services import MLFLOW_TRACKING, TrackingServices
-from neuralls.domain.presentation.run_names import REPORT_PHASE
+from neuralls.composition.generation.default_services import FS_SPLIT_STORE
+from neuralls.composition.generation.split_pinning import require_pinned_split
+from neuralls.composition.pipeline.report_inputs import (
+    ReportedMethodInput,
+    ReportTarget,
+)
+from neuralls.composition.pipeline.report_inputs import (
+    report_inputs as report_stage_inputs,
+)
+from neuralls.domain.benchmarking.selection import ReferenceFailed
 from neuralls.domain.solver.models.benchmark_events import SolveConverged
 from neuralls.domain.solver.models.report_scope import System
+from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
+from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.reporting.benchmark_events import BenchmarkSchemaMismatchError
-from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE, read_figure_index
+from neuralls.platform.config.units import report_unit
+from neuralls.platform.reporting.method_outcome import MethodFailed
+from neuralls.platform.reporting.report_metrics import method_metric_key
+from neuralls.platform.reporting.report_sink import (
+    FileReportSink,
+    ReportedResult,
+    ResultOutcomeKind,
+)
 from neuralls.platform.reporting.stored_benchmark import (
-    MethodDirectory,
-    StoredBenchmark,
+    CompletedResult,
+    ReadResult,
+    ResultDirectory,
+    read_result_directory,
     read_stored_benchmark,
 )
-from neuralls.platform.tracking.failure_reporting import MLflowWorkflowFailureSink
-from neuralls.platform.tracking.metrics_logging import parent_run_metric_key
-from neuralls.platform.tracking.mlflow import quote_filter_value
-from neuralls.platform.tracking.report_run import root_report_run
-from neuralls.platform.tracking.report_sink import MLflowReportSink
-from neuralls.platform.tracking.run_writer import MlflowRunWriter
-from neuralls.platform.tracking.runtime_environment import (
-    neuralls_revision,
-    read_environment_params,
-)
-from neuralls.platform.tracking.scope_run_tree import MlflowRunTree
-from neuralls.platform.tracking.session_artifacts import (
-    download_session_methods,
-    latest_session_run_id,
-    session_unfinished_method_runs,
-)
-from neuralls.platform.tracking.split_records import download_session_splits
-from neuralls.shared.digest import canonical_digest
+from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
+from neuralls.platform.storage.generation_timing import FsGenerationTimingStore
+from neuralls.shared.digest import content_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import SessionRunId, SystemId
-from neuralls.shared.workflow_failures import ComparisonBatchFailureContext, ComparisonBatchPhase
-
-REPORT_SCHEMA_VERSION = "36"
-"""Identifies the card keys, table schemas, written figure formats and metric keys a report
-writes; an existing report of another version is not reused."""
-SOURCE_DIGEST_LENGTH = 8
-"""Hex characters kept of the notation and report-settings digests a report is tagged with: the
-report settings (reference, figure style) are read here, not by compare, so a report is reused only
-for the settings it was drawn with."""
+from neuralls.shared.types import PreconditionerName, SystemId
 
 
 @dataclass(frozen=True, slots=True)
-class ReportReused:
-    """A finished report run already covered the session, so nothing was written."""
+class _ReadResults:
+    """Every method's result directory as the report read it.
 
-    report_run_id: str
-    session_run_id: SessionRunId
+    Attributes:
+        completed: The completed results, in method order.
+        failed: The reference cause of each method whose result records a failure.
+        listed: Every result read, completed or failed, as ``methods.toml`` lists it.
+    """
 
-
-@dataclass(frozen=True, slots=True)
-class ReportCreated:
-    """A new report run was written for the session."""
-
-    report_run_id: str
-    session_run_id: SessionRunId
-
-
-type ComparisonReportOutcome = ReportReused | ReportCreated
-"""The closed set of results of reporting one comparison session."""
+    completed: tuple[ReadResult, ...]
+    failed: dict[PreconditionerName, ReferenceFailed]
+    listed: tuple[ReportedResult, ...]
 
 
-def run_comparison_report(
-    case_config_path: CaseConfigPath,
-    *,
-    force: bool = False,
-    session_run_id: SessionRunId | None = None,
+def run_report_unit(
+    unit: CaseConfig,
+    config_dir: Path,
     settings: NeurallsSettings,
-    tracking: TrackingServices = MLFLOW_TRACKING,
-) -> ComparisonReportOutcome:
-    """Render the newest (or the named) comparison session of a case config into a report run."""
-    case_path = case_config_path.path
-    master_cfg, _ = load_validated_case_config(case_path, settings)
-    topology = resolve_comparison_topology(case_config_path, settings)
-    notation = case_notation(master_cfg)
-    report = master_cfg.report
-    figure_style = report.figure_style
-    client = tracking.client(topology.store)
-    session = session_run_id or latest_session_run_id(client, topology.experiment_name)
-    session_run = client.get_run(session)
-    source_tags = {
-        "source_session_run_id": session,
-        "notation_digest": _short_digest(notation),
-        "report_settings_digest": _short_digest(report),
-        "report_schema_version": REPORT_SCHEMA_VERSION,
-    }
+    *,
+    checkout: CheckoutRoot,
+    target: ReportTarget,
+) -> Path:
+    """Write the report of ``target`` from its methods' result directories; return its directory.
 
-    # The session's own experiment, so a named session of an older experiment still reports.
-    report_experiment_id = session_run.info.experiment_id
-    existing = _finished_report(client, report_experiment_id, source_tags)
-    if existing is not None and not force:
-        logger.info("Report {} already covers session {}.", existing, session)
-        return ReportReused(existing, session)
+    A method without a result directory is left out with a warning; as the reference it is
+    `ReferenceNotRun`. A method whose result records a failure draws no figure; as the
+    reference it is `ReferenceFailed`.
 
-    with tempfile.TemporaryDirectory(prefix="neuralls-report-") as tmp:
-        directories = download_session_methods(client, session, Path(tmp))
-        inputs = report_inputs(
-            _read_session_benchmark(directories, session),
-            session_unfinished_method_runs(client, session),
-            report.reference_preconditioner,
-        )
-        split_records = download_session_splits(client, session, Path(tmp) / "splits")
-        report_run, root_tags = build_report_run_spec(
-            session_tags=session_run.data.tags,
-            notation=notation,
-            config=topology.experiment_name,
-            revision=neuralls_revision(),
-        )
-        writer = MlflowRunWriter(client)
-        with root_report_run(
-            writer,
-            report_experiment_id,
-            report_run,
-            {**root_tags, "report_level": "all_matrix_sets", **source_tags},
-            session_run_id=session,
-        ) as report_run_id:
-            failure_sink = MLflowWorkflowFailureSink(writer, report_run_id)
-            sink = MLflowReportSink(
-                notation,
-                session,
-                MlflowRunTree(writer, report_experiment_id),
-                split_records,
-                read_environment_params(session_run.data.params),
-                writer,
-                report_run_id,
-                Path(tmp) / "figures",
-                methods=inputs.stored.methods,
-                datasets=inputs.datasets,
-                figure_style=figure_style,
-            )
-            with failure_boundary(
-                failure_sink,
-                ComparisonBatchFailureContext(
-                    phase=ComparisonBatchPhase.REPORTING,
-                    case_config_path=case_path,
-                ),
-            ):
-                sink.register_method_figures(datasets=inputs.datasets)
-                report_all_levels(
-                    inputs.methods,
-                    sink,
-                    observations=inputs.observations,
-                    datasets=inputs.datasets,
-                    notation=notation,
-                    reference_selection=inputs.references,
-                    contexts_by_system=inputs.solver_contexts,
-                )
-                _report_systems(sink, inputs, notation, figure_style)
-            with failure_boundary(
-                failure_sink,
-                ComparisonBatchFailureContext(
-                    phase=ComparisonBatchPhase.FINALIZATION,
-                    case_config_path=case_path,
-                ),
-            ):
-                sink.finalize()
-    return ReportCreated(report_run_id, session)
+    Args:
+        unit: The report unit (`report_unit`).
+        config_dir: Directory the unit's registry paths resolve relative to.
+        settings: Runtime settings.
+        checkout: The checkout holding the result directories, the timings and the report.
+        target: The case config reported.
 
-
-class StaleSessionError(ValueError):
-    """A compare session's stored tables were written by another neuralls version."""
-
-    def __init__(self, session_run_id: SessionRunId, path: Path) -> None:
-        self.session_run_id = session_run_id
-        self.path = path
-        super().__init__(
-            f"session {session_run_id} was written by another neuralls version ({path.name} "
-            "has an unexpected schema); re-run `neuralls compare` to report it"
-        )
-
-
-def _read_session_benchmark(
-    directories: list[MethodDirectory], session_run_id: SessionRunId
-) -> StoredBenchmark:
-    """Read a session's downloaded methods, naming the session when it predates this code."""
-    try:
-        return read_stored_benchmark(directories)
-    except BenchmarkSchemaMismatchError as error:
-        raise StaleSessionError(session_run_id, error.path) from error
-
-
-def _short_digest(value: object) -> str:
-    """The leading hex characters of a value's canonical digest, short enough for a run tag."""
-    return canonical_digest(value).split(":", 1)[1][:SOURCE_DIGEST_LENGTH]
-
-
-def _finished_report(client: MlflowClient, experiment_id: str, tags: dict[str, str]) -> str | None:
-    """The newest FINISHED report run carrying exactly these source tags and a valid figure index."""
-    clauses = ["attributes.status = 'FINISHED'", f"tags.`phase` = '{REPORT_PHASE}'"] + [
-        f"tags.`{key}` = '{quote_filter_value(value)}'" for key, value in tags.items()
-    ]
-    runs = client.search_runs(
-        experiment_ids=[experiment_id],
-        filter_string=" and ".join(clauses),
-        order_by=["attributes.start_time DESC"],
+    Raises:
+        NoCompletedMethodError: No method completed.
+        PlannedSystemsMismatchError: Two methods planned different systems.
+        MachineMismatchError: Two methods were timed on different machines.
+        ReferenceNotAMethodError: The configured reference is none of the case's methods.
+        ConfigDigestMismatchError: A result's stored configuration is not the one it ran.
+    """
+    inputs = report_stage_inputs(unit, config_dir, settings, checkout=checkout.path, target=target)
+    results = _read_results(inputs.methods, checkout)
+    stored = read_stored_benchmark(results.completed)
+    report = unit.report
+    reported = report_inputs(
+        stored,
+        [method.name for method in inputs.methods],
+        results.failed,
+        report.reference_preconditioner,
     )
-    for run in runs:
-        if _has_valid_figure_index(client, run.info.run_id):
-            return run.info.run_id
-        logger.info("Report {} has no valid {}; not reusable.", run.info.run_id, FIGURE_INDEX_FILE)
-    return None
+    split_records = tuple(_split_record(directory) for directory in inputs.dataset_dirs)
+    notation = case_notation(unit)
+    report_dir = checkout.path.joinpath(*target.report.path.parts)
+    if report_dir.exists():
+        shutil.rmtree(report_dir)
+    try:
+        sink = FileReportSink(
+            report_dir,
+            notation,
+            stored.machine,
+            stored.methods,
+            results.listed,
+            split_records,
+            report.figure_style,
+        )
+        sink.register_method_figures(datasets=reported.datasets)
+        report_all_levels(
+            reported.methods,
+            sink,
+            observations=reported.observations,
+            datasets=reported.datasets,
+            notation=notation,
+            reference_selection=reported.references,
+            contexts_by_system=reported.solver_contexts,
+        )
+        _report_systems(sink, reported, notation, report.figure_style)
+        sink.finalize()
+    except BaseException:
+        shutil.rmtree(report_dir, ignore_errors=True)
+        raise
+    return report_dir
 
 
-def _has_valid_figure_index(client: MlflowClient, run_id: str) -> bool:
-    """Whether the run's ``figure_index.toml`` exists and parses as a complete index."""
-    with tempfile.TemporaryDirectory(prefix="neuralls-report-index-") as tmp:
-        try:
-            local = client.download_artifacts(run_id, path=FIGURE_INDEX_FILE, dst_path=tmp)
-            read_figure_index(Path(local))
-        except MlflowException, OSError, ValueError:
-            return False
-    return True
+def run_case_report(case_config_path: CaseConfigPath, settings: NeurallsSettings) -> Path:
+    """Load a case config from disk and write its report; return the report directory.
+
+    The disk edge of `run_loaded_case_report`.
+    """
+    case, _ = load_validated_case_config(case_config_path.path, settings)
+    return run_loaded_case_report(case, case_config_path, settings)
+
+
+def run_loaded_case_report(
+    case: CaseConfig, case_config_path: CaseConfigPath, settings: NeurallsSettings
+) -> Path:
+    """Write the report of an already-loaded case config; return the report directory.
+
+    The case is narrowed to its report unit in memory, so the report reads exactly what the
+    ``report-*`` stage of the rendered pipeline reads.
+
+    Raises:
+        NoComparisonsError: The case plans no system.
+        CheckoutNotFoundError: The case config is in no git checkout.
+        Every error of `run_report_unit`.
+    """
+    if not case.comparisons and not case.comparison_sweeps:
+        raise NoComparisonsError
+    path = case_config_path.path
+    return run_report_unit(
+        report_unit(case),
+        case_config_path.config_dir,
+        settings,
+        checkout=find_checkout_root(path),
+        target=ReportTarget(path.parent.name, path.stem),
+    )
+
+
+def _read_results(methods: tuple[ReportedMethodInput, ...], checkout: CheckoutRoot) -> _ReadResults:
+    """Read each method's result directory, charging each completed one its generation share."""
+    timings = FsGenerationTimingStore(checkout)
+    completed: list[ReadResult] = []
+    failed: dict[PreconditionerName, ReferenceFailed] = {}
+    listed: list[ReportedResult] = []
+    for method in methods:
+        directory = method.result
+        if not directory.exists():
+            # The result directory is named by the method, which has no presentation to render
+            # without a result, so the path alone names it.
+            logger.warning("No result at '{}': the report leaves its method out.", directory)
+            continue
+        path = PurePosixPath(method.result.relative_to(checkout.path).as_posix())
+        digest = content_digest(method.result)
+        match read_result_directory(ResultDirectory(method.result)):
+            case MethodFailed(exception_type=exception_type, reason=reason):
+                failed[method.name] = ReferenceFailed(f"{exception_type}: {reason}")
+                listed.append(ReportedResult(method.name, path, digest, ResultOutcomeKind.FAILED))
+            case CompletedResult() as result:
+                generation = generation_share(method.origin, FS_SPLIT_STORE, timings)
+                completed.append(ReadResult(result, path, digest, generation))
+                listed.append(
+                    ReportedResult(method.name, path, digest, ResultOutcomeKind.COMPLETED)
+                )
+            case unreachable:
+                assert_never(unreachable)
+    return _ReadResults(tuple(completed), failed, tuple(listed))
+
+
+def _split_record(dataset_dir: Path) -> DatasetSplitRecord:
+    """What the pinned split of the dataset at ``dataset_dir`` holds out, matrix by matrix.
+
+    Raises:
+        StageInputsStale: The dataset has no pinned split.
+        ValueError: The split puts a row, or a matrix of a multi-matrix dataset, in both the
+            fit and the test folds.
+    """
+    split = require_pinned_split(dataset_dir, FS_SPLIT_STORE)
+    return build_split_record(
+        dataset_id_of(dataset_dir),
+        content_digest(FS_SPLIT_STORE.require(dataset_dir)),
+        train=split.train,
+        validation=split.validation,
+        test=split.test,
+        matrix_sample_index=load_matrix_sample_index(dataset_dir),
+    )
 
 
 def _report_systems(
@@ -255,11 +250,11 @@ def _report_systems(
     metrics_by_system: dict[SystemId, dict[str, float]] = {}
     for attempt in attempts:
         metrics = metrics_by_system.setdefault(attempt.system_id, {})
-        metrics[parent_run_metric_key("iterations", str(attempt.method))] = float(
+        metrics[method_metric_key("iterations", str(attempt.method))] = float(
             attempt.outcome.iterations
         )
-        metrics[parent_run_metric_key("solve_s", str(attempt.method))] = attempt.solve_s
-        metrics[parent_run_metric_key("converged", str(attempt.method))] = float(
+        metrics[method_metric_key("solve_s", str(attempt.method))] = attempt.solve_s
+        metrics[method_metric_key("converged", str(attempt.method))] = float(
             isinstance(attempt.outcome, SolveConverged)
         )
     with tempfile.TemporaryDirectory(prefix="neuralls-system-figures-") as tmp:

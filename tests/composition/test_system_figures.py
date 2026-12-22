@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass, field, replace
+from pathlib import Path, PurePosixPath
 
 import polars as pl
 import pytest
@@ -42,6 +42,7 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import NoScaling, RhsScaling
 from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
 from tests.convergence_support import cg_result
+from tests.figure_support import JACOBI_RESULT
 from tests.recipe_support import GAUSSIAN
 
 METHODS = ("alpha", "beta", "gamma")
@@ -130,7 +131,9 @@ def _workloads(
         workloads.append(
             ReportedMethod(
                 method=prepared.method_id,
-                run_id=f"run-{prepared.method_id}",
+                source=replace(
+                    JACOBI_RESULT, path=PurePosixPath("results/case/config", prepared.method_id)
+                ),
                 config_digest="sha256:" + "c" * 64,
                 planned=systems,
                 setup_events=(),
@@ -252,8 +255,5 @@ def test_each_figure_is_planned_with_its_system_methods_parameters_and_sources(
     assert (metadata.n_matrices, metadata.n_planned_rhs) == (1, 1)
     assert metadata.solver_contexts == (CONTEXT,)
     assert [method.method_id for method in metadata.methods] == list(METHODS)
-    assert [source.run_id for source in metadata.sources] == [f"run-{name}" for name in METHODS]
-    assert metadata.sources[0].artifact_paths == (
-        "method_workload/convergence.parquet",
-        "method_workload/solve_attempts.parquet",
-    )
+    assert [source.result.path.name for source in metadata.sources] == list(METHODS)
+    assert metadata.sources[0].artifact_paths == ("convergence.parquet", "solve_attempts.parquet")

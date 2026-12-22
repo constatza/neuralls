@@ -12,10 +12,10 @@ from mlflow.tracking import MlflowClient
 
 import neuralls.platform.tracking.mlflow as tracking_mlflow
 from neuralls.platform.config.tracking_store import ServerStore, SqliteStore
+from neuralls.platform.reporting.report_metrics import sanitize_metric_key_segment
 from neuralls.platform.tracking.mlflow import (
     ensure_experiment,
     quote_filter_value,
-    sanitize_metric_key_segment,
 )
 from neuralls.platform.tracking.mlflow_client import (
     find_mlflow_run,

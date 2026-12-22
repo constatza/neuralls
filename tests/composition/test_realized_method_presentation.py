@@ -156,7 +156,6 @@ def execute(group_datasets: dict[DatasetId, DatasetPresentation]) -> Executor:
             settings=settings,
             device=CPU,
             fit_device=CPU,
-            timings={},
         )
 
     return run

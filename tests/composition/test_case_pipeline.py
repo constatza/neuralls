@@ -1,4 +1,4 @@
-"""Tests for run_case_pipeline's composition of the generate, sweep, and compare stages."""
+"""Tests for run_case_pipeline's composition of the generate, sweep, compare and report stages."""
 
 from __future__ import annotations
 
@@ -9,12 +9,19 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from neuralls.composition.assignments.case_pipeline import run_case_pipeline
+from neuralls.composition.assignments.case_pipeline import (
+    CaseComparison,
+    Compared,
+    NotCompared,
+    run_case_pipeline,
+)
 from neuralls.composition.assignments.training_batch import AssignmentSweepResult
 from neuralls.platform.config.case_path import CaseConfigPath
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 CASE_CONFIG = CaseConfigPath.resolve(Path("workspace/case.toml"))
+REPORT_DIR = Path("reports/case")
+COMPARED = Compared(("comparison-outcome",), REPORT_DIR)
 
 
 @dataclass
@@ -23,6 +30,7 @@ class _PipelineMocks:
     sweep: MagicMock
     load_cfg: MagicMock
     compare: MagicMock
+    report: MagicMock
 
 
 def _patch_pipeline(
@@ -58,40 +66,44 @@ def _patch_pipeline(
             return_value=("comparison-outcome",),
         )
     )
-    return _PipelineMocks(generate=generate, sweep=sweep, load_cfg=load_cfg, compare=compare)
+    report = stack.enter_context(
+        patch(
+            "neuralls.composition.assignments.case_pipeline.run_loaded_case_report",
+            return_value=REPORT_DIR,
+        )
+    )
+    return _PipelineMocks(
+        generate=generate, sweep=sweep, load_cfg=load_cfg, compare=compare, report=report
+    )
 
 
 @pytest.mark.parametrize(
-    ("declared", "assignments", "comparisons"),
+    ("declared", "assignments", "comparison"),
     [
-        ({"has_comparisons": False}, ["assignment-result"], ()),
-        (
-            {"has_comparisons": False, "has_sweeps": True},
-            ["assignment-result"],
-            ("comparison-outcome",),
-        ),
-        ({"has_comparisons": True, "has_assignments": False}, [], ("comparison-outcome",)),
-        ({"has_comparisons": True}, ["assignment-result"], ("comparison-outcome",)),
+        ({"has_comparisons": False}, ["assignment-result"], NotCompared()),
+        ({"has_comparisons": False, "has_sweeps": True}, ["assignment-result"], COMPARED),
+        ({"has_comparisons": True, "has_assignments": False}, [], COMPARED),
+        ({"has_comparisons": True}, ["assignment-result"], COMPARED),
     ],
     ids=["no-comparisons", "only-sweeps", "no-assignments", "assignments-and-comparisons"],
 )
 def test_runs_only_the_stages_the_case_config_declares(
-    declared: dict[str, bool], assignments: list[str], comparisons: tuple[str, ...]
+    declared: dict[str, bool], assignments: list[str], comparison: CaseComparison
 ) -> None:
     """Generation always runs; a comparison-only case (POD bases fit inline) skips the
     assignment sweep instead of hitting load_assignment_batch's "no assignments" error."""
     with ExitStack() as stack:
         mocks = _patch_pipeline(stack, **declared)
-        assignment_results, comparison_outcomes = run_case_pipeline(
+        assignment_results, outcome = run_case_pipeline(
             CASE_CONFIG, MagicMock(), timings=InMemoryGenerationTimingStore()
         )
 
     mocks.generate.assert_called_once()
     mocks.load_cfg.assert_called_once()
     assert mocks.sweep.call_count == len(assignments)
-    assert mocks.compare.call_count == len(comparisons)
-    assert assignment_results == assignments
-    assert comparison_outcomes == comparisons
+    compared = isinstance(comparison, Compared)
+    assert (mocks.compare.call_count, mocks.report.call_count) == (compared, compared)
+    assert (assignment_results, outcome) == (assignments, comparison)
 
 
 def test_threads_force_train_to_the_sweep() -> None:
@@ -135,16 +147,21 @@ def test_stages_run_in_order_with_device_memory_released_before_comparison() -> 
             "neuralls.composition.assignments.case_pipeline.run_loaded_comparison_batch",
             side_effect=lambda *a, **k: call_order.append("compare") or (),
         ),
+        patch(
+            "neuralls.composition.assignments.case_pipeline.run_loaded_case_report",
+            side_effect=lambda *a, **k: call_order.append("report") or REPORT_DIR,
+        ),
     ):
         run_case_pipeline(CASE_CONFIG, MagicMock(), timings=InMemoryGenerationTimingStore())
 
-    assert call_order == ["generate", "sweep", "release", "compare"]
+    assert call_order == ["generate", "sweep", "release", "compare", "report"]
 
 
-def test_hands_the_comparison_stage_the_case_path_it_was_given() -> None:
-    """Compare writes under the case path's directory, so it must get that very path."""
+def test_hands_the_compare_and_report_stages_the_case_path_it_was_given() -> None:
+    """Compare and report write under the case path's directory, so both get that very path."""
     with ExitStack() as stack:
         mocks = _patch_pipeline(stack, has_comparisons=True)
         run_case_pipeline(CASE_CONFIG, MagicMock(), timings=InMemoryGenerationTimingStore())
 
     assert mocks.compare.call_args.args[1] is CASE_CONFIG
+    assert mocks.report.call_args.args[1] is CASE_CONFIG

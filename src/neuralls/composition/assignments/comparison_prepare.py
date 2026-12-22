@@ -23,10 +23,7 @@ from neuralls.composition.comparison.config_assembler import (
     resolve_comparison_config,
     resolve_dataset_dir,
 )
-from neuralls.composition.comparison.input_gate import (
-    read_generation_timings,
-    require_current_inputs,
-)
+from neuralls.composition.comparison.input_gate import require_current_inputs
 from neuralls.composition.comparison.method_data_origin import (
     resolve_method_data_origin,
 )
@@ -38,7 +35,6 @@ from neuralls.composition.comparison.source_handlers import (
     validate_comparison_source,
 )
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
-from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.platform.config.models.comparison import ComparisonConfig
@@ -138,15 +134,13 @@ def prepare_comparison_batch(
     master_cfg: CaseConfig,
     case_config_path: Path,
     settings: NeurallsSettings,
-    timings: GenerationTimingStore,
 ) -> PreparedComparisonBatch:
     """Plan, resolve and presentation-validate every system of the unit.
 
     `plan_comparisons` turns every `[[comparisons]]` and `[[comparison_sweeps]]` entry into
     concrete systems first, so each is resolved identically. Any error (a dataset not
     generated, an input that does not fit, a dataset without provenance, two
-    indistinguishable methods, a malformed generation timing of a dataset a fit reads)
-    propagates before any method executes.
+    indistinguishable methods) propagates before any method executes.
 
     Returns:
         The prepared batch: one prepared execution per planned system, in plan order.
@@ -183,11 +177,7 @@ def prepare_comparison_batch(
         )
         for planned in plan_comparisons(master_cfg, config_dir, settings)
     )
-    generation_timings = read_generation_timings(
-        (origin for execution in items for origin in execution.origins_by_method.values()),
-        timings,
-    )
-    return PreparedComparisonBatch(items=items, generation_timings=generation_timings)
+    return PreparedComparisonBatch(items=items)
 
 
 def with_assignment_preconditioners(

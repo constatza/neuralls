@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
-from neuralls.shared.types import PreconditionerName, RunId
+from neuralls.shared.types import PreconditionerName
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,29 +35,28 @@ type ReferenceSetting = ConfiguredReference | NoReferenceConfigured
 
 
 @dataclass(frozen=True, slots=True)
-class ReferenceRunFailed:
-    """The reference's method run of the session did not finish (failed, killed or crashed)."""
+class ReferenceFailed:
+    """The reference's result records a failure (its outcome is ``[failed]``).
 
-    run_id: RunId
+    Attributes:
+        reason: The failure's exception type and message, as its outcome records them.
+    """
+
+    reason: str
 
 
 @dataclass(frozen=True, slots=True)
 class ReferenceNotRun:
-    """The reference's method run finished but never planned the system."""
+    """The reference has no result directory, or its result never planned the system."""
 
 
-type ReferenceUnavailableCause = ReferenceRunFailed | ReferenceNotRun
+type ReferenceUnavailableCause = ReferenceFailed | ReferenceNotRun
 """Why a configured reference has no result for a system."""
 
 
 @dataclass(frozen=True, slots=True)
 class ReferenceUnavailable:
-    """The configured reference has no finished result for the system.
-
-    A method that compare skipped for a system while resolving it (an unresolved checkpoint,
-    say) planned no run there, so that skip reads as ``ReferenceNotRun``; its cause is only in
-    the compare log, since the session stores no record of a resolution-time skip.
-    """
+    """The configured reference has no completed result for the system."""
 
     name: PreconditionerName
     cause: ReferenceUnavailableCause
@@ -79,12 +78,12 @@ type ReferenceSelection = ConfiguredReference | NoReferenceConfigured | Referenc
 def resolve_reference_selection(
     setting: ReferenceSetting,
     compared: Collection[PreconditionerName],
-    unfinished: Mapping[PreconditionerName, RunId],
+    failed: Mapping[PreconditionerName, ReferenceFailed],
 ) -> ReferenceSelection:
     """The reference state of one system, given the methods that have a result for it.
 
-    ``compared`` holds the methods whose FINISHED run planned the system; ``unfinished`` maps
-    each method whose run did not finish to that run. A configured reference outside
+    ``compared`` holds the methods whose completed result planned the system; ``failed`` maps
+    each method whose result records a failure to that failure. A configured reference outside
     ``compared`` is ``ReferenceUnavailable`` and never falls back to another method; the
     selection is configuration, never inferred from outcomes. A reference whose setup failed
     or whose solve diverged on the system still planned it, so it stays configured there and
@@ -95,7 +94,7 @@ def resolve_reference_selection(
             return setting
         case ConfiguredReference(name=name) if name in compared:
             return setting
-        case ConfiguredReference(name=name) if name in unfinished:
-            return ReferenceUnavailable(name, ReferenceRunFailed(unfinished[name]))
+        case ConfiguredReference(name=name) if name in failed:
+            return ReferenceUnavailable(name, failed[name])
         case ConfiguredReference(name=name):
             return ReferenceUnavailable(name, ReferenceNotRun())

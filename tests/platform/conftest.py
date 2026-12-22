@@ -8,6 +8,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from tests.figure_support import JACOBI_RESULT
 from tests.measurement_support import attempt_for
 from tests.observation_support import (
     AMG,
@@ -42,7 +43,7 @@ from neuralls.domain.solver.models import (
 )
 from neuralls.domain.solver.models.benchmark_events import UnknownPeakMemory
 from neuralls.domain.solver.models.convergence import ConvergenceSummary
-from neuralls.domain.solver.models.cost import NO_OFFLINE_COST, OfflineStages
+from neuralls.domain.solver.models.cost import InlineFitStage, NotApplicable
 from neuralls.domain.solver.models.figure_scope import FigureScope, RecipeScope
 from neuralls.domain.solver.models.group_outcomes import (
     RecipeProfileReport,
@@ -100,12 +101,14 @@ from neuralls.shared.types import (
     MatrixId,
     NoFitDataEvidence,
     PreconditionerName,
-    RunId,
     SetupEventId,
     SystemId,
 )
 
 type WriteMethod = Callable[..., CompletedMethodWorkload]
+
+NO_FIT: InlineFitStage = NotApplicable()
+"""The fit of a method with nothing to fit."""
 
 
 @pytest.fixture
@@ -117,7 +120,7 @@ def method_workload(
     def build(
         kind: PreconditionerType | PreconditionerConfig,
         *,
-        offline: OfflineStages = NO_OFFLINE_COST,
+        fit: InlineFitStage = NO_FIT,
     ) -> CompletedMethodWorkload:
         config = (
             StandardPreconditionerConfig(type=kind)
@@ -125,7 +128,7 @@ def method_workload(
             else kind
         )
         method = PreconditionerName(config.name)
-        tag = SystemTag(DatasetId("ds"), GAUSSIAN, MatrixId(0), 0, SystemId(f"{method}-0"))
+        tag = SystemTag(DatasetId("ds"), GAUSSIAN, MatrixId(0), 0, SystemId("ds-0-0"))
         setup = MatrixSetupEvent(
             SetupEventId(f"{method}-setup"),
             tag.dataset,
@@ -151,7 +154,7 @@ def method_workload(
             setup_events=(setup,),
             solve_attempts=(attempt,),
             diagnostics=(),
-            offline_cost=offline,
+            offline_fit=fit,
             workload_peak_memory=MeasuredPeakMemory(2),
             config_digest="sha256:" + "a" * 64,
             method_config=canonical_method_config(config),
@@ -174,9 +177,9 @@ def write_method(
         root: Path,
         *,
         dataset: DatasetPresentation = dataset_presentation,
-        offline: OfflineStages = NO_OFFLINE_COST,
+        fit: InlineFitStage = NO_FIT,
     ) -> CompletedMethodWorkload:
-        workload = method_workload(kind, offline=offline)
+        workload = method_workload(kind, fit=fit)
         write_method_benchmark_artifacts(
             workload,
             workload_summary(workload),
@@ -237,8 +240,9 @@ def metadata_of(
             methods=(figure_method,),
             sources=(
                 FigureSource(
-                    RunId("method-run"),
-                    ("method_workload/setup_events.parquet", "method_workload/summary.toml"),
+                    PreconditionerName("jacobi"),
+                    JACOBI_RESULT,
+                    ("setup_events.parquet", "summary.toml"),
                 ),
             ),
             recipe_counts=(4,),
@@ -277,7 +281,9 @@ def method_metadata_of(
             reference_selection=ConfiguredReference(PreconditionerName("jacobi")),
             timing_policy=TimingPolicy.DIAGNOSTIC_EXCLUDED_FROM_ONLINE,
             methods=(figure_method,),
-            sources=(FigureSource(RunId("method-run"), ("method_workload/convergence.parquet",)),),
+            sources=(
+                FigureSource(PreconditionerName("jacobi"), JACOBI_RESULT, ("convergence.parquet",)),
+            ),
             recipe_counts=(1,),
             aggregation_rule=MethodAggregationRule.PER_METHOD_ON_SYSTEM,
             recipe_weights=(1.0,),

@@ -12,14 +12,14 @@ from neuralls.domain.benchmarking.paired import (
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
     NoReferenceConfigured,
+    ReferenceFailed,
     ReferenceNotRun,
-    ReferenceRunFailed,
     ReferenceSelection,
     ReferenceSetting,
     ReferenceUnavailable,
     resolve_reference_selection,
 )
-from neuralls.shared.types import PreconditionerName, RunId
+from neuralls.shared.types import PreconditionerName
 from tests.observation_support import solved_row, synthetic_observations, unconverged_row
 
 AMG = PreconditionerName("amg")
@@ -70,11 +70,11 @@ def test_reference_among_methods_is_the_configured_reference_when_it_is_in_the_g
     assert reference_among_methods(observations, selection) == expected
 
 
-FAILED_RUN = RunId("run-amg")
+AMG_FAILED = ReferenceFailed("RuntimeError: setup diverged")
 
 
 @pytest.mark.parametrize(
-    ("setting", "compared", "unfinished", "expected"),
+    ("setting", "compared", "failed", "expected"),
     [
         pytest.param(NoReferenceConfigured(), (JACOBI,), {}, NoReferenceConfigured(), id="none"),
         pytest.param(
@@ -83,9 +83,9 @@ FAILED_RUN = RunId("run-amg")
         pytest.param(
             ConfiguredReference(AMG),
             (JACOBI,),
-            {AMG: FAILED_RUN},
-            ReferenceUnavailable(AMG, ReferenceRunFailed(FAILED_RUN)),
-            id="run-failed",
+            {AMG: AMG_FAILED},
+            ReferenceUnavailable(AMG, AMG_FAILED),
+            id="failed",
         ),
         pytest.param(
             ConfiguredReference(AMG),
@@ -96,10 +96,10 @@ FAILED_RUN = RunId("run-amg")
         ),
     ],
 )
-def test_a_system_reference_is_configured_only_where_a_finished_run_planned_it(
+def test_a_system_reference_is_configured_only_where_a_completed_result_planned_it(
     setting: ReferenceSetting,
     compared: tuple[PreconditionerName, ...],
-    unfinished: dict[PreconditionerName, RunId],
+    failed: dict[PreconditionerName, ReferenceFailed],
     expected: ReferenceSelection,
 ) -> None:
-    assert resolve_reference_selection(setting, compared, unfinished) == expected
+    assert resolve_reference_selection(setting, compared, failed) == expected
