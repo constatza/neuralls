@@ -1,4 +1,4 @@
-"""A stage's profile roots against the machine vars file: an unset root, a differing root."""
+"""A stage against the machine vars file: an unset or differing root, a differing machine."""
 
 from __future__ import annotations
 
@@ -7,11 +7,15 @@ from pathlib import Path
 import pytest
 
 from neuralls.composition.pipeline.machine import (
+    MachineDriftError,
     MachineRootsMismatchError,
     UnsetRootError,
+    require_matching_facts,
     require_matching_roots,
 )
 from neuralls.domain.pipeline.machine import (
+    FactMismatch,
+    MachineFact,
     MachineFacts,
     MachineRoots,
     MachineVars,
@@ -76,3 +80,13 @@ def test_a_stage_refuses_roots_the_machine_file_does_not_name(
     with pytest.raises(error) as raised:
         require_matching_roots(settings, _MACHINE)
     assert {name: getattr(raised.value, name) for name in fields} == fields
+
+
+def test_a_stage_refuses_a_machine_the_file_does_not_describe() -> None:
+    require_matching_facts(_MACHINE.machine, MachineFacts("box", "Ryzen 5", 12, 6, "cpu"))
+    with pytest.raises(MachineDriftError) as raised:
+        require_matching_facts(_MACHINE.machine, MachineFacts("box", "Ryzen 5", 16, 6, "A100"))
+    assert raised.value.mismatches == (
+        FactMismatch(MachineFact.CPU_LOGICAL_COUNT, 12, 16),
+        FactMismatch(MachineFact.DEVICE, "cpu", "A100"),
+    )

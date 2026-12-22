@@ -265,8 +265,6 @@ def test_training_a_case_writes_each_unit_checkpoint_and_fit_record(
 ) -> None:
     monkeypatch.setenv("MLFLOW_TRACKING_URI", mlflow_tracking_uri)
     with (
-        # The test session's own DLKIT_* isolation variables; their refusal is tested alone.
-        patch(f"{_MODULE}.require_no_dlkit_overrides"),
         patch(
             f"{_MODULE}.training_presentations",
             return_value={ASSIGNMENT: training_presentation},

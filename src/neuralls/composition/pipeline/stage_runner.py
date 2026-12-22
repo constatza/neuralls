@@ -38,8 +38,9 @@ def run_unit(unit: Path, settings: NeurallsSettings) -> StageRun:
     Raises:
         CheckoutNotFoundError: ``unit`` is in no git checkout.
         UnitPathError: ``unit`` is not in a kind directory under ``pipeline/units``.
-        Every error of `start_stage`: an installed runtime package differs from its pin, or
-            the machine vars file is missing, malformed or names other roots than the profile.
+        Every error of `start_stage`: a dlkit job patch variable is set, an installed runtime
+            package differs from its pin, or the machine vars file is missing, malformed, names
+            other roots than the profile or describes another machine.
         Every error of the kind's runner.
     """
     checkout = find_checkout_root(unit)

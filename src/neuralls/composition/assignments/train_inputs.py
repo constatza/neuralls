@@ -6,8 +6,9 @@ cannot drift. Paths are absolute: under the sentinel roots when the unit was loa
 symbolically for a render, the machine's own when the stage runs.
 
 dlkit merges every dlkit job patch variable (``DLKIT_<SECTION>__<key>``) into each job it loads, so with one set
-the job and profile files would not be the stage's whole input: render and training refuse to
-run (`dlkit_bridge.require_no_dlkit_overrides`).
+the job and profile files would not be the stage's whole input: render and every stage refuse to
+run (`dlkit_bridge.require_no_dlkit_overrides`, called by `checkout_render` and
+`pipeline/stage_start.py::start_stage`).
 """
 
 from __future__ import annotations

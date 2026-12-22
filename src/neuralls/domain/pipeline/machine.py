@@ -36,11 +36,15 @@ class InvalidThreadCountError(ValueError):
 
 
 class MachineFact(StrEnum):
-    """A machine fact the platform reads; its value is its key in the vars file."""
+    """A machine fact the platform detects; its value is its key in the vars file.
+
+    The thread count is not one: a stage applies the file's count rather than detecting it.
+    """
 
     HOST = "host"
     CPU_MODEL = "cpu_model"
     CPU_LOGICAL_COUNT = "cpu_logical_count"
+    DEVICE = "device"
 
 
 class UnreportedMachineFactError(ValueError):
@@ -161,6 +165,20 @@ class MachineFacts:
         if self.threads < 1:
             raise InvalidThreadCountError(self.threads)
 
+    def detected(self, fact: MachineFact) -> str | int:
+        """The value of the detected ``fact``."""
+        match fact:
+            case MachineFact.HOST:
+                return self.host
+            case MachineFact.CPU_MODEL:
+                return self.cpu_model
+            case MachineFact.CPU_LOGICAL_COUNT:
+                return self.cpu_logical_count
+            case MachineFact.DEVICE:
+                return self.device
+            case unreachable:
+                assert_never(unreachable)
+
 
 @dataclass(frozen=True, slots=True)
 class MachineVars:
@@ -199,6 +217,30 @@ def root_mismatches(profile: MachineRoots, machine: MachineRoots) -> tuple[RootM
     )
 
 
+@dataclass(frozen=True, slots=True)
+class FactMismatch:
+    """One detected fact that differs between the machine vars file and the running machine.
+
+    Attributes:
+        fact: The fact.
+        recorded: Its value in the machine vars file.
+        live: Its value on the machine the stage runs on.
+    """
+
+    fact: MachineFact
+    recorded: str | int
+    live: str | int
+
+
+def fact_mismatches(recorded: MachineFacts, live: MachineFacts) -> tuple[FactMismatch, ...]:
+    """Every detected fact the two differ in, in `MachineFact` order."""
+    return tuple(
+        FactMismatch(fact, recorded.detected(fact), live.detected(fact))
+        for fact in MachineFact
+        if recorded.detected(fact) != live.detected(fact)
+    )
+
+
 def machine_document(machine_vars: MachineVars) -> Mapping[str, Json]:
     """The ``pipeline/machine.yaml`` document, as plain data for a YAML writer."""
     facts = machine_vars.machine
@@ -209,6 +251,6 @@ def machine_document(machine_vars: MachineVars) -> Mapping[str, Json]:
             MachineFact.CPU_MODEL.value: facts.cpu_model,
             MachineFact.CPU_LOGICAL_COUNT.value: facts.cpu_logical_count,
             "threads": facts.threads,
-            "device": facts.device,
+            MachineFact.DEVICE.value: facts.device,
         },
     }

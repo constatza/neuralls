@@ -2,7 +2,9 @@
 
 ``dvc.yaml`` resolves every data path through the machine vars file, while a stage writes
 through the profile's roots. If the two disagreed, DVC would hash one directory while the
-stage wrote another, so a stage refuses to start until they match.
+stage wrote another, so a stage refuses to start until they match. A timed stage declares the
+file's machine facts as params, so a stage also refuses to start on a machine whose detected
+facts (host, CPU, device) differ from the file's: its timings would be keyed on another machine.
 """
 
 from __future__ import annotations
@@ -15,11 +17,13 @@ import torch
 
 from neuralls.composition.pipeline.layout import MACHINE_VARS_FILE, data_root
 from neuralls.domain.pipeline.machine import (
+    FactMismatch,
     MachineFacts,
     MachineRoots,
     MachineVars,
     RootMismatch,
     RootSpelling,
+    fact_mismatches,
     root_mismatches,
 )
 from neuralls.domain.pipeline.paths import DataRoot
@@ -63,6 +67,29 @@ class MachineRootsMismatchError(ValueError):
         super().__init__(
             f"The profile's data roots differ from {MACHINE_VARS_FILE.render()} ({listed}); "
             f"rerun `{MACHINE_COMMAND}` or switch to the profile it was written with."
+        )
+        self.mismatches = mismatches
+
+
+class MachineDriftError(ValueError):
+    """The running machine differs from the one the machine vars file describes.
+
+    A timed stage declares the file's facts as params, so a timing taken on other hardware,
+    or with no GPU where the file names one, would be recorded under the wrong machine.
+
+    Attributes:
+        mismatches: Each differing fact, in `MachineFact` order.
+    """
+
+    def __init__(self, mismatches: tuple[FactMismatch, ...]) -> None:
+        listed = "; ".join(
+            f"{mismatch.fact.value}: {MACHINE_VARS_FILE.render()} {mismatch.recorded!r}, "
+            f"this machine {mismatch.live!r}"
+            for mismatch in mismatches
+        )
+        super().__init__(
+            f"This machine is not the one {MACHINE_VARS_FILE.render()} describes ({listed}); "
+            f"rerun `{MACHINE_COMMAND}` on it."
         )
         self.mismatches = mismatches
 
@@ -118,9 +145,7 @@ def write_machine(
     """
     machine_vars = MachineVars(
         roots=profile_roots(settings),
-        machine=collect_machine_facts(
-            resolve_device(), torch.get_num_threads() if threads is None else threads
-        ),
+        machine=live_machine_facts(torch.get_num_threads() if threads is None else threads),
     )
     path = _vars_path(checkout)
     write_machine_vars(path, machine_vars)
@@ -163,22 +188,51 @@ def require_matching_roots(settings: NeurallsSettings, machine_vars: MachineVars
         raise MachineRootsMismatchError(mismatches)
 
 
+def require_matching_facts(recorded: MachineFacts, live: MachineFacts) -> None:
+    """Fail unless the running machine's detected facts are the vars file's.
+
+    Raises:
+        MachineDriftError: A detected fact differs.
+    """
+    mismatches = fact_mismatches(recorded, live)
+    if mismatches:
+        raise MachineDriftError(mismatches)
+
+
+def live_machine_facts(threads: int) -> MachineFacts:
+    """The facts of the running machine, on the device `resolve_device` picks.
+
+    ``threads`` is the vars file's count, which a stage applies rather than detects.
+
+    Raises:
+        UnreportedMachineFactError: The platform reports no host name, CPU model or CPU count.
+    """
+    return collect_machine_facts(resolve_device(), threads)
+
+
 def checked_machine_vars(checkout: CheckoutRoot, settings: NeurallsSettings) -> MachineVars:
-    """The checkout's machine vars, once the profile's roots are checked against them.
+    """The checkout's machine vars, once the profile's roots and this machine are checked.
+
+    The device fact is checked against `resolve_device`, the device a compare stage solves on
+    and fits a ``fit_device = "auto"`` coarse space on: once it matches, both resolve to the
+    device the file names.
 
     Raises:
         MachineVarsMissingError: The checkout has no machine vars file.
         InvalidMachineVarsError: The file is malformed.
         UnsetRootError: A profile root is unset.
         MachineRootsMismatchError: A profile root differs from the file's.
+        UnreportedMachineFactError: This machine reports no host name, CPU model or CPU count.
+        MachineDriftError: This machine's detected facts differ from the file's.
     """
     machine_vars = read_machine_vars(_vars_path(checkout))
     require_matching_roots(settings, machine_vars)
+    require_matching_facts(machine_vars.machine, live_machine_facts(machine_vars.machine.threads))
     return machine_vars
 
 
 def enter_stage_machine(checkout: CheckoutRoot, settings: NeurallsSettings) -> StageMachine:
-    """Check the profile's roots against the machine vars file, then apply its thread count.
+    """Check the profile's roots and this machine against the vars file, then apply its threads.
 
     Raises:
         Every error of `checked_machine_vars`.

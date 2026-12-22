@@ -9,7 +9,6 @@ separate, earlier stage: training only reads what is on disk.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
@@ -50,7 +49,6 @@ from neuralls.domain.presentation.titles import ComparisonScopePresentation, ses
 from neuralls.domain.solver.models.fit_record import FitRecord
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import find_checkout_root
-from neuralls.platform.config.dlkit_bridge import require_no_dlkit_overrides
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.platform.storage.split_store import FsSplitStore
@@ -227,12 +225,10 @@ def train_unit(
         `Trained`, or `TrainingFailed` when dlkit's job or its finalization failed.
 
     Raises:
-        DlkitOverridesError: A dlkit job patch variable (``DLKIT_<SECTION>__<key>``) is set.
         ArchiveRootUnsetError: The checkpoint archive root is unset.
         MissingTrainInputsError: An input the unit reads does not exist.
         Every error of `prepare_training_settings`.
     """
-    require_no_dlkit_overrides(os.environ)
     archive = checkpoint_archive(settings)
     config_dir = config_path.resolve().parent
     inputs = train_inputs(unit, config_dir, settings, models.checkout)
