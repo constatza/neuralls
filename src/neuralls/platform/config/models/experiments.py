@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Literal, cast
 
@@ -315,6 +315,17 @@ def _split_comparison_baseline(table: dict[str, object]) -> dict[str, object]:
     if _PRESENTATION_KEY in table:
         parts[_PRESENTATION_KEY] = table[_PRESENTATION_KEY]
     return parts
+
+
+def comparison_baseline_table[V](
+    compare: Mapping[str, V], report: Mapping[str, V], presentation: V
+) -> dict[str, V]:
+    """The flat ``[comparison_baseline]`` table that `_split_comparison_baseline` reads back.
+
+    ``compare`` and ``report`` are the TOML forms of the two settings parts, ``presentation``
+    the TOML form of the notation, written as the table's one sub-table.
+    """
+    return {**compare, **report, _PRESENTATION_KEY: presentation}
 
 
 class ComparisonDataBinding(BaseModel):

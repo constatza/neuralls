@@ -71,6 +71,13 @@ class SymbolicRoots:
         """The sentinel each data root's placeholder becomes."""
         return {variable: self._base / variable.name for variable in RootVariable}
 
+    def data_root_of(self, path: Path) -> RootVariable | None:
+        """The data root whose sentinel holds ``path`` (lexically); None under no sentinel."""
+        return next(
+            (variable for variable, root in self.sentinels.items() if path.is_relative_to(root)),
+            None,
+        )
+
     @property
     def home(self) -> Path:
         """The sentinel a leading ``~`` becomes."""

@@ -1,0 +1,264 @@
+"""Write a stage unit back as the case TOML it reads, naming no machine's directories.
+
+A unit (`units.py`) is a case config loaded with sentinel roots (`load_symbolic_case_config`):
+its data-root paths lie under sentinels and every other relative path is anchored in the
+repository. `case_unit_document` turns it back into the mapping a case file holds, so the
+written unit reads back to an equal config and is the same file on every machine. A path
+under a sentinel is written as its ``${NEURALLS_*}`` placeholder, a path in the repository
+relative to the unit file's directory, and any other absolute path (a home directory, a
+machine's own directory) is an error, since another machine could not read it.
+
+Every field is written, defaults included: a unit states exactly what its stage reads, so
+a changed source-code default shows in the unit's diff instead of silently changing a run.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterable
+from dataclasses import dataclass
+from enum import Enum
+from functools import partial
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.models.dataset_source import (
+    DatasetFile,
+    DatasetSource,
+    SweepMember,
+    dataset_source_to_toml,
+)
+from neuralls.platform.config.models.experiments import (
+    COMPARISON_BASELINE_TABLE,
+    CaseConfig,
+    DatasetEntry,
+    comparison_baseline_table,
+)
+
+type TomlValue = str | int | float | bool | list[TomlValue] | dict[str, TomlValue]
+"""A value TOML can write: no null."""
+
+_DATASETS_FIELD = "datasets"
+_COMPARE_FIELD = "compare"
+_REPORT_FIELD = "report"
+_PRESENTATION_FIELD = "presentation"
+_CASE_FIELDS_WRITTEN_APART = frozenset(
+    {_DATASETS_FIELD, _COMPARE_FIELD, _REPORT_FIELD, _PRESENTATION_FIELD}
+)
+"""Case fields whose TOML shape is not their model's: the flat ``[[datasets]]`` entries and
+the one ``[comparison_baseline]`` table the compare, report and notation parts share."""
+_DATASET_ENTRY_FIELDS_WRITTEN_APART = frozenset({"id", "source"})
+"""A ``[[datasets]]`` entry writes its source as flat keys and no ``id``: the loader reads the
+id from the dataset config, and rejects an entry that sets one."""
+
+
+class StrayAbsolutePathError(ValueError):
+    """A unit path is under no data root and outside the repository: only one machine has it.
+
+    Attributes:
+        path: The absolute path.
+        field: Where the unit holds it, as a dotted TOML location (``assignments[0].checkpoint_path``).
+    """
+
+    def __init__(self, path: Path, field: str) -> None:
+        self.path = path
+        self.field = field
+        super().__init__(
+            f"{field} names '{path}', which is under no data root and outside the repository; "
+            "a unit names a path by a ${NEURALLS_*} root or inside the repository."
+        )
+
+
+class UnitOutsideRepositoryError(ValueError):
+    """A unit file is placed outside the repository whose configs it names relative to itself."""
+
+    def __init__(self, unit_path: Path, repo_root: Path) -> None:
+        self.unit_path = unit_path
+        self.repo_root = repo_root
+        super().__init__(f"The unit '{unit_path}' is outside the repository '{repo_root}'.")
+
+
+@dataclass(frozen=True, slots=True)
+class UnitLocation:
+    """Where a unit file is written: inside the repository of ``roots``.
+
+    Attributes:
+        path: The unit file, absolute since it is inside ``roots.repo_root``.
+        roots: The sentinel roots the unit's config was loaded with.
+
+    Raises:
+        UnitOutsideRepositoryError: ``path`` is not inside ``roots.repo_root``.
+    """
+
+    path: Path
+    roots: SymbolicRoots
+
+    def __post_init__(self) -> None:
+        """Reject a unit outside the repository: its relative paths would name no checkout."""
+        if not self.path.is_relative_to(self.roots.repo_root):
+            raise UnitOutsideRepositoryError(self.path, self.roots.repo_root)
+
+    def path_text(self, path: Path, field: str) -> str:
+        """How the unit file writes ``path``, the value of ``field``; lexical, reads no disk.
+
+        A path under a data root's sentinel is the root's placeholder, followed by the
+        posix path below it (``${NEURALLS_PROCESSED_DIR}/pod-ds``; the root itself is the
+        bare placeholder). A path in the repository is posix and relative to the unit's
+        directory, climbing with ``..`` where needed.
+
+        Raises:
+            StrayAbsolutePathError: ``path`` is under no sentinel and outside the repository,
+                such as one under the home sentinel.
+        """
+        variable = self.roots.data_root_of(path)
+        if variable is not None:
+            below = path.relative_to(self.roots.sentinels[variable])
+            if below == Path():
+                return variable.placeholder
+            return f"{variable.placeholder}/{below.as_posix()}"
+        if path.is_relative_to(self.roots.repo_root):
+            return Path(os.path.relpath(path, self.path.parent)).as_posix()
+        raise StrayAbsolutePathError(path, field)
+
+
+def case_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, TomlValue]:
+    """The case TOML mapping that, written at ``location``, loads back to ``case``.
+
+    ``case`` is a symbolically loaded unit; `load_symbolic_case_config` of the written
+    mapping with the same roots returns a config equal to it.
+
+    Raises:
+        StrayAbsolutePathError: A path of the case is under no data root and outside the
+            repository.
+    """
+    document = _model_document(case, location, "", _CASE_FIELDS_WRITTEN_APART)
+    document[_DATASETS_FIELD] = [
+        _dataset_entry_document(entry, location, f"{_DATASETS_FIELD}[{index}]")
+        for index, entry in enumerate(case.datasets)
+    ]
+    document[COMPARISON_BASELINE_TABLE] = comparison_baseline_table(
+        _model_document(case.compare, location, COMPARISON_BASELINE_TABLE),
+        _model_document(case.report, location, COMPARISON_BASELINE_TABLE),
+        _model_document(
+            case.presentation, location, f"{COMPARISON_BASELINE_TABLE}.{_PRESENTATION_FIELD}"
+        ),
+    )
+    return document
+
+
+def _dataset_entry_document(
+    entry: DatasetEntry, location: UnitLocation, field: str
+) -> dict[str, TomlValue]:
+    """A ``[[datasets]]`` entry: its source's flat keys beside its other fields."""
+    return {
+        **_source_document(entry.source, location, field),
+        **_model_document(entry, location, field, _DATASET_ENTRY_FIELDS_WRITTEN_APART),
+    }
+
+
+def _source_document(
+    source: DatasetSource, location: UnitLocation, field: str
+) -> dict[str, TomlValue]:
+    """A dataset source in its codec form, its file path written for the unit."""
+    written = dataset_source_to_toml(source, partial(location.path_text, field=field))
+    return {key: value for key, value in written.items()}
+
+
+def _model_document(
+    model: BaseModel,
+    location: UnitLocation,
+    field: str,
+    exclude: frozenset[str] = frozenset(),
+) -> dict[str, TomlValue]:
+    """Every field of ``model`` but ``exclude``, under its TOML key, in field order."""
+    return _fields_document(
+        model, model.model_dump(mode="python", by_alias=True), location, field, exclude
+    )
+
+
+def _fields_document(
+    model: BaseModel,
+    dumped: dict[str, object],
+    location: UnitLocation,
+    field: str,
+    exclude: frozenset[str],
+) -> dict[str, TomlValue]:
+    """The fields of ``model`` from its python-mode dump ``dumped``, an unset optional left out.
+
+    The dump carries each field's alias and custom serializer; the model itself is walked
+    beside it only to find the dataset sources, whose serializer writes a path as plain text.
+    """
+    document: dict[str, TomlValue] = {}
+    for name, info in type(model).model_fields.items():
+        if name in exclude:
+            continue
+        key = info.serialization_alias or name
+        value = _document(getattr(model, name), dumped[key], location, _member(field, key))
+        if value is not None:
+            document[key] = value
+    return document
+
+
+def _document(
+    value: object, dumped: object, location: UnitLocation, field: str
+) -> TomlValue | None:
+    """The TOML form of one field ``value`` whose dump is ``dumped``; None for an unset one."""
+    match value, dumped:
+        case DatasetFile() | SweepMember(), _:
+            return _source_document(value, location, field)
+        case BaseModel(), dict():
+            return _fields_document(value, dumped, location, field, frozenset())
+        case list() | tuple(), list() | tuple():
+            return _array(
+                [
+                    _document(item, item_dumped, location, f"{field}[{index}]")
+                    for index, (item, item_dumped) in enumerate(zip(value, dumped, strict=True))
+                ],
+                field,
+            )
+        case dict(), dict():
+            return _table(
+                (str(key), _document(item, item_dumped, location, _member(field, str(key))))
+                for (_, item), (key, item_dumped) in zip(value.items(), dumped.items(), strict=True)
+            )
+        case _, dict() | list() | tuple():
+            # A value its serializer dumps as a container (a pydantic dataclass): the dump
+            # is the whole TOML form.
+            return _document(dumped, dumped, location, field)
+        case _:
+            return _scalar(dumped, location, field)
+
+
+def _scalar(dumped: object, location: UnitLocation, field: str) -> TomlValue | None:
+    """A dumped leaf: a path written for the unit, an enum as its value, None as unset."""
+    match dumped:
+        case None:
+            return None
+        case Path():
+            return location.path_text(dumped, field)
+        case Enum():
+            return _scalar(dumped.value, location, field)
+        case bool() | int() | float() | str():
+            return dumped
+        case _:
+            raise TypeError(f"{field}: {dumped!r} has no TOML form.")
+
+
+def _table(entries: Iterable[tuple[str, TomlValue | None]]) -> dict[str, TomlValue]:
+    """A TOML table of the set entries: TOML has no null, so an unset one is left out."""
+    return {key: value for key, value in entries if value is not None}
+
+
+def _array(items: list[TomlValue | None], field: str) -> list[TomlValue]:
+    """A TOML array; an unset item has no TOML form."""
+    written = [item for item in items if item is not None]
+    if len(written) != len(items):
+        raise TypeError(f"{field}: an array item is unset, which TOML cannot write.")
+    return written
+
+
+def _member(field: str, key: str) -> str:
+    """The dotted TOML location of ``key`` inside ``field`` (the document itself is ``""``)."""
+    return f"{field}.{key}" if field else key

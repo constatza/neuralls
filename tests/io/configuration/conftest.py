@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -79,6 +80,18 @@ def symbolic_repo(tmp_path: Path) -> Path:
     (datasets / "plain.toml").write_text(_PLAIN_DATASET, encoding="utf-8")
     (datasets / "gaussian-cg.sweep.toml").write_text(_SWEEP_SPEC, encoding="utf-8")
     return repo
+
+
+@pytest.fixture
+def write_symbolic_case(symbolic_repo: Path) -> Callable[[str], Path]:
+    """Write the given text as `symbolic_repo`'s `configs/cases/case.toml`."""
+
+    def write(text: str) -> Path:
+        path = symbolic_repo / "configs" / "cases" / "case.toml"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    return write
 
 
 @pytest.fixture

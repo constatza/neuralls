@@ -38,18 +38,6 @@ rhs_source = {{ kind = "raw_lhs", path = "${{NEURALLS_RAW_DIR}}/rhs.txt", row_ki
 """
 
 
-@pytest.fixture
-def write_case(symbolic_repo: Path) -> Callable[[str], Path]:
-    """Write `configs/cases/case.toml` with the given assignment checkpoint path."""
-
-    def write(checkpoint: str) -> Path:
-        path = symbolic_repo / "configs" / "cases" / "case.toml"
-        path.write_text(_CASE.format(checkpoint=checkpoint), encoding="utf-8")
-        return path
-
-    return write
-
-
 @pytest.mark.usefixtures("machine_roots")
 @pytest.mark.parametrize(
     ("checkpoint", "expected_checkpoint"),
@@ -75,13 +63,15 @@ def write_case(symbolic_repo: Path) -> Callable[[str], Path]:
     ids=["raw-dir", "processed-dir", "output-dir", "home", "repo-relative"],
 )
 def test_a_symbolic_case_names_sentinel_roots_and_repository_paths(
-    write_case: Callable[[str], Path],
+    write_symbolic_case: Callable[[str], Path],
     symbolic_roots: SymbolicRoots,
     checkpoint: str,
     expected_checkpoint: Callable[[SymbolicRoots], Path],
 ) -> None:
     """Env, profile and home name other roots (`machine_roots`); the load reads none of them."""
-    config = load_symbolic_case_config(write_case(checkpoint), symbolic_roots)
+    config = load_symbolic_case_config(
+        write_symbolic_case(_CASE.format(checkpoint=checkpoint)), symbolic_roots
+    )
 
     datasets = symbolic_roots.repo_root / "configs" / "datasets"
     assert (

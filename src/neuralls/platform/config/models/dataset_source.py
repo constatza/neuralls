@@ -155,13 +155,19 @@ def parse_dataset_source(raw: Mapping[str, object], ctx: ConfigContext | None) -
     )
 
 
-def dataset_source_to_toml(source: DatasetSource) -> dict[str, str | int | float]:
-    """Write a source back in the TOML form ``parse_dataset_source`` reads."""
+def dataset_source_to_toml(
+    source: DatasetSource, path_text: Callable[[Path], str] = str
+) -> dict[str, str | int | float]:
+    """Write a source back in the TOML form ``parse_dataset_source`` reads.
+
+    ``path_text`` writes the source's file path; a stage unit passes one that names the
+    path by its root placeholder or relative to the unit (`unit_writer.UnitLocation`).
+    """
     match source:
         case DatasetFile(path=path):
-            return {PATH_KEY: str(path)}
+            return {PATH_KEY: path_text(path)}
         case SweepMember(sweep=sweep, value=value):
-            return {SWEEP_KEY: str(sweep), VALUE_KEY: value}
+            return {SWEEP_KEY: path_text(sweep), VALUE_KEY: value}
 
 
 def sweep_member_digest(spec: Mapping[str, Any], value: SweepValue, sweep: Path) -> Digest:
