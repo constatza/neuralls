@@ -16,6 +16,7 @@ from pathlib import Path
 
 import torch
 
+from neuralls.domain.pipeline.machine import MachineFacts
 from neuralls.shared.runtime_environment import (
     RuntimeEnvironment,
     Unreported,
@@ -165,4 +166,26 @@ def collect_runtime_environment(
         python_version=platform.python_version(),
         revision=neuralls_revision(),
         torchalg_revision=_torchalg_revision(),
+    )
+
+
+def collect_machine_facts(
+    device: torch.device, threads: int, *, cpuinfo_path: Path = CPUINFO_PATH
+) -> MachineFacts:
+    """The facts of this machine a pipeline stage's timings depend on; never raises for one.
+
+    The same readers as `collect_runtime_environment`, without the code revision and the
+    library versions, which a stage's code and runtime-version deps already cover.
+
+    Args:
+        device: Device the machine's timed stages run on.
+        threads: Threads every stage runs with.
+        cpuinfo_path: Linux cpuinfo file to read the CPU model from.
+    """
+    return MachineFacts(
+        host=platform.node() or Unreported.UNKNOWN,
+        cpu_model=_cpu_model(cpuinfo_path),
+        cpu_logical_count=os.cpu_count() or Unreported.UNKNOWN,
+        threads=threads,
+        device=_device_name(device),
     )

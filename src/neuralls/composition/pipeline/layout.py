@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import PurePosixPath
-from typing import Final
+from typing import Final, assert_never
 
-from neuralls.domain.pipeline.paths import RepoPath
+from neuralls.domain.pipeline.paths import DataRoot, RepoPath
+from neuralls.platform.config.settings import RootVariable
 
 DVC_FILE: Final = RepoPath(PurePosixPath("dvc.yaml"))
 PIPELINE_DIR: Final = PurePosixPath("pipeline")
@@ -81,3 +82,16 @@ def unit_kind_of(path: RepoPath) -> UnitKind:
         return UnitKind(directory)
     except ValueError as error:
         raise UnitPathError(path, UnitPathRejection.UNKNOWN_KIND) from error
+
+
+def data_root(variable: RootVariable) -> DataRoot:
+    """The data root ``variable`` sets, as ``dvc.yaml`` names it (``${roots.<root>}``)."""
+    match variable:
+        case RootVariable.RAW_DIR:
+            return DataRoot.RAW
+        case RootVariable.PROCESSED_DIR:
+            return DataRoot.PROCESSED
+        case RootVariable.OUTPUT_DIR:
+            return DataRoot.OUTPUT
+        case unreachable:
+            assert_never(unreachable)

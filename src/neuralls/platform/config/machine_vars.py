@@ -1,0 +1,118 @@
+"""Read and write a machine's ``pipeline/machine.yaml``.
+
+The file is git-ignored and written by ``neuralls pipeline machine``, so a stage reads it as
+untrusted input: it is validated here and handed on only as a `MachineVars`.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Final
+
+import yaml
+from pydantic import BaseModel, ConfigDict, PositiveInt, ValidationError
+
+from neuralls.domain.pipeline.machine import (
+    MachineFacts,
+    MachineRoots,
+    MachineVars,
+    machine_document,
+)
+from neuralls.shared.runtime_environment import Unreported
+
+MACHINE_COMMAND: Final = "neuralls pipeline machine"
+"""The command that writes the file."""
+_HEADER: Final = f"# Written by `{MACHINE_COMMAND}` for this machine; never committed.\n"
+_NEWLINE: Final = "\n"
+
+
+class MachineVarsMissingError(FileNotFoundError):
+    """The checkout has no machine vars file.
+
+    Attributes:
+        path: Where the file was expected.
+    """
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(f"'{path}' does not exist: run `{MACHINE_COMMAND}` on this machine first.")
+        self.path = path
+
+
+class InvalidMachineVarsError(ValueError):
+    """A machine vars file that is not the document ``neuralls pipeline machine`` writes.
+
+    Attributes:
+        path: The file.
+        detail: What is wrong with it.
+    """
+
+    def __init__(self, path: Path, detail: str) -> None:
+        super().__init__(
+            f"'{path}' is not a valid machine vars file ({detail}); rerun `{MACHINE_COMMAND}`."
+        )
+        self.path = path
+        self.detail = detail
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class _Roots(_Model):
+    raw: str
+    processed: str
+    output: str
+
+
+class _Facts(_Model):
+    host: str
+    cpu_model: str
+    cpu_logical_count: PositiveInt | Unreported
+    threads: PositiveInt
+    device: str
+
+
+class _Document(_Model):
+    roots: _Roots
+    machine: _Facts
+
+
+def _reported(text: str) -> str | Unreported:
+    return Unreported.UNKNOWN if text == Unreported.UNKNOWN.value else text
+
+
+def read_machine_vars(path: Path) -> MachineVars:
+    """The machine vars at ``path``.
+
+    Raises:
+        MachineVarsMissingError: There is no file at ``path``.
+        InvalidMachineVarsError: The file is not YAML or not the expected document.
+    """
+    if not path.is_file():
+        raise MachineVarsMissingError(path)
+    try:
+        document = _Document.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    except (yaml.YAMLError, ValidationError) as error:
+        raise InvalidMachineVarsError(path, str(error)) from error
+    facts = document.machine
+    return MachineVars(
+        roots=MachineRoots(
+            raw=document.roots.raw,
+            processed=document.roots.processed,
+            output=document.roots.output,
+        ),
+        machine=MachineFacts(
+            host=_reported(facts.host),
+            cpu_model=_reported(facts.cpu_model),
+            cpu_logical_count=facts.cpu_logical_count,
+            threads=facts.threads,
+            device=facts.device,
+        ),
+    )
+
+
+def write_machine_vars(path: Path, machine_vars: MachineVars) -> None:
+    """Write ``machine_vars`` to ``path`` as UTF-8 YAML with LF line endings, in place."""
+    text = yaml.safe_dump(dict(machine_document(machine_vars)), sort_keys=False)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_HEADER + text, encoding="utf-8", newline=_NEWLINE)

@@ -24,7 +24,13 @@ from neuralls.composition.pipeline.code_closure import (
     code_closure_document,
 )
 from neuralls.composition.pipeline.inputs import dataset_inputs, source_dependency
-from neuralls.composition.pipeline.layout import UnitKind, code_path, unit_path
+from neuralls.composition.pipeline.layout import (
+    RUNTIME_VERSIONS_FILE,
+    UnitKind,
+    code_path,
+    data_root,
+    unit_path,
+)
 from neuralls.composition.pipeline.rules import require_hdf5
 from neuralls.composition.pipeline.runtime_versions import (
     RuntimeVersions,
@@ -198,18 +204,6 @@ def _entry_module(kind: UnitKind) -> ModuleName:
             assert_never(unreachable)
 
 
-def _data_root(variable: RootVariable) -> DataRoot:
-    match variable:
-        case RootVariable.RAW_DIR:
-            return DataRoot.RAW
-        case RootVariable.PROCESSED_DIR:
-            return DataRoot.PROCESSED
-        case RootVariable.OUTPUT_DIR:
-            return DataRoot.OUTPUT
-        case unreachable:
-            assert_never(unreachable)
-
-
 def _posix(path: Path) -> PurePosixPath:
     return PurePosixPath(path.as_posix())
 
@@ -222,7 +216,7 @@ def pipeline_path(path: Path, roots: SymbolicRoots, stage: StageName) -> RepoPat
     """
     variable = roots.data_root_of(path)
     if variable is not None:
-        return RootedPath(_data_root(variable), _posix(path.relative_to(roots.sentinels[variable])))
+        return RootedPath(data_root(variable), _posix(path.relative_to(roots.sentinels[variable])))
     if path.is_relative_to(roots.repo_root):
         return RepoPath(_posix(path.relative_to(roots.repo_root)))
     raise StrayPathError(stage, path)
@@ -261,10 +255,17 @@ def _family_stage(
     name = StageName.sanitize(f"{_FAMILY_PREFIX}-{family.name}")
     unit = unit_path(UnitKind.FAMILY, family.name)
     out = _rooted(family.config.output.dir, roots, name)
+    # The runtime versions are a dep of every data stage: a numerics library upgrade can
+    # change the bytes it generates. A rerun that writes the same bytes changes no out
+    # hash, so nothing downstream reruns.
     stage = Stage(
         name=name,
         cmd=_command(launcher, unit),
-        deps=(PathDep(unit), PathDep(code_path(UnitKind.FAMILY))),
+        deps=(
+            PathDep(unit),
+            PathDep(code_path(UnitKind.FAMILY)),
+            PathDep(RUNTIME_VERSIONS_FILE),
+        ),
         outs=(UncachedOut(out),),
     )
     document = family_unit_document(family.config, UnitLocation(_absolute(unit, roots), roots))
@@ -323,6 +324,7 @@ def _dataset_stage(
         PathDep(unit),
         *(PathDep(path) for path in inputs),
         PathDep(code_path(UnitKind.DATASET)),
+        PathDep(RUNTIME_VERSIONS_FILE),
     )
     timing = RepoPath(dataset_timing_location(DatasetId(config.id)))
     stage = Stage(

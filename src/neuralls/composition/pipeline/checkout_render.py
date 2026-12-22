@@ -25,7 +25,7 @@ from neuralls.composition.pipeline.workspace import (
     write_workspace,
 )
 from neuralls.domain.pipeline.paths import RepoPath
-from neuralls.platform.config.checkout import find_checkout_root
+from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.loaders import (
     load_symbolic_case_config,
@@ -80,9 +80,17 @@ def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
     )
 
 
+def working_checkout_root(working_dir: Path) -> CheckoutRoot:
+    """The checkout holding ``working_dir``, which may be the checkout root itself.
+
+    Raises:
+        CheckoutNotFoundError: ``working_dir`` is in no git checkout.
+    """
+    return find_checkout_root(working_dir / _PROBE)
+
+
 def _working_checkout(working_dir: Path) -> tuple[RenderedPipeline, FsPipelineWorkspace]:
-    checkout = find_checkout_root(working_dir / _PROBE)
-    roots = SymbolicRoots.for_checkout(checkout.path)
+    roots = SymbolicRoots.for_checkout(working_checkout_root(working_dir).path)
     return render_checkout(roots), FsPipelineWorkspace(roots.repo_root)
 
 

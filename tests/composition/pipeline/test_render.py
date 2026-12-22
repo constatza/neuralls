@@ -23,6 +23,7 @@ type Render = Callable[..., RenderedPipeline]
 
 _UNCACHED = "UncachedOut"
 _CACHED = "CachedOut"
+_RUNTIME_VERSIONS = "pipeline/runtime-versions.toml"
 
 
 def _case(name: str, *datasets: DataConfigFile) -> LoadedCase:
@@ -54,7 +55,11 @@ _EXPECTED_STAGES = [
     (
         "family-fam",
         "python -m neuralls stage pipeline/units/family/fam.toml",
-        ("pipeline/units/family/fam.toml", "pipeline/code/family.toml"),
+        (
+            "pipeline/units/family/fam.toml",
+            "pipeline/code/family.toml",
+            _RUNTIME_VERSIONS,
+        ),
         ((_UNCACHED, "${roots.raw}/families/fam"),),
     ),
     (
@@ -64,6 +69,7 @@ _EXPECTED_STAGES = [
             "pipeline/units/dataset/cg-fam.toml",
             "${roots.raw}/families/fam",
             "pipeline/code/dataset.toml",
+            _RUNTIME_VERSIONS,
         ),
         _dataset_outs("cg-fam"),
     ),
@@ -74,6 +80,7 @@ _EXPECTED_STAGES = [
             "pipeline/units/dataset/raw_mtx.toml",
             "${roots.raw}/matrices/a.mtx",
             "pipeline/code/dataset.toml",
+            _RUNTIME_VERSIONS,
         ),
         _dataset_outs("raw_mtx"),
     ),
