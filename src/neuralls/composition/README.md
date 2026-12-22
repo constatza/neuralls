@@ -92,35 +92,26 @@ adapter never densify. Because the densified matrix also drives their PCG matrix
 products, neural solve times are not directly comparable to classical CSR solve times;
 whether the solver loop can stay sparse is an open investigation.
 
-## Dense streamed dataset commit
-
-`generation/dense_streaming.py` writes a dense dataset batch by batch into a sibling
-staging directory, `<name>.partial`, through
-`platform/storage/staged_commit.py::commit_staged_directory`, so the final name never holds
-a partial dataset. `SampleWriter.finalize` closes the array
-store (the HDF5 file handle, or the zarr group) before the commit runs, because Windows
-refuses to rename a directory with an open file. The commit then renames the staging
-directory to the final name with `os.replace`; only after that rename does `dataset_builder`
-stamp the provenance into the manifest. Every rename goes through one helper that never
-targets an occupied name and retries only `PermissionError` (transient Windows locks) a
-bounded number of times, then reports the failure through `_raise_storage_error`.
-
-Generation always writes. When the final directory already exists, it is first renamed aside
-to `<name>.old`, the staged directory is renamed into place, and the aside copy is deleted
-last. If the staged rename fails, the aside copy is renamed back before the error propagates,
-so the previous dataset is never lost. At the start of a commit, a leftover `.old` is
-restored to the final name when the final name is missing (it is then the only copy of the
-previous dataset) and deleted when the final name exists. Stale `.partial` directories are
-removed before a new commit starts.
-
-## Streamed dataset commit (the only generation path)
+## Streamed dataset write (the only generation path)
 
 `dataset_builder.build_dataset` is the single generation entry point. Every build streams
-batches from the generator into a staging directory and renames it to the final name only
-after the manifest is written. Dense and CSR matrices, and zarr and hdf5 storage, all take
-this path. Nothing buffers the whole dataset: no accumulator, no whole-payload build, no
-second writer. The entry point refuses `npy` with a ValueError that names zarr and hdf5 as
-the supported generation formats (`npy` datasets stay readable).
+batches from the generator straight into the dataset directory, created if missing, and
+writes the manifest last. Dense and CSR matrices, and zarr and hdf5 storage, all take this
+path. Nothing buffers the whole dataset: no accumulator, no whole-payload build, no second
+writer. The entry point refuses `npy` with a ValueError that names zarr and hdf5 as the
+supported generation formats (`npy` datasets stay readable).
+
+Generation always writes, and it overwrites `dataset.h5` (HDF5 mode `"w"`), the manifest
+and `split.json` in place: it never stages a copy and renames it into place, and never
+deletes the previous dataset (a zarr group is reopened with mode `"w"`, which clears it;
+pipeline datasets are HDF5 only). A data-root share
+refuses to delete or rename a file a past run opened while it allows an in-place rewrite,
+and DVC keeps a dataset's outs (`persist: true`) for the stage to overwrite. An interrupted
+build leaves a partial dataset; DVC reruns a stage whose run did not finish, and outside
+DVC the next run overwrites it. The same holds for family members
+(`generation/family_generation.py::generate_family`), which in addition refuses to start when
+its output directory holds a file no member writes (`StaleFamilyMembersError`, listing them),
+since it may not delete it.
 
 - `generation/dense_streaming.py` writes dense zarr and hdf5 datasets, batch by batch, through
   `SampleWriter`.
@@ -140,9 +131,7 @@ the supported generation formats (`npy` datasets stay readable).
 - `generation/streamed_write.py` holds what both of the above share: planning the batch
   stream and rejecting an inexact row count (`open_prepared_stream`), closing a
   partially-written store without masking the real error (`release_after_failure`), and
-  building the manifest facts common to both formats except `layout` (`manifest_facts`), and
-  committing the staged directory while returning the rows each strategy wrote
-  (`commit_with_rows`).
+  and building the manifest facts common to both formats except `layout` (`manifest_facts`).
 - `generation/generation_log.py` is the operator log of a run. The domain returns its outcomes
   as data and never logs; this module renders them: the planned `RowsCapped` notices when the
   stream opens (`log_planned_notices`), one progress line per batch plus the batch's solve and
@@ -234,7 +223,8 @@ Train/validation/test splits belong to the dataset, and generation owns them.
 dataset's `matrix_sample_index` and its config's `[split]` section
 (`test_ratio`, `val_ratio`, `seed`); `pin_split` stores it through the
 `SplitStore` port (`generation/ports.py`; `platform/storage/split_store.py::FsSplitStore`
-keeps `split.json` in the dataset directory, wired as `default_services.FS_SPLIT_STORE`)
+keeps `split.json` in the dataset directory, written in place in the JSON DLKit's reader
+takes, never through DLKit's rename-based writer; wired as `default_services.FS_SPLIT_STORE`)
 right after the dataset is written, replaces it only when its
 content actually changes, and logs when it does. `[split]` changes no generated
 byte; training and comparison identities include the split file's content digest, so a changed split
@@ -271,11 +261,13 @@ Euclidean labels and slugs carry nothing. A POD rank is a mode count (the coarse
 dimension), never an energy fraction.
 
 `comparison/input_gate.py::require_current_inputs` runs before any planning and
-checks that each `matrix_dataset` carries scientific provenance and that its
-`split.json` equals what the dataset's `[split]` config yields now. Either missing
-raises `StageInputsStale` naming the stage to run, as does a dataset never generated
-(no manifest; reason `NOT_GENERATED`, naming `neuralls generate`). Whether a dataset is current with its config
-and sources is DVC's job, not the gate's; comparison never generates, splits or
+checks that each `matrix_dataset` carries scientific provenance and a pinned
+`split.json` whose fit and test folds share no row (nor, for a multi-matrix dataset, no
+matrix). A missing one raises `StageInputsStale` naming the stage to run (`NO_PROVENANCE`,
+`SPLIT_MISSING`), as does a dataset never generated (no manifest; reason
+`NOT_GENERATED`, naming `neuralls generate`). Whether a dataset and its split are current
+with its config and sources is DVC's job, not the gate's: the dataset stage's unit holds
+its `[split]`, so a split edit reruns that stage. Comparison never generates, splits or
 trains. A held-out evaluation dataset declares its own fold in its dataset
 TOML (e.g. `test_ratio = 1.0`).
 
@@ -492,7 +484,7 @@ independent of system size rather than a per-step frequency.
 
 **Planning.** Comparison consumes hashes and never touches datasets: after
 `input_gate.require_current_inputs` proves every dataset is generated and
-pinned under today's config, `composition/comparison/plan.py::plan_comparisons`
+has a pinned split, `composition/comparison/plan.py::plan_comparisons`
 turns every `[[comparisons]]` and `[[comparison_sweeps]]` entry into concrete
 `PlannedSystem` values (`composition/comparison/models.py`). Each carries a
 concrete `ComparisonRegistryEntry` (unique id, derived RHS seed), a

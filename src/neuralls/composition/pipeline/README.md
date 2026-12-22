@@ -27,17 +27,20 @@ and the runtime-versions document.
   `RootedPath`, a path in the checkout a `RepoPath`; anything else is `StrayPathError(stage,
   path)`, since another machine could not read it. An out must be a `RootedPath`
   (`OutOutsideDataRootsError(stage, path)`).
-- `family-<f>`: deps its unit and `pipeline/code/family.toml`; out the family's `[output] dir`,
-  uncached.
+- `family-<f>`: deps its unit, `pipeline/code/family.toml` and `pipeline/runtime-versions.toml`;
+  out the family's `[output] dir`, uncached.
 - `dataset-<id>`: one stage per dataset id over every case. The same id with two different
   configs is `ConflictingDatasetConfigError(dataset_id, first_case, second_case)`; a non-HDF5
   dataset is `NonHdf5DatasetError` (`rules.py`). Deps: its unit (`[split]` included), each source
-  from `dataset_inputs`, then `pipeline/code/dataset.toml`. A source under a family's out depends
+  from `dataset_inputs`, then `pipeline/code/dataset.toml` and `pipeline/runtime-versions.toml`. A source under a family's out depends
   on that out exactly, so DVC orders the family stage first; a glob whose literal root is under no
   family out and not under the raw root is `UnlinkedGlobRootError(stage, root)`, since it could
   read another stage's files with no link DVC knows of. Outs: `dataset.h5`, `split.json` and
   `manifest.json` in `<[output] data_dir, else ${roots.processed}>/<id>/`, uncached, and the
   cached `timings/datasets/<id>.toml`.
+- Runtime versions are a dep of every family and dataset stage: a numerics library upgrade can
+  change the bytes a stage generates, and a rerun that writes the same bytes changes no out
+  hash, so nothing downstream reruns.
 - Order: families, then datasets, each sorted by name, so the case order changes no file. Two
   stages sanitized to one name are `DuplicateStageNameError`.
 - Commands: `launcher + ("stage", <unit path>)`. Production uses `PRODUCTION_LAUNCHER`
@@ -64,12 +67,34 @@ and the runtime-versions document.
 
 ## Stage runners (`stage_runner.py`, `family_stage.py`, `dataset_stage.py`)
 
-`run_unit(unit, settings)` runs one unit in this process with the machine's settings: it reads
-the unit's kind from its path relative to its checkout and dispatches exhaustively on
-`UnitKind`. `run_family_unit` loads the unit as a family config and writes its members
+`run_unit(unit, settings) -> StageRun(machine, written)` runs one unit in this process with the
+machine's settings: it reads the unit's kind from its path relative to its checkout, enters the
+machine (below) and dispatches exhaustively on `UnitKind`. `run_family_unit` loads the unit as a family config and writes its members
 (`generate-family`'s core); `run_dataset_unit` builds the dataset through
 `process_data_from_config` (`generate-single`'s core), keeping its timing in the checkout
 holding the unit.
+
+Both runners overwrite their outs in place and never delete or rename a previous run's file:
+outs on a data root are `persist: true`, and a share refuses to delete or rename a file a past
+run opened. A family whose output directory holds a file no member writes fails with
+`StaleFamilyMembersError(output_dir, stale)` (`composition/generation/family_generation.py`).
+
+## Machine (`machine.py`)
+
+`dvc.yaml` resolves every data path through `pipeline/machine.yaml`, while a stage writes
+through the profile's roots; if they differed, DVC would hash one directory while the stage
+wrote another.
+
+- `profile_roots(settings)` spells the three roots as the file does (`Path.as_posix()`: forward
+  slashes, a UNC share `//host/share/...`); an unset one is `UnsetRootError(variable)`.
+- `write_machine(checkout, settings, threads)` (`neuralls pipeline machine`) writes the roots
+  and `platform/tracking/runtime_environment.py::collect_machine_facts` on `resolve_device()`;
+  `threads` None takes `torch.get_num_threads()`.
+- `require_matching_roots(settings, machine_vars)` raises `MachineRootsMismatchError(mismatches)`
+  listing each `RootMismatch(root, profile, machine)`.
+- `enter_stage_machine(checkout, settings) -> StageMachine(facts, placement)` reads the file
+  (`platform/config/machine_vars.py`), checks the roots, then applies `machine.threads` through
+  `platform/process_threads.py::apply_threads`; `StageMachine.describe()` is the stage's log line.
 
 ## Code deps (`code_closure.py`)
 

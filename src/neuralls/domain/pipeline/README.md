@@ -31,6 +31,18 @@ YAML.
   - `PipelineGraph(stages)`: stages in render order; two with one name raise
     `DuplicateStageNameError(name)`.
 - `dvc_document.py`: `to_dvc_document(graph, vars_files)`, the `dvc.yaml` mapping.
+- `machine.py`: the git-ignored `pipeline/machine.yaml`.
+  - `MachineRoots(raw, processed, output)`: each root as `dvc.yaml` reads it, forward slashes;
+    `spelling(root)`.
+  - `MachineFacts(host, cpu_model, cpu_logical_count, threads, device)`: what a timing depends
+    on besides code and library versions (those are the code and runtime-version deps). Host,
+    CPU model and count may be `Unreported`; `threads` below one is
+    `InvalidThreadCountError(threads)`.
+  - `MachineVars(roots, machine)`; `machine_document(vars)` is the YAML mapping, `roots` keyed by
+    `DataRoot` value and `machine` (the key a timed stage's params dep names), an `Unreported`
+    fact written as its text.
+  - `root_mismatches(profile, machine)`: each `RootMismatch(root, profile, machine)`, in
+    `DataRoot` order.
 
 ## Rendering rules
 
