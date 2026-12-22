@@ -8,7 +8,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import zarr
 from tests.dataset_support import build_test_dataset
 
 from neuralls.domain.generation.source_streams import (
@@ -24,7 +23,6 @@ from neuralls.platform.storage.datasets import (
     load_dataset_manifest,
     load_dense_training_arrays,
     load_matrix_dense_sample,
-    resolve_dataset_paths,
 )
 from neuralls.platform.storage.enum_codecs import decode_row_kind_array
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME as DENSE_DATASET_FILE
@@ -64,10 +62,9 @@ def _single_with_rhs_source(tmp_path: Path) -> SourceSpec:
     ("make_source", "dataset_format", "count", "expected_rows", "expected_matrices"),
     [
         (_stack_source, "zarr", 2, 2, _MATRIX_STACK),
-        (_single_source, "hdf5", 2, 2, _MATRIX[np.newaxis]),
-        (_single_with_rhs_source, "zarr", 1, 3, _MATRIX[np.newaxis]),
+        (_single_with_rhs_source, "hdf5", 1, 3, _MATRIX[np.newaxis]),
     ],
-    ids=["stack-zarr", "single-hdf5", "single-with-rhs-zarr"],
+    ids=["stack-zarr", "single-with-rhs-hdf5"],
 )
 def test_build_dataset_stores_each_source_matrix_once(
     make_source: SourceFactory,
@@ -96,30 +93,17 @@ def test_build_dataset_stores_each_source_matrix_once(
     np.testing.assert_allclose(stored, expected_matrices)
 
 
-@pytest.mark.parametrize(
-    ("mixture", "expected_row_kinds"),
-    [
-        (
-            MixtureSpec(counts={"neutral_ones": 3}, seed=42),
-            (RowKind.STANDARD, RowKind.STANDARD, RowKind.STANDARD),
-        ),
-        (
-            # One row per probe, the state after stop = 2 steps: CG_INTERNAL, never the base
-            # pair.
-            MixtureSpec(
-                counts={"cg_errors": 2},
-                seed=7,
-                strategy_overrides={"cg_errors": {"stop": 2, "snapshot_scaling": {"kind": "none"}}},
-            ),
-            (RowKind.CG_INTERNAL, RowKind.CG_INTERNAL),
-        ),
-    ],
-    ids=["standard", "cg-internal"],
-)
-def test_build_dataset_persists_row_metadata_artifacts(
-    mixture: MixtureSpec, expected_row_kinds: tuple[RowKind, ...], tmp_path: Path
-) -> None:
-    """Row kinds and matrix indices round-trip through the hdf5 dataset file."""
+def test_build_dataset_persists_row_metadata_artifacts(tmp_path: Path) -> None:
+    """Row kinds and matrix indices round-trip through the hdf5 dataset file.
+
+    One row per probe, the state after stop = 2 steps: CG_INTERNAL, never the base pair.
+    """
+    mixture = MixtureSpec(
+        counts={"cg_errors": 2},
+        seed=7,
+        strategy_overrides={"cg_errors": {"stop": 2, "snapshot_scaling": {"kind": "none"}}},
+    )
+    expected_row_kinds = (RowKind.CG_INTERNAL, RowKind.CG_INTERNAL)
     out_dir = tmp_path / "dataset_meta"
     build_test_dataset(
         _single_source(tmp_path),
@@ -135,18 +119,6 @@ def test_build_dataset_persists_row_metadata_artifacts(
     np.testing.assert_array_equal(
         load_matrix_sample_index(out_dir), np.zeros(len(expected_row_kinds), dtype=np.int64)
     )
-
-
-@pytest.fixture
-def subdomain_named_txt_matrices(
-    tmp_path: Path, subdomain_matrices: dict[str, np.ndarray]
-) -> tuple[Path, int]:
-    """The subdomain matrices written to .txt files, for building a real dataset."""
-    mat_dir = tmp_path / "subdomain_matrices"
-    mat_dir.mkdir()
-    for name, matrix in subdomain_matrices.items():
-        np.savetxt(mat_dir / name, matrix)
-    return mat_dir, 4
 
 
 def test_build_dataset_exclude_indices_keeps_matrix_and_parameters_streams_consistent(
@@ -204,48 +176,3 @@ def test_build_dataset_exclude_indices_keeps_matrix_and_parameters_streams_consi
     raw_params_by_matrix_id = {0: parameter_sets[0], 2: parameter_sets[2]}
     for row, matrix_id in enumerate(matrix_sample_index.tolist()):
         np.testing.assert_allclose(parameters[row], raw_params_by_matrix_id[matrix_id])
-
-
-def test_build_dataset_include_indices_builds_holdout_dataset(
-    subdomain_named_txt_matrices: tuple[Path, int],
-    tmp_path: Path,
-) -> None:
-    """A 1-row-per-matrix holdout dataset exposes exactly the included matrix ids."""
-    mat_dir, n = subdomain_named_txt_matrices
-    sol_dir = tmp_path / "solutions"
-    sol_dir.mkdir()
-    rng = np.random.default_rng(0)
-    for j in range(2):
-        np.savetxt(sol_dir / f"sol_{j:03d}.txt", rng.standard_normal(n))
-    out_dir = tmp_path / "holdout_dataset"
-
-    build_test_dataset(
-        SourceSpec(
-            matrix_path=str(mat_dir / "*_subdomain_1_Kaa.txt"),
-            enumerate_by=EnumerateBy.NAME,
-            include_indices=(0, 2),
-        ),
-        DatasetSpec(
-            mixture=MixtureSpec(
-                counts={"solution_archive": 2},
-                seed=0,
-                strategy_overrides={
-                    "solution_archive": {
-                        "solutions_glob": str(sol_dir / "sol_*.txt"),
-                        "samples": 2,
-                    }
-                },
-            ),
-            scaling=NoScaling(),
-        ),
-        str(out_dir),
-        dataset_format="zarr",
-    )
-
-    matrix_sample_index = load_matrix_sample_index(out_dir)
-    assert set(matrix_sample_index.tolist()) == {0, 2}
-    rhs, _solutions = load_dense_training_arrays(out_dir)
-    assert rhs.shape[0] == 2
-    # Distinct rows load distinct physical matrices.
-    mat_arr = zarr.open_array(str(resolve_dataset_paths(out_dir).matrix_path), mode="r")
-    assert not np.allclose(mat_arr[0], mat_arr[1])

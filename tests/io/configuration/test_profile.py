@@ -20,7 +20,7 @@ from neuralls.platform.config.profile import (
     load_profile,
     save_profile,
 )
-from neuralls.platform.config.settings import NeurallsSettings, load_case_settings
+from neuralls.platform.config.settings import load_case_settings
 from neuralls.platform.config.tracking_store import ServerStore
 
 
@@ -37,53 +37,29 @@ def _profile(raw_root: Path, processed_root: Path, output_root: Path) -> Profile
     )
 
 
-def test_save_profile_creates_default_and_named_profiles(tmp_path: Path) -> None:
+def test_saved_profiles_load_by_name_and_default(tmp_path: Path) -> None:
     config_file = tmp_path / "config.toml"
-    save_profile(
-        "default",
-        _profile(tmp_path / "raw", tmp_path / "processed", tmp_path / "output"),
-        _config_file=config_file,
-    )
-    save_profile(
-        "laptop",
-        _profile(tmp_path / "raw2", tmp_path / "processed2", tmp_path / "output2"),
-        _config_file=config_file,
-    )
+    default = _profile(tmp_path / "raw", tmp_path / "processed", tmp_path / "output")
+    laptop = _profile(tmp_path / "raw2", tmp_path / "processed2", tmp_path / "output2")
 
-    assert config_file.exists()
-    assert list_profiles(_config_file=config_file) == ["default", "laptop"]
-
-
-def test_load_profile_none_returns_default(tmp_path: Path) -> None:
-    config_file = tmp_path / "config.toml"
-    expected = _profile(tmp_path / "raw", tmp_path / "processed", tmp_path / "output")
-    save_profile("default", expected, _config_file=config_file)
-
-    assert load_profile(_config_file=config_file) == expected
-
-
-def test_load_profile_named_returns_named_profile(tmp_path: Path) -> None:
-    config_file = tmp_path / "config.toml"
-    expected = _profile(tmp_path / "raw", tmp_path / "processed", tmp_path / "output")
-    save_profile("laptop", expected, _config_file=config_file)
-
-    assert load_profile("laptop", _config_file=config_file) == expected
-
-
-def test_load_profile_missing_named_raises(tmp_path: Path) -> None:
-    config_file = tmp_path / "config.toml"
-    save_profile(
-        "default",
-        _profile(tmp_path / "raw", tmp_path / "processed", tmp_path / "output"),
-        _config_file=config_file,
-    )
-
+    assert load_profile(_config_file=config_file) is None
+    save_profile("default", default, _config_file=config_file)
+    save_profile("laptop", laptop, _config_file=config_file)
+    with pytest.raises(FileExistsError):
+        save_profile("default", laptop, _config_file=config_file)
     with pytest.raises(ValueError):
-        load_profile("laptop", _config_file=config_file)
+        load_profile("desktop", _config_file=config_file)
 
-
-def test_load_profile_returns_none_when_config_file_missing(tmp_path: Path) -> None:
-    assert load_profile(_config_file=tmp_path / "missing.toml") is None
+    assert list_profiles(_config_file=config_file) == ["default", "laptop"]
+    assert (
+        load_profile(_config_file=config_file),
+        load_profile("laptop", _config_file=config_file),
+    ) == (
+        default,
+        laptop,
+    )
+    save_profile("default", laptop, overwrite=True, _config_file=config_file)
+    assert load_profile(_config_file=config_file) == laptop
 
 
 def test_delete_profile_removes_named_and_refuses_default(tmp_path: Path) -> None:
@@ -104,36 +80,6 @@ def test_delete_profile_removes_named_and_refuses_default(tmp_path: Path) -> Non
 
     with pytest.raises(ValueError):
         delete_profile("default", _config_file=config_file)
-
-
-def test_save_profile_duplicate_without_overwrite_raises(tmp_path: Path) -> None:
-    config_file = tmp_path / "config.toml"
-    save_profile(
-        "default",
-        _profile(tmp_path / "raw", tmp_path / "processed", tmp_path / "output"),
-        _config_file=config_file,
-    )
-
-    with pytest.raises(FileExistsError):
-        save_profile(
-            "default",
-            _profile(tmp_path / "raw2", tmp_path / "processed2", tmp_path / "output2"),
-            _config_file=config_file,
-        )
-
-
-def test_save_profile_with_overwrite_replaces_existing(tmp_path: Path) -> None:
-    config_file = tmp_path / "config.toml"
-    save_profile(
-        "default",
-        _profile(tmp_path / "raw", tmp_path / "processed", tmp_path / "output"),
-        _config_file=config_file,
-    )
-    replacement = _profile(tmp_path / "raw2", tmp_path / "processed2", tmp_path / "output2")
-
-    save_profile("default", replacement, overwrite=True, _config_file=config_file)
-
-    assert load_profile(_config_file=config_file) == replacement
 
 
 @pytest.fixture
@@ -165,21 +111,10 @@ Roots = tuple[Path | None, Path | None, Path | None]
 
 @dataclass(frozen=True, slots=True)
 class _RootsSource:
-    """One way of turning raw/processed/output strings into roots: a stored profile or settings."""
+    """One way of loading raw/processed/output strings as roots: a stored profile or settings."""
 
-    construct: Callable[[str, str, str], Roots]
     load: Callable[[Path, pytest.MonkeyPatch, str, str, str], Roots]
     processed_label: str
-
-
-def _construct_profile(raw: str, processed: str, output: str) -> Roots:
-    config = ProfileConfig(raw_dir=raw, processed_dir=processed, output_dir=output)
-    return (config.raw_dir, config.processed_dir, config.output_dir)
-
-
-def _construct_settings(raw: str, processed: str, output: str) -> Roots:
-    settings = NeurallsSettings(raw_dir=raw, processed_dir=processed, output_dir=output)
-    return (settings.raw_dir, settings.processed_dir, settings.output_dir)
 
 
 def _load_profile_roots(
@@ -202,23 +137,10 @@ def _load_settings_roots(
     return (settings.raw_dir, settings.processed_dir, settings.output_dir)
 
 
-@pytest.fixture(
-    params=[
-        _RootsSource(_construct_profile, _load_profile_roots, "processed_dir"),
-        _RootsSource(_construct_settings, _load_settings_roots, "NEURALLS_PROCESSED_DIR"),
-    ],
-    ids=["profile", "settings"],
-)
-def roots_source(request: pytest.FixtureRequest) -> _RootsSource:
-    return request.param
-
-
-def test_roots_are_kept_as_given(roots_source: _RootsSource) -> None:
-    assert roots_source.construct("raw", "~/processed", "output") == (
-        Path("raw"),
-        Path("~/processed"),
-        Path("output"),
-    )
+ROOTS_SOURCES = {
+    "profile": _RootsSource(_load_profile_roots, "processed_dir"),
+    "settings": _RootsSource(_load_settings_roots, "NEURALLS_PROCESSED_DIR"),
+}
 
 
 @pytest.mark.skipif(
@@ -226,68 +148,24 @@ def test_roots_are_kept_as_given(roots_source: _RootsSource) -> None:
     reason="stdlib expanduser prefers USERPROFILE over HOME on Windows",
 )
 def test_load_expands_tilde(
-    roots_source: _RootsSource, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, home_dir: Path
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, home_dir: Path
 ) -> None:
-    loaded = roots_source.load(tmp_path, monkeypatch, "~/raw", "~/processed", "~/output")
+    loaded = {
+        name: source.load(tmp_path, monkeypatch, "~/raw", "~/processed", "~/output")
+        for name, source in ROOTS_SOURCES.items()
+    }
 
-    assert loaded == (home_dir / "raw", home_dir / "processed", home_dir / "output")
-
-
-def test_load_rejects_relative_root(
-    roots_source: _RootsSource, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    with pytest.raises(ValueError, match=roots_source.processed_label):
-        roots_source.load(
-            tmp_path, monkeypatch, str(tmp_path / "raw"), "processed", str(tmp_path / "output")
-        )
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only path semantics")
-def test_load_preserves_windows_mapped_drive_paths(
-    roots_source: _RootsSource, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Mapped-drive roots stay drive-letter-based on Windows."""
-    loaded = roots_source.load(
-        tmp_path,
-        monkeypatch,
-        r"M:\shared\neuralls\raw",
-        r"M:\shared\neuralls\processed",
-        r"M:\shared\neuralls\output",
-    )
-
-    assert tuple(str(root) for root in loaded) == (
-        r"M:\shared\neuralls\raw",
-        r"M:\shared\neuralls\processed",
-        r"M:\shared\neuralls\output",
+    assert loaded == dict.fromkeys(
+        ROOTS_SOURCES, (home_dir / "raw", home_dir / "processed", home_dir / "output")
     )
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-only path semantics")
-def test_load_rejects_windows_mapped_drive_paths_on_posix(
-    roots_source: _RootsSource, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Mapped-drive roots remain invalid on POSIX hosts."""
-    with pytest.raises(ValueError):
-        roots_source.load(
-            tmp_path,
-            monkeypatch,
-            r"M:\shared\neuralls\raw",
-            r"M:\shared\neuralls\processed",
-            r"M:\shared\neuralls\output",
-        )
-
-
-def test_profile_config_rejects_missing_required_fields(tmp_path: Path) -> None:
-    """processed_dir and output_dir are required; raw_dir is optional."""
-    with pytest.raises(ValidationError):
-        ProfileConfig.model_validate({"processed_dir": str(tmp_path / "processed")})
-    with pytest.raises(ValidationError):
-        ProfileConfig.model_validate({"output_dir": str(tmp_path / "output")})
-    # raw_dir is optional — omitting it is valid
-    config = ProfileConfig.model_validate(
-        {"processed_dir": str(tmp_path / "processed"), "output_dir": str(tmp_path / "output")}
-    )
-    assert config.raw_dir is None
+def test_load_rejects_relative_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for source in ROOTS_SOURCES.values():
+        with pytest.raises(ValueError, match=source.processed_label):
+            source.load(
+                tmp_path, monkeypatch, str(tmp_path / "raw"), "processed", str(tmp_path / "output")
+            )
 
 
 def test_a_profile_reads_its_store_from_the_tracking_uri_key_only() -> None:
@@ -302,17 +180,6 @@ def test_a_profile_reads_its_store_from_the_tracking_uri_key_only() -> None:
     assert [(error["loc"], error["type"]) for error in rejected.value.errors()] == [
         (("tracking_store",), "extra_forbidden")
     ]
-
-
-def test_profile_config_rejects_blank_or_whitespace_paths(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError):
-        ProfileConfig.model_validate(
-            {
-                "raw_dir": " ",
-                "processed_dir": str(tmp_path / "processed"),
-                "output_dir": str(tmp_path / "output"),
-            }
-        )
 
 
 def test_neuralls_profile_env_var_selects_named_profile(

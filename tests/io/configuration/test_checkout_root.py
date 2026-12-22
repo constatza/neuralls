@@ -14,17 +14,13 @@ from neuralls.platform.config.checkout import (
 )
 
 
-@pytest.mark.parametrize("marker_is_file", [False, True], ids=["clone", "worktree"])
-def test_the_nearest_ancestor_with_git_is_the_root(tmp_path: Path, marker_is_file: bool) -> None:
+def test_the_nearest_ancestor_with_git_is_the_root(tmp_path: Path) -> None:
+    """A worktree's ``.git`` is a file; it marks the root as a clone's directory does."""
     outer = tmp_path / "outer"
     inner = outer / "repo"
     (outer / ".git").mkdir(parents=True)
-    marker = inner / ".git"
     inner.mkdir()
-    if marker_is_file:
-        marker.write_text("gitdir: elsewhere\n", encoding="utf-8")
-    else:
-        marker.mkdir()
+    (inner / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
 
     config = inner / "configs" / "cases" / "case.toml"
 

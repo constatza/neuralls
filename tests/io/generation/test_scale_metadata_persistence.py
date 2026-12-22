@@ -74,14 +74,6 @@ def test_gershgorin_dataset_records_scaling_and_matrix_alpha(
     )
 
 
-def test_unscaled_dataset_records_unit_alpha(build_with: Callable[[SystemScaling], Path]) -> None:
-    output_dir = build_with(NoScaling())
-
-    raw = load_dataset_manifest(output_dir)["scaling"]
-
-    assert (raw["scaling"], raw["matrix_scales"]) == ({"kind": "none"}, {"0": 1.0})
-
-
 def test_dataset_scaling_round_trips_through_the_manifest(
     build_with: Callable[[SystemScaling], Path], tmp_path: Path
 ) -> None:

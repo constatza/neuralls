@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 import neuralls.platform.config.profile as profile_module
-from neuralls.platform.config.context import ConfigContext, SymbolicRoots
+from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.profile import PROFILE_ENV_VAR, ProfileConfig, save_profile
-from neuralls.platform.config.settings import NeurallsSettings, RootVariable
+from neuralls.platform.config.settings import RootVariable
 
 _SWEEP_SPEC = """\
 id = "sweep-ds"
@@ -46,16 +46,6 @@ def sweep_dataset_dir(tmp_path: Path) -> Path:
     directory.mkdir()
     (directory / "gaussian-cg.sweep.toml").write_text(_SWEEP_SPEC, encoding="utf-8")
     return directory
-
-
-@pytest.fixture
-def nested_config_context(tmp_path: Path, neuralls_settings: NeurallsSettings) -> ConfigContext:
-    """Context whose config_dir is ``tmp_path/configs``, a sibling of any ``tmp_path/elsewhere``."""
-    return ConfigContext(
-        config_path=tmp_path / "configs" / "config.toml",
-        settings=neuralls_settings,
-        home_dir=tmp_path / "home",
-    )
 
 
 _PLAIN_DATASET = """\

@@ -78,15 +78,12 @@ def default_dataset(two_matrix_dir: Path, tmp_path: Path, solver_overrides: dict
     return _build(two_matrix_dir, tmp_path / "default", solver_overrides)
 
 
-def test_bindings_are_stored_in_binding_order(default_dataset: Path) -> None:
-    matrix_index = load_matrix_sample_index(default_dataset)
-    assert np.all(np.diff(matrix_index) >= 0)
-    assert set(np.unique(matrix_index).tolist()) == set(range(_MATRIX_COUNT))
-
-
-def test_strategy_order_is_preserved_within_each_binding(default_dataset: Path) -> None:
+def test_rows_are_stored_in_binding_then_strategy_order(default_dataset: Path) -> None:
     row_kinds = load_row_kind_codes(default_dataset)
     matrix_index = load_matrix_sample_index(default_dataset)
+
+    assert np.all(np.diff(matrix_index) >= 0)
+    assert set(np.unique(matrix_index).tolist()) == set(range(_MATRIX_COUNT))
     for binding in range(_MATRIX_COUNT):
         block = row_kinds[matrix_index == binding]
         assert block.size > 0

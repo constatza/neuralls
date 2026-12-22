@@ -43,29 +43,19 @@ def _build(matrix_dir: Path, out_dir: Path, counts: dict[str, int]) -> Path:
     return out_dir
 
 
-def test_same_strategy_on_identical_matrices_draws_different_solutions(
+def test_bindings_and_strategies_draw_from_independent_streams(
     identical_matrix_dir: Path, tmp_path: Path
 ) -> None:
-    """One sample per binding of one strategy: the two bindings must not draw the same vector."""
-    dataset = _build(identical_matrix_dir, tmp_path / "dataset", {"gaussian_forward": 2})
+    """Two bindings of one strategy, and two strategies in one mixture, never draw the same vector."""
+    mixtures = {
+        "bindings": {"gaussian_forward": 2},
+        "strategies": {"gaussian_forward": 1, "uniform_forward": 1},
+    }
+    repeated = {}
+    for name, counts in mixtures.items():
+        _, solutions = load_dense_training_arrays(
+            _build(identical_matrix_dir, tmp_path / name, counts)
+        )
+        repeated[name] = (solutions.shape, bool(np.allclose(solutions[0], solutions[1])))
 
-    _, solutions = load_dense_training_arrays(dataset)
-
-    assert solutions.shape == (2, _MATRIX_SIZE)
-    assert not np.allclose(solutions[0], solutions[1])
-
-
-def test_two_strategies_on_identical_matrix_draw_different_solutions(
-    identical_matrix_dir: Path, tmp_path: Path
-) -> None:
-    """Two strategies in one mixture must not share a random stream."""
-    dataset = _build(
-        identical_matrix_dir,
-        tmp_path / "dataset",
-        {"gaussian_forward": 1, "uniform_forward": 1},
-    )
-
-    _, solutions = load_dense_training_arrays(dataset)
-
-    assert solutions.shape == (2, _MATRIX_SIZE)
-    assert not np.allclose(solutions[0], solutions[1])
+    assert repeated == dict.fromkeys(mixtures, ((2, _MATRIX_SIZE), False))

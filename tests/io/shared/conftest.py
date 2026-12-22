@@ -55,22 +55,6 @@ def toml_main(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def toml_cycle(tmp_path: Path) -> Path:
-    """Two TOML files referencing each other."""
-    (tmp_path / "x.toml").write_text('next = "y.toml"\n', encoding="utf-8")
-    (tmp_path / "y.toml").write_text('next = "x.toml"\n', encoding="utf-8")
-    return tmp_path / "x.toml"
-
-
-@pytest.fixture
-def simple_toml(tmp_path: Path) -> Path:
-    """Small standalone TOML file."""
-    path = tmp_path / "simple.toml"
-    path.write_text("x = 1\n", encoding="utf-8")
-    return path
-
-
-@pytest.fixture
 def toml_pair(tmp_path: Path) -> tuple[Path, Path]:
     """Two TOML files with equal meaning but different comments, spacing and order."""
     first = tmp_path / "a.toml"

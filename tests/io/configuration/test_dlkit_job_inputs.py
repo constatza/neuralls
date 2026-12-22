@@ -24,35 +24,24 @@ _PROFILES_IN_REVERSE_KEY_ORDER = {
 }
 
 
-@pytest.mark.parametrize(
-    ("job", "profiles"),
-    [
-        ({"run": {"type": "train", **_PROFILES_IN_REVERSE_KEY_ORDER}}, DLKIT_PROFILE_KEYS),
-        (
-            {
-                "run": {
-                    "type": "train",
-                    "model": "../profiles/model.toml",
-                    "data": {"class": "FlexibleDataset"},
-                }
-            },
-            ("model",),
-        ),
-        ({"model": {"class": "Net"}}, ()),
-    ],
-    ids=["every-key", "string-keys-only", "no-run-table"],
-)
-def test_job_profile_files_are_the_run_tables_string_keys_in_key_order(
-    tmp_path: Path, job: dict[str, object], profiles: tuple[str, ...]
-) -> None:
+def test_job_profile_files_are_the_run_tables_string_keys_in_key_order(tmp_path: Path) -> None:
     """A profile path resolves against the job's directory; a table under a key is inline."""
+    jobs = [
+        {"run": {"type": "train", **_PROFILES_IN_REVERSE_KEY_ORDER}},
+        {"run": {"type": "train", "model": "../profiles/model.toml", "data": {"class": "Flex"}}},
+        {"model": {"class": "Net"}},
+    ]
     (tmp_path / "jobs").mkdir()
     job_path = tmp_path / "jobs" / "job.toml"
-    job_path.write_text(tomli_w.dumps(job), encoding="utf-8")
 
-    assert job_profile_files(job_path) == tuple(
-        tmp_path / "profiles" / f"{key}.toml" for key in profiles
-    )
+    def profile_files(job: dict[str, object]) -> tuple[Path, ...]:
+        job_path.write_text(tomli_w.dumps(job), encoding="utf-8")
+        return job_profile_files(job_path)
+
+    assert [profile_files(job) for job in jobs] == [
+        tuple(tmp_path / "profiles" / f"{key}.toml" for key in profiles)
+        for profiles in (DLKIT_PROFILE_KEYS, ("model",), ())
+    ]
 
 
 def test_profile_keys_are_dlkits() -> None:

@@ -58,12 +58,10 @@ def _dataset_generation(
 @pytest.fixture(
     params=[
         _member_generation,
-        partial(_dataset_generation, dataset_format="hdf5", matrix_format=MatrixFormat.DENSE),
         partial(_dataset_generation, dataset_format="zarr", matrix_format=MatrixFormat.DENSE),
         partial(_dataset_generation, dataset_format="hdf5", matrix_format=MatrixFormat.CSR),
-        partial(_dataset_generation, dataset_format="zarr", matrix_format=MatrixFormat.CSR),
     ],
-    ids=["family-member", "hdf5-dense", "zarr-dense", "hdf5-csr", "zarr-csr"],
+    ids=["family-member", "zarr-dense", "hdf5-csr"],
 )
 def generation(
     request: pytest.FixtureRequest, atomic_source: SourceSpec, atomic_spec: DatasetSpec

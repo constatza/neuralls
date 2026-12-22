@@ -3,8 +3,7 @@
 Two raw matrices, laid out as ``<root>/0/K_ff.mtx`` and ``<root>/1/K_ff.mtx``
 (the new raw format), must flow through ``matrix_path`` as a glob
 (``<root>/*/K_ff.mtx``), get read as CSR, and land in the built dataset as
-two distinct stored matrices at the directory-derived ids — in both zarr and
-hdf5 storage.
+two distinct stored matrices at the directory-derived ids.
 """
 
 from __future__ import annotations
@@ -49,11 +48,10 @@ def directory_per_sample_mtx(tmp_path: Path) -> Path:
     return root
 
 
-@pytest.mark.parametrize("dataset_format", ["zarr", "hdf5"])
 def test_directory_per_sample_glob_builds_two_distinct_csr_matrices(
-    directory_per_sample_mtx: Path, tmp_path: Path, dataset_format: str
+    directory_per_sample_mtx: Path, tmp_path: Path
 ) -> None:
-    out_dir = tmp_path / f"dataset_{dataset_format}"
+    out_dir = tmp_path / "dataset"
     build_test_dataset(
         SourceSpec(matrix_path=str(directory_per_sample_mtx / "*" / "K_ff.mtx")),
         DatasetSpec(
@@ -64,7 +62,7 @@ def test_directory_per_sample_glob_builds_two_distinct_csr_matrices(
             scaling=NoScaling(),
         ),
         str(out_dir),
-        dataset_format=dataset_format,
+        dataset_format="hdf5",
         matrix_format=MatrixFormat.CSR,
     )
 

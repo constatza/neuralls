@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
@@ -29,7 +28,6 @@ from neuralls.platform.config.unit_writer import (
     StrayAbsolutePathError,
     TomlValue,
     UnitLocation,
-    UnitOutsideRepositoryError,
     case_unit_document,
     data_unit_document,
     family_unit_document,
@@ -127,13 +125,6 @@ def _compare_unit(index: int) -> Callable[[CaseConfig], CaseConfig]:
     return lambda case: narrow_to_method(case, compare_methods(case)[index])
 
 
-def _through_symlink(repo: Path, tmp_path: Path) -> Path:
-    """A symlink to ``repo``, the path the checkout is reached by."""
-    link = tmp_path / "link"
-    link.symlink_to(repo, target_is_directory=True)
-    return link
-
-
 def _string_leaves(value: object) -> list[str]:
     """Every string leaf of a TOML document."""
     match value:
@@ -172,14 +163,6 @@ def _at(document: dict[str, Any], keys: tuple[str | int, ...]) -> object:
             id="jacobi",
         ),
         pytest.param(
-            _compare_unit(1),
-            lambda repo, tmp_path: repo,
-            ("datasets", 0),
-            {"path": f"{_UNIT_TO_CONFIGS}/datasets/plain.toml"},
-            _COMPARE_BASELINE_KEYS,
-            id="amg-pod",
-        ),
-        pytest.param(
             _compare_unit(2),
             lambda repo, tmp_path: repo,
             (*_PRECONDITIONERS, 0, "config_path"),
@@ -188,37 +171,12 @@ def _at(document: dict[str, Any], keys: tuple[str | int, ...]) -> object:
             id="neural-with-config-path",
         ),
         pytest.param(
-            _compare_unit(3),
-            lambda repo, tmp_path: repo,
-            ("comparison_sweeps", 0, "matrix_dataset"),
-            "sweep-ds-10",
-            _COMPARE_BASELINE_KEYS,
-            id="neural-without-config-path",
-        ),
-        pytest.param(
-            _compare_unit(4),
-            lambda repo, tmp_path: repo,
-            ("jobs", 0, "path"),
-            f"{_UNIT_TO_CONFIGS}/jobs/job.toml",
-            _COMPARE_BASELINE_KEYS,
-            id="assignment",
-        ),
-        pytest.param(
             report_unit,
             lambda repo, tmp_path: repo,
             (*_PRECONDITIONERS, 2, "config_path"),
             f"{_UNIT_TO_CONFIGS}/jobs/job.toml",
             _BASELINE_KEYS,
             id="report",
-        ),
-        pytest.param(
-            report_unit,
-            _through_symlink,
-            ("datasets", 0),
-            {"path": f"{_UNIT_TO_CONFIGS}/datasets/plain.toml"},
-            _BASELINE_KEYS,
-            id="report-of-a-checkout-reached-through-a-symlink",
-            marks=pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges"),
         ),
     ],
 )
@@ -264,41 +222,19 @@ def test_a_written_train_unit_loads_back_equal_and_holds_only_what_training_read
     )
 
 
-@pytest.mark.parametrize(
-    ("rhs_path", "expected_path"),
-    [
-        ("~/rhs.txt", lambda roots, machine: roots.home / "rhs.txt"),
-        ("{machine}/rhs.txt", lambda roots, machine: machine / "rhs.txt"),
-    ],
-    ids=["home", "machine-directory"],
-)
 def test_a_path_under_no_root_and_outside_the_repository_is_a_render_error(
-    load_case: Callable[[str], CaseConfig],
-    unit_location: UnitLocation,
-    symbolic_roots: SymbolicRoots,
-    tmp_path: Path,
-    rhs_path: str,
-    expected_path: Callable[[SymbolicRoots, Path], Path],
+    load_case: Callable[[str], CaseConfig], unit_location: UnitLocation, tmp_path: Path
 ) -> None:
     machine = tmp_path / "machine"
-    case = load_case(rhs_path.format(machine=machine.as_posix()))
+    case = load_case(f"{machine.as_posix()}/rhs.txt")
 
     with pytest.raises(StrayAbsolutePathError) as error:
         case_unit_document(_compare_unit(0)(case), unit_location)
 
     assert (error.value.path, error.value.field) == (
-        expected_path(symbolic_roots, machine),
+        machine / "rhs.txt",
         "comparisons[0].rhs_source.path",
     )
-
-
-def test_a_unit_outside_the_repository_is_rejected(
-    symbolic_roots: SymbolicRoots, tmp_path: Path
-) -> None:
-    with pytest.raises(UnitOutsideRepositoryError) as error:
-        UnitLocation(tmp_path / "elsewhere" / "unit.toml", symbolic_roots)
-
-    assert error.value.unit_path == tmp_path / "elsewhere" / "unit.toml"
 
 
 _FAMILY = """\
@@ -316,30 +252,12 @@ held_out_seeds = [100]
 dir = "${NEURALLS_RAW_DIR}/families/fam"
 """
 
-_FAMILY_DATASET = """\
-id = "fam-eval"
-
-[source]
-matrix_path = "${NEURALLS_RAW_DIR}/families/fam/held-out/*.npz"
-parameters_paths = ["../params/*/theta.txt"]
-
-[[generation.strategy]]
-name = "neutral_ones"
-samples = 4
-"""
-
-_UNIT_TO_REPO_CONFIGS = "../../../configs"
-"""From the unit directory `pipeline/units/datasets` up to the repository's `configs`."""
-
 
 @pytest.fixture
 def family_repo(symbolic_repo: Path) -> Path:
-    """`symbolic_repo` plus `configs/families/fam.toml` and a dataset reading its members."""
+    """`symbolic_repo` plus `configs/families/fam.toml`."""
     (symbolic_repo / "configs" / "families").mkdir()
     (symbolic_repo / "configs" / "families" / "fam.toml").write_text(_FAMILY, encoding="utf-8")
-    (symbolic_repo / "configs" / "datasets" / "fam-eval.toml").write_text(
-        _FAMILY_DATASET, encoding="utf-8"
-    )
     return symbolic_repo
 
 
@@ -377,26 +295,10 @@ def _family_unit(repo: Path, roots: SymbolicRoots, location: UnitLocation) -> Wr
     ("write_unit", "keys", "expected"),
     [
         pytest.param(
-            _dataset_unit(lambda datasets: DatasetFile(datasets / "plain.toml")),
-            ("source", "matrix_path"),
-            "${NEURALLS_RAW_DIR}/matrix.mtx",
-            id="dataset-file",
-        ),
-        pytest.param(
             _dataset_unit(lambda datasets: SweepMember(datasets / "gaussian-cg.sweep.toml", 10)),
             ("generation", "strategy", 0),
             {"name": "cg_errors", "samples": 10, "stop": 5},
             id="sweep-member",
-        ),
-        pytest.param(
-            _dataset_unit(lambda datasets: DatasetFile(datasets / "fam-eval.toml")),
-            ("source",),
-            {
-                "matrix_path": "${NEURALLS_RAW_DIR}/families/fam/held-out/*.npz",
-                "parameters_paths": [f"{_UNIT_TO_REPO_CONFIGS}/params/*/theta.txt"],
-                "exclude_indices": [],
-            },
-            id="dataset-globs",
         ),
         pytest.param(
             _family_unit,

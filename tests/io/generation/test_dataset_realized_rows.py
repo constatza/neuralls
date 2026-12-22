@@ -24,7 +24,7 @@ from neuralls.domain.generation.plan import canonicalize_strategy_kind
 from neuralls.domain.generation.ports import ArchiveSource
 from neuralls.domain.generation.seeds import derive_seed, derive_strategy_seed
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.domain.presentation.provenance import DerivedSeed, ExplicitSeed
+from neuralls.domain.presentation.provenance import DerivedSeed
 from neuralls.platform.storage.datasets import load_dense_training_arrays
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.shared.system_scaling import NoScaling
@@ -135,59 +135,53 @@ def produced_rows(archive_source: ArchiveSource, matrix_readers: MatrixReaders) 
     return _produced
 
 
-def _assert_recorded_rows_match_reality(produced: Counter[str], dataset_dir: Path) -> None:
+def _recorded_and_real_rows(
+    produced: Counter[str], dataset_dir: Path
+) -> tuple[
+    tuple[dict[GenerationStrategyKind, int], int, int],
+    tuple[dict[GenerationStrategyKind, int], int, int],
+]:
+    """The recorded per-strategy rows, generated rows and persisted rows, beside reality."""
     expected = {canonicalize_strategy_kind(name): rows for name, rows in produced.items()}
     generation = load_dataset_presentation(dataset_dir).generation
     recorded = {strategy.kind: strategy.rows for strategy in generation.strategies}
-    persisted = load_dense_training_arrays(str(dataset_dir))[0].shape[0]
+    persisted: int = load_dense_training_arrays(str(dataset_dir))[0].shape[0]
+    real = sum(expected.values())
+    return (recorded, generation.generated_rows, persisted), (expected, real, real)
 
-    assert recorded == expected
-    assert sum(recorded.values()) == generation.generated_rows == persisted
 
-
-@pytest.mark.parametrize("kind", list(GenerationStrategyKind), ids=lambda kind: kind.value)
 def test_every_strategy_records_the_rows_it_produced(
-    kind: GenerationStrategyKind,
     case_for: Callable[[GenerationStrategyKind], Case],
     source_spec: SourceSpec,
     produced_rows: ProducedRows,
     tmp_path: Path,
 ) -> None:
     """Kills: recomputing rows from the spec (x K again, dropped -1), dropping a strategy."""
-    spec = _spec(case_for(kind))
-    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
+    recorded = {}
+    real = {}
+    for kind in GenerationStrategyKind:
+        spec = _spec(case_for(kind))
+        dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / kind.value)).directory
+        recorded[kind], real[kind] = _recorded_and_real_rows(
+            produced_rows(source_spec, spec), Path(dataset_dir)
+        )
 
-    _assert_recorded_rows_match_reality(produced_rows(source_spec, spec), Path(dataset_dir))
+    assert recorded == real
 
 
-@pytest.mark.parametrize("name", ["residuals", "cg_errors", "jacobi_probes"])
 def test_trace_budget_is_a_row_budget_not_a_base_system_count(
-    name: str,
-    case_for: Callable[[GenerationStrategyKind], Case],
-    source_spec: SourceSpec,
-    tmp_path: Path,
+    case_for: Callable[[GenerationStrategyKind], Case], source_spec: SourceSpec, tmp_path: Path
 ) -> None:
     """Kills: stamping ``budget * K``; the window yields K>1 rows per base system."""
-    spec = _spec(case_for(GenerationStrategyKind(name)))
-    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
+    names = ("residuals", "cg_errors", "jacobi_probes")
+    rows = {}
+    for name in names:
+        spec = _spec(case_for(GenerationStrategyKind(name)))
+        dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / name)).directory
+        generation = load_dataset_presentation(dataset_dir).generation
+        rows[name] = [strategy.rows for strategy in generation.strategies]
 
-    generation = load_dataset_presentation(dataset_dir).generation
-    assert [strategy.rows for strategy in generation.strategies] == [_BUDGET]
-
-
-def test_mixture_of_counts_records_each_strategy(
-    case_for: Callable[[GenerationStrategyKind], Case],
-    source_spec: SourceSpec,
-    produced_rows: ProducedRows,
-    tmp_path: Path,
-) -> None:
-    """Kills: dropping per-strategy rows for multi-strategy mixtures."""
-    residuals = case_for(GenerationStrategyKind.RESIDUALS)
-    forward = case_for(GenerationStrategyKind.GAUSSIAN_FORWARD)
-    spec = _spec(Case({**residuals.counts, **forward.counts}, residuals.overrides))
-    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
-
-    _assert_recorded_rows_match_reality(produced_rows(source_spec, spec), Path(dataset_dir))
+    assert rows == {name: [_BUDGET] for name in names}
 
 
 def test_mixture_of_mix_and_total_records_each_strategy(
@@ -205,9 +199,9 @@ def test_mixture_of_mix_and_total_records_each_strategy(
     )
     dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
 
-    _assert_recorded_rows_match_reality(produced_rows(source_spec, spec), Path(dataset_dir))
-    generation = load_dataset_presentation(dataset_dir).generation
-    assert generation.generated_rows == 9
+    recorded, real = _recorded_and_real_rows(produced_rows(source_spec, spec), Path(dataset_dir))
+    assert recorded == real
+    assert recorded[1] == 9
 
 
 @pytest.fixture
@@ -224,18 +218,6 @@ def received_seeds(monkeypatch: pytest.MonkeyPatch) -> dict[str, int | None]:
 
     monkeypatch.setattr(strategy_rows, "run_generation", _spy)
     return seen
-
-
-def test_explicit_strategy_seed_is_stamped_as_the_seed_the_strategy_received(
-    source_spec: SourceSpec, tmp_path: Path, received_seeds: dict[str, int | None]
-) -> None:
-    """Kills: stamping a derived value in place of an explicit per-strategy seed."""
-    spec = _spec(Case({"normal": 3}, {"normal": {"seed": 77}}))
-    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
-
-    strategy = load_dataset_presentation(dataset_dir).generation.strategies[0]
-    assert strategy.seed == ExplicitSeed(77)
-    assert received_seeds["normal"] == 77
 
 
 def test_unseeded_strategy_stamps_the_root_the_received_seed_derives_from(

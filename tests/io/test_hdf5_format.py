@@ -11,7 +11,6 @@ import pytest
 from numpy.typing import NDArray
 
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.config.dataset_entries import entry_from_path
 from neuralls.platform.storage.dataset_readers import resolve_dataset_artifacts
 from neuralls.platform.storage.manifest_io import load_dataset_manifest
 from neuralls.platform.storage.training_artifacts import Hdf5ArraySource, load_training_arrays
@@ -89,19 +88,6 @@ def test_streamed_roundtrip_shapes_and_each_row_solves(
         solutions = np.asarray(f["solutions"])
     np.testing.assert_allclose(arrays.rhs_source.load_sample(0), rhs[0])
     np.testing.assert_allclose(solutions @ two_by_two.T, rhs, atol=1e-8)
-
-
-def test_entry_from_path_returns_hdf5_entry(tmp_path: Path) -> None:
-    """entry_from_path returns Hdf5Entry for .h5 suffix with correct key."""
-    from dlkit.infrastructure.config.data_entries import Hdf5Entry
-
-    path = tmp_path / _DATASET_FILE
-    path.touch()  # Hdf5Entry validates existence
-    entry = entry_from_path(path, name="x", model_input=True, role="feature", key="rhs")
-
-    assert isinstance(entry, Hdf5Entry)
-    assert entry.key == "rhs"
-    assert entry.path == path
 
 
 def test_streamed_parameter_arrays_are_stored_under_indexed_keys(

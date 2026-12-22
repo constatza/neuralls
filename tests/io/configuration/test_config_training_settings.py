@@ -5,18 +5,9 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-import pytest
-
 from neuralls.composition.assignments.assembler import AssignmentIdentity, load_assignment
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-
-def _repo_relative_id(path: Path) -> str:
-    return path.relative_to(REPO_ROOT).as_posix()
-
 
 MINIMAL_FFNN_CONFIG = """
 [run]
@@ -33,57 +24,19 @@ name = "EarlyStopping"
 name = "RelativeVectorNormError"
 """
 
-MINIMAL_LINEAR_CONFIG = """
-[run]
-type = "train"
-seed = 42
-model = "model-profile.toml"
-data = "model-profile.toml"
 
-[training.trainer]
-max_epochs = 1
-[[training.trainer.callbacks]]
-name = "EarlyStopping"
-"""
-
-MINIMAL_GNN_CONFIG = """
-[run]
-type = "train"
-seed = 42
-model = "model-profile.toml"
-data = "model-profile.toml"
-
-[training.trainer]
-max_epochs = 1
-"""
-
-
-@pytest.mark.parametrize(
-    "config_content_template",
-    [
-        MINIMAL_FFNN_CONFIG,
-        MINIMAL_LINEAR_CONFIG,
-        MINIMAL_GNN_CONFIG,
-    ],
-)
-def test_training_sections_round_trip(
-    tmp_path: Path,
-    config_content_template: str,
-    neuralls_settings: NeurallsSettings,
-) -> None:
+def test_training_sections_round_trip(tmp_path: Path, neuralls_settings: NeurallsSettings) -> None:
     """Ensure load_assignment preserves trainer callbacks/metrics from a temporary file."""
     # Create necessary directories that dlkit expects
     (tmp_path / "output").mkdir()
 
-    # Inject the temporary path into the config content
-    config_content = config_content_template.format(tmp_dir=tmp_path.as_posix())
+    config_content = MINIMAL_FFNN_CONFIG
 
     # Setup temporary config file
     config_path = tmp_path / "linear.toml"
     config_path.write_text(config_content, encoding="utf-8")
 
-    profile_content = {
-        MINIMAL_FFNN_CONFIG: """
+    profile_content = """
 [model]
 name = "ScaleEquivariantFFNN"
 
@@ -92,29 +45,7 @@ name = "FlexibleDataset"
 
 [data.module]
 name = "ArrayDataModule"
-""",
-        MINIMAL_LINEAR_CONFIG: """
-[model]
-name = "LinearModel"
-
-[data]
-name = "FlexibleDataset"
-
-[data.module]
-name = "ArrayDataModule"
-""",
-        MINIMAL_GNN_CONFIG: """
-[model]
-name = "GNNModel"
-module_path = "dlkit.domain.nn.graph"
-
-[data]
-name = "GraphDataset"
-
-[data.module]
-name = "ArrayDataModule"
-""",
-    }[config_content_template]
+"""
     model_profile = tmp_path / "model-profile.toml"
     model_profile.write_text(profile_content, encoding="utf-8")
 

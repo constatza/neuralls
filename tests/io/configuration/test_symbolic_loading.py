@@ -43,156 +43,93 @@ rhs_source = {{ kind = "raw_lhs", path = "{rhs_path}", row_kind = "standard", sc
 
 
 @pytest.mark.usefixtures("machine_roots")
-@pytest.mark.parametrize(
-    ("rhs_path", "expected_rhs_path"),
-    [
-        *(
-            pytest.param(
-                f"${{{variable.value}}}/rhs.txt",
-                lambda roots, variable=variable: roots.sentinels[variable] / "rhs.txt",
-                id=variable.name.lower().replace("_", "-"),
-            )
-            for variable in RootVariable
-        ),
-        pytest.param("~/rhs.txt", lambda roots: roots.home / "rhs.txt", id="home"),
-        pytest.param(
-            "../systems/rhs.txt",
-            lambda roots: roots.repo_root / "configs" / "systems" / "rhs.txt",
-            id="repo-relative",
-        ),
-    ],
-)
 def test_a_symbolic_case_names_sentinel_roots_and_repository_paths(
-    write_symbolic_case: Callable[[str], Path],
-    symbolic_roots: SymbolicRoots,
-    rhs_path: str,
-    expected_rhs_path: Callable[[SymbolicRoots], Path],
+    write_symbolic_case: Callable[[str], Path], symbolic_roots: SymbolicRoots
 ) -> None:
     """Env, profile and home name other roots (`machine_roots`); the load reads none of them."""
-    config = load_symbolic_case_config(
-        write_symbolic_case(_CASE.format(rhs_path=rhs_path)), symbolic_roots
-    )
+    expected_rhs_paths = {
+        **{
+            f"${{{variable.value}}}/rhs.txt": symbolic_roots.sentinels[variable] / "rhs.txt"
+            for variable in RootVariable
+        },
+        "~/rhs.txt": symbolic_roots.home / "rhs.txt",
+        "../systems/rhs.txt": symbolic_roots.repo_root / "configs" / "systems" / "rhs.txt",
+    }
+    configs = {
+        rhs_path: load_symbolic_case_config(
+            write_symbolic_case(_CASE.format(rhs_path=rhs_path)), symbolic_roots
+        )
+        for rhs_path in expected_rhs_paths
+    }
 
     datasets = symbolic_roots.repo_root / "configs" / "datasets"
-    assert (
-        [entry.source for entry in config.datasets],
-        [job.path for job in config.jobs],
-        [comparison.rhs_source for comparison in config.comparisons],
-    ) == (
+    config = configs["~/rhs.txt"]
+    assert ([entry.source for entry in config.datasets], [job.path for job in config.jobs]) == (
         [
             DatasetFile(datasets / "plain.toml"),
             SweepMember(datasets / "gaussian-cg.sweep.toml", 10),
         ],
         [symbolic_roots.repo_root / "configs" / "jobs" / "job.toml"],
-        [
-            RawLhsSourceModel.model_validate(
-                {
-                    "path": expected_rhs_path(symbolic_roots),
-                    "row_kind": "standard",
-                }
-            )
-        ],
     )
+    assert {
+        rhs_path: [comparison.rhs_source for comparison in config.comparisons]
+        for rhs_path, config in configs.items()
+    } == {
+        rhs_path: [RawLhsSourceModel.model_validate({"path": path, "row_kind": "standard"})]
+        for rhs_path, path in expected_rhs_paths.items()
+    }
 
 
 def test_sentinels_are_absolute_distinct_and_outside_the_repository(
-    symbolic_roots: SymbolicRoots,
+    symbolic_roots: SymbolicRoots, tmp_path: Path
 ) -> None:
     sentinels = [*symbolic_roots.sentinels.values(), symbolic_roots.home]
+    anchor = Path(tmp_path.anchor)
+    overlapping = [Path("repo"), anchor, anchor / "__neuralls_symbolic__" / "repo"]
 
     assert len(sentinels) == len(RootVariable) + 1
     assert all(path.is_absolute() for path in sentinels)
     assert not any(path.is_relative_to(symbolic_roots.repo_root) for path in sentinels)
     assert not any(a.is_relative_to(b) for a, b in permutations(sentinels, 2))
+    for repo_root in overlapping:
+        with pytest.raises(ValueError):
+            SymbolicRoots(repo_root)
 
 
-@pytest.mark.parametrize(
-    "repo_root",
-    [
-        lambda anchor: Path("repo"),
-        lambda anchor: Path(anchor),
-        lambda anchor: Path(anchor) / "__neuralls_symbolic__" / "repo",
-    ],
-    ids=["relative", "filesystem-root", "inside-the-sentinels"],
-)
-def test_symbolic_roots_reject_a_repository_that_overlaps_them(
-    tmp_path: Path, repo_root: Callable[[str], Path]
-) -> None:
-    with pytest.raises(ValueError):
-        SymbolicRoots(repo_root(tmp_path.anchor))
+def _outside_path(load: Callable[[], object]) -> Path:
+    with pytest.raises(ConfigOutsideRepositoryError) as error:
+        load()
+    return error.value.path
 
 
-@pytest.mark.parametrize(
-    ("dataset_entry", "expected_path"),
-    [
-        (
-            'path = "${NEURALLS_PROCESSED_DIR}/configs/plain.toml"',
-            lambda roots, tmp_path: (
-                roots.sentinels[RootVariable.PROCESSED_DIR] / "configs" / "plain.toml"
-            ),
-        ),
-        (
-            'sweep = "${NEURALLS_PROCESSED_DIR}/configs/plain.toml"\nvalue = 10',
-            lambda roots, tmp_path: (
-                roots.sentinels[RootVariable.PROCESSED_DIR] / "configs" / "plain.toml"
-            ),
-        ),
-        ('path = "~/plain.toml"', lambda roots, tmp_path: roots.home / "plain.toml"),
-        (
-            'path = "../../../datasets/plain.toml"',
-            lambda roots, tmp_path: tmp_path / "datasets" / "plain.toml",
-        ),
-    ],
-    ids=["dataset-config-under-a-data-root", "sweep-spec-under-a-data-root", "home", "machine"],
-)
 def test_a_symbolic_load_rejects_a_config_outside_the_repository(
-    write_symbolic_case: Callable[[str], Path],
-    symbolic_roots: SymbolicRoots,
-    tmp_path: Path,
-    dataset_entry: str,
-    expected_path: Callable[[SymbolicRoots, Path], Path],
+    write_symbolic_case: Callable[[str], Path], symbolic_roots: SymbolicRoots, tmp_path: Path
 ) -> None:
-    path = write_symbolic_case(f"[[datasets]]\n{dataset_entry}\n")
-
-    with pytest.raises(ConfigOutsideRepositoryError) as error:
-        load_symbolic_case_config(path, symbolic_roots)
-
-    assert (error.value.path, error.value.repo_root) == (
-        expected_path(symbolic_roots, tmp_path.resolve()),
-        symbolic_roots.repo_root,
+    """A case, dataset, sweep or family config under a data root, home or the machine."""
+    under_processed = (
+        symbolic_roots.sentinels[RootVariable.PROCESSED_DIR] / "configs" / "plain.toml"
     )
+    entries = {
+        'path = "${NEURALLS_PROCESSED_DIR}/configs/plain.toml"': under_processed,
+        'sweep = "${NEURALLS_PROCESSED_DIR}/configs/plain.toml"\nvalue = 10': under_processed,
+        'path = "~/plain.toml"': symbolic_roots.home / "plain.toml",
+        'path = "../../../datasets/plain.toml"': tmp_path.resolve() / "datasets" / "plain.toml",
+    }
+    elsewhere = tmp_path / "elsewhere.toml"
+    elsewhere.write_text("", encoding="utf-8")
+    loads: list[Callable[[], object]] = [
+        lambda: load_symbolic_case_config(elsewhere, symbolic_roots),
+        lambda: load_symbolic_data_config(DatasetFile(elsewhere), symbolic_roots),
+        lambda: load_symbolic_data_config(SweepMember(elsewhere, 10), symbolic_roots),
+        lambda: load_symbolic_family_config(elsewhere, symbolic_roots),
+    ]
 
-
-def test_a_symbolic_load_rejects_a_case_outside_the_repository(
-    symbolic_roots: SymbolicRoots, tmp_path: Path
-) -> None:
-    case = tmp_path / "case.toml"
-    case.write_text("", encoding="utf-8")
-
-    with pytest.raises(ConfigOutsideRepositoryError) as error:
-        load_symbolic_case_config(case, symbolic_roots)
-
-    assert error.value.path == case.resolve()
-
-
-@pytest.mark.parametrize(
-    "load",
-    [
-        lambda path, roots: load_symbolic_data_config(DatasetFile(path), roots),
-        lambda path, roots: load_symbolic_data_config(SweepMember(path, 10), roots),
-        load_symbolic_family_config,
-    ],
-    ids=["dataset-file", "sweep-member", "family"],
-)
-def test_a_symbolic_dataset_or_family_load_rejects_a_config_outside_the_repository(
-    symbolic_roots: SymbolicRoots,
-    tmp_path: Path,
-    load: Callable[[Path, SymbolicRoots], object],
-) -> None:
-    config = tmp_path / "elsewhere.toml"
-    config.write_text("", encoding="utf-8")
-
-    with pytest.raises(ConfigOutsideRepositoryError) as error:
-        load(config, symbolic_roots)
-
-    assert error.value.path == config.resolve()
+    assert {
+        entry: _outside_path(
+            lambda entry=entry: load_symbolic_case_config(
+                write_symbolic_case(f"[[datasets]]\n{entry}\n"), symbolic_roots
+            )
+        )
+        for entry in entries
+    } == entries
+    assert [_outside_path(load) for load in loads] == [elsewhere.resolve()] * len(loads)

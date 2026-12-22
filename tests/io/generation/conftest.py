@@ -54,9 +54,10 @@ def matrix_readers() -> MatrixReaders:
     return LAZY_READERS
 
 
-@pytest.fixture(params=["zarr", "hdf5"])
-def dense_format(request: pytest.FixtureRequest) -> DatasetFormat:
-    return request.param
+@pytest.fixture
+def dense_format() -> DatasetFormat:
+    """One storage format: each backend's own round trips live in tests/platform/sparse_io."""
+    return "hdf5"
 
 
 @pytest.fixture
@@ -98,10 +99,10 @@ def dataset_spec() -> DatasetSpec:
     )
 
 
-@pytest.fixture(params=["hdf5", "zarr"])
-def dataset_format(request: pytest.FixtureRequest) -> DatasetFormat:
-    """Every storage format a dataset can be written in."""
-    return request.param
+@pytest.fixture
+def dataset_format() -> DatasetFormat:
+    """One storage format: each backend's own round trips live in tests/platform/sparse_io."""
+    return "hdf5"
 
 
 @pytest.fixture

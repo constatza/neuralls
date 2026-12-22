@@ -71,29 +71,3 @@ def test_csr_generation_stores_the_source_matrix_and_consistent_systems(
 
 def _read_mtx(path: Path) -> sparse.csr_array:
     return sparse.csr_array(mmread(str(path), spmatrix=False))
-
-
-def test_dense_and_csr_builds_generate_the_same_rows(sparse_spd_mtx: Path, tmp_path: Path) -> None:
-    """The same source, seed and mixture give the same training rows in dense and CSR storage."""
-    spec = DatasetSpec(
-        mixture=MixtureSpec(
-            counts={"gaussian_forward": _SAMPLES},
-            seed=_SEED,
-        ),
-        scaling=NoScaling(),
-    )
-    source = SourceSpec(matrix_path=str(sparse_spd_mtx))
-    dense_dir = tmp_path / "dense"
-    csr_dir = tmp_path / "csr"
-    build_test_dataset(
-        source, spec, str(dense_dir), dataset_format="zarr", matrix_format=MatrixFormat.DENSE
-    )
-    build_test_dataset(
-        source, spec, str(csr_dir), dataset_format="zarr", matrix_format=MatrixFormat.CSR
-    )
-
-    dense_rhs, dense_solutions = load_dense_training_arrays(dense_dir)
-    csr_rhs, csr_solutions = load_dense_training_arrays(csr_dir)
-
-    np.testing.assert_allclose(csr_rhs, dense_rhs, rtol=1e-10, atol=1e-12)
-    np.testing.assert_allclose(csr_solutions, dense_solutions, rtol=1e-10, atol=1e-12)

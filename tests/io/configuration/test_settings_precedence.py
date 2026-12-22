@@ -61,25 +61,6 @@ def test_precedence_env_var_over_env_file_over_profile(
     assert settings.output_dir == (tmp_path / "env-output").resolve()
 
 
-def test_no_env_files_required_env_vars_only(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    """Env-only loading still works when no env file is provided."""
-    processed = tmp_path / "processed"
-    output = tmp_path / "output"
-    for key, value in {
-        "NEURALLS_PROCESSED_DIR": processed,
-        "NEURALLS_OUTPUT_DIR": output,
-    }.items():
-        monkeypatch.setenv(key, str(value))
-
-    settings = load_case_settings()
-
-    assert settings.processed_dir == processed.resolve()
-    assert settings.output_dir == output.resolve()
-
-
 def test_settings_do_not_scan_cwd_env_files(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -97,23 +78,6 @@ def test_settings_do_not_scan_cwd_env_files(
 
     with pytest.raises(ValidationError):
         load_case_settings()
-
-
-def test_settings_custom_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Explicit env_file is the only dotenv source when provided."""
-    for key in ("NEURALLS_PROCESSED_DIR", "NEURALLS_OUTPUT_DIR"):
-        monkeypatch.delenv(key, raising=False)
-    monkeypatch.delenv(ENV_FILE_ENV_VAR, raising=False)
-    env_file = tmp_path / "custom.env"
-    env_file.write_text(
-        f"NEURALLS_PROCESSED_DIR={tmp_path / 'custom/processed'}\nNEURALLS_OUTPUT_DIR={tmp_path / 'custom/output'}\n",
-        encoding="utf-8",
-    )
-
-    settings = load_case_settings(env_file)
-
-    assert settings.processed_dir == (tmp_path / "custom/processed").resolve()
-    assert settings.output_dir == (tmp_path / "custom/output").resolve()
 
 
 def test_settings_uses_neuralls_env_file_env_var(

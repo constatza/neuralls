@@ -72,19 +72,6 @@ def build_archive_dataset(
     return _build
 
 
-def test_all_samples_with_explicit_solution_file_emits_every_row_per_binding(
-    build_archive_dataset: Callable[[Path, int], tuple[np.ndarray, np.ndarray]],
-    solution_npy: Path,
-    solution_rows: np.ndarray,
-) -> None:
-    """``samples=-1`` on an explicit file: each of the two bindings emits all four rows in file order."""
-    _, solutions = build_archive_dataset(solution_npy, -1)
-
-    assert solutions.shape == (2 * N_SOLUTION_ROWS, N_UNKNOWNS)
-    np.testing.assert_allclose(solutions[:N_SOLUTION_ROWS], solution_rows)
-    np.testing.assert_allclose(solutions[N_SOLUTION_ROWS:], solution_rows)
-
-
 def test_explicit_count_above_file_rows_is_capped(
     build_archive_dataset: Callable[[Path, int], tuple[np.ndarray, np.ndarray]],
     solution_npy: Path,

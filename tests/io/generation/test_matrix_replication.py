@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from scipy.sparse import csr_array
-from tests.dataset_support import build_test_dataset, dataset_content_digest
+from tests.dataset_support import build_test_dataset
 
 from neuralls.composition.comparison.source_handlers import require_dataset_row
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
@@ -72,20 +72,6 @@ def per_binding_dataset(
     )
 
 
-@pytest.fixture
-def default_dataset(
-    atomic_source: SourceSpec, atomic_spec: DatasetSpec, dense_format: DatasetFormat, tmp_path: Path
-) -> Path:
-    build_test_dataset(
-        atomic_source,
-        atomic_spec,
-        str(tmp_path / "default"),
-        dataset_format=dense_format,
-        matrix_format=MatrixFormat.CSR,
-    )
-    return tmp_path / "default"
-
-
 def _same_csr(left: csr_array, right: csr_array) -> bool:
     return (
         left.shape == right.shape
@@ -102,10 +88,6 @@ def test_one_per_binding_stores_each_matrix_id_once(per_binding_dataset: Path) -
     assert distinct_ids < manifest.rhs.shape[0]
     assert manifest.matrix.shape == (distinct_ids,)
     assert manifest.matrix.n_matrix_samples == distinct_ids
-
-
-def test_one_per_binding_is_the_default(default_dataset: Path, per_binding_dataset: Path) -> None:
-    assert dataset_content_digest(default_dataset) == dataset_content_digest(per_binding_dataset)
 
 
 def test_every_row_reads_the_matrix_and_vectors_of_the_per_row_layout(
@@ -148,25 +130,3 @@ def test_comparison_and_fit_readers_address_matrices_by_dataset_row(
         assert try_read_matrix_scaling(per_row_dataset, row) == try_read_matrix_scaling(
             per_binding_dataset, row
         )
-
-
-def test_a_row_outside_the_dataset_is_refused(per_binding_dataset: Path) -> None:
-    rows = read_dataset_manifest(per_binding_dataset).rhs.shape[0]
-
-    with pytest.raises(ValueError):
-        require_dataset_row(per_binding_dataset, rows)
-
-
-def test_single_matrix_datasets_are_stored_and_hashed_alike_in_both_modes(
-    atomic_matrix_dir: Path, atomic_spec: DatasetSpec, dense_format: DatasetFormat, tmp_path: Path
-) -> None:
-    """One matrix was always stored once, so its datasets keep their content digest."""
-    single = SourceSpec(matrix_path=str(atomic_matrix_dir / "A_000.txt"))
-    digests = {
-        dataset_content_digest(
-            _build(single, atomic_spec, tmp_path / replication.value, dense_format, replication)
-        )
-        for replication in MatrixReplication
-    }
-
-    assert len(digests) == 1

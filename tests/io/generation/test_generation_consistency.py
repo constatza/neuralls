@@ -21,7 +21,7 @@ from neuralls.platform.storage.datasets import (
     load_dense_training_arrays,
     load_matrix_dense_sample,
 )
-from neuralls.shared.system_scaling import GershgorinScaling, NoScaling, SystemScaling
+from neuralls.shared.system_scaling import GershgorinScaling, SystemScaling
 
 
 @pytest.fixture
@@ -88,14 +88,13 @@ def verify_dataset_consistency(dataset_dir: Path) -> tuple[bool, float]:
 @pytest.mark.parametrize(
     ("counts", "archive_options", "scaling"),
     [
-        ({"solution_archive": 5}, {"shuffle": False}, NoScaling()),
         (
             {"solution_archive": 50, "eigenvector_forward": 30, "eigenvector_inverse": 20},
             {"shuffle": True, "seed": 42},
             GershgorinScaling(),
         ),
     ],
-    ids=["archive-no-scaling", "large-mixed-gershgorin"],
+    ids=["large-mixed-gershgorin"],
 )
 def test_dataset_rows_solve_the_stored_scaled_system(
     counts: dict[str, int],

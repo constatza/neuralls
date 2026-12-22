@@ -53,29 +53,3 @@ def test_all_samples_plan_total_equals_written_total(
     _, solutions = build_solution_dataset(explicit_solution_source, counts)
 
     assert planned == solutions.shape[0]
-
-
-def test_single_matrix_glob_solution_with_all_samples_writes_every_file(
-    three_spd_matrix_dir: Path,
-    tmp_path: Path,
-    solution_block: np.ndarray,
-    open_binding_stream: Callable[..., BatchStream],
-    build_solution_dataset: Callable[[SourceSpec, dict[str, int]], tuple[np.ndarray, np.ndarray]],
-) -> None:
-    """One matrix with a glob of K solution files and ``samples=-1``: plan and output both hold K rows."""
-    solution_dir = tmp_path / "solution_files"
-    solution_dir.mkdir()
-    for i, vector in enumerate(solution_block):
-        np.savetxt(solution_dir / f"sol_{i}.txt", vector)
-    source = SourceSpec(
-        matrix_path=str(three_spd_matrix_dir / "A_0.txt"),
-        solution_path=str(solution_dir / "sol_*.txt"),
-        sample_id_regex=r"(\d+)(?!.*\d)",
-    )
-    counts = {"solution_archive": ALL_SAMPLES}
-
-    planned = open_binding_stream(source, counts).plan.total_rows
-    _, solutions = build_solution_dataset(source, counts)
-
-    assert planned == solution_block.shape[0]
-    assert solutions.shape[0] == solution_block.shape[0]

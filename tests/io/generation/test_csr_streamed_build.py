@@ -18,9 +18,8 @@ from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.platform.storage.dataset_readers import (
     load_matrix_sparse_sample,
 )
-from neuralls.platform.storage.manifest_io import read_dataset_manifest
 from neuralls.shared.system_scaling import NoScaling
-from neuralls.shared.types import DatasetFormat, LayoutType, MatrixFormat, SparsityPattern
+from neuralls.shared.types import DatasetFormat, MatrixFormat, SparsityPattern
 
 _INTERRUPT_AFTER_BATCHES = 1
 _RENAME = "rename"
@@ -55,65 +54,31 @@ def _streamed_digests(source: SourceSpec, spec: DatasetSpec, root: Path) -> dict
     return digests
 
 
-@pytest.mark.parametrize(
-    "source_fixture", ["csr_single_source", "atomic_source"], ids=["one-matrix", "several-matrices"]
-)
 def test_csr_streamed_content_digest_matches_across_formats(
-    request: pytest.FixtureRequest,
-    source_fixture: str,
-    atomic_spec: DatasetSpec,
-    tmp_path: Path,
+    atomic_source: SourceSpec, atomic_spec: DatasetSpec, tmp_path: Path
 ) -> None:
     """zarr and hdf5 hold the same streamed CSR content (ragged per sample), so the digests agree."""
-    digests = _streamed_digests(request.getfixturevalue(source_fixture), atomic_spec, tmp_path)
+    digests = _streamed_digests(atomic_source, atomic_spec, tmp_path)
 
     assert set(digests) == set(_CONTENT_FORMATS)
     assert len(set(digests.values())) == 1
 
 
-def test_csr_one_and_several_matrices_use_ragged_layout_by_default(
-    csr_single_source: SourceSpec,
-    atomic_source: SourceSpec,
-    atomic_spec: DatasetSpec,
-    dense_format: DatasetFormat,
-    tmp_path: Path,
-) -> None:
-    one = tmp_path / "one"
-    several = tmp_path / "several"
-    build_test_dataset(
-        csr_single_source,
-        atomic_spec,
-        str(one),
-        dataset_format=dense_format,
-        matrix_format=MatrixFormat.CSR,
-    )
-    build_test_dataset(
-        atomic_source,
-        atomic_spec,
-        str(several),
-        dataset_format=dense_format,
-        matrix_format=MatrixFormat.CSR,
-    )
-    assert read_dataset_manifest(one).matrix.layout is LayoutType.MANY_MATRICES
-    assert read_dataset_manifest(several).matrix.layout is LayoutType.MANY_MATRICES
-
-
-@pytest.mark.parametrize("dataset_format", _CONTENT_FORMATS)
 def test_csr_streamed_round_trip_returns_the_source_matrix(
-    dataset_format: DatasetFormat,
+    dense_format: DatasetFormat,
     csr_single_source: SourceSpec,
     atomic_spec: DatasetSpec,
     atomic_matrix_dir: Path,
     tmp_path: Path,
 ) -> None:
-    """Reading the stored sparse sample back gives the dense source matrix, in each format."""
-    dataset_dir = tmp_path / dataset_format
+    """Reading the stored sparse sample back gives the dense source matrix."""
+    dataset_dir = tmp_path / "dataset"
     unnormalized = replace(atomic_spec, scaling=NoScaling())
     build_test_dataset(
         csr_single_source,
         unnormalized,
         str(dataset_dir),
-        dataset_format=dataset_format,
+        dataset_format=dense_format,
         matrix_format=MatrixFormat.CSR,
     )
     source_matrix = np.loadtxt(atomic_matrix_dir / _SINGLE_MATRIX_FILE)

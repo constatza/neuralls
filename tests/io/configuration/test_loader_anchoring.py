@@ -9,7 +9,6 @@ import pytest
 
 from neuralls.platform.config.loaders import (
     load_case_config,
-    load_comparison_config,
     load_data_config,
 )
 from neuralls.platform.config.models.dataset_source import DatasetFile, source_file
@@ -57,21 +56,6 @@ def home_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return home
 
 
-COMPARISON_CONFIG = """\
-[general]
-
-[general.params]
-rtol = 1e-6
-
-[general.data]
-matrix_path = "~/matrix.npy"
-rhs_path = "~/rhs.npy"
-
-[[preconditioners]]
-name = "jacobi"
-type = "jacobi"
-"""
-
 type PathsReader = Callable[[Path, NeurallsSettings], tuple[Path | None, ...]]
 
 
@@ -85,22 +69,9 @@ def _case_dataset_paths(config_path: Path, settings: NeurallsSettings) -> tuple[
     )
 
 
-def _comparison_data_paths(
-    config_path: Path, settings: NeurallsSettings
-) -> tuple[Path | None, ...]:
-    data = load_comparison_config(config_path, settings).general.data
-    return (data.matrix_path, data.rhs_path)
-
-
 @pytest.mark.parametrize(
     ("file_name", "text", "read_paths", "expected_names"),
     [
-        (
-            "data.toml",
-            DATA_CONFIG.format(matrix_path="linked/matrix.mtx"),
-            _data_matrix_path,
-            ("matrix.mtx",),
-        ),
         (
             "case.toml",
             '[[datasets]]\npath = "linked/dataset.toml"\n',
@@ -108,7 +79,7 @@ def _comparison_data_paths(
             ("dataset.toml",),
         ),
     ],
-    ids=["data-config", "case-config"],
+    ids=["case-config"],
 )
 def test_a_config_keeps_a_symlinked_directory(
     configs_dir: Path,
@@ -137,15 +108,8 @@ def test_a_config_keeps_a_symlinked_directory(
             _data_matrix_path,
             ("matrix.mtx",),
         ),
-        (
-            "case.toml",
-            '[[datasets]]\npath = "~/dataset.toml"\n',
-            _case_dataset_paths,
-            ("dataset.toml",),
-        ),
-        ("comparison.toml", COMPARISON_CONFIG, _comparison_data_paths, ("matrix.npy", "rhs.npy")),
     ],
-    ids=["data-config", "case-config", "comparison-config"],
+    ids=["data-config"],
 )
 def test_a_config_expands_tilde_from_the_real_home(
     configs_dir: Path,

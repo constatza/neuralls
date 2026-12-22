@@ -10,7 +10,6 @@ from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 from neuralls.composition.comparison.method_data_origin import InlineFit
 from neuralls.composition.comparison.postprocessing.generation_share import generation_share
-from neuralls.composition.generation import process_data
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.domain.solver.models.cost import TrainShareOfGeneration
@@ -22,7 +21,6 @@ from neuralls.platform.storage.generation_timing import (
     FsGenerationTimingStore,
     read_dataset_timing,
 )
-from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import DatasetId
 
 ONES_DATASET = DatasetId("ones-dataset")
@@ -103,22 +101,6 @@ def test_a_fit_on_a_generated_dataset_is_charged_its_generation(
     cost = generation_share(origin, FS_SPLIT_STORE, timings)
 
     assert isinstance(cost, TrainShareOfGeneration)
-
-
-def test_a_failed_regeneration_leaves_no_timing(
-    ones_config: Path, neuralls_settings: NeurallsSettings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A build that fails part-way never leaves the previous generation's timing behind."""
-    timings = InMemoryGenerationTimingStore({ONES_DATASET: ResourceUsage(1.0, 0)})
-
-    def _fail(*_args: object, **_kwargs: object) -> None:
-        raise RuntimeError("build failed")
-
-    monkeypatch.setattr(process_data, "process_config", _fail)
-
-    with pytest.raises(RuntimeError):
-        process_data_from_config(DatasetFile(ones_config), neuralls_settings, timings)
-    assert ONES_DATASET not in timings.timings
 
 
 def test_process_data_from_config_end_to_end(

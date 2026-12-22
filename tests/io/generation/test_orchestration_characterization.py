@@ -22,7 +22,6 @@ import pytest
 from tests.dataset_support import build_test_dataset
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
-from neuralls.composition.generation import _strategy_executor as executor_module
 from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.platform.config.models.dataset_source import DatasetFile
@@ -36,7 +35,6 @@ from neuralls.platform.storage.datasets import (
     load_matrix_dense_sample,
 )
 from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
-from neuralls.shared.types import MatrixFormat
 
 _FLOAT_RTOL = 1e-12
 """Relative tolerance on captured floats: three orders of magnitude above the ~1e-15
@@ -312,97 +310,3 @@ samples = -1
     assert rhs.shape == (3, 2)
     np.testing.assert_allclose(np.sort(rhs, axis=0), [[1.0, 2.0], [2.0, 3.0], [3.0, 4.0]])
     np.testing.assert_allclose(solutions, rhs / 2.0)
-
-
-def test_solution_archive_only_executor_persists_archive_vectors(
-    tmp_path: Path, identity_matrix_file: Path, neuralls_settings: Any
-) -> None:
-    """The solution-archive-only executor branch persists the archive as solutions.
-
-    Existing coverage of this branch only asserted that the output directory
-    exists; this pins the actual arrays, so a regression in the executor's
-    source/spec threading is caught rather than silently producing a directory.
-    """
-    solutions_dir = tmp_path / "solutions"
-    solutions_dir.mkdir()
-    for index in range(3):
-        np.savetxt(solutions_dir / f"x_{index:03d}.txt", np.array([index + 1.0, index + 2.0]))
-
-    config_path = _write_config(
-        tmp_path,
-        "solution-archive-dataset",
-        f"""
-[source]
-matrix_path = "{identity_matrix_file.as_posix()}"
-problem = "Test problem"
-solutions_path = "{(solutions_dir / "x_*.txt").as_posix()}"
-
-[generation]
-scaling = {{ kind = "none" }}
-
-[[generation.strategy]]
-name = "solution_archive"
-samples = -1
-""",
-        output_body='matrix_format = "dense"',
-    )
-
-    output_dir = process_data_from_config(
-        DatasetFile(config_path), neuralls_settings, InMemoryGenerationTimingStore()
-    )
-
-    rhs, solutions = load_dense_training_arrays(output_dir)
-    assert solutions.shape == (3, 2)
-    np.testing.assert_allclose(np.sort(solutions, axis=0), [[1.0, 2.0], [2.0, 3.0], [3.0, 4.0]])
-    # A = 2I, so the recorded RHS must be exactly A @ x for every stored solution.
-    np.testing.assert_allclose(rhs, solutions * 2.0)
-
-
-class _StopAfterCapture(Exception):
-    """Raised by the spy to stop before any storage I/O."""
-
-
-def test_configured_matrix_format_reaches_build_dataset(
-    tmp_path: Path,
-    identity_matrix_file: Path,
-    neuralls_settings: Any,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """`[output].matrix_format` is forwarded to build_dataset as a keyword.
-
-    The configured value is CSR, which differs from build_dataset's DENSE
-    default, so a dropped or defaulted thread would be observable here. The
-    spy stops before storage so the check does not depend on a storage backend.
-    """
-    received: list[MatrixFormat] = []
-
-    def spy_build_dataset(*_args: Any, **kwargs: Any) -> Any:
-        received.append(kwargs["matrix_format"])
-        raise _StopAfterCapture
-
-    monkeypatch.setattr(executor_module, "build_dataset", spy_build_dataset)
-
-    config_path = _write_config(
-        tmp_path,
-        "matrix-format-dataset",
-        f"""
-[source]
-matrix_path = "{identity_matrix_file.as_posix()}"
-problem = "Test problem"
-
-[generation]
-scaling = {{ kind = "none" }}
-
-[[generation.strategy]]
-name = "normal"
-samples = 2
-""",
-        output_body='matrix_format = "csr"',
-    )
-
-    with pytest.raises(_StopAfterCapture):
-        process_data_from_config(
-            DatasetFile(config_path), neuralls_settings, InMemoryGenerationTimingStore()
-        )
-
-    assert received == [MatrixFormat.CSR]

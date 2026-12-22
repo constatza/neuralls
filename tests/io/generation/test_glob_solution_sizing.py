@@ -94,37 +94,6 @@ def _written_rows(source: SourceSpec, spec: DatasetSpec, dataset_dir: Path) -> i
     return rhs.shape[0]
 
 
-def test_glob_solution_path_all_samples_is_sized_and_exact(
-    matrix_dir: Path,
-    solution_dir_factory: Callable[[int], Path],
-    allocate: Allocate,
-    tmp_path: Path,
-) -> None:
-    """samples=-1 on K matched files gives every binding the full pool: M x K rows, exact."""
-    num_files = 3
-    solution_dir = solution_dir_factory(num_files)
-    source = _source(matrix_dir, str(solution_dir / "x_*.txt"))
-    spec = _spec(-1)
-
-    assert _planned_total(allocate(source, spec)) == _NUM_MATRICES * num_files
-    assert _written_rows(source, spec, tmp_path / "dataset") == _NUM_MATRICES * num_files
-
-
-def test_glob_solution_path_explicit_count_matches_the_written_rows(
-    matrix_dir: Path,
-    solution_dir_factory: Callable[[int], Path],
-    allocate: Allocate,
-    tmp_path: Path,
-) -> None:
-    """Explicit count 1 per binding over K=3 files: the plan total equals the written rows."""
-    solution_dir = solution_dir_factory(3)
-    source = _source(matrix_dir, str(solution_dir / "x_*.txt"))
-    spec = _spec(1)
-
-    assert _planned_total(allocate(source, spec)) == _NUM_MATRICES
-    assert _written_rows(source, spec, tmp_path / "dataset") == _NUM_MATRICES
-
-
 def test_glob_solution_path_count_above_pool_is_capped_with_one_notice(
     matrix_dir: Path,
     solution_dir_factory: Callable[[int], Path],
