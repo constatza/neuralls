@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from neuralls.platform.config.context import ConfigContext
+import neuralls.platform.config.profile as profile_module
+from neuralls.platform.config.context import ConfigContext, SymbolicRoots
+from neuralls.platform.config.profile import PROFILE_ENV_VAR, ProfileConfig, save_profile
 from neuralls.platform.config.settings import NeurallsSettings
 
 _SWEEP_SPEC = """\
@@ -52,4 +54,57 @@ def nested_config_context(tmp_path: Path, neuralls_settings: NeurallsSettings) -
         config_path=tmp_path / "configs" / "config.toml",
         settings=neuralls_settings,
         home_dir=tmp_path / "home",
+    )
+
+
+_PLAIN_DATASET = """\
+id = "plain"
+
+[source]
+matrix_path = "${NEURALLS_RAW_DIR}/matrix.mtx"
+
+[generation]
+
+[output]
+"""
+
+
+@pytest.fixture
+def symbolic_repo(tmp_path: Path) -> Path:
+    """A checkout holding `configs/datasets/plain.toml` and `gaussian-cg.sweep.toml`."""
+    repo = tmp_path / "repo"
+    datasets = repo / "configs" / "datasets"
+    datasets.mkdir(parents=True)
+    (repo / "configs" / "cases").mkdir()
+    (datasets / "plain.toml").write_text(_PLAIN_DATASET, encoding="utf-8")
+    (datasets / "gaussian-cg.sweep.toml").write_text(_SWEEP_SPEC, encoding="utf-8")
+    return repo
+
+
+@pytest.fixture
+def symbolic_roots(symbolic_repo: Path) -> SymbolicRoots:
+    """Sentinel roots for `symbolic_repo`."""
+    return SymbolicRoots(symbolic_repo)
+
+
+@pytest.fixture
+def machine_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A machine whose env, profile and home all name data roots a symbolic load must ignore."""
+    machine = tmp_path / "machine"
+    for name in ("NEURALLS_RAW_DIR", "NEURALLS_PROCESSED_DIR", "NEURALLS_OUTPUT_DIR"):
+        monkeypatch.setenv(name, str(machine / "env" / name))
+    monkeypatch.setenv("HOME", str(machine / "home"))
+    monkeypatch.setenv("USERPROFILE", str(machine / "home"))
+    monkeypatch.delenv(PROFILE_ENV_VAR, raising=False)
+    profile_file = machine / "user-config" / "config.toml"
+    monkeypatch.setattr(profile_module, "USER_CONFIG_DIR", profile_file.parent)
+    monkeypatch.setattr(profile_module, "USER_CONFIG_FILE", profile_file)
+    save_profile(
+        "default",
+        ProfileConfig(
+            raw_dir=machine / "profile" / "raw",
+            processed_dir=machine / "profile" / "processed",
+            output_dir=machine / "profile" / "output",
+        ),
+        _config_file=profile_file,
     )

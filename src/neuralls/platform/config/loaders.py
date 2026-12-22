@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from neuralls.platform.config.context import ConfigContext, anchor
+from neuralls.platform.config.context import ConfigContext, SymbolicRoots, anchor
 from neuralls.platform.config.models.comparison import (
     ComparisonConfig,
     parse_comparison_config,
@@ -224,10 +224,27 @@ def parse_case_config(
     return CaseConfig.model_validate(raw, context=ctx.as_pydantic_context())
 
 
+def _read_case_config(ctx: ConfigContext) -> CaseConfig:
+    """Read and validate the case TOML at ``ctx.config_path``: the disk edge of `parse_case_config`.
+
+    Reads the case TOML and every dataset config and sweep spec it names, and no other file.
+    """
+    return parse_case_config(load_raw_toml(ctx.config_path), ctx, load_raw_toml)
+
+
 def load_case_config(path: Path, settings: NeurallsSettings) -> CaseConfig:
-    """Read and validate the top-level case TOML: the disk edge of `parse_case_config`."""
-    ctx = ConfigContext.for_file(path, settings)
-    return parse_case_config(load_raw_toml(path), ctx, load_raw_toml)
+    """Read and validate the top-level case TOML with the machine's data roots."""
+    return _read_case_config(ConfigContext.for_file(path, settings))
+
+
+def load_symbolic_case_config(path: Path, roots: SymbolicRoots) -> CaseConfig:
+    """Read and validate the top-level case TOML with sentinel roots (`SymbolicRoots`).
+
+    Every machine loads the same config: no profile, environment variable, env file or data
+    file is read. A dataset config or sweep spec named under a data root is therefore not
+    found, since its path is a sentinel.
+    """
+    return _read_case_config(ConfigContext.symbolic(path, roots))
 
 
 def load_case(path: Path, env_file: Path | None = None) -> tuple[CaseConfig, NeurallsSettings]:

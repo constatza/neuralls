@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from enum import StrEnum
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
@@ -16,18 +17,39 @@ from neuralls.platform.config.resolution import (
 from neuralls.platform.config.tracking_store import TrackingUri
 
 ENV_FILE_ENV_VAR = resolution.ENV_FILE_ENV_VAR
-_ENV_TO_FIELD = {
-    "NEURALLS_RAW_DIR": "raw_dir",
-    "NEURALLS_PROCESSED_DIR": "processed_dir",
-    "NEURALLS_OUTPUT_DIR": "output_dir",
-}
+
+
+class RootVariable(StrEnum):
+    """A data root: set by the variable of this name, written ``${<name>}`` in a config.
+
+    The one list of the root names. The environment, the env file and the profile set
+    them; config paths name them as placeholders; a symbolic load stands a sentinel in
+    for each (`context.SymbolicRoots`).
+    """
+
+    RAW_DIR = "NEURALLS_RAW_DIR"
+    PROCESSED_DIR = "NEURALLS_PROCESSED_DIR"
+    OUTPUT_DIR = "NEURALLS_OUTPUT_DIR"
+
+    @property
+    def field(self) -> str:
+        """The `NeurallsSettings` field holding this root."""
+        return self.name.lower()
+
+    @property
+    def placeholder(self) -> str:
+        """How a config path names this root: ``${NEURALLS_PROCESSED_DIR}``."""
+        return f"${{{self.value}}}"
+
+
+_ROOT_VARIABLE_OF_NAME = {variable.value: variable for variable in RootVariable}
 
 
 class NeurallsSettings(BaseModel):
     """Runtime roots for processed and output filesystem state, and the profile's tracking store.
 
     Construction is pure: it reads no environment variable and no file. The loaders
-    (`load_case_settings`) read the root variables (`_ENV_TO_FIELD`), the
+    (`load_case_settings`) read the root variables (`RootVariable`), the
     env file and the profile, expand ``~`` and require absolute roots; a model built in
     memory keeps its paths as given. Code that writes under these roots
     (`resolve_path_context`, `WorkspaceFactory`) trusts them to be absolute, so production
@@ -76,21 +98,20 @@ def _read_root_overrides_from_env_file(env_file: Path | None) -> dict[str, str]:
         key, sep, raw_value = line.partition("=")
         if not sep:
             continue
-        normalized_key = key.strip()
-        field_name = _ENV_TO_FIELD.get(normalized_key)
-        if field_name is None:
+        variable = _ROOT_VARIABLE_OF_NAME.get(key.strip())
+        if variable is None:
             continue
-        values[field_name] = _strip_optional_quotes(raw_value)
+        values[variable.field] = _strip_optional_quotes(raw_value)
     return values
 
 
 def _read_root_overrides_from_process_env() -> dict[str, str]:
     """Read root overrides from the current process environment."""
     values: dict[str, str] = {}
-    for env_name, field_name in _ENV_TO_FIELD.items():
-        env_value = os.getenv(env_name)
+    for variable in RootVariable:
+        env_value = os.getenv(variable.value)
         if env_value is not None:
-            values[field_name] = env_value
+            values[variable.field] = env_value
     return values
 
 
@@ -107,7 +128,7 @@ def _build_case_root_mapping(
 
 def _absolute_roots(settings: NeurallsSettings) -> NeurallsSettings:
     """Expand ``~`` in every root and reject a relative one, naming its variable."""
-    env_of = {field: env for env, field in _ENV_TO_FIELD.items()}
+    env_of = {variable.field: variable.value for variable in RootVariable}
     return map_roots(
         settings,
         env_of,

@@ -15,7 +15,7 @@ from neuralls.platform.config.resolution import (
     is_windows_absolute_path,
     normalize_windows_absolute_path,
 )
-from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.settings import NeurallsSettings, RootVariable
 
 _GRAPH_CG_RE = re.compile(r"\$\{GRAPH_CG_[^}]+\}")
 _NEURALLS_RE = re.compile(r"\$\{NEURALLS_([^}]+)\}")
@@ -26,6 +26,62 @@ _URI_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
 _DRIVE_RELATIVE_RE = re.compile(r"^[A-Za-z]:(?![\\/])")
 _LOCAL_FILE_HOSTS = frozenset({"", "localhost"})
 _HOME_PREFIXES = ("~/", "~\\") if os.name == "nt" else ("~/",)
+_SYMBOLIC_DIR_NAME = "__neuralls_symbolic__"
+"""The directory under the filesystem root that holds every sentinel root."""
+_HOME_SENTINEL_NAME = "HOME"
+
+
+@dataclass(frozen=True, slots=True)
+class SymbolicRoots:
+    """Sentinel roots a symbolic load substitutes for the machine's data roots and home.
+
+    A config loaded with them (`ConfigContext.symbolic`) names no machine's directories:
+    each ``${NEURALLS_*}`` placeholder becomes its sentinel, ``~`` the home sentinel, and
+    every other relative path is anchored at its config file under ``repo_root``. Each
+    sentinel is an absolute path on the host OS, under ``<filesystem root>/__neuralls_symbolic__``,
+    so it is never under ``repo_root`` and a path under it maps back to its placeholder
+    without ambiguity. A home path is machine-specific and has no placeholder.
+
+    Attributes:
+        repo_root: Absolute root of the checkout the configs belong to.
+
+    Raises:
+        ValueError: ``repo_root`` is relative, or it contains the sentinel directory or lies
+            inside it.
+    """
+
+    repo_root: Path
+
+    def __post_init__(self) -> None:
+        """Reject a relative root and one that overlaps the sentinel directory."""
+        if not self.repo_root.is_absolute():
+            raise ValueError(f"The repository root '{self.repo_root}' is not absolute.")
+        base = self._base
+        if base.is_relative_to(self.repo_root) or self.repo_root.is_relative_to(base):
+            raise ValueError(
+                f"The repository root '{self.repo_root}' overlaps the sentinel roots '{base}'."
+            )
+
+    @property
+    def _base(self) -> Path:
+        return Path(self.repo_root.anchor) / _SYMBOLIC_DIR_NAME
+
+    @property
+    def sentinels(self) -> dict[RootVariable, Path]:
+        """The sentinel each data root's placeholder becomes."""
+        return {variable: self._base / variable.name for variable in RootVariable}
+
+    @property
+    def home(self) -> Path:
+        """The sentinel a leading ``~`` becomes."""
+        return self._base / _HOME_SENTINEL_NAME
+
+    @property
+    def settings(self) -> NeurallsSettings:
+        """Settings whose roots are the sentinels; no tracking store."""
+        return NeurallsSettings.model_validate(
+            {variable.field: path for variable, path in self.sentinels.items()}
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +116,15 @@ class ConfigContext:
         home directory a leading ``~`` stands for.
         """
         return cls(config_path=path.resolve(), settings=settings, home_dir=Path.home())
+
+    @classmethod
+    def symbolic(cls, path: Path, roots: SymbolicRoots) -> ConfigContext:
+        """Context for loading the config file at ``path`` with sentinel roots.
+
+        The disk edge like `for_file`, but reads no profile, environment variable or home
+        directory: placeholders and ``~`` become the sentinels of ``roots``.
+        """
+        return cls(config_path=path.resolve(), settings=roots.settings, home_dir=roots.home)
 
     @property
     def config_dir(self) -> Path:
