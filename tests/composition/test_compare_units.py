@@ -33,8 +33,13 @@ POD = pod_spec(Path("virtual/processed/train"), 10)
 JACOBI = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
 
 
-def _case(*assignment_ids: str) -> CaseConfig:
-    """A case declaring Jacobi and one POD-recipe assignment per id, all on one dataset."""
+DECLARED_JACOBI: tuple[dict[str, object], ...] = ({"type": "jacobi"},)
+
+
+def _case(
+    *assignment_ids: str, declared: tuple[dict[str, object], ...] = DECLARED_JACOBI
+) -> CaseConfig:
+    """A case declaring ``declared`` and one POD-recipe assignment per id, all on one dataset."""
     raw: dict[str, object] = {
         "datasets": [{"path": "datasets/train.toml"}],
         "jobs": [{"id": "pod", "path": "jobs/pod.toml"}],
@@ -42,7 +47,7 @@ def _case(*assignment_ids: str) -> CaseConfig:
             {"id": assignment_id, "dataset": "train", "job": "pod"}
             for assignment_id in assignment_ids
         ],
-        "comparison_baseline": {"preconditioners": [{"name": "jacobi", "type": "jacobi"}]},
+        "comparison_baseline": {"preconditioners": list(declared)},
     }
     context = ConfigContext(
         config_path=VIRTUAL_CASE_PATH, settings=virtual_settings(), home_dir=VIRTUAL_HOME
@@ -79,16 +84,18 @@ def test_every_method_is_one_unit_named_by_its_result_identifier(
 
 
 @pytest.mark.parametrize(
-    ("assignment_ids", "generated", "name", "methods"),
+    ("assignment_ids", "declared", "generated", "name", "methods"),
     [
         (
             ("pod-a", "pod-b"),
+            DECLARED_JACOBI,
             POD,
             POD.name,
             (AssignmentMethod(AssignmentId("pod-a")), AssignmentMethod(AssignmentId("pod-b"))),
         ),
         (
             ("pod-a",),
+            DECLARED_JACOBI,
             JACOBI,
             "jacobi",
             (
@@ -96,13 +103,24 @@ def test_every_method_is_one_unit_named_by_its_result_identifier(
                 AssignmentMethod(AssignmentId("pod-a")),
             ),
         ),
+        (
+            (),
+            ({"type": "jacobi"}, {"type": "jacobi", "limit_iters": 10}),
+            JACOBI,
+            "jacobi",
+            (
+                PreconditionerMethod(PreconditionerName("jacobi")),
+                PreconditionerMethod(PreconditionerName("jacobi")),
+            ),
+        ),
     ],
-    ids=["two-assignments", "assignment-and-declared"],
+    ids=["two-assignments", "assignment-and-declared", "two-declared"],
 )
 @pytest.mark.usefixtures("checkpoint_free")
 def test_two_methods_of_one_result_name_are_refused_naming_both(
     monkeypatch: pytest.MonkeyPatch,
     assignment_ids: tuple[str, ...],
+    declared: tuple[dict[str, object], ...],
     generated: PreconditionerConfig,
     name: str,
     methods: tuple[CompareMethod, ...],
@@ -110,6 +128,8 @@ def test_two_methods_of_one_result_name_are_refused_naming_both(
     _generating(monkeypatch, generated)
 
     with pytest.raises(DuplicateMethodNameError) as refused:
-        compare_units(_case(*assignment_ids), Path("virtual/case"), virtual_settings())
+        compare_units(
+            _case(*assignment_ids, declared=declared), Path("virtual/case"), virtual_settings()
+        )
 
     assert (refused.value.name, refused.value.methods) == (PreconditionerName(name), methods)

@@ -23,12 +23,14 @@ from neuralls.platform.config.models.preconditioner import PreconditionerType
 from neuralls.platform.reporting.benchmark_events import method_config_digest
 from neuralls.platform.reporting.method_outcome import MethodFailed
 from neuralls.platform.reporting.result_directory import (
+    OUTCOME_FILE,
     ConfigDigestMismatchError,
     FileBenchmarkMethodSink,
     FileWorkflowFailureSink,
 )
 from neuralls.platform.reporting.stored_benchmark import (
     CompletedResult,
+    IncompleteResultError,
     ResultDirectory,
     read_result_directory,
 )
@@ -144,3 +146,15 @@ def test_a_summary_digest_that_is_not_the_stored_configs_is_rejected(
         read_result_directory(ResultDirectory(sink.directory))
 
     assert (raised.value.recorded, raised.value.recomputed) == (OTHER_DIGEST, jacobi.config_digest)
+
+
+def test_a_result_directory_without_its_outcome_is_incomplete(
+    sink: FileBenchmarkMethodSink, jacobi: CompletedMethodWorkload
+) -> None:
+    sink.record_method(jacobi, workload_summary(jacobi))
+    (sink.directory / OUTCOME_FILE).unlink()
+
+    with pytest.raises(IncompleteResultError) as raised:
+        read_result_directory(ResultDirectory(sink.directory))
+
+    assert raised.value.directory == sink.directory

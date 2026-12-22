@@ -24,29 +24,42 @@ from neuralls.composition.assignments.comparison_batch import (
     run_comparison_batch,
 )
 from neuralls.composition.assignments.comparison_execute import MatrixInputError
+from neuralls.composition.assignments.comparison_report import StaleResultError
+from neuralls.composition.assignments.report_inputs import ReportTarget
 from neuralls.composition.comparison import _preconditioner_setup, comparison_run
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
 from neuralls.composition.comparison._preconditioner_setup import (
     PreconditionerService,
     RealizedFactCaptureError,
 )
-from neuralls.composition.comparison.models import MatrixWorkload, ResolvedComparisonInput
+from neuralls.composition.comparison.models import (
+    MatrixWorkload,
+    ResolvedComparisonInput,
+    canonical_method_config,
+)
 from neuralls.composition.pipeline.report_stage import run_report_unit_file
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, MatrixProvenance
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.loaders import load_symbolic_case_config
-from neuralls.platform.config.models.preconditioner import PreconditionerConfig
+from neuralls.platform.config.models.preconditioner import (
+    PreconditionerConfig,
+    PreconditionerType,
+    StandardPreconditionerConfig,
+)
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.unit_writer import UnitLocation, case_unit_document
 from neuralls.platform.config.units import report_unit
-from neuralls.platform.reporting.benchmark_events import MethodBenchmarkArtifacts
+from neuralls.platform.reporting.benchmark_events import (
+    MethodBenchmarkArtifacts,
+    method_config_digest,
+)
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.method_outcome import MethodCompleted, MethodFailed
 from neuralls.platform.reporting.report_sink import METHODS_FILE
 from neuralls.platform.reporting.result_directory import OUTCOME_FILE, read_outcome
 from neuralls.platform.reporting.split_records import SPLITS_FILE
-from neuralls.shared.digest import content_digest
+from neuralls.shared.digest import Digest, content_digest
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
     DatasetId,
@@ -388,3 +401,67 @@ def test_the_report_unit_writes_the_report_from_the_result_directories(
     ]
     cited = {name for card in cards for name in card["source"]["methods"]}
     assert cited == {name for name, outcome in outcomes.items() if outcome == "completed"}
+
+
+def _config_digest(config: PreconditionerConfig) -> Digest:
+    return method_config_digest(canonical_method_config(config))
+
+
+def _recorded_digest(directory: Path) -> Digest:
+    summary = tomllib.loads(
+        (directory / MethodBenchmarkArtifacts().summary).read_text(encoding="utf-8")
+    )
+    return summary["method"]["config_digest"]
+
+
+@pytest.mark.parametrize("stale", ["config-edited", "failure-of-another-method"])
+@pytest.mark.usefixtures("no_tracking_store")
+def test_a_result_of_another_method_or_configuration_is_stale(
+    checkout: Path,
+    case_path: CaseConfigPath,
+    neuralls_settings: NeurallsSettings,
+    monkeypatch: pytest.MonkeyPatch,
+    stale: str,
+) -> None:
+    """A completed result is checked by name and config digest, a failed one by name."""
+    identity, jacobi = METHODS
+    if stale == "failure-of-another-method":
+        _fail_realized_facts(monkeypatch, jacobi)
+    _compare(case_path, neuralls_settings)
+    if stale == "config-edited":
+        edited = StandardPreconditionerConfig(type=PreconditionerType.JACOBI, limit_iters=10)
+        method = jacobi
+        recorded = (jacobi, _recorded_digest(_result_dir(checkout, jacobi)))
+        expected = (jacobi, _config_digest(edited))
+        case = tomllib.loads(case_path.path.read_text(encoding="utf-8"))
+        case["comparison_baseline"]["preconditioners"][1] = {"type": "jacobi", "limit_iters": 10}
+        case_path.path.write_bytes(tomli_w.dumps(case).encode("utf-8"))
+    else:
+        method = identity
+        recorded = (jacobi, None)
+        expected = (
+            identity,
+            _config_digest(StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)),
+        )
+        swap = checkout / "swap"
+        _result_dir(checkout, identity).rename(swap)
+        _result_dir(checkout, jacobi).rename(_result_dir(checkout, identity))
+        swap.rename(_result_dir(checkout, jacobi))
+    unit = _write_report_unit(case_path, checkout)
+
+    with pytest.raises(StaleResultError) as raised:
+        run_report_unit_file(unit, neuralls_settings)
+
+    assert (
+        raised.value.directory,
+        raised.value.method,
+        raised.value.recorded,
+        raised.value.expected,
+        raised.value.compare_stage,
+    ) == (
+        _result_dir(checkout, method),
+        method,
+        recorded,
+        expected,
+        ReportTarget("cases", "sweep").compare_stage(method),
+    )
