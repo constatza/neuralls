@@ -37,7 +37,13 @@ from neuralls.domain.presentation.titles import (
     EditorialPresentation,
     SessionTitle,
 )
-from neuralls.shared.runtime_environment import Unreported
+from neuralls.shared.runtime_environment import (
+    CheckoutRevision,
+    CleanRevision,
+    DirtyRevision,
+    Unreported,
+    encode_revision,
+)
 from neuralls.shared.scientific_description.policy import (
     NotationPolicy,
     RenderProfile,
@@ -55,7 +61,6 @@ MIXED_REVISIONS_TEXT = "mixed revisions"
 """What a session name shows in place of a revision when its methods ran at several."""
 _SESSION_STARTED_FORMAT = "%Y-%m-%d %H:%M"
 _REVISION_LENGTH = 8
-_DIRTY_SUFFIX = "-dirty"
 
 
 def _stamped(text: str, stamp: RunStamp) -> str:
@@ -85,11 +90,15 @@ def _title_text(title: SessionTitle, policy: NotationPolicy) -> str:
             assert_never(title)
 
 
-def _short_revision(revision: str) -> str:
-    """The first ``_REVISION_LENGTH`` characters of ``revision``, keeping a ``-dirty`` suffix."""
-    clean = revision.removesuffix(_DIRTY_SUFFIX)
-    suffix = _DIRTY_SUFFIX if clean != revision else ""
-    return f"{clean[:_REVISION_LENGTH]}{suffix}"
+def _short_revision(revision: CheckoutRevision) -> str:
+    """``revision`` with its commit cut to ``_REVISION_LENGTH`` characters, dirty kept."""
+    match revision:
+        case CleanRevision(commit=commit):
+            return encode_revision(CleanRevision(commit[:_REVISION_LENGTH]))
+        case DirtyRevision(commit=commit):
+            return encode_revision(DirtyRevision(commit[:_REVISION_LENGTH]))
+        case unreachable:
+            assert_never(unreachable)
 
 
 def render_session_title(title: SessionTitle, notation: NotationPolicy) -> str:

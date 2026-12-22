@@ -28,6 +28,11 @@ from neuralls.domain.solver.models.cost import (
     Unavailable,
 )
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
+from neuralls.platform.storage.generation_timing import (
+    MANIFEST_WITHOUT_TIMING,
+    GenerationTiming,
+    UnrecordedGeneration,
+)
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import CostProvenance, DatasetId
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
@@ -52,29 +57,33 @@ def _charged(share: float) -> TrainShareOfGeneration:
     return TrainShareOfGeneration(GENERATION, TrainShare(share, FitFolds.TRAIN))
 
 
+MEASURED = ResourceUsage(12.5, 1024)
+UNRECORDED = UnrecordedGeneration(MANIFEST_WITHOUT_TIMING)
+
+
 @pytest.mark.parametrize(
-    ("origin", "pinned", "timed", "expected"),
+    ("origin", "pinned", "timing", "expected"),
     [
-        pytest.param(NoFitData(), None, False, NotApplicable(), id="nothing-fitted"),
-        pytest.param(INLINE_FIT, (180, 0, 20), True, _charged(0.9), id="train-test"),
-        pytest.param(INLINE_FIT, (160, 20, 20), True, _charged(0.8), id="train-val-test"),
-        pytest.param(INLINE_FIT, (200, 0, 0), True, _charged(1.0), id="all-train"),
+        pytest.param(NoFitData(), None, MEASURED, NotApplicable(), id="nothing-fitted"),
+        pytest.param(INLINE_FIT, (180, 0, 20), MEASURED, _charged(0.9), id="train-test"),
+        pytest.param(INLINE_FIT, (160, 20, 20), MEASURED, _charged(0.8), id="train-val-test"),
+        pytest.param(INLINE_FIT, (200, 0, 0), MEASURED, _charged(1.0), id="all-train"),
         pytest.param(
-            INLINE_FIT, (180, 0, 20), False, Unavailable(NO_GENERATION_TIMING), id="no-timing"
+            INLINE_FIT, (180, 0, 20), UNRECORDED, Unavailable(NO_GENERATION_TIMING), id="unrecorded"
         ),
-        pytest.param(INLINE_FIT, None, True, Unavailable(NO_PINNED_SPLIT), id="no-split"),
-        pytest.param(INLINE_FIT, (0, 0, 200), True, Unavailable(NO_TRAIN_ROWS), id="empty-train"),
+        pytest.param(INLINE_FIT, None, MEASURED, Unavailable(NO_PINNED_SPLIT), id="no-split"),
+        pytest.param(
+            INLINE_FIT, (0, 0, 200), MEASURED, Unavailable(NO_TRAIN_ROWS), id="empty-train"
+        ),
     ],
 )
 def test_a_fitted_method_is_charged_the_train_share_of_its_fit_datasets_generation(
     origin: MethodDataOrigin,
     pinned: tuple[int, int, int] | None,
-    timed: bool,
+    timing: GenerationTiming,
     expected: GenerationCost,
 ) -> None:
     splits = InMemorySplitStore({} if pinned is None else {FIT_DATASET: _split(*pinned)})
-    timings = InMemoryGenerationTimingStore(
-        {DatasetId(FIT_DATASET.name): ResourceUsage(12.5, 1024)} if timed else {}
-    )
+    timings = InMemoryGenerationTimingStore({DatasetId(FIT_DATASET.name): timing})
 
     assert generation_share(origin, splits, timings) == expected

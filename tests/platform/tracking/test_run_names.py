@@ -26,7 +26,7 @@ from neuralls.domain.presentation.titles import (
     session_title,
 )
 from neuralls.platform.tracking.run_names import render_run_name, render_session_title
-from neuralls.shared.runtime_environment import Unreported
+from neuralls.shared.runtime_environment import CleanRevision, DirtyRevision, Unreported
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
@@ -73,17 +73,21 @@ def test_run_name_renders_its_exact_text(
     ("name", "expected"),
     [
         pytest.param(
-            SessionRunName("compare", STARTED, OneRevision(REVISION)),
+            SessionRunName("compare", STARTED, OneRevision(CleanRevision(REVISION))),
             "compare · 2026-11-18 07:26 · d5d807fe",
             id="compare",
         ),
         pytest.param(
-            SessionRunName("train", STARTED, OneRevision(f"{REVISION}-dirty")),
+            SessionRunName("train", STARTED, OneRevision(DirtyRevision(REVISION))),
             "train · 2026-11-18 07:26 · d5d807fe-dirty",
             id="train-dirty",
         ),
         pytest.param(
-            SessionRunName("compare", STARTED, MixedRevisions((REVISION, f"{REVISION}-dirty"))),
+            SessionRunName(
+                "compare",
+                STARTED,
+                MixedRevisions((CleanRevision(REVISION), DirtyRevision(REVISION))),
+            ),
             "compare · 2026-11-18 07:26 · mixed revisions",
             id="compare-mixed",
         ),

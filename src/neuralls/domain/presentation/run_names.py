@@ -20,7 +20,13 @@ from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.titles import (
     EditorialPresentation,
 )
-from neuralls.shared.runtime_environment import Unreported
+from neuralls.shared.runtime_environment import (
+    CheckoutRevision,
+    CleanRevision,
+    DirtyRevision,
+    Unreported,
+    encode_revision,
+)
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
 
@@ -108,7 +114,7 @@ def session_stage(phase: SessionPhase) -> SessionStage:
 class OneRevision:
     """Every method of a session ran at one code revision."""
 
-    revision: str
+    revision: CheckoutRevision
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,12 +126,12 @@ class MixedRevisions:
             `Unreported`.
     """
 
-    revisions: tuple[str | Unreported, ...]
+    revisions: tuple[CheckoutRevision | Unreported, ...]
 
     def __post_init__(self) -> None:
         """Require at least two distinct revisions, sorted."""
         if len(set(self.revisions)) < 2 or list(self.revisions) != sorted(
-            set(self.revisions), key=str
+            set(self.revisions), key=encode_revision
         ):
             raise ValueError(
                 f"mixed revisions are two or more, distinct and sorted: {self.revisions}"
@@ -136,19 +142,19 @@ type SessionRevision = OneRevision | MixedRevisions | Unreported
 """The code revision a session ran at: one, several, or not reported."""
 
 
-def session_revision(revisions: Iterable[str | Unreported]) -> SessionRevision:
+def session_revision(revisions: Iterable[CheckoutRevision | Unreported]) -> SessionRevision:
     """The revision of a session whose methods ran at ``revisions``.
 
     Raises:
         ValueError: ``revisions`` is empty.
     """
-    distinct = sorted(set(revisions), key=str)
+    distinct = sorted(set(revisions), key=encode_revision)
     match distinct:
         case []:
             raise ValueError("a session runs at least one revision")
         case [Unreported() as unreported]:
             return unreported
-        case [str() as revision]:
+        case [CleanRevision() | DirtyRevision() as revision]:
             return OneRevision(revision)
         case _:
             return MixedRevisions(tuple(distinct))

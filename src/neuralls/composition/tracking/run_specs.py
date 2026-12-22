@@ -37,7 +37,7 @@ from neuralls.platform.tracking.run_names import (
     render_training_subject,
 )
 from neuralls.platform.tracking.run_writer import RUN_DESCRIPTION_TAG
-from neuralls.shared.runtime_environment import Unreported
+from neuralls.shared.runtime_environment import CheckoutRevision, Unreported
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
 
@@ -218,7 +218,7 @@ def build_session_run_spec(
     case_config_path: Path,
     config: CaseConfigKey,
     phase: SessionPhase,
-    revision: str | Unreported,
+    revision: CheckoutRevision | Unreported,
     started: datetime | None = None,
 ) -> tuple[NamedRun, SessionRunTags]:
     """Build (run, SessionRunTags) for one session root run.

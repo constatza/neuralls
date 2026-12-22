@@ -13,12 +13,95 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Final, assert_never
 
 
 class Unreported(StrEnum):
     """A fact the platform could not report, recorded as an explicit value rather than omitted."""
 
     UNKNOWN = "unknown"
+
+
+DIRTY_SUFFIX: Final = "-dirty"
+"""Appended to a commit, in a revision's text, when the checkout's code differed from it."""
+
+_HEX_DIGITS: Final = frozenset("0123456789abcdef")
+
+
+class InvalidCommitError(ValueError):
+    """Text that is not a git commit: lowercase hexadecimal digits, at least one.
+
+    Attributes:
+        text: The text.
+    """
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        super().__init__(f"{text!r} is not a git commit (lowercase hexadecimal digits)")
+
+
+def _require_commit(commit: str) -> None:
+    if not commit or not set(commit) <= _HEX_DIGITS:
+        raise InvalidCommitError(commit)
+
+
+@dataclass(frozen=True, slots=True)
+class CleanRevision:
+    """A checkout whose code is exactly its commit.
+
+    Attributes:
+        commit: The commit, as ``git rev-parse HEAD`` prints it (or a prefix of it).
+    """
+
+    commit: str
+
+    def __post_init__(self) -> None:
+        """Require a git commit."""
+        _require_commit(self.commit)
+
+
+@dataclass(frozen=True, slots=True)
+class DirtyRevision:
+    """A checkout whose code differed from its commit when it ran.
+
+    Attributes:
+        commit: The commit the changed checkout was on.
+    """
+
+    commit: str
+
+    def __post_init__(self) -> None:
+        """Require a git commit."""
+        _require_commit(self.commit)
+
+
+type CheckoutRevision = CleanRevision | DirtyRevision
+"""The code a result was computed with: a commit, and whether the checkout's code differed."""
+
+
+def encode_revision(revision: CheckoutRevision | Unreported) -> str:
+    """The revision as text: ``<commit>``, ``<commit>-dirty`` or ``unknown``."""
+    match revision:
+        case CleanRevision(commit=commit):
+            return commit
+        case DirtyRevision(commit=commit):
+            return f"{commit}{DIRTY_SUFFIX}"
+        case Unreported():
+            return str(revision)
+        case unreachable:
+            assert_never(unreachable)
+
+
+def decode_revision(text: str) -> CheckoutRevision | Unreported:
+    """The revision `encode_revision` wrote as ``text``.
+
+    Raises:
+        InvalidCommitError: ``text`` is neither ``unknown`` nor a commit, optionally ``-dirty``.
+    """
+    if text == Unreported.UNKNOWN:
+        return Unreported.UNKNOWN
+    commit = text.removesuffix(DIRTY_SUFFIX)
+    return CleanRevision(commit) if commit == text else DirtyRevision(commit)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,12 +139,12 @@ class RuntimeEnvironment:
 
     Attributes:
         machine: The machine and library build the method was timed on.
-        revision: Git revision of the neuralls checkout, suffixed `-dirty` when it had
-            uncommitted changes.
+        revision: Git revision of the neuralls checkout, dirty when its code had uncommitted
+            changes.
     """
 
     machine: MachineEnvironment
-    revision: str | Unreported
+    revision: CheckoutRevision | Unreported
 
 
 MACHINE_FIELDS = frozenset(
@@ -100,7 +183,7 @@ def encode_machine(machine: MachineEnvironment) -> dict[str, str]:
 
 def encode_environment(env: RuntimeEnvironment) -> dict[str, str]:
     """The environment as stable string fields: the machine's, plus ``revision``."""
-    return {**encode_machine(env.machine), REVISION_FIELD: str(env.revision)}
+    return {**encode_machine(env.machine), REVISION_FIELD: encode_revision(env.revision)}
 
 
 class EnvironmentFieldsError(ValueError):
@@ -184,6 +267,7 @@ def decode_environment(fields: Mapping[str, str]) -> RuntimeEnvironment:
     Raises:
         EnvironmentFieldsError: The keys are not exactly `MACHINE_FIELDS` and ``revision``.
         EnvironmentCountError: A count is neither a non-negative integer nor ``"unknown"``.
+        InvalidCommitError: The revision is not one `encode_revision` writes.
     """
     _require_fields(fields, MACHINE_FIELDS | {REVISION_FIELD})
-    return RuntimeEnvironment(_machine(fields), _text(fields, REVISION_FIELD))
+    return RuntimeEnvironment(_machine(fields), decode_revision(fields[REVISION_FIELD]))

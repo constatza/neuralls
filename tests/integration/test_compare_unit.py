@@ -43,6 +43,7 @@ from neuralls.composition.comparison.models import (
     canonical_method_config,
 )
 from neuralls.composition.pipeline.report_stage import run_report_unit_file
+from neuralls.composition.publishing import publish as publish_module
 from neuralls.composition.publishing.publish import (
     LOCK_COMMIT_TAG,
     AlreadyPublished,
@@ -55,6 +56,7 @@ from neuralls.composition.publishing.publish import (
     publish_report,
     publish_report_directory,
 )
+from neuralls.domain.pipeline.revision import LockAt
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, MatrixProvenance
 from neuralls.domain.solver.models.report_scope import AllMatrixSets
 from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
@@ -520,7 +522,7 @@ STARTED = datetime(2026, 12, 22, 9, 30, 0)
 """When every publish of these tests starts."""
 
 LOCK_COMMIT = "0123456789abcdef0123456789abcdef01234567"
-"""The checkout commit every recorded publish of these tests is tagged with."""
+"""The commit whose dvc.lock every recorded publish of these tests is tagged with."""
 
 
 def _no_failure(_monkeypatch: pytest.MonkeyPatch) -> None:
@@ -557,7 +559,9 @@ def report_dir(
 def _publish_recorded(
     report: Path, checkout: Path, writer: RecordingRunWriter, store: RecordingPublishStore
 ) -> PublishOutcome:
-    return publish_report(report, CheckoutRoot(checkout), store, writer, STARTED, LOCK_COMMIT)
+    return publish_report(
+        report, CheckoutRoot(checkout), store, writer, STARTED, LockAt(LOCK_COMMIT)
+    )
 
 
 @pytest.mark.parametrize(
@@ -734,8 +738,12 @@ def test_a_published_report_is_its_session_tree_in_the_store(
     mlflow_tracking_uri: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Session, method runs and the report root with one run per scope, under neuralls/."""
+    """Session, method runs and the report root with one run per scope, under neuralls/.
+
+    The checkout is no git repository, so git's view of its ``dvc.lock`` is stood in for.
+    """
     monkeypatch.setenv("MLFLOW_TRACKING_URI", mlflow_tracking_uri)
+    monkeypatch.setattr(publish_module, "lock_commit", lambda _checkout: LockAt(LOCK_COMMIT))
     names = read_run_names(report_dir / RUN_NAMES_FILE, METHODS)
 
     outcome = publish_report_directory(report_dir, neuralls_settings)

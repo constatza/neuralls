@@ -35,6 +35,7 @@ from neuralls.platform.reporting.stored_benchmark import (
     read_result_directory,
 )
 from neuralls.shared.runtime_environment import (
+    CleanRevision,
     MachineEnvironment,
     RuntimeEnvironment,
     Unreported,
@@ -57,7 +58,7 @@ ENVIRONMENT = RuntimeEnvironment(
         python_version="3.13.1",
         torchalg_revision=Unreported.UNKNOWN,
     ),
-    revision="5132b697",
+    revision=CleanRevision("5132b697"),
 )
 OTHER_DIGEST = "sha256:" + "b" * 64
 

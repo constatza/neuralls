@@ -16,12 +16,13 @@ from neuralls.platform.reporting.figure_recipes import (
     group_recipes,
 )
 from neuralls.platform.reporting.result_directory import ResultSource
+from neuralls.shared.runtime_environment import CleanRevision
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import PreconditionerName
 from tests.environment_support import SESSION_MACHINE
 
 JACOBI_RESULT = ResultSource(
-    PurePosixPath("results/case/config/jacobi"), "sha256:" + "c" * 64, "a" * 40
+    PurePosixPath("results/case/config/jacobi"), "sha256:" + "c" * 64, CleanRevision("a" * 40)
 )
 """Where the fixture figures' method was read from."""
 

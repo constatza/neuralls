@@ -8,9 +8,13 @@ import pytest
 
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.storage.generation_timing import (
+    MANIFEST_WITHOUT_TIMING,
     FsGenerationTimingStore,
     InvalidGenerationTimingError,
+    MissingGenerationTimingError,
+    UnrecordedGeneration,
     read_dataset_timing,
+    write_dataset_timing,
 )
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import DatasetId
@@ -28,14 +32,24 @@ def test_a_timing_round_trips_at_the_dataset_id_path(
 ) -> None:
     usage = ResourceUsage(wall_time_seconds=12.5, peak_memory_bytes=4096)
 
-    assert store.read(DATASET) is None
     path = store.write(DATASET, usage)
 
     assert path == tmp_path / "timings" / "datasets" / "cg10-ani-64k.toml"
     assert sorted(path.parent.iterdir()) == [path]
     assert store.read(DATASET) == usage
     store.discard(DATASET)
-    assert store.read(DATASET) is None
+    with pytest.raises(MissingGenerationTimingError) as error:
+        store.read(DATASET)
+    assert error.value.path == path
+
+
+def test_an_unrecorded_timing_round_trips(tmp_path: Path) -> None:
+    path = tmp_path / "unrecorded.toml"
+    timing = UnrecordedGeneration(MANIFEST_WITHOUT_TIMING)
+
+    write_dataset_timing(path, timing)
+
+    assert read_dataset_timing(path) == timing
 
 
 @pytest.mark.parametrize(
@@ -51,11 +65,22 @@ def test_a_timing_round_trips_at_the_dataset_id_path(
         pytest.param("duration_seconds = 1.0\npeak_memory_bytes = false\n", id="bool-peak"),
         pytest.param("duration_seconds = 1.0\npeak_memory_bytes = -1\n", id="negative-peak"),
         pytest.param("duration_seconds = 1.0\npeak_memory_bytes = 1.5\n", id="float-peak"),
+        pytest.param(
+            'unrecorded = "lost"\nduration_seconds = 1.0\npeak_memory_bytes = 1\n',
+            id="unrecorded-and-measured",
+        ),
+        pytest.param("duration_seconds = 1.0\npeak_memory_bytes = 1\nhost = 1\n", id="unknown-key"),
+        pytest.param('unrecorded = ""\n', id="empty-reason"),
+        pytest.param(b'unrecorded = "\xff"\n', id="not-utf-8"),
     ],
 )
-def test_a_file_without_a_valid_timing_is_refused(tmp_path: Path, text: str) -> None:
+def test_a_file_without_a_valid_timing_is_refused(tmp_path: Path, text: str | bytes) -> None:
     path = tmp_path / "broken.toml"
-    path.write_text(text, encoding="utf-8")
+    match text:
+        case str():
+            path.write_text(text, encoding="utf-8")
+        case bytes():
+            path.write_bytes(text)
 
     with pytest.raises(InvalidGenerationTimingError) as error:
         read_dataset_timing(path)

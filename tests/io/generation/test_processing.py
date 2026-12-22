@@ -118,7 +118,7 @@ def test_a_failed_regeneration_leaves_no_timing(
 
     with pytest.raises(RuntimeError):
         process_data_from_config(DatasetFile(ones_config), neuralls_settings, timings)
-    assert timings.read(ONES_DATASET) is None
+    assert ONES_DATASET not in timings.timings
 
 
 def test_process_data_from_config_end_to_end(

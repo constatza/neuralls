@@ -4,15 +4,19 @@ A machine that generated its families and datasets before DVC ran them holds the
 ``dvc.lock`` entry and no ``timings/datasets/<id>.toml``, the dataset stage's cached out. Adopt
 writes that timing from the files alone (the dataset's old ``manifest.json`` timing fields,
 never an earlier identity) and names the ``family-*`` and ``dataset-*`` stages whose outs all
-exist, for ``dvc commit -f`` to record their hashes without a rerun.
+exist, for ``dvc commit -f`` to record their hashes without a rerun. A family counts as
+generated only when every member file its config writes exists and its directory holds no
+other file, the check ``neuralls generate-family`` runs before it writes.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import assert_never
 
+from neuralls.composition.generation.family_generation import family_member_files
 from neuralls.composition.pipeline.checkout_render import render_checkout
 from neuralls.composition.pipeline.layout import UNITS_DIR, UnitKind, unit_kind_of
 from neuralls.composition.pipeline.machine import checked_machine_vars
@@ -28,6 +32,7 @@ from neuralls.domain.pipeline.stage import (
 )
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.loaders import load_family_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.generation_timing import (
     GenerationTiming,
@@ -38,6 +43,7 @@ from neuralls.platform.storage.generation_timing import (
 )
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.device import ResourceUsage
+from neuralls.shared.errors import ReasonedError
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,10 +53,12 @@ class FamilyStage:
     Attributes:
         name: The stage.
         outs: Its data-root outs.
+        unit: The family unit it runs, relative to the checkout.
     """
 
     name: StageName
     outs: tuple[RootedPath, ...]
+    unit: RepoPath
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +83,7 @@ type DataStage = FamilyStage | DatasetStage
 
 @dataclass(frozen=True, slots=True)
 class FamilyAdopted:
-    """A family whose member directory exists.
+    """A family every member file of which exists, and nothing else under its directory.
 
     Attributes:
         stage: Its stage.
@@ -114,11 +122,11 @@ class TimingKept:
 
 @dataclass(frozen=True, slots=True)
 class NotGenerated:
-    """A stage some of whose outs do not exist: it is left for ``dvc repro`` to run.
+    """A stage some of whose outs (or family members) do not exist: left for ``dvc repro``.
 
     Attributes:
         stage: Its stage.
-        missing: Each out that does not exist, as this machine spells it.
+        missing: Each out or member file that does not exist, as this machine spells it.
     """
 
     stage: StageName
@@ -146,28 +154,74 @@ class Adoption:
         )
 
 
-def _unit_kind(stage: Stage) -> UnitKind | None:
-    """The kind of the unit ``stage`` runs, from its unit dep; ``None`` when it has none."""
+class DataStageShapeReason(StrEnum):
+    """What a rendered ``family-*`` or ``dataset-*`` stage lacks that adopt reads."""
+
+    NO_UNIT = "no_unit"
+    """The stage has no ``pipeline/units/`` dep."""
+    MANIFEST_COUNT = "manifest_count"
+    """A dataset stage has not exactly one ``manifest.json`` out."""
+    TIMING_COUNT = "timing_count"
+    """A dataset stage has not exactly one cached out, its generation timing."""
+
+
+class DataStageShapeError(ReasonedError[DataStageShapeReason], ValueError):
+    """A rendered data stage that is not the shape the render gives it.
+
+    Attributes:
+        stage: The stage.
+    """
+
+    def __init__(self, reason: DataStageShapeReason, stage: StageName) -> None:
+        super().__init__(reason, f"stage {stage.value!r} is malformed for adopt: {reason.value}")
+        self.stage = stage
+
+    def _constructor_args(self) -> tuple[object, ...]:
+        return (self.reason, self.stage)
+
+
+def _unit(stage: Stage) -> RepoPath | None:
+    """The unit ``stage`` runs, from its unit dep; ``None`` when it has none."""
     for dep in stage.deps:
         match dep:
             case PathDep(path=RepoPath(path=path) as unit) if path.is_relative_to(UNITS_DIR.path):
-                return unit_kind_of(unit)
+                return unit
             case _:
                 pass
     return None
 
 
+def _only[T](items: tuple[T, ...], reason: DataStageShapeReason, stage: StageName) -> T:
+    match items:
+        case (item,):
+            return item
+        case _:
+            raise DataStageShapeError(reason, stage)
+
+
 def _data_stage(stage: Stage) -> DataStage | None:
-    """``stage`` as a family or dataset stage; ``None`` for a compare or report stage."""
+    """``stage`` as a family or dataset stage; ``None`` for a compare or report stage.
+
+    Raises:
+        DataStageShapeError: A dataset stage without one manifest and one timing out.
+    """
     rooted = tuple(out.path for out in stage.outs if isinstance(out, UncachedOut))
-    match _unit_kind(stage):
+    unit = _unit(stage)
+    if unit is None:
+        return None
+    match unit_kind_of(unit):
         case UnitKind.FAMILY:
-            return FamilyStage(stage.name, rooted)
+            return FamilyStage(stage.name, rooted, unit)
         case UnitKind.DATASET:
-            (manifest,) = (out for out in rooted if out.relative.name == DATASET_MANIFEST_FILENAME)
-            (timing,) = (out.path for out in stage.outs if isinstance(out, CachedOut))
-            return DatasetStage(stage.name, rooted, manifest, timing)
-        case UnitKind.COMPARE | UnitKind.REPORT | None:
+            manifests = tuple(o for o in rooted if o.relative.name == DATASET_MANIFEST_FILENAME)
+            timings = tuple(out.path for out in stage.outs if isinstance(out, CachedOut))
+            return DatasetStage(
+                stage.name,
+                rooted,
+                _only(manifests, DataStageShapeReason.MANIFEST_COUNT, stage.name),
+                _only(timings, DataStageShapeReason.TIMING_COUNT, stage.name),
+            )
+        case UnitKind.COMPARE | UnitKind.REPORT:
             return None
         case unreachable:
             assert_never(unreachable)
@@ -196,15 +250,25 @@ def _adopt_dataset(
     return TimingWritten(stage.name, stage.timing, timing)
 
 
-def _adopt(stage: DataStage, checkout: CheckoutRoot, roots: MachineRoots) -> StageAdoption:
+def _adopt_family(
+    stage: FamilyStage, checkout: CheckoutRoot, settings: NeurallsSettings
+) -> FamilyAdopted | NotGenerated:
+    config = load_family_config(checkout.path.joinpath(*stage.unit.path.parts), settings)
+    missing = tuple(path for path in family_member_files(config) if not path.exists())
+    return NotGenerated(stage.name, missing) if missing else FamilyAdopted(stage.name)
+
+
+def _adopt(
+    stage: DataStage, checkout: CheckoutRoot, roots: MachineRoots, settings: NeurallsSettings
+) -> StageAdoption:
     missing = tuple(
         path for path in (_on_machine(out, roots) for out in stage.outs) if not path.exists()
     )
     if missing:
         return NotGenerated(stage.name, missing)
     match stage:
-        case FamilyStage(name=name):
-            return FamilyAdopted(name)
+        case FamilyStage():
+            return _adopt_family(stage, checkout, settings)
         case DatasetStage():
             return _adopt_dataset(stage, checkout, roots)
         case unreachable:
@@ -212,30 +276,36 @@ def _adopt(stage: DataStage, checkout: CheckoutRoot, roots: MachineRoots) -> Sta
 
 
 def adopt_stages(
-    stages: tuple[DataStage, ...], checkout: CheckoutRoot, roots: MachineRoots
+    stages: tuple[DataStage, ...],
+    checkout: CheckoutRoot,
+    roots: MachineRoots,
+    settings: NeurallsSettings,
 ) -> Adoption:
     """Adopt each of ``stages`` whose outs all exist under ``roots``.
 
-    A dataset that has no timing file gets one from its manifest: the duration and peak memory
-    the manifest's old fields hold, else `UnrecordedGeneration`, never a zero. A timing file
-    that exists is kept.
+    A family is adopted when every member file its unit (loaded with ``settings``) writes
+    exists. A dataset that has no timing file gets one from its manifest: the duration and
+    peak memory the manifest's old fields hold, else `UnrecordedGeneration`, never a zero. A
+    timing file that exists is kept.
 
     Raises:
+        StaleFamilyMembersError: A family's directory holds a file none of its members is.
         InvalidManifestTimingError: A manifest holds a malformed timing.
         InvalidGenerationTimingError: A kept timing file is malformed.
     """
-    return Adoption(tuple(_adopt(stage, checkout, roots) for stage in stages))
+    return Adoption(tuple(_adopt(stage, checkout, roots, settings) for stage in stages))
 
 
 def adopt_checkout(checkout: CheckoutRoot, settings: NeurallsSettings) -> Adoption:
     """Render the checkout's pipeline and adopt its data stages on this machine.
 
     Raises:
+        DataStageShapeError: A rendered data stage lacks what adopt reads.
         Every error of `checked_machine_vars`, `render_checkout` and `adopt_stages`.
     """
     roots = checked_machine_vars(checkout, settings).roots
     graph = render_checkout(SymbolicRoots.for_checkout(checkout.path)).graph
-    return adopt_stages(data_stages(graph), checkout, roots)
+    return adopt_stages(data_stages(graph), checkout, roots, settings)
 
 
 def _timing_text(timing: GenerationTiming) -> str:

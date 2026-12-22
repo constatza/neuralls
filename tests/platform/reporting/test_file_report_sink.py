@@ -104,7 +104,7 @@ from neuralls.platform.reporting.stored_benchmark import (
     WorkloadTotals,
 )
 from neuralls.platform.tracking.run_names import render_method_label, render_session_title
-from neuralls.shared.runtime_environment import RuntimeEnvironment, Unreported
+from neuralls.shared.runtime_environment import CleanRevision, RuntimeEnvironment, Unreported
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
 from neuralls.shared.workflow_failures import (
@@ -113,7 +113,7 @@ from neuralls.shared.workflow_failures import (
 )
 
 METHOD_NAMES = ("amg", "jacobi", "never")
-REVISION = "a" * 40
+REVISION = CleanRevision("a" * 40)
 DATASET = DatasetId("ds")
 DEFAULT_STYLE = FigureStyleConfig()
 

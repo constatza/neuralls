@@ -100,9 +100,10 @@ from neuralls.shared.errors import ReasonedError
 from neuralls.shared.rhs_recipe import RhsRecipe, recipe_key
 from neuralls.shared.runtime_environment import (
     MachineEnvironment,
-    Unreported,
     decode_machine,
+    decode_revision,
     encode_machine,
+    encode_revision,
 )
 from neuralls.shared.scientific_description.catalog import SEED
 from neuralls.shared.scientific_description.models import IntegerFact
@@ -672,7 +673,8 @@ def card_payload(card: FigureCard) -> dict[str, Any]:
                 for source in metadata.sources
             },
             "revisions": {
-                str(source.method): str(source.result.revision) for source in metadata.sources
+                str(source.method): encode_revision(source.result.revision)
+                for source in metadata.sources
             },
         },
     }
@@ -831,7 +833,7 @@ def _common_fields(kind: FigureKind, payload: Mapping[str, Any]) -> dict[str, An
                 result=ResultSource(
                     path=PurePosixPath(str(source["path"])),
                     digest=parse_digest(str(source["digest"])),
-                    revision=_revision(str(payload["source"]["revisions"][name])),
+                    revision=decode_revision(str(payload["source"]["revisions"][name])),
                 ),
                 artifact_paths=tuple(str(artifact) for artifact in source["artifact_paths"]),
             )
@@ -843,10 +845,6 @@ def _common_fields(kind: FigureKind, payload: Mapping[str, Any]) -> dict[str, An
             _decode_solver_context(context) for context in payload["parameters"]
         ),
     }
-
-
-def _revision(text: str) -> str | Unreported:
-    return Unreported.UNKNOWN if text == Unreported.UNKNOWN else text
 
 
 def decode_figure_card(payload: Mapping[str, Any]) -> FigureCard:

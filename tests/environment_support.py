@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from neuralls.shared.runtime_environment import MachineEnvironment, RuntimeEnvironment
+from neuralls.shared.runtime_environment import (
+    CleanRevision,
+    MachineEnvironment,
+    RuntimeEnvironment,
+)
 
 SESSION_MACHINE = MachineEnvironment(
     host="fixture-host",
@@ -17,5 +21,5 @@ SESSION_MACHINE = MachineEnvironment(
 )
 """Every fact reported, so a card round trip shows each one."""
 
-SESSION_ENVIRONMENT = RuntimeEnvironment(SESSION_MACHINE, revision="a" * 40)
+SESSION_ENVIRONMENT = RuntimeEnvironment(SESSION_MACHINE, revision=CleanRevision("a" * 40))
 """The machine at a fixed neuralls revision."""

@@ -7,6 +7,7 @@ from typing import Protocol
 
 from dlkit.infrastructure.types.split import IndexSplit
 
+from neuralls.platform.storage.generation_timing import GenerationTiming
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import DatasetId
 
@@ -34,12 +35,13 @@ class SplitStore(Protocol):
 class GenerationTimingReader(Protocol):
     """Where each dataset's generation timing is read from, keyed by the dataset's id."""
 
-    def read(self, dataset: DatasetId) -> ResourceUsage | None:
+    def read(self, dataset: DatasetId) -> GenerationTiming:
         """The wall time and peak memory of the generation that wrote ``dataset``.
 
-        ``None`` when none was kept.
+        `UnrecordedGeneration` when the dataset was adopted without one.
 
         Raises:
+            MissingGenerationTimingError: When no timing file exists for ``dataset``.
             InvalidGenerationTimingError: When a kept timing is malformed.
         """
         ...

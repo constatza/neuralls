@@ -30,6 +30,7 @@ from neuralls.domain.presentation.titles import (
 )
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.tracking.run_names import run_name_text
+from neuralls.shared.runtime_environment import DirtyRevision
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
@@ -121,7 +122,7 @@ def test_session_run_spec_name_and_tags(
         case_config_path=case_config_path,
         config=CaseConfigKey("spectral", "ffnn"),
         phase=phase,
-        revision="d5d807fe0123456789abcdef0123456789abcdef-dirty",
+        revision=DirtyRevision("d5d807fe0123456789abcdef0123456789abcdef"),
         started=datetime(2026, 3, 12, 12, 0, 0),
     )
 

@@ -29,6 +29,7 @@ from neuralls.domain.solver.models.cost import (
     TrainShareOfGeneration,
     Unavailable,
 )
+from neuralls.platform.storage.generation_timing import GenerationTiming, UnrecordedGeneration
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import CostProvenance
 
@@ -48,6 +49,7 @@ def generation_share(
         timings: Where its fit dataset's generation timing is read from.
 
     Raises:
+        MissingGenerationTimingError: The fit dataset has no timing file.
         InvalidGenerationTimingError: The fit dataset's kept timing is malformed.
     """
     match origin:
@@ -62,10 +64,20 @@ def generation_share(
 
 
 def _share_of_generation(
-    timing: ResourceUsage | None, split: IndexSplit | None, folds: FitFolds
+    timing: GenerationTiming, split: IndexSplit | None, folds: FitFolds
 ) -> GenerationCost:
-    if timing is None:
-        return Unavailable(NO_GENERATION_TIMING)
+    match timing:
+        case UnrecordedGeneration():
+            return Unavailable(NO_GENERATION_TIMING)
+        case ResourceUsage():
+            return _share_of_measured(timing, split, folds)
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _share_of_measured(
+    timing: ResourceUsage, split: IndexSplit | None, folds: FitFolds
+) -> GenerationCost:
     if split is None:
         return Unavailable(NO_PINNED_SPLIT)
     if not split.train:

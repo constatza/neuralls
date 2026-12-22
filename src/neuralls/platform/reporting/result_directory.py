@@ -35,7 +35,12 @@ from neuralls.platform.reporting.method_outcome import (
     encode_outcome,
 )
 from neuralls.shared.digest import Digest, Json
-from neuralls.shared.runtime_environment import RuntimeEnvironment, Unreported, encode_environment
+from neuralls.shared.runtime_environment import (
+    CheckoutRevision,
+    RuntimeEnvironment,
+    Unreported,
+    encode_environment,
+)
 from neuralls.shared.types import DatasetId, SystemId
 from neuralls.shared.workflow_failures import ComparisonMatrixFailureContext
 
@@ -72,7 +77,7 @@ class ResultSource:
 
     path: PurePosixPath
     digest: Digest
-    revision: str | Unreported
+    revision: CheckoutRevision | Unreported
 
 
 def read_outcome(directory: Path) -> MethodOutcome:

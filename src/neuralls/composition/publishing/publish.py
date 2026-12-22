@@ -33,6 +33,7 @@ from neuralls.composition.tracking.run_specs import (
     root_run_tags,
     title_tags,
 )
+from neuralls.domain.pipeline.revision import LockAt, LockCommit, LockModified, NoTrackedLock
 from neuralls.domain.presentation.run_names import (
     COMPARISON_SESSION_PHASE,
     REPORT_PHASE,
@@ -87,7 +88,7 @@ from neuralls.platform.tracking.mlflow import resolve_session_tracking
 from neuralls.platform.tracking.publish_store import REPORT_DIGEST_TAG, MlflowPublishStore
 from neuralls.platform.tracking.run_names import render_session_run_name
 from neuralls.platform.tracking.run_writer import MlflowRunWriter, RunWriter, open_run
-from neuralls.platform.tracking.runtime_environment import checkout_commit
+from neuralls.platform.tracking.runtime_environment import lock_commit
 from neuralls.platform.tracking.scope_params import REPORT_LEVEL_KEY, scope_params
 from neuralls.platform.tracking.scope_run_tree import MlflowRunTree, ScopeRunTree
 from neuralls.shared.digest import Digest, content_digest
@@ -96,6 +97,7 @@ from neuralls.shared.runtime_environment import (
     RuntimeEnvironment,
     Unreported,
     encode_machine,
+    encode_revision,
 )
 from neuralls.shared.types import PreconditionerName
 
@@ -103,8 +105,14 @@ REVISION_TAG: Final = "neuralls.revision"
 """Session tag holding the revision its methods ran at; several are sorted and comma-joined."""
 
 LOCK_COMMIT_TAG: Final = "neuralls.lock_commit"
-"""Session tag holding the commit of the checkout published from: on the run branch, the
-commit whose ``dvc.lock`` records the results."""
+"""Session tag naming the commit whose ``dvc.lock`` records the results published (`LockAt`),
+or `LOCK_MODIFIED_TEXT` / `NO_TRACKED_LOCK_TEXT` when no commit holds that lock."""
+
+LOCK_MODIFIED_TEXT: Final = "modified"
+"""`LOCK_COMMIT_TAG` of a checkout whose ``dvc.lock`` differs from its commit's."""
+
+NO_TRACKED_LOCK_TEXT: Final = "untracked"
+"""`LOCK_COMMIT_TAG` of a checkout whose git tracks no ``dvc.lock``."""
 
 MACHINE_TAG: Final = "neuralls.machine"
 """Session tag holding the host its methods were timed on."""
@@ -328,7 +336,7 @@ class _SessionStamp:
     started: datetime
     revision: SessionRevision
     machine: MachineEnvironment
-    lock_commit: str | Unreported
+    lock_commit: LockCommit
 
     def run_name(self, phase: SessionPhase) -> str:
         """The name of a root run: its stage, the start and its revision."""
@@ -371,7 +379,7 @@ def publish_report(
     store: PublishStore,
     writer: RunWriter,
     started: datetime,
-    lock_commit: str | Unreported,
+    lock_commit: LockCommit,
 ) -> PublishOutcome:
     """Log the report in ``directory`` and the results it read, unless it is already published.
 
@@ -381,8 +389,7 @@ def publish_report(
         store: The experiments and earlier publishes.
         writer: Where the runs are written.
         started: When the publish started.
-        lock_commit: The checkout's plain commit (no dirty mark: it names the commit whose
-            ``dvc.lock`` records the results), tagged on the session.
+        lock_commit: Which commit's ``dvc.lock`` records the results, tagged on the session.
 
     Raises:
         NotAReportDirectoryError: ``directory`` is not ``reports/<case>/<config>``.
@@ -411,7 +418,13 @@ def publish_report(
 
 
 def publish_report_directory(directory: Path, settings: NeurallsSettings) -> PublishOutcome:
-    """Publish the report in ``directory`` to this machine's tracking store."""
+    """Publish the report in ``directory`` to this machine's tracking store.
+
+    Raises:
+        GitCommandError: git cannot tell which commit holds the checkout's ``dvc.lock``;
+            nothing is published.
+        Every error of `publish_report`.
+    """
     store = resolve_session_tracking(settings).store
     client = MlflowClient(tracking_uri=store.uri)
     checkout = find_checkout_root(directory)
@@ -421,7 +434,7 @@ def publish_report_directory(directory: Path, settings: NeurallsSettings) -> Pub
         MlflowPublishStore(store, client),
         MlflowRunWriter(client),
         datetime.now(),
-        checkout_commit(checkout.path),
+        lock_commit(checkout.path),
     )
 
 
@@ -517,7 +530,7 @@ def _stored_outcome(stored: StoredResult) -> OutcomeTable:
 
 
 def _session_stamp(
-    methods: Sequence[_MethodRun], started: datetime, lock_commit: str | Unreported
+    methods: Sequence[_MethodRun], started: datetime, lock_commit: LockCommit
 ) -> _SessionStamp:
     """The session's start, its methods' revision, their machine and the checkout's commit.
 
@@ -538,11 +551,24 @@ def _revision_tag(revision: SessionRevision) -> str:
     """The ``neuralls.revision`` value: the revision, several comma-joined, or ``unknown``."""
     match revision:
         case OneRevision(revision=one):
-            return one
+            return encode_revision(one)
         case MixedRevisions(revisions=several):
-            return ",".join(str(each) for each in several)
+            return ",".join(encode_revision(each) for each in several)
         case Unreported():
             return str(revision)
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _lock_commit_tag(lock: LockCommit) -> str:
+    """The ``neuralls.lock_commit`` value: the commit, or why no commit holds the lock."""
+    match lock:
+        case LockAt(commit=commit):
+            return commit
+        case LockModified():
+            return LOCK_MODIFIED_TEXT
+        case NoTrackedLock():
+            return NO_TRACKED_LOCK_TEXT
         case unreachable:
             assert_never(unreachable)
 
@@ -589,7 +615,7 @@ def _open_session(
         **title_tags(report.names.session),
         REPORT_DIGEST_TAG: str(report.digest),
         REVISION_TAG: _revision_tag(stamp.revision),
-        LOCK_COMMIT_TAG: str(stamp.lock_commit),
+        LOCK_COMMIT_TAG: _lock_commit_tag(stamp.lock_commit),
         MACHINE_TAG: str(stamp.machine.host),
         STARTED_AT_TAG: iso_timestamp(stamp.started),
     }

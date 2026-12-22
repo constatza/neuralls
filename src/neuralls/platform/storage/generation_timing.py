@@ -22,7 +22,6 @@ from pathlib import Path, PurePosixPath
 from typing import Final, TypeIs, assert_never
 
 import tomli_w
-from loguru import logger
 
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND
@@ -40,6 +39,13 @@ _UNRECORDED_KEY: Final = "unrecorded"
 _MANIFEST_DURATION_KEY: Final = "generation_duration_seconds"
 _MANIFEST_PEAK_MEMORY_KEY: Final = "generation_peak_memory_bytes"
 """The fields a ``manifest.json`` written before timings moved to the checkout held them in."""
+_MEASURED_KEYS: Final = frozenset({_DURATION_KEY, _PEAK_MEMORY_KEY})
+_UNRECORDED_KEYS: Final = frozenset({_UNRECORDED_KEY})
+
+MANIFEST_WITHOUT_TIMING: Final = "the dataset's manifest records no generation timing"
+"""Why an adopted dataset whose manifest holds no timing fields has no timing.
+
+Fixed text, never a path: the timing file is a cached stage out, equal on every machine."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,9 +73,29 @@ class InvalidGenerationTimingError(ValueError):
     def __init__(self, path: Path) -> None:
         self.path = path
         super().__init__(
-            f"Generation timing '{path}' is not a TOML table with a finite, non-negative "
-            f"'{_DURATION_KEY}' and a non-negative integer '{_PEAK_MEMORY_KEY}', or with only "
-            f"an '{_UNRECORDED_KEY}' reason. Run `{REGENERATE_DATASETS_COMMAND}` to rewrite it."
+            f"Generation timing '{path}' is not a UTF-8 TOML table holding exactly a finite, "
+            f"non-negative '{_DURATION_KEY}' and a non-negative integer '{_PEAK_MEMORY_KEY}', "
+            f"or exactly an '{_UNRECORDED_KEY}' reason. Run `{REGENERATE_DATASETS_COMMAND}` to "
+            "rewrite it."
+        )
+
+
+class MissingGenerationTimingError(FileNotFoundError):
+    """A dataset's generation timing file does not exist.
+
+    Every generation and every adoption writes one, so a missing file is a dataset generated
+    outside both, never an unknown cost to pass over.
+
+    Attributes:
+        path: The timing file.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        super().__init__(
+            f"No generation timing at '{path}'. Run `{REGENERATE_DATASETS_COMMAND}` to generate "
+            "the dataset, or `neuralls pipeline adopt` to record one for a dataset generated "
+            "before timings were kept."
         )
 
 
@@ -132,54 +158,31 @@ def _is_byte_count(value: object) -> TypeIs[int]:
 
 
 def read_dataset_timing(path: Path) -> GenerationTiming:
-    """The timing written to ``path``.
+    """The timing written to ``path``: a measurement, or the record that none was kept.
 
     Raises:
-        FileNotFoundError: When ``path`` does not exist.
-        InvalidGenerationTimingError: When it is not TOML, or holds neither a finite,
-            non-negative duration and non-negative integer peak memory nor only a reason
-            there is none.
+        MissingGenerationTimingError: When ``path`` does not exist.
+        InvalidGenerationTimingError: When it is not UTF-8 TOML, or holds anything but exactly
+            a finite, non-negative duration and a non-negative integer peak memory, or exactly
+            a reason there is none.
     """
     try:
         payload = tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as error:
+    except FileNotFoundError as error:
+        raise MissingGenerationTimingError(path) from error
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         raise InvalidGenerationTimingError(path) from error
-    if payload.keys() == {_UNRECORDED_KEY}:
+    keys = frozenset(payload)
+    if keys == _UNRECORDED_KEYS:
         reason = payload[_UNRECORDED_KEY]
-        if not isinstance(reason, str):
+        if not isinstance(reason, str) or not reason:
             raise InvalidGenerationTimingError(path)
         return UnrecordedGeneration(reason)
     seconds = payload.get(_DURATION_KEY)
     peak = payload.get(_PEAK_MEMORY_KEY)
-    if not _is_duration(seconds) or not _is_byte_count(peak):
+    if keys != _MEASURED_KEYS or not _is_duration(seconds) or not _is_byte_count(peak):
         raise InvalidGenerationTimingError(path)
     return ResourceUsage(float(seconds), peak)
-
-
-def read_kept_timing(path: Path) -> ResourceUsage | None:
-    """The measured timing kept at ``path``; ``None`` when there is none.
-
-    A missing file logs one warning naming it; an `UnrecordedGeneration` file is the explicit
-    record that none exists, so it is ``None`` without a warning.
-
-    Raises:
-        InvalidGenerationTimingError: The kept timing is malformed.
-    """
-    if not path.exists():
-        logger.warning(
-            "No generation timing at '{}': its dataset's generation cost is unavailable. "
-            "Run `{}` to record one.",
-            path,
-            REGENERATE_DATASETS_COMMAND,
-        )
-        return None
-    match read_dataset_timing(path):
-        case ResourceUsage() as usage:
-            return usage
-        case UnrecordedGeneration():
-            return None
-        case unreachable:
-            assert_never(unreachable)
 
 
 def manifest_generation_timing(manifest: Path) -> GenerationTiming:
@@ -201,7 +204,7 @@ def manifest_generation_timing(manifest: Path) -> GenerationTiming:
     seconds = payload.get(_MANIFEST_DURATION_KEY)
     peak = payload.get(_MANIFEST_PEAK_MEMORY_KEY)
     if seconds is None and peak is None:
-        return UnrecordedGeneration(f"'{manifest}' records no generation timing")
+        return UnrecordedGeneration(MANIFEST_WITHOUT_TIMING)
     if not _is_duration(seconds) or not _is_byte_count(peak):
         raise InvalidManifestTimingError(manifest)
     return ResourceUsage(float(seconds), peak)
@@ -213,9 +216,14 @@ class FsGenerationTimingStore:
 
     checkout: CheckoutRoot
 
-    def read(self, dataset: DatasetId) -> ResourceUsage | None:
-        """The kept timing of ``dataset``; ``None``, with one warning naming the file, if none."""
-        return read_kept_timing(dataset_timing_path(self.checkout, dataset))
+    def read(self, dataset: DatasetId) -> GenerationTiming:
+        """The kept timing of ``dataset``.
+
+        Raises:
+            MissingGenerationTimingError: None is kept.
+            InvalidGenerationTimingError: The kept timing is malformed.
+        """
+        return read_dataset_timing(dataset_timing_path(self.checkout, dataset))
 
     def write(self, dataset: DatasetId, usage: ResourceUsage) -> Path:
         """Keep ``usage`` for ``dataset``, replacing any earlier timing; return the file."""

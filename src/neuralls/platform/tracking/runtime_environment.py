@@ -13,11 +13,13 @@ import subprocess
 from pathlib import Path
 
 import torch
+from loguru import logger
 
 from neuralls.domain.pipeline.machine import MachineFact, MachineFacts, UnreportedMachineFactError
-from neuralls.domain.pipeline.revision import checkout_revision_of
+from neuralls.domain.pipeline.revision import LockCommit, checkout_revision_of, lock_commit_of
 from neuralls.platform.installed_packages import installed_commit, installed_version
 from neuralls.shared.runtime_environment import (
+    CheckoutRevision,
     MachineEnvironment,
     RuntimeEnvironment,
     Unreported,
@@ -39,7 +41,12 @@ PACKAGE_DIRECTORY = Path(__file__).resolve().parent
 """A directory inside the neuralls checkout, where its git revision is read."""
 
 GIT_TIMEOUT_SECONDS = 10
-"""Upper bound on the git call that reads the checkout revision."""
+"""Upper bound on each git call that reads the checkout revision."""
+
+DVC_LOCK_FILENAME = "dvc.lock"
+"""The lock file, at the checkout root, that records every stage's deps and outs."""
+
+_UNTRACKED_FILES = "--untracked-files=normal"
 
 
 def _cpuinfo_model(cpuinfo_path: Path) -> str | Unreported:
@@ -68,8 +75,26 @@ def _torchalg_version() -> str | Unreported:
     return installed_version(TORCHALG_DISTRIBUTION) or Unreported.UNKNOWN
 
 
-def _git_output(directory: Path, *args: str) -> str | Unreported:
-    """What ``git -C directory <args>`` prints, or `Unreported` when git cannot run or fails."""
+class GitCommandError(RuntimeError):
+    """A git command that could not run or exited non-zero.
+
+    Attributes:
+        command: The git arguments, after ``git -C <directory>``.
+        detail: What git wrote to stderr, or why it could not run.
+    """
+
+    def __init__(self, command: tuple[str, ...], detail: str) -> None:
+        self.command = command
+        self.detail = detail
+        super().__init__(f"git {' '.join(command)} failed: {detail}")
+
+
+def _git_lines(directory: Path, *args: str) -> tuple[str, ...]:
+    """The lines ``git -C directory <args>`` prints.
+
+    Raises:
+        GitCommandError: git cannot run, times out or exits non-zero; carries its stderr.
+    """
     try:
         done = subprocess.run(
             ["git", "-C", str(directory), *args],
@@ -78,34 +103,46 @@ def _git_output(directory: Path, *args: str) -> str | Unreported:
             check=False,
             timeout=GIT_TIMEOUT_SECONDS,
         )
-    except OSError, subprocess.TimeoutExpired:
-        return Unreported.UNKNOWN
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise GitCommandError(args, str(error)) from error
     if done.returncode != 0:
-        return Unreported.UNKNOWN
-    return done.stdout
+        raise GitCommandError(args, f"exit {done.returncode}: {done.stderr.strip()}")
+    return tuple(done.stdout.splitlines())
 
 
-def checkout_commit(directory: Path) -> str | Unreported:
-    """The commit (``git rev-parse HEAD``) of the checkout containing ``directory``, if any."""
-    match _git_output(directory, "rev-parse", "HEAD"):
-        case Unreported() as unreported:
-            return unreported
-        case str() as printed:
-            return printed.strip() or Unreported.UNKNOWN
+def _head(directory: Path) -> str:
+    match _git_lines(directory, "rev-parse", "HEAD"):
+        case (head,):
+            return head.strip()
+        case printed:
+            raise GitCommandError(("rev-parse", "HEAD"), f"printed {printed!r}, not one commit")
 
 
-def checkout_revision(directory: Path) -> str | Unreported:
-    """The commit of the checkout containing ``directory``, ``-dirty`` after a code change.
+def checkout_revision(directory: Path) -> CheckoutRevision:
+    """The commit of the checkout containing ``directory``, dirty after a code change.
 
     Which changes count is `checkout_revision_of`'s rule: the run branch's lock and stage outs
-    never mark a revision dirty.
+    never mark a revision dirty. Untracked files are listed whatever ``status.showUntrackedFiles``
+    says, so a new source file marks the revision dirty.
+
+    Raises:
+        GitCommandError: A git command failed.
     """
-    # `Unreported` is a `str` enum, so it is matched before the plain-text case.
-    match checkout_commit(directory), _git_output(directory, "status", "--porcelain"):
-        case (Unreported(), _) | (_, Unreported()):
-            return Unreported.UNKNOWN
-        case str() as head, str() as porcelain:
-            return checkout_revision_of(head, porcelain.splitlines())
+    porcelain = _git_lines(directory, "status", "--porcelain", _UNTRACKED_FILES)
+    return checkout_revision_of(_head(directory), porcelain)
+
+
+def lock_commit(directory: Path) -> LockCommit:
+    """Which commit's ``dvc.lock`` the checkout containing ``directory`` records results in.
+
+    Raises:
+        GitCommandError: A git command failed.
+    """
+    tracked = _git_lines(directory, "ls-files", "--", DVC_LOCK_FILENAME)
+    status = _git_lines(
+        directory, "status", "--porcelain", _UNTRACKED_FILES, "--", DVC_LOCK_FILENAME
+    )
+    return lock_commit_of(_head(directory), tracked, status)
 
 
 def _torchalg_revision() -> str | Unreported:
@@ -113,9 +150,17 @@ def _torchalg_revision() -> str | Unreported:
     return installed_commit(TORCHALG_DISTRIBUTION) or Unreported.UNKNOWN
 
 
-def neuralls_revision() -> str | Unreported:
-    """The git revision of the running neuralls checkout, as a method's environment records it."""
-    return checkout_revision(PACKAGE_DIRECTORY)
+def neuralls_revision() -> CheckoutRevision | Unreported:
+    """The git revision of the running neuralls checkout, as a method's environment records it.
+
+    `Unreported` when git fails, with one warning carrying git's error: an environment records
+    what it could read.
+    """
+    try:
+        return checkout_revision(PACKAGE_DIRECTORY)
+    except GitCommandError as error:
+        logger.warning("The neuralls revision is unreported: {}", error)
+        return Unreported.UNKNOWN
 
 
 def _device_name(device: torch.device) -> str:

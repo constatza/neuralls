@@ -13,10 +13,13 @@ from neuralls.domain.pipeline.machine import MachineFact, UnreportedMachineFactE
 from neuralls.platform import installed_packages
 from neuralls.platform.tracking import runtime_environment
 from neuralls.platform.tracking.runtime_environment import (
+    GitCommandError,
     collect_machine_facts,
     collect_runtime_environment,
+    lock_commit,
 )
 from neuralls.shared.runtime_environment import (
+    CleanRevision,
     EnvironmentCountError,
     EnvironmentFieldsError,
     MachineEnvironment,
@@ -62,7 +65,9 @@ def pinned_process(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(runtime_environment.platform, "processor", lambda: "")
     monkeypatch.setattr(runtime_environment.platform, "node", lambda: "fixture-host")
     monkeypatch.setattr(installed_packages.metadata, "version", lambda name: "0.7.0")
-    monkeypatch.setattr(runtime_environment, "checkout_revision", lambda directory: "a" * 40)
+    monkeypatch.setattr(
+        runtime_environment, "checkout_revision", lambda directory: CleanRevision("a" * 40)
+    )
     monkeypatch.setattr(runtime_environment, "_torchalg_revision", lambda: "b" * 40)
 
 
@@ -82,7 +87,7 @@ def test_collects_the_cpu_environment(cpuinfo_file: Path) -> None:
             python_version="3.14.1",
             torchalg_revision="b" * 40,
         ),
-        revision="a" * 40,
+        revision=CleanRevision("a" * 40),
     )
 
 
@@ -181,3 +186,11 @@ def test_a_machine_fact_the_platform_does_not_report_is_an_error(
         collect_machine_facts(torch.device("cpu"), 1, cpuinfo_path=cpuinfo_file)
 
     assert raised.value.fact is MachineFact.HOST
+
+
+def test_a_lock_commit_git_cannot_read_is_an_error(tmp_path: Path) -> None:
+    """Outside a git checkout publish names no commit: git's failure is raised, never unknown."""
+    with pytest.raises(GitCommandError) as error:
+        lock_commit(tmp_path)
+
+    assert error.value.command == ("ls-files", "--", "dvc.lock")

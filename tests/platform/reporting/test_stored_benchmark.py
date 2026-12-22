@@ -47,7 +47,11 @@ from neuralls.platform.reporting.stored_benchmark import (
     read_result_directory,
     read_stored_benchmark,
 )
-from neuralls.shared.runtime_environment import MachineEnvironment, RuntimeEnvironment
+from neuralls.shared.runtime_environment import (
+    CleanRevision,
+    MachineEnvironment,
+    RuntimeEnvironment,
+)
 from neuralls.shared.types import CostProvenance, DatasetId, PreconditionerName
 
 RESULT_DIGEST = "sha256:" + "d" * 64
@@ -252,14 +256,14 @@ def test_methods_run_at_different_revisions_of_one_machine_join(read_method: Rea
             read_method(
                 PreconditionerType.IDENTITY,
                 "identity",
-                environment=replace(SESSION_ENVIRONMENT, revision="e" * 40),
+                environment=replace(SESSION_ENVIRONMENT, revision=CleanRevision("e" * 40)),
             ),
         ]
     )
 
     assert [method.source.revision for method in stored.methods] == [
         SESSION_ENVIRONMENT.revision,
-        "e" * 40,
+        CleanRevision("e" * 40),
     ]
 
 

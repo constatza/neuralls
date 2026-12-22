@@ -55,6 +55,24 @@ def _member_paths(config: FamilyConfigFile) -> tuple[tuple[int, Path], ...]:
     )
 
 
+def family_member_files(config: FamilyConfigFile) -> tuple[Path, ...]:
+    """Every member file ``config`` writes, in order, once its output directory holds no other.
+
+    Raises:
+        StaleFamilyMembersError: The output directory holds a file no member of ``config``
+            writes.
+    """
+    members = tuple(path for _, path in _member_paths(config))
+    expected = set(members)
+    output_dir = config.output.dir
+    stale = tuple(
+        path.relative_to(output_dir) for path in files_under(output_dir) if path not in expected
+    )
+    if stale:
+        raise StaleFamilyMembersError(output_dir, stale)
+    return members
+
+
 def generate_family(config: FamilyConfigFile) -> tuple[Path, ...]:
     """Build and write each member of ``config``; return the written files in order.
 
@@ -62,15 +80,9 @@ def generate_family(config: FamilyConfigFile) -> tuple[Path, ...]:
         StaleFamilyMembersError: The output directory holds a file no member of ``config``
             writes; nothing is written.
     """
-    members = _member_paths(config)
-    expected = {path for _, path in members}
-    output_dir = config.output.dir
-    stale = tuple(
-        path.relative_to(output_dir) for path in files_under(output_dir) if path not in expected
-    )
-    if stale:
-        raise StaleFamilyMembersError(output_dir, stale)
+    family_member_files(config)
     family = config.matrix_family()
+    members = _member_paths(config)
     for seed, path in members:
         write_member(path, build_member(family, seed))
     return tuple(path for _, path in members)
