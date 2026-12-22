@@ -73,8 +73,8 @@ UNKNOWN_MEMORY_STATUS = "unknown"
 class MethodBenchmarkArtifacts:
     """The one definition of the artifact set a method workload persists.
 
-    The writer, the reuse gate and the run's ``required_artifacts`` tag all derive
-    from these names, so they cannot disagree about what a complete method run holds.
+    The writer and every reader derive from these names, so they cannot disagree about what a
+    complete method result holds.
     """
 
     setup_events: Path = Path("setup_events.parquet")

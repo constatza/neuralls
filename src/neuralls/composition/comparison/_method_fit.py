@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import assert_never
 
 import torch
@@ -70,6 +71,29 @@ from neuralls.shared.types import CostProvenance, FitDevice, InnerProductKind
 
 MIN_CAPTURED_ENERGY = 0.95
 """Share of the snapshot energy below which a fitted basis is warned about: the rank is too small."""
+
+
+class PODRankAboveFitRowsError(ValueError):
+    """A POD rank above the number of snapshot rows its fit reads.
+
+    The basis of ``m`` snapshots spans at most ``m`` modes, so the rank cannot be reached on any
+    machine: the comparison stops before it fits, and records no result.
+
+    Attributes:
+        rank: The configured rank.
+        fit_rows: The train-fold rows the fit reads (``n_snapshots`` of them, or all).
+        dataset_dir: The fit dataset.
+    """
+
+    def __init__(self, rank: int, fit_rows: int, dataset_dir: Path) -> None:
+        self.rank = rank
+        self.fit_rows = fit_rows
+        self.dataset_dir = dataset_dir
+        super().__init__(
+            f"POD rank {rank} exceeds the {fit_rows} train-fold snapshot rows its fit reads "
+            f"from '{dataset_dir}'."
+        )
+
 
 UNMEASURED_FAILURE_REASON = "the fit inputs did not fit in memory on the fit device"
 """Why a fit that failed copying its inputs, before any timed run, has no measured cost."""
@@ -164,6 +188,9 @@ def fit_method(
     Returns:
         `NoMethodFit` for a method without a fit stage here, otherwise the fitted basis or
         local prolongator, or the failure, each with its cost.
+
+    Raises:
+        PODRankAboveFitRowsError: A POD rank exceeds the rows its fit reads.
     """
     match config:
         case AMGPreconditionerConfig(coarsening=PODCoarseningConfig() as pod):
@@ -397,11 +424,17 @@ def _local_fit_fingerprint(fit: LocalProlongatorFit) -> int:
 def _read_host_inputs(
     cfg: PODCoarseningConfig, *, fit_data: FitDataLoader, splits: SplitStore
 ) -> _HostFitInputs:
-    """The train-fold snapshots of ``cfg`` and its inner-product weight, in float64 on the host."""
+    """The train-fold snapshots of ``cfg`` and its inner-product weight, in float64 on the host.
+
+    Raises:
+        PODRankAboveFitRowsError: The rank exceeds the rows the fit reads.
+    """
     train = list(pinned_train_rows(cfg.dataset_dir, splits))
+    fit_rows = cfg.inline_fit_rows(len(train))
+    if cfg.rank > fit_rows:
+        raise PODRankAboveFitRowsError(cfg.rank, fit_rows, cfg.dataset_dir)
     _, solutions = fit_data.dense(cfg.dataset_dir)
-    rows = solutions[train]
-    snapshots = torch.as_tensor(rows[: cfg.inline_fit_rows(len(rows))], dtype=FIT_DTYPE)
+    snapshots = torch.as_tensor(solutions[train][:fit_rows], dtype=FIT_DTYPE)
     return _HostFitInputs(snapshots, _host_weight(cfg, fit_data=fit_data, splits=splits))
 
 

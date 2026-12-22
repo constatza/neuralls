@@ -15,6 +15,7 @@ from neuralls.composition.comparison._method_fit import (
     UNMEASURED_FAILURE_REASON,
     FittedPOD,
     MethodFitFailed,
+    PODRankAboveFitRowsError,
     fit_cost,
     fit_method,
 )
@@ -118,6 +119,24 @@ def test_a_rank_above_the_snapshot_dimensions_is_a_measured_fit_failure(
     assert isinstance(fit.error, ValueError)
     assert isinstance(fit.cost, MeasuredFit)
     assert fit.cost.cost.provenance is CostProvenance.MEASURED
+
+
+def test_a_rank_above_the_fit_rows_is_refused_before_the_fit(
+    fit_data: FakeFitData, splits: InMemorySplitStore
+) -> None:
+    """Two of the five train rows are fitted, so rank 3 cannot be reached on any machine."""
+    pod = PODCoarseningConfig(dataset_dir=FIT_DIR, rank=3, n_snapshots=2)
+
+    with pytest.raises(PODRankAboveFitRowsError) as raised:
+        fit_method(
+            AMGPreconditionerConfig(coarsening=pod),
+            fit_data=fit_data,
+            splits=splits,
+            device=CPU,
+            policy=POLICY,
+        )
+
+    assert (raised.value.rank, raised.value.fit_rows) == (3, 2)
 
 
 def test_a_rank_capturing_little_snapshot_energy_is_warned_about(

@@ -19,13 +19,17 @@ from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.pipeline.render import (
     ConflictingDatasetConfigError,
     FamilyNotRenderedError,
+    FamilySliceError,
+    FamilySliceReason,
     LoadedCase,
     LoadedCompareUnit,
     LoadedComparison,
     LoadedReport,
     LoadedTrainUnit,
     NoComparison,
+    OrphanConfigError,
     RenderedPipeline,
+    require_no_orphan_configs,
 )
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
 from neuralls.domain.pipeline.stage import (
@@ -34,7 +38,7 @@ from neuralls.domain.pipeline.stage import (
 )
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots
 from neuralls.platform.config.loaders import parse_case_config
-from neuralls.platform.config.models.data_models import DataConfigFile
+from neuralls.platform.config.models.data_models import DataConfigFile, StrategyConfig
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
@@ -42,7 +46,7 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.config.registry import ResolvedAssignmentBinding
 from neuralls.platform.config.units import report_unit
-from neuralls.shared.types import AssignmentId, PreconditionerName
+from neuralls.shared.types import AssignmentId, DatasetId, PreconditionerName
 
 type DatasetFactory = Callable[..., DataConfigFile]
 type Render = Callable[..., RenderedPipeline]
@@ -54,7 +58,7 @@ _RUNTIME_VERSIONS = "pipeline/runtime-versions.toml"
 
 def _case(name: str, *datasets: DataConfigFile) -> LoadedCase:
     return LoadedCase(
-        RepoPath(PurePosixPath(f"configs/cases/{name}.toml")), datasets, NoComparison(), ()
+        RepoPath(PurePosixPath(f"configs/cases/{name}.toml")), datasets, NoComparison(), (), ()
     )
 
 
@@ -195,6 +199,98 @@ def test_render_rejects(
     assert {name: getattr(raised.value, name) for name in fields} == fields
 
 
+@pytest.mark.parametrize(
+    ("samples", "first_n", "expected"),
+    [
+        (2, 1, (FamilySliceReason.SAMPLES_NOT_HELD_OUT_COUNT, 2)),
+        (1, 2, (FamilySliceReason.FIRST_N_ABOVE_HELD_OUT_COUNT, 2)),
+    ],
+    ids=["samples-not-the-held-out-count", "first-n-above-the-held-out-count"],
+)
+def test_a_held_out_slice_disagreeing_with_its_family_is_a_render_error(
+    render: Render,
+    dataset: DatasetFactory,
+    roots: SymbolicRoots,
+    raw: Path,
+    samples: int,
+    first_n: int,
+    expected: tuple[FamilySliceReason, int],
+) -> None:
+    """Family ``fam`` holds out one member, so its held-out slice has one matrix."""
+    held = dataset(
+        "held",
+        raw / "families" / "fam" / "held-out" / "*.npz",
+        strategy=StrategyConfig(name="neutral_ones", samples=samples),
+    )
+    unit = parse_case_config(
+        {
+            "comparison_baseline": {"preconditioners": [{"name": "jacobi", "type": "jacobi"}]},
+            "datasets": [{"path": "../../datasets/held.toml"}],
+            "comparison_sweeps": [
+                {
+                    "id_prefix": "sweep",
+                    "matrix_dataset": "held",
+                    "rhs_source": {"kind": "gaussian"},
+                    "selector": {"kind": "first_n", "n": first_n},
+                }
+            ],
+        },
+        ConfigContext(
+            config_path=roots.repo_root / "configs" / "cases" / "toy" / "default.toml",
+            settings=roots.settings,
+            home_dir=roots.home,
+        ),
+        lambda path: {"id": path.stem},
+    )
+    no_inputs = CompareInputs(
+        configs=(),
+        dataset_dirs=(),
+        training_dataset_dirs=(),
+        trained_models=(),
+        raw_vectors=(),
+    )
+    comparison = LoadedComparison(
+        compare=(LoadedCompareUnit(CompareUnit(PreconditionerName("jacobi"), unit), no_inputs),),
+        report=LoadedReport(
+            report_unit(unit),
+            ReportInputs(configs=(), methods=(), dataset_dirs=(), fit_timings={}, fit_records=()),
+        ),
+    )
+    case = LoadedCase(
+        RepoPath(PurePosixPath("configs/cases/toy/default.toml")), (held,), comparison, (), ()
+    )
+
+    with pytest.raises(FamilySliceError) as raised:
+        render(case)
+
+    error = raised.value
+    assert (error.reason, error.declared, error.dataset, error.held_out) == (
+        *expected,
+        DatasetId("held"),
+        1,
+    )
+
+
+def test_a_config_no_case_names_is_a_render_error() -> None:
+    """A profile counts as named when the job merging it is: the case lists both."""
+    job, profile, orphan = (
+        RepoPath(PurePosixPath(path))
+        for path in (
+            "configs/jobs/net.toml",
+            "configs/profiles/training/base.toml",
+            "configs/profiles/training/unused.toml",
+        )
+    )
+    case = LoadedCase(
+        RepoPath(PurePosixPath("configs/cases/one.toml")), (), NoComparison(), (), (job, profile)
+    )
+
+    with pytest.raises(OrphanConfigError) as raised:
+        require_no_orphan_configs((orphan, job, profile), (case,))
+
+    assert raised.value.paths == (orphan,)
+
+
 _COMPARE_CASE = {
     "comparison_baseline": {"preconditioners": [{"name": "jacobi", "type": "jacobi"}]},
     "datasets": [{"path": "../../datasets/eval.toml"}],
@@ -250,6 +346,7 @@ def compare_case(comparison: LoadedComparison, raw: Path, dataset: DatasetFactor
         RepoPath(PurePosixPath("configs/cases/toy/default.toml")),
         (dataset("fit", raw / "a.mtx"),),
         comparison,
+        (),
         (),
     )
 

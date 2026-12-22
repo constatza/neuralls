@@ -5,11 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
 
 from neuralls.domain.presentation.run_names import TrainingPresentation
-
-type AssignmentStatus = Literal["Success", "Failed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,8 +49,7 @@ class AssignmentSucceeded:
         assignment_id: Stable assignment identifier.
         presentation: What the assignment trains and the notation it is described with;
             every sink renders its own text from it.
-        mlflow_run_id: The run holding the checkpoint and metrics — the reused run on a
-            cache hit, or the freshly finalized run otherwise.
+        mlflow_run_id: The run holding the checkpoint and metrics.
         tasks: Individual task outcomes.
     """
 
@@ -61,21 +57,6 @@ class AssignmentSucceeded:
     presentation: TrainingPresentation
     mlflow_run_id: str
     tasks: tuple[TaskResult, ...] = ()
-
-    @property
-    def status(self) -> AssignmentStatus:
-        """Always ``"Success"``."""
-        return "Success"
-
-    @property
-    def is_success(self) -> bool:
-        """Always true."""
-        return True
-
-    @property
-    def error(self) -> None:
-        """A success carries no error."""
-        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,21 +75,6 @@ class AssignmentFailed:
     presentation: TrainingPresentation
     error: str
     tasks: tuple[TaskResult, ...] = ()
-
-    @property
-    def status(self) -> AssignmentStatus:
-        """Always ``"Failed"``."""
-        return "Failed"
-
-    @property
-    def is_success(self) -> bool:
-        """Always false."""
-        return False
-
-    @property
-    def mlflow_run_id(self) -> None:
-        """A failed assignment has no run whose results can be read."""
-        return None
 
 
 type AssignmentResult = AssignmentSucceeded | AssignmentFailed

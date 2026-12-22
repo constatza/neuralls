@@ -8,9 +8,10 @@ the machine's own when the report runs.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import assert_never
 
 from neuralls.composition.assignments.compare_inputs import (
     DATASET_FILES_READ,
@@ -23,6 +24,11 @@ from neuralls.composition.assignments.compare_inputs import (
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
 from neuralls.composition.comparison.method_data_origin import MethodDataSource
 from neuralls.composition.comparison.trained_methods import RunnableMethod, resolve_method
+from neuralls.domain.benchmarking.selection import (
+    ConfiguredReference,
+    NoReferenceConfigured,
+    ReferenceSetting,
+)
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.case_path import CaseConfigKey
@@ -74,6 +80,43 @@ class ReportTarget:
     def report_stage(self) -> StageName:
         """The pipeline stage that writes the report directory."""
         return StageName.sanitize(f"{REPORT_STAGE_PREFIX}-{self.key.case}-{self.key.config}")
+
+
+class ReferenceNotAMethodError(ValueError):
+    """The configured reference names none of the report's methods.
+
+    A misspelt or never-compared reference is a configuration error, not a per-system outcome,
+    so the render refuses it before any stage runs.
+
+    Attributes:
+        reference: The configured reference.
+        methods: The report's methods, sorted.
+    """
+
+    def __init__(self, reference: PreconditionerName, methods: list[PreconditionerName]) -> None:
+        self.reference = reference
+        self.methods = methods
+        super().__init__(
+            f"reference_preconditioner {reference!r} is not a method of the report; "
+            f"its methods are {[str(method) for method in methods]}"
+        )
+
+
+def _require_reference_is_a_method(
+    setting: ReferenceSetting, methods: Collection[PreconditionerName]
+) -> None:
+    """Refuse a configured reference that is none of ``methods``.
+
+    Raises:
+        ReferenceNotAMethodError: It is none of them.
+    """
+    match setting:
+        case ConfiguredReference(name=name) if name not in methods:
+            raise ReferenceNotAMethodError(name, sorted(methods))
+        case ConfiguredReference() | NoReferenceConfigured():
+            pass
+        case unreachable:
+            assert_never(unreachable)
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,6 +218,7 @@ def report_inputs(
     Raises:
         DuplicateMethodNameError: Two methods share a result identifier.
         UnknownAssignmentError: A checkpoint ref names an assignment the case does not declare.
+        ReferenceNotAMethodError: The configured reference is none of the report's methods.
     """
     sources = method_sources(
         unit, config_dir, settings, TrainedModels(target.key, settings.output_dir, checkout)
@@ -188,14 +232,16 @@ def report_inputs(
             *charged_dirs,
         )
     )
+    methods = tuple(
+        ReportedMethodInput(spec.config, source, _in_checkout(checkout, target.result(spec.name)))
+        for spec, source in sources
+    )
+    _require_reference_is_a_method(
+        unit.report.reference_preconditioner, [method.name for method in methods]
+    )
     return ReportInputs(
         configs=unit_configs(unit, config_dir),
-        methods=tuple(
-            ReportedMethodInput(
-                spec.config, source, _in_checkout(checkout, target.result(spec.name))
-            )
-            for spec, source in sources
-        ),
+        methods=methods,
         dataset_dirs=dataset_dirs,
         fit_timings={
             directory: _in_checkout(

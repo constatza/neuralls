@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import polars as pl
 
 from neuralls.domain.benchmarking.selection import (
-    ConfiguredReference,
     ReferenceFailed,
     ReferenceSelection,
     ReferenceSetting,
@@ -111,45 +110,21 @@ def observation_view(methods: Sequence[StoredMethod]) -> pl.DataFrame:
     )
 
 
-class ReferenceNotAMethodError(ValueError):
-    """The configured reference names none of the report's methods.
-
-    A misspelt or never-compared reference is a configuration error, not a per-system outcome.
-
-    Attributes:
-        reference: The configured reference.
-        methods: The report's methods, sorted.
-    """
-
-    def __init__(self, reference: PreconditionerName, methods: list[PreconditionerName]) -> None:
-        self.reference = reference
-        self.methods = methods
-        super().__init__(
-            f"reference_preconditioner {reference!r} is not a method of the report; "
-            f"its methods are {[str(method) for method in methods]}"
-        )
-
-
 def system_references(
     stored: StoredBenchmark,
-    methods: Collection[PreconditionerName],
     failed: Mapping[PreconditionerName, ReferenceFailed],
     setting: ReferenceSetting,
 ) -> dict[SystemId, ReferenceSelection]:
     """The configured reference's state on each system, from the methods' results.
 
-    ``methods`` are every method of the report, whatever its result; ``stored`` holds the
-    completed ones and ``failed`` maps each method whose result records a failure to it. A
-    configured reference is unavailable on a system where no completed result of it planned
-    the system: `ReferenceFailed` when its result records a failure, else `ReferenceNotRun`
-    (it has no result directory). A reference whose setup failed or whose solve diverged there
-    planned it, so it stays configured and its pairs are censored.
-
-    Raises:
-        ReferenceNotAMethodError: The configured reference is none of ``methods``.
+    ``stored`` holds the completed methods and ``failed`` maps each method whose result
+    records a failure to it; the reference is one of the report's methods, which the report's
+    inputs check (`composition/assignments/report_inputs.py`). A configured reference is
+    unavailable on a system where no completed result of it planned the system:
+    `ReferenceFailed` when its result records a failure, else `ReferenceNotRun` (it has no
+    result directory). A reference whose setup failed or whose solve diverged there planned
+    it, so it stays configured and its pairs are censored.
     """
-    if isinstance(setting, ConfiguredReference) and setting.name not in methods:
-        raise ReferenceNotAMethodError(setting.name, sorted(methods))
     compared: dict[SystemId, set[PreconditionerName]] = {}
     for method in stored.methods:
         for system in method.systems:
@@ -162,21 +137,20 @@ def system_references(
 
 def report_inputs(
     stored: StoredBenchmark,
-    methods: Collection[PreconditionerName],
     failed: Mapping[PreconditionerName, ReferenceFailed],
     setting: ReferenceSetting,
 ) -> ReportInputs:
     """Rebuild typed events and solver contexts from a validated stored benchmark.
 
-    ``setting`` is the report's configured reference, resolved here per system against
-    ``methods``, the completed methods in ``stored`` and the ``failed`` ones.
+    ``setting`` is the report's configured reference, resolved here per system against the
+    completed methods in ``stored`` and the ``failed`` ones.
     """
     systems = [system for method in stored.methods for system in method.systems]
     return ReportInputs(
         stored=stored,
         methods=tuple(_reported_method(method) for method in stored.methods),
         datasets=stored.datasets,
-        references=system_references(stored, methods, failed, setting),
+        references=system_references(stored, failed, setting),
         solver_contexts={system.tag.system_id: system.solver for system in systems},
         convergence=concat_convergence(stored.methods),
         observations=observation_view(stored.methods),

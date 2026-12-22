@@ -15,6 +15,7 @@ from neuralls.composition.assignments.compare_inputs import (
     require_compare_inputs,
 )
 from neuralls.composition.assignments.report_inputs import (
+    ReferenceNotAMethodError,
     ReportTarget,
     report_inputs,
 )
@@ -24,13 +25,15 @@ from neuralls.composition.comparison.method_data_origin import (
     NoFitData,
     TrainedModel,
 )
+from neuralls.domain.benchmarking.selection import ConfiguredReference
 from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.loaders import load_case_config
+from neuralls.platform.config.models.experiments import ReportSettings
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import report_unit
 from neuralls.platform.storage.trained_model import TrainedModels
-from neuralls.shared.types import AssignmentId
+from neuralls.shared.types import AssignmentId, PreconditionerName
 from tests.comparison_support import write_dataset_config
 from tests.presentation_support import pod_spec
 
@@ -198,3 +201,24 @@ def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_
         (results / pod.name, InlineFit(pod.coarsening)),
         (results / "neural_assignment_net", Checkpoints((net,))),
     ]
+
+
+def test_a_reference_that_is_no_method_of_the_report_is_refused_before_any_stage_runs(
+    tmp_path: Path, case_path: Path, settings: NeurallsSettings
+) -> None:
+    unit = report_unit(load_case_config(case_path, settings))
+    typo = PreconditionerName("jacobbi")
+    misreferenced = unit.model_copy(
+        update={"report": ReportSettings(reference_preconditioner=ConfiguredReference(typo))}
+    )
+    pod = pod_spec(tmp_path / "processed" / "fit", 2)
+
+    with pytest.raises(ReferenceNotAMethodError) as raised:
+        report_inputs(
+            misreferenced, case_path.parent, settings, checkout=tmp_path, target=ReportTarget(_KEY)
+        )
+
+    assert (raised.value.reference, raised.value.methods) == (
+        typo,
+        sorted(PreconditionerName(name) for name in ("jacobi", pod.name, "neural_assignment_net")),
+    )

@@ -75,7 +75,7 @@ class SolverParams:
     timing: Annotated[TimingRepeatPolicy, Cosmetic()] = field(default_factory=TimingRepeatPolicy)
     """Measurement effort only — it changes the noise of the recorded times, not what is
     computed, so `Cosmetic()`: editing it never silently invalidates (and reruns) every
-    expensive prior comparison. Pass `--force` to remeasure with a higher setting."""
+    expensive prior comparison."""
     fit_device: Annotated[FitDeviceSetting, Cosmetic()] = FitDeviceSetting.AUTO
     """Where the POD fit is timed — a measurement setting like `timing`, so `Cosmetic()`."""
 

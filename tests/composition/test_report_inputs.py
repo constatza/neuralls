@@ -7,7 +7,6 @@ from collections.abc import Callable
 import pytest
 
 from neuralls.composition.comparison.postprocessing.report_inputs import (
-    ReferenceNotAMethodError,
     observation_view,
     system_references,
 )
@@ -83,8 +82,6 @@ def test_the_view_of_a_stored_session_is_the_view_of_its_event_frames(
     assert view.height == 18
 
 
-IC0 = PreconditionerName("ic0")
-JACOBI_TYPO = PreconditionerName("jacobbi")
 JACOBI_FAILED = ReferenceFailed("RuntimeError", "setup diverged")
 
 
@@ -124,21 +121,8 @@ def test_the_report_resolves_the_reference_on_each_system_from_the_method_result
             datasets={},
             machine=SESSION_MACHINE,
         )
-        return dict(system_references(benchmark, (AMG, JACOBI), failed, setting))
+        return dict(system_references(benchmark, failed, setting))
 
     assert [
         references(setting, stored, failed) for setting, stored, failed, _ in _REFERENCE_CASES
     ] == [{tag.system_id: expected for tag in PLANNED} for _, _, _, expected in _REFERENCE_CASES]
-
-
-def test_a_reference_that_is_no_method_of_the_report_is_a_configuration_error(
-    stored_methods: tuple[StoredMethod, ...],
-) -> None:
-    benchmark = StoredBenchmark(methods=stored_methods, datasets={}, machine=SESSION_MACHINE)
-
-    with pytest.raises(ReferenceNotAMethodError) as raised:
-        system_references(
-            benchmark, (AMG, IC0, JACOBI), {IC0: JACOBI_FAILED}, ConfiguredReference(JACOBI_TYPO)
-        )
-
-    assert (raised.value.reference, raised.value.methods) == (JACOBI_TYPO, [AMG, IC0, JACOBI])

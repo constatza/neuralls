@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 
 import numpy as np
@@ -38,7 +39,6 @@ from neuralls.platform.config.models.experiments import (
     ComparisonSweepEntry,
     FirstNSelector,
     FractionSelector,
-    TestSetSelector,
 )
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.dataset_shape import (
@@ -48,7 +48,16 @@ from neuralls.platform.storage.dataset_shape import (
 )
 from neuralls.shared.types import ComparisonRhsSourceKind, MatrixId
 
-__all__ = ["SETUP_SEED_STREAM", "derive_seed", "plan_comparisons", "plan_systems"]
+__all__ = [
+    "SETUP_SEED_STREAM",
+    "DatasetShapeError",
+    "DatasetShapeRule",
+    "MatrixSelectionError",
+    "MatrixSelectionReason",
+    "derive_seed",
+    "plan_comparisons",
+    "plan_systems",
+]
 
 _SINGLE_MATRIX_ROW = 0
 """A single-matrix dataset stores its one matrix once (broadcast layout), at row 0."""
@@ -78,6 +87,85 @@ def _system_seed(
 ) -> int | None:
     """The RHS seed one system gets: derived per draw if the source consumes one, else the entry's."""
     return derive_seed(base, matrix_id, ordinal) if rhs_source.needs_own_seed else base
+
+
+class DatasetShapeRule(StrEnum):
+    """The shape rule an entry's dataset breaks."""
+
+    COMPARISON_NEEDS_SINGLE_MATRIX = "comparison_needs_single_matrix"
+    SWEEP_NEEDS_MULTI_MATRIX = "sweep_needs_multi_matrix"
+
+
+class DatasetShapeError(ValueError):
+    """An entry's dataset holds the wrong number of matrices for the entry's table.
+
+    Attributes:
+        reason: The rule it breaks.
+        entry: The entry's id (a sweep's ``id_prefix``).
+        dataset: The entry's ``matrix_dataset``.
+        matrices: How many matrices the dataset holds.
+    """
+
+    def __init__(self, reason: DatasetShapeRule, entry: str, dataset: str, matrices: int) -> None:
+        self.reason = reason
+        self.entry = entry
+        self.dataset = dataset
+        self.matrices = matrices
+        super().__init__(
+            f"Entry '{entry}': dataset '{dataset}' holds {matrices} matrices, but "
+            f"{_SHAPE_RULES[reason]}"
+        )
+
+
+_SHAPE_RULES: Mapping[DatasetShapeRule, str] = {
+    DatasetShapeRule.COMPARISON_NEEDS_SINGLE_MATRIX: (
+        "[[comparisons]] needs a single-matrix dataset; use [[comparison_sweeps]] for it."
+    ),
+    DatasetShapeRule.SWEEP_NEEDS_MULTI_MATRIX: (
+        "[[comparison_sweeps]] needs a multi-matrix dataset; use [[comparisons]] for it."
+    ),
+}
+
+
+class MatrixSelectionReason(StrEnum):
+    """Why a sweep's selector cannot choose its matrices from the held-out ones."""
+
+    FEWER_HELD_OUT_THAN_FIRST_N = "fewer_held_out_than_first_n"
+    SELECTS_NO_MATRIX = "selects_no_matrix"
+
+
+class MatrixSelectionError(ValueError):
+    """A sweep's selector asks for more held-out matrices than there are, or for none.
+
+    A ``first_n`` selector takes the first ``n`` of at least ``n`` held-out matrices; fewer
+    would silently compare on a smaller set than the case declares.
+
+    Attributes:
+        reason: What is wrong with the choice.
+        entry: The sweep's ``id_prefix``.
+        dataset: The sweep's ``matrix_dataset``.
+        requested: How many matrices the selector asks for.
+        held_out: How many held-out matrices the dataset has.
+    """
+
+    def __init__(
+        self,
+        reason: MatrixSelectionReason,
+        entry: str,
+        dataset: str,
+        *,
+        requested: int,
+        held_out: int,
+    ) -> None:
+        self.reason = reason
+        self.entry = entry
+        self.dataset = dataset
+        self.requested = requested
+        self.held_out = held_out
+        super().__init__(
+            f"Sweep '{entry}': its selector asks for {requested} of the {held_out} held-out "
+            f"matrices of dataset '{dataset}'."
+        )
 
 
 @dataclass(slots=True)
@@ -197,10 +285,11 @@ def _plan_comparison(
     shape = catalog.shape(entry.matrix_dataset)
     match shape:
         case MultiMatrix(matrix_ids=matrix_ids):
-            raise ValueError(
-                f"{owner}: dataset '{entry.matrix_dataset}' holds {len(matrix_ids)} matrices, "
-                "but [[comparisons]] needs a single-matrix dataset. Use [[comparison_sweeps]] "
-                "for multi-matrix datasets."
+            raise DatasetShapeError(
+                DatasetShapeRule.COMPARISON_NEEDS_SINGLE_MATRIX,
+                entry.id,
+                entry.matrix_dataset,
+                len(matrix_ids),
             )
         case SingleMatrix(matrix_id=matrix_id):
             held_out_rows = (
@@ -220,20 +309,36 @@ def _plan_comparison(
 
 
 def _select_matrices(
-    selector: TestSetSelector, held_out: tuple[MatrixId, ...], owner: str
+    sweep: ComparisonSweepEntry, held_out: tuple[MatrixId, ...]
 ) -> tuple[MatrixId, ...]:
-    """Choose among the held-out matrices; an empty choice is an error, never a silent no-op."""
-    match selector:
+    """Choose among the held-out matrices; a short or empty choice is an error, never a silent one.
+
+    Raises:
+        MatrixSelectionError: ``first_n`` asks for more matrices than are held out, or the
+            selector chooses none.
+    """
+    match sweep.selector:
         case FirstNSelector(n=n):
+            if n > len(held_out):
+                raise MatrixSelectionError(
+                    MatrixSelectionReason.FEWER_HELD_OUT_THAN_FIRST_N,
+                    sweep.id_prefix,
+                    sweep.matrix_dataset,
+                    requested=n,
+                    held_out=len(held_out),
+                )
             chosen = held_out[:n]
         case FractionSelector(p=p, seed=seed):
             count = round(p * len(held_out))
             positions = np.random.default_rng(seed).choice(len(held_out), size=count, replace=False)
             chosen = tuple(held_out[position] for position in sorted(int(c) for c in positions))
     if not chosen:
-        raise ValueError(
-            f"{owner}: selector {selector.model_dump()} selects no matrices out of the "
-            f"{len(held_out)} held-out ones."
+        raise MatrixSelectionError(
+            MatrixSelectionReason.SELECTS_NO_MATRIX,
+            sweep.id_prefix,
+            sweep.matrix_dataset,
+            requested=0,
+            held_out=len(held_out),
         )
     return chosen
 
@@ -244,16 +349,14 @@ def _plan_sweep(sweep: ComparisonSweepEntry, catalog: _DatasetCatalog) -> list[P
     shape = catalog.shape(sweep.matrix_dataset)
     match shape:
         case SingleMatrix():
-            raise ValueError(
-                f"{owner}: dataset '{sweep.matrix_dataset}' holds a single matrix, but "
-                "[[comparison_sweeps]] needs a multi-matrix dataset. Use [[comparisons]] "
-                "for single-matrix datasets."
+            raise DatasetShapeError(
+                DatasetShapeRule.SWEEP_NEEDS_MULTI_MATRIX, sweep.id_prefix, sweep.matrix_dataset, 1
             )
         case MultiMatrix():
             pass
     fold = catalog.fold(sweep.matrix_dataset)
     systems: list[PlannedSystem] = []
-    for matrix_id in _select_matrices(sweep.selector, fold.matrices, owner):
+    for matrix_id in _select_matrices(sweep, fold.matrices):
         rows = fold.rows_by_matrix[matrix_id]
         systems.extend(
             _systems_on_matrix(
@@ -294,8 +397,11 @@ def plan_systems(
         declared order.
 
     Raises:
-        ValueError: On a shape-rule violation, an unsatisfiable ``rhs_count`` or
-            selector, duplicate planned ids, or datasets of different system size.
+        DatasetShapeError: An entry's dataset breaks the shape rule.
+        MatrixSelectionError: A sweep's selector asks for more held-out matrices than there
+            are, or for none.
+        ValueError: On an unsatisfiable ``rhs_count``, duplicate planned ids, or datasets of
+            different system size.
         StageInputsStale: If a needed dataset has no pinned split.
     """
     catalog = _DatasetCatalog(dirs=dataset_dirs)

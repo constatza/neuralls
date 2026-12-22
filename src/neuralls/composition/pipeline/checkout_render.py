@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 from typing import Final
 
-from neuralls.composition.assignments.compare_inputs import compare_inputs
+from neuralls.composition.assignments.compare_inputs import compare_inputs, unit_configs
 from neuralls.composition.assignments.compare_units import compare_units
 from neuralls.composition.assignments.report_inputs import ReportTarget, report_inputs
 from neuralls.composition.assignments.train_inputs import (
@@ -30,6 +30,7 @@ from neuralls.composition.pipeline.render import (
     NoComparison,
     RenderedPipeline,
     render_pipeline,
+    require_no_orphan_configs,
 )
 from neuralls.composition.pipeline.runtime_versions import read_runtime_versions
 from neuralls.composition.pipeline.workspace import (
@@ -53,6 +54,12 @@ from neuralls.platform.storage.trained_model import TrainedModels
 
 _CASES_DIR: Final = Path("configs", "cases")
 _FAMILIES_DIR: Final = Path("configs", "families")
+_INGREDIENT_DIRS: Final = (
+    Path("configs", "datasets"),
+    Path("configs", "jobs"),
+    Path("configs", "profiles"),
+)
+"""Where the configs a case names live; each one must be named by some case."""
 _CONFIG_GLOB: Final = "*.toml"
 _PACKAGE_DIR: Final = Path("src", "neuralls")
 _LOCK_FILE: Final = "uv.lock"
@@ -76,13 +83,14 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
     case = load_symbolic_case_config(path, roots)
     config_dir = path.parent
     location = repo_path(path, roots.repo_root)
+    configs = tuple(repo_path(named, roots.repo_root) for named in unit_configs(case, config_dir))
     datasets = tuple(load_symbolic_data_config(entry.source, roots) for entry in case.datasets)
     train = tuple(
         LoadedTrainUnit(unit, train_inputs(unit, config_dir, roots.settings, roots.repo_root))
         for unit in train_units(case, config_dir, roots.settings)
     )
     if not case.comparisons and not case.comparison_sweeps:
-        return LoadedCase(location, datasets, NoComparison(), train)
+        return LoadedCase(location, datasets, NoComparison(), train, configs)
     report = report_unit(case)
     key = CaseConfigKey.of(path)
     models = TrainedModels(key, roots.settings.output_dir, roots.repo_root)
@@ -102,7 +110,7 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
             ),
         ),
     )
-    return LoadedCase(location, datasets, comparison, train)
+    return LoadedCase(location, datasets, comparison, train, configs)
 
 
 def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
@@ -111,12 +119,22 @@ def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
     Raises:
         DlkitOverridesError: A dlkit job patch variable (``DLKIT_<SECTION>__<key>``) is set, which dlkit would merge
             into every train stage's job unseen by its deps.
+        OrphanConfigError: A job, profile or dataset config under ``configs/`` that no case
+            names.
         Every error of `load_case` and of `render_pipeline`.
     """
     require_no_dlkit_overrides(os.environ)
     root = roots.repo_root
     cases = tuple(
         load_case(path, roots) for path in sorted((root / _CASES_DIR).rglob(_CONFIG_GLOB))
+    )
+    require_no_orphan_configs(
+        (
+            repo_path(path, root)
+            for directory in _INGREDIENT_DIRS
+            for path in (root / directory).rglob(_CONFIG_GLOB)
+        ),
+        cases,
     )
     families = tuple(
         LoadedFamily(repo_path(path, roots.repo_root), load_symbolic_family_config(path, roots))

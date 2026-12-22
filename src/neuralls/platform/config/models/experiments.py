@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Literal, cast
 
@@ -231,8 +232,9 @@ class ReportSettings(BaseModel):
 
     Attributes:
         reference_preconditioner: The method the paired views compare against, a non-empty
-            method name; omitted means no paired reference report. It must name a method of
-            the reported session. The report resolves it per system: on a system that no
+            method name; omitted means no paired reference report. It must name one of the
+            case's methods, which the render and the report stage check before anything
+            runs (``ReferenceNotAMethodError``). The report resolves it per system: on a system that no
             FINISHED method run of it planned, it is ``ReferenceUnavailable``; a reference
             whose setup failed or whose solve diverged on a system stays configured there
             and its pairs are censored.
@@ -441,38 +443,74 @@ def _registry_ids(entries: Sequence[RegistryEntry | DatasetEntry]) -> set[str]:
     return {entry.id for entry in entries}
 
 
-def _validate_comparison_dataset_refs(
-    comparisons: list[ComparisonRegistryEntry],
-    *,
-    dataset_ids: set[str],
-) -> None:
-    """Reject comparison entries that reference undefined dataset ids."""
-    for entry in comparisons:
-        if entry.matrix_dataset not in dataset_ids:
-            raise ValueError(
-                f"Comparison '{entry.id}' references matrix_dataset "
-                f"'{entry.matrix_dataset}', but [[datasets]] does not define it."
-            )
+class RegistryRef(StrEnum):
+    """Which kind of entry names a registry id, and which registry the id must be in."""
+
+    COMPARISON_DATASET = "comparison_dataset"
+    SWEEP_DATASET = "sweep_dataset"
+    ASSIGNMENT_DATASET = "assignment_dataset"
+    ASSIGNMENT_JOB = "assignment_job"
 
 
-def _validate_assignment_registry_refs(
-    assignments: list[AssignmentEntry],
-    *,
-    dataset_ids: set[str],
-    job_ids: set[str],
-) -> None:
-    """Reject assignments that reference undefined dataset/job registry ids."""
-    for entry in assignments:
-        if entry.dataset_id not in dataset_ids:
-            raise ValueError(
-                f"Assignment '{entry.id}' references dataset id "
-                f"'{entry.dataset_id}', but [[datasets]] does not define it."
-            )
-        if entry.job_id not in job_ids:
-            raise ValueError(
-                f"Assignment '{entry.id}' references job id "
-                f"'{entry.job_id}', but [[jobs]] does not define it."
-            )
+class UndefinedRegistryRefError(ValueError):
+    """An entry names a ``[[datasets]]`` or ``[[jobs]]`` id the case does not define.
+
+    Attributes:
+        reason: The kind of entry and the registry it names.
+        entry: The naming entry's id (a sweep's ``id_prefix``).
+        target: The undefined id.
+    """
+
+    def __init__(self, reason: RegistryRef, entry: str, target: str) -> None:
+        self.reason = reason
+        self.entry = entry
+        self.target = target
+        super().__init__(
+            f"{_REF_OWNERS[reason]} '{entry}' references '{target}', but "
+            f"{_REF_REGISTRIES[reason]} does not define it."
+        )
+
+
+_REF_OWNERS: Mapping[RegistryRef, str] = {
+    RegistryRef.COMPARISON_DATASET: "Comparison",
+    RegistryRef.SWEEP_DATASET: "Comparison sweep",
+    RegistryRef.ASSIGNMENT_DATASET: "Assignment",
+    RegistryRef.ASSIGNMENT_JOB: "Assignment",
+}
+_REF_REGISTRIES: Mapping[RegistryRef, str] = {
+    RegistryRef.COMPARISON_DATASET: "[[datasets]]",
+    RegistryRef.SWEEP_DATASET: "[[datasets]]",
+    RegistryRef.ASSIGNMENT_DATASET: "[[datasets]]",
+    RegistryRef.ASSIGNMENT_JOB: "[[jobs]]",
+}
+
+
+def _registry_refs(case: CaseConfig) -> Iterator[tuple[RegistryRef, str, str]]:
+    """Every registry id the case's entries name: ``(reason, naming entry, named id)``."""
+    for comparison in case.comparisons:
+        yield RegistryRef.COMPARISON_DATASET, comparison.id, comparison.matrix_dataset
+    for sweep in case.comparison_sweeps:
+        yield RegistryRef.SWEEP_DATASET, sweep.id_prefix, sweep.matrix_dataset
+    for assignment in case.assignments:
+        yield RegistryRef.ASSIGNMENT_DATASET, assignment.id, assignment.dataset_id
+        yield RegistryRef.ASSIGNMENT_JOB, assignment.id, assignment.job_id
+
+
+def _validate_registry_refs(case: CaseConfig) -> None:
+    """Reject an entry that names a dataset or job id the case does not define.
+
+    Raises:
+        UndefinedRegistryRefError: The first such reference.
+    """
+    defined = {
+        RegistryRef.COMPARISON_DATASET: _registry_ids(case.datasets),
+        RegistryRef.SWEEP_DATASET: _registry_ids(case.datasets),
+        RegistryRef.ASSIGNMENT_DATASET: _registry_ids(case.datasets),
+        RegistryRef.ASSIGNMENT_JOB: _registry_ids(case.jobs),
+    }
+    for reason, entry, target in _registry_refs(case):
+        if target not in defined[reason]:
+            raise UndefinedRegistryRefError(reason, entry, target)
 
 
 class CaseConfig(BaseModel):
@@ -610,11 +648,5 @@ class CaseConfig(BaseModel):
         _dedupe_ids("job registry", self.jobs)
         _dedupe_ids("comparison registry", self.comparisons)
         _dedupe_assignment_ids(self.assignments)
-        dataset_ids = _registry_ids(self.datasets)
-        _validate_assignment_registry_refs(
-            self.assignments,
-            dataset_ids=dataset_ids,
-            job_ids=_registry_ids(self.jobs),
-        )
-        _validate_comparison_dataset_refs(self.comparisons, dataset_ids=dataset_ids)
+        _validate_registry_refs(self)
         return self

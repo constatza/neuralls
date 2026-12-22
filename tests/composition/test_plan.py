@@ -10,7 +10,14 @@ import pytest
 
 from neuralls.composition.comparison import plan
 from neuralls.composition.comparison.models import MatrixRef
-from neuralls.composition.comparison.plan import derive_seed, plan_systems
+from neuralls.composition.comparison.plan import (
+    DatasetShapeError,
+    DatasetShapeRule,
+    MatrixSelectionError,
+    MatrixSelectionReason,
+    derive_seed,
+    plan_systems,
+)
 from neuralls.domain.dataset_shape import DatasetShape, HeldOutFold, MultiMatrix, SingleMatrix
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, SharedSingleMatrix
 from neuralls.platform.config.models.dataset_source import DatasetFile
@@ -201,6 +208,71 @@ class TestSweeps:
     ) -> None:
         with pytest.raises(StageInputsStale):
             plan_systems(_case(sweeps=[_sweep()]), {"ds": sparse_id_dataset})
+
+
+class TestTypedPlanErrors:
+    @pytest.mark.parametrize(
+        ("bindings", "entry", "expected"),
+        [
+            (
+                (5, 5, 9, 9),
+                {"comparisons": [_comparison()]},
+                (DatasetShapeRule.COMPARISON_NEEDS_SINGLE_MATRIX, "c", "ds", 2),
+            ),
+            (
+                (7, 7),
+                {"sweeps": [_sweep()]},
+                (DatasetShapeRule.SWEEP_NEEDS_MULTI_MATRIX, "sw", "ds", 1),
+            ),
+        ],
+        ids=["comparison-on-many-matrices", "sweep-on-one-matrix"],
+    )
+    def test_a_dataset_of_the_wrong_shape_is_a_typed_error(
+        self,
+        datasets: _InMemoryDatasets,
+        pin_test_fold: PinTestFold,
+        bindings: tuple[int, ...],
+        entry: dict[str, list[dict[str, object]]],
+        expected: tuple[DatasetShapeRule, str, str, int],
+    ) -> None:
+        directory = datasets.add(Path("ds"), bindings)
+        pin_test_fold(directory, (0, 1))
+
+        with pytest.raises(DatasetShapeError) as raised:
+            plan_systems(_case(**entry), {"ds": directory})
+
+        error = raised.value
+        assert (error.reason, error.entry, error.dataset, error.matrices) == expected
+
+    @pytest.mark.parametrize(
+        ("selector", "expected"),
+        [
+            (
+                {"kind": "first_n", "n": 3},
+                (MatrixSelectionReason.FEWER_HELD_OUT_THAN_FIRST_N, 3),
+            ),
+            (
+                {"kind": "fraction", "p": 0.1, "seed": 0},
+                (MatrixSelectionReason.SELECTS_NO_MATRIX, 0),
+            ),
+        ],
+        ids=["first-n-above-the-held-out-count", "fraction-selecting-nothing"],
+    )
+    def test_a_selector_that_cannot_choose_its_matrices_is_a_typed_error(
+        self,
+        sparse_id_dataset: Path,
+        pin_test_fold: PinTestFold,
+        selector: dict[str, object],
+        expected: tuple[MatrixSelectionReason, int],
+    ) -> None:
+        """Two matrices are held out, so first_n 3 would silently compare on fewer."""
+        pin_test_fold(sparse_id_dataset, (0, 1, 2, 3))
+
+        with pytest.raises(MatrixSelectionError) as raised:
+            plan_systems(_case(sweeps=[_sweep(selector=selector)]), {"ds": sparse_id_dataset})
+
+        error = raised.value
+        assert (error.reason, error.requested, error.entry, error.held_out) == (*expected, "sw", 2)
 
 
 class TestCaseWideChecks:

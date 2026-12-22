@@ -11,8 +11,9 @@ render error, since another machine could not read it.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import assert_never
 
@@ -70,7 +71,11 @@ from neuralls.domain.pipeline.stage import (
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.models.data_models import DataConfigFile
-from neuralls.platform.config.models.experiments import CaseConfig
+from neuralls.platform.config.models.experiments import (
+    CaseConfig,
+    FirstNSelector,
+    FractionSelector,
+)
 from neuralls.platform.config.models.family import FamilyConfigFile
 from neuralls.platform.config.settings import RootVariable
 from neuralls.platform.config.unit_writer import (
@@ -81,6 +86,7 @@ from neuralls.platform.config.unit_writer import (
     family_unit_document,
     train_unit_document,
 )
+from neuralls.platform.storage.family_members import MemberRole
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.generation_timing import dataset_timing_location
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SPLIT_FILENAME
@@ -182,12 +188,15 @@ class LoadedCase:
         comparison: Its compare and report units, or none for a case that plans no system.
         train: Its train units, one per assignment dlkit trains, in case order; none for a
             case of POD recipes or no assignments.
+        configs: The repository configs it names: each dataset config or sweep spec, each job
+            and the dlkit profiles the job merges.
     """
 
     path: RepoPath
     datasets: tuple[DataConfigFile, ...]
     comparison: CaseComparison
     train: tuple[LoadedTrainUnit, ...]
+    configs: tuple[RepoPath, ...]
 
     @property
     def target(self) -> ReportTarget:
@@ -345,6 +354,77 @@ class ConflictingDatasetConfigError(ValueError):
         self.second_case = second_case
 
 
+class FamilySliceReason(StrEnum):
+    """How a dataset or sweep over a family's held-out members disagrees with the family."""
+
+    SAMPLES_NOT_HELD_OUT_COUNT = "samples_not_held_out_count"
+    FIRST_N_ABOVE_HELD_OUT_COUNT = "first_n_above_held_out_count"
+
+
+class FamilySliceError(ValueError):
+    """A held-out family slice whose declared size is not the family's held-out member count.
+
+    A held-out dataset generates one row per member only when its ``samples`` equal the member
+    count (generation allocates rows evenly over the matrices), and a ``first_n`` sweep over it
+    can select at most that many matrices. Both are config facts, so the render refuses them
+    before any family is generated.
+
+    Attributes:
+        reason: Which declaration disagrees.
+        dataset: The held-out dataset.
+        held_out: The family's held-out members the dataset reads.
+        declared: The dataset's total ``samples``, or the sweep's ``n``.
+    """
+
+    def __init__(
+        self, reason: FamilySliceReason, dataset: DatasetId, *, held_out: int, declared: int
+    ) -> None:
+        self.reason = reason
+        self.dataset = dataset
+        self.held_out = held_out
+        self.declared = declared
+        super().__init__(
+            f"Dataset '{dataset}' reads {held_out} held-out family members, but "
+            f"{_SLICE_DECLARATIONS[reason]} {declared}."
+        )
+
+
+_SLICE_DECLARATIONS: Mapping[FamilySliceReason, str] = {
+    FamilySliceReason.SAMPLES_NOT_HELD_OUT_COUNT: "its strategies' samples add up to",
+    FamilySliceReason.FIRST_N_ABOVE_HELD_OUT_COUNT: "a first_n sweep over it selects",
+}
+
+
+class OrphanConfigError(ValueError):
+    """Job, profile or dataset configs that no case names.
+
+    No stage reads such a file, so an edit to it changes nothing the pipeline runs: it is
+    either dead or a case forgot to name it.
+
+    Attributes:
+        paths: The files, relative to the checkout, sorted.
+    """
+
+    def __init__(self, paths: tuple[RepoPath, ...]) -> None:
+        self.paths = paths
+        super().__init__(
+            f"No case config names {[path.render() for path in paths]}; name each in a case "
+            "or delete it."
+        )
+
+
+def require_no_orphan_configs(present: Iterable[RepoPath], cases: Sequence[LoadedCase]) -> None:
+    """Refuse a config among ``present`` that none of ``cases`` names.
+
+    Raises:
+        OrphanConfigError: Naming every such file.
+    """
+    named = {path for case in cases for path in case.configs}
+    orphans = tuple(sorted((path for path in present if path not in named), key=RepoPath.render))
+    if orphans:
+        raise OrphanConfigError(orphans)
+
+
 def _runner_module(kind: UnitKind) -> ModuleName:
     """The module ``kind``'s runner lives in."""
     match kind:
@@ -406,10 +486,11 @@ def _command(launcher: Sequence[str], unit: RepoPath) -> tuple[str, ...]:
 
 @dataclass(frozen=True, slots=True)
 class _FamilyOut:
-    """A family's output directory, as loaded and as the pipeline names it."""
+    """A family's output directory, as loaded and as the pipeline names it, and its held-out seeds."""
 
     loaded: Path
     out: RootedPath
+    held_out_seeds: tuple[int, ...]
 
 
 def _family_stage(
@@ -434,7 +515,11 @@ def _family_stage(
         outs=(UncachedOut(out),),
     )
     document = family_unit_document(family.config, UnitLocation(_absolute(unit, roots), roots))
-    return stage, document, _FamilyOut(family.config.output.dir, out)
+    return (
+        stage,
+        document,
+        _FamilyOut(family.config.output.dir, out, family.config.members.held_out_seeds),
+    )
 
 
 def _input_dep(
@@ -622,6 +707,80 @@ def _report_stage(
     return stage, document
 
 
+def _held_out_members(config: DataConfigFile, families: Sequence[_FamilyOut]) -> Iterator[int]:
+    """The held-out member seeds ``config`` reads: none unless its matrices are a held-out slice.
+
+    A held-out slice globs a family's ``held-out`` member directory; its ``include_indices`` and
+    ``exclude_indices`` filter the members by seed, which is each member's matrix id.
+    """
+    match dataset_inputs(config).matrices:
+        case GlobPath() as glob:
+            root = glob.root
+        case FilePath():
+            return
+        case unreachable:
+            assert_never(unreachable)
+    source = config.source
+    for family in families:
+        if root != family.loaded / MemberRole.HELD_OUT.value:
+            continue
+        for seed in family.held_out_seeds:
+            included = source.include_indices is None or seed in source.include_indices
+            if included and seed not in source.exclude_indices:
+                yield seed
+
+
+def _held_out_slices(
+    datasets: Sequence[DataConfigFile], families: Sequence[_FamilyOut]
+) -> dict[DatasetId, int]:
+    """Each held-out family slice's member count, by dataset id.
+
+    Raises:
+        FamilySliceError: A slice's total ``samples`` is not its member count.
+    """
+    slices: dict[DatasetId, int] = {}
+    for config in datasets:
+        members = len(tuple(_held_out_members(config, families)))
+        if members == 0:
+            continue
+        dataset = DatasetId(config.id)
+        samples = sum(strategy.samples for strategy in config.generation.strategy)
+        if samples != members:
+            raise FamilySliceError(
+                FamilySliceReason.SAMPLES_NOT_HELD_OUT_COUNT,
+                dataset,
+                held_out=members,
+                declared=samples,
+            )
+        slices[dataset] = members
+    return slices
+
+
+def _require_first_n_within_slices(
+    units: Sequence[LoadedCompareUnit], slices: Mapping[DatasetId, int]
+) -> None:
+    """Refuse a ``first_n`` sweep over a held-out slice that selects more than its members.
+
+    Raises:
+        FamilySliceError: Such a sweep.
+    """
+    for loaded in units:
+        for sweep in loaded.unit.case.comparison_sweeps:
+            dataset = DatasetId(sweep.matrix_dataset)
+            match sweep.selector:
+                case FirstNSelector(n=n) if dataset in slices and n > slices[dataset]:
+                    raise FamilySliceError(
+                        FamilySliceReason.FIRST_N_ABOVE_HELD_OUT_COUNT,
+                        dataset,
+                        held_out=slices[dataset],
+                        declared=n,
+                    )
+                case FirstNSelector() | FractionSelector():
+                    pass
+                case unreachable:
+                    assert_never(unreachable)
+
+
 def _datasets(cases: Sequence[LoadedCase]) -> tuple[DataConfigFile, ...]:
     """Every case's dataset configs, one per id, sorted by id.
 
@@ -670,6 +829,8 @@ def render_pipeline(
         FamilyNotRenderedError: A dataset source is under the families directory but under no
             family out.
         UnlinkedGlobRootError: A dataset glob is under no family out and no raw root.
+        FamilySliceError: A held-out family slice's ``samples`` or a ``first_n`` sweep over it
+            disagrees with the family's held-out member count.
         FitDatasetNotRenderedError: A report charges a fit dataset no dataset stage writes.
         StrayPathError: A path is under no data root and outside the checkout.
         OutOutsideDataRootsError: A family or dataset writes inside the checkout.
@@ -686,7 +847,9 @@ def render_pipeline(
         units[unit_path(UnitKind.FAMILY, family.name)] = document
         family_outs.append(out)
     timings: set[RepoPath] = set()
-    for config in _datasets(cases):
+    datasets = _datasets(cases)
+    slices = _held_out_slices(datasets, family_outs)
+    for config in datasets:
         stage, document, timing = _dataset_stage(config, family_outs, roots, launcher)
         stages.append(stage)
         units[unit_path(UnitKind.DATASET, config.id)] = document
@@ -698,6 +861,7 @@ def render_pipeline(
         train.extend(_train_stage(case.target, loaded, roots, launcher) for loaded in case.train)
         match case.comparison:
             case LoadedComparison(compare=methods, report=report):
+                _require_first_n_within_slices(methods, slices)
                 compare.extend(
                     _compare_stage(case.target, loaded, roots, launcher) for loaded in methods
                 )

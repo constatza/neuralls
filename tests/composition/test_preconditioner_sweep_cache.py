@@ -134,9 +134,10 @@ def test_a_failed_pod_fit_is_a_setup_failure_on_every_matrix(
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
 ) -> None:
-    """A rank above the snapshot and dof counts cannot be fitted; the fit is attempted once."""
+    """Rank 3 is within the three fit rows but above the two dofs, so the fit is attempted once
+    and fails."""
     workload = _run_pod(
-        5,
+        3,
         settings=neuralls_settings,
         prepared_method=prepared_method,
         datasets=group_datasets,

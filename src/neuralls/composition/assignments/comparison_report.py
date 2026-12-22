@@ -210,7 +210,6 @@ def _report_held(
     report = unit.report
     reported = report_inputs(
         stored,
-        [read.method for read in reads],
         _reference_failures(reads),
         report.reference_preconditioner,
     )
