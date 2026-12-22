@@ -15,10 +15,6 @@ import pytest
 from dlkit.common import ChildFailure, ChildOutcome, ChildPlannedEvent, ChildSuccess
 from dlkit.common.results import EvaluationResult, MultiRunResult, WorkflowResult
 
-from neuralls.composition.assignments.train_inputs import (
-    DlkitOverridesError,
-    require_no_dlkit_overrides,
-)
 from neuralls.composition.assignments.training_batch import (
     TrainingFailed,
     UnmeasuredChildError,
@@ -131,10 +127,3 @@ def test_a_sweep_without_one_trained_child_fails_its_assignment(
     )
 
     assert outcome == TrainingFailed(AssignmentId("net"), error)
-
-
-def test_dlkit_environment_overrides_are_refused_by_name() -> None:
-    with pytest.raises(DlkitOverridesError) as refused:
-        require_no_dlkit_overrides({"PATH": "/bin", "DLKIT_SEED": "1", "DLKIT_DEVICE": "cpu"})
-
-    assert refused.value.variables == ("DLKIT_DEVICE", "DLKIT_SEED")

@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Final
+from typing import Annotated
 
 import typer
 
 from neuralls.cli.error_messages import format_cli_error
 from neuralls.composition.config import load_case_settings
-from neuralls.composition.pipeline.adopt import Adoption, adopt_checkout, describe_adoption
 from neuralls.composition.pipeline.checkout_render import (
     check_rendered_checkout,
     working_checkout_root,
@@ -19,10 +18,8 @@ from neuralls.composition.pipeline.machine import write_machine
 from neuralls.composition.pipeline.workspace import WorkspaceDiff
 from neuralls.shared.constants import EXIT_FAILURE
 
-_DVC_COMMIT: Final = "dvc commit -f"
-
 app = typer.Typer(
-    help="Render the DVC pipeline, record this machine's roots and adopt its existing data.",
+    help="Render the DVC pipeline and record this machine's roots.",
     no_args_is_help=True,
 )
 
@@ -80,25 +77,3 @@ def machine(threads: ThreadsOption = None) -> None:
         typer.echo(format_cli_error("Error writing the machine vars", exc), err=True)
         raise typer.Exit(code=EXIT_FAILURE) from exc
     typer.echo(f"wrote {path} (threads {written.machine.threads})")
-
-
-def _echo_adoption(adoption: Adoption) -> None:
-    for stage in adoption.stages:
-        typer.echo(describe_adoption(stage))
-    targets = adoption.commit_targets()
-    if not targets:
-        typer.echo("No family or dataset stage has all its outs: nothing to commit.")
-        return
-    typer.echo("Record the adopted stages in dvc.lock without running them:")
-    typer.echo(" ".join((_DVC_COMMIT, *(target.value for target in targets))))
-
-
-@app.command("adopt")
-def adopt() -> None:
-    """Write the generation timings of existing datasets and print the stages to dvc-commit."""
-    try:
-        adoption = adopt_checkout(working_checkout_root(Path.cwd()), load_case_settings(None))
-    except (OSError, ValueError) as exc:
-        typer.echo(format_cli_error("Error adopting the existing data", exc), err=True)
-        raise typer.Exit(code=EXIT_FAILURE) from exc
-    _echo_adoption(adoption)

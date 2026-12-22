@@ -79,6 +79,7 @@ from neuralls.platform.config.unit_writer import (
     case_unit_document,
     data_unit_document,
     family_unit_document,
+    train_unit_document,
 )
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.generation_timing import dataset_timing_location
@@ -543,7 +544,7 @@ def _train_stage(
         deps=deps,
         outs=(UncachedOut(target.checkpoint), CachedOut(target.fit_record)),
     )
-    document = case_unit_document(
+    document = train_unit_document(
         loaded.unit.case, UnitLocation(_absolute(target.unit, roots), roots)
     )
     return stage, target.unit, document

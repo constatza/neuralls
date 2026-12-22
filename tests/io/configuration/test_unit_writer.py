@@ -33,8 +33,15 @@ from neuralls.platform.config.unit_writer import (
     case_unit_document,
     data_unit_document,
     family_unit_document,
+    train_unit_document,
 )
-from neuralls.platform.config.units import compare_methods, narrow_to_method, report_unit
+from neuralls.platform.config.units import (
+    compare_methods,
+    narrow_to_assignment,
+    narrow_to_method,
+    report_unit,
+)
+from neuralls.shared.types import AssignmentId
 
 _CASE = """\
 [[datasets]]
@@ -241,6 +248,23 @@ def test_a_written_unit_loads_back_equal_and_names_no_absolute_path(
     assert [leaf for leaf in _string_leaves(document) if _is_absolute(leaf)] == []
     assert _at(document, keys) == expected
     assert set(document["comparison_baseline"]) == baseline_keys
+
+
+def test_a_written_train_unit_loads_back_equal_and_holds_only_what_training_reads(
+    load_case: Callable[[str], CaseConfig], unit_location: UnitLocation
+) -> None:
+    """The systems and the compare and report settings are left out; they load as defaults."""
+    case = load_case("${NEURALLS_PROCESSED_DIR}/runs/a.ckpt")
+    unit = narrow_to_assignment(case, AssignmentId("trained"))
+    document = train_unit_document(unit, unit_location)
+    unit_location.path.parent.mkdir(parents=True)
+    unit_location.path.write_text(tomli_w.dumps(document), encoding="utf-8")
+
+    assert load_symbolic_case_config(unit_location.path, unit_location.roots) == unit
+    assert (set(document), set(document["comparison_baseline"])) == (
+        {"datasets", "jobs", "assignments", "comparison_baseline"},
+        {"presentation"},
+    )
 
 
 @pytest.mark.parametrize(

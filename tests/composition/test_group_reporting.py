@@ -21,7 +21,7 @@ from neuralls.domain.benchmarking.selection import (
 from neuralls.domain.presentation.methods import ExecutedMethod
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
-from neuralls.domain.solver.models import (
+from neuralls.domain.solver.models.benchmark_events import (
     MatrixSetupEvent,
     MeasuredPeakMemory,
     SetupCompleted,

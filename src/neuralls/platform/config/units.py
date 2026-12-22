@@ -2,9 +2,9 @@
 
 Training runs once per assignment, compare once per method and the report once per case, each
 on its own unit, so an edit to a part of the case a stage never reads leaves that stage's
-unit, and so its result, unchanged. Notation and the report settings live only in the report
-unit: no train or compare unit carries them, so restyling a report never retrains or reruns a
-compare.
+unit, and so its result, unchanged. The report settings live only in the report unit, so
+restyling a report never retrains or reruns a compare. The notation lives in the report unit and
+in each train unit, whose run names it renders; no compare unit carries it.
 """
 
 from __future__ import annotations
@@ -72,11 +72,14 @@ class UnknownAssignmentError(ValueError):
 
 
 def narrow_to_assignment(case: CaseConfig, assignment: AssignmentId) -> CaseConfig:
-    """The train unit of one assignment: the case with only what training it reads.
+    """The train unit of one assignment: the case with only what training reads.
 
-    Kept: the assignment, its job and its dataset. Dropped: the systems (``comparisons``,
-    ``comparison_sweeps``); the compare settings, the report settings and the notation are at
-    their defaults, so retuning a solve or restyling a report never retrains.
+    Kept: the assignment (its ``display_name`` titles the training runs), its job (path and
+    ``architecture``, which names an untitled assignment's runs), its dataset (source) and the
+    notation the run names are rendered with. Dropped: the systems (``comparisons``,
+    ``comparison_sweeps``) and the job's and dataset's ``display_name``, which training never
+    reads; the compare and report settings are at their defaults, so retuning a solve or
+    restyling a report never retrains.
 
     Raises:
         UnknownAssignmentError: ``assignment`` is none of ``case.assignments``.
@@ -87,14 +90,20 @@ def narrow_to_assignment(case: CaseConfig, assignment: AssignmentId) -> CaseConf
             assignment, tuple(AssignmentId(entry.id) for entry in case.assignments)
         )
     return _validated_case(
-        datasets=_datasets_named(case.datasets, assignments, set()),
-        jobs=_jobs_named(case.jobs, assignments),
+        datasets=[
+            entry.model_copy(update={"display_name": None})
+            for entry in _datasets_named(case.datasets, assignments, set())
+        ],
+        jobs=[
+            entry.model_copy(update={"display_name": None})
+            for entry in _jobs_named(case.jobs, assignments)
+        ],
         comparisons=(),
         comparison_sweeps=(),
         assignments=assignments,
         compare=CompareSettings(),
         report=ReportSettings(),
-        presentation=ScientificLabelsConfig(),
+        presentation=case.presentation,
     )
 
 

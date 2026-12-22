@@ -8,7 +8,7 @@ from neuralls.domain.presentation.methods import (
     PreparedMethodPresentation,
     SystemRealization,
 )
-from neuralls.domain.solver.models import (
+from neuralls.domain.solver.models.benchmark_events import (
     MatrixSetupEvent,
     MeasuredPeakMemory,
     SetupCompleted,

@@ -71,7 +71,7 @@ class LockModified:
 
 @dataclass(frozen=True, slots=True)
 class NoTrackedLock:
-    """git tracks no ``dvc.lock``: on ``main``, which ignores it, or before a first lock commit."""
+    """git tracks no ``dvc.lock``: on ``main``, which never commits it, or before a first lock commit."""
 
 
 type LockCommit = LockAt | LockModified | NoTrackedLock

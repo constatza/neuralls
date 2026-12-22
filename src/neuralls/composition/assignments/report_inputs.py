@@ -121,7 +121,7 @@ class ReportInputs:
 
     Attributes:
         configs: The repository configs the unit names: each dataset config or sweep spec,
-            then each job config.
+            then each job config with the dlkit profile files it merges.
         methods: Every method of the case, in case order.
         dataset_dirs: Every dataset the report records a pinned split of: the unit's
             datasets, then each fit dataset not among them.

@@ -36,7 +36,6 @@ from neuralls.composition.assignments.assignment_subjects import (
 )
 from neuralls.composition.assignments.train_inputs import (
     TrainInputs,
-    require_no_dlkit_overrides,
     require_train_inputs,
     train_inputs,
 )
@@ -49,16 +48,17 @@ from neuralls.composition.assignments.training import (
     to_run_spec,
 )
 from neuralls.composition.comparison.method_data_origin import dataset_id_of
-from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.tracking.run_specs import build_session_run_spec
 from neuralls.domain.presentation.run_names import TrainingPresentation, training_dataset
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, session_title
 from neuralls.domain.solver.models.cost import FitRecord
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import find_checkout_root
+from neuralls.platform.config.dlkit_bridge import require_no_dlkit_overrides
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
+from neuralls.platform.storage.split_store import FsSplitStore
 from neuralls.platform.storage.trained_model import TrainedModelFiles, TrainedModels
 from neuralls.platform.tracking.environment import scoped_mlflow_environment
 from neuralls.platform.tracking.mlflow import (
@@ -224,7 +224,7 @@ def train_unit(
         `Trained`, or `TrainingFailed` when dlkit's job or its finalization failed.
 
     Raises:
-        DlkitOverridesError: A ``DLKIT_*`` environment variable is set.
+        DlkitOverridesError: A dlkit job patch variable (``DLKIT_<SECTION>__<key>``) is set.
         MissingTrainInputsError: An input the unit reads does not exist.
         Every error of `prepare_training_settings`.
     """
@@ -239,7 +239,7 @@ def train_unit(
         settings=settings,
         assignment_ids=[unit.assignment],
         load_dataset=load_dataset_presentation,
-        splits=FS_SPLIT_STORE,
+        splits=FsSplitStore(),
     )[unit.assignment]
     logger.info("Training: {}", render_training_label(presentation))
     store = resolve_session_tracking(settings).store

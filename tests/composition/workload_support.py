@@ -18,7 +18,7 @@ from neuralls.domain.presentation.methods import (
     PreparedMethodPresentation,
     StandaloneMethodPresentation,
 )
-from neuralls.domain.solver.models import SystemTag
+from neuralls.domain.solver.models.benchmark_events import SystemTag
 from neuralls.domain.solver.models.config import SolverParams
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy

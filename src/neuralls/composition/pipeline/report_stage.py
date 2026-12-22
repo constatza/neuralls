@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
@@ -18,6 +19,7 @@ from neuralls.composition.pipeline.layout import (
 from neuralls.domain.pipeline.paths import RepoPath, repo_path
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import find_checkout_root
+from neuralls.platform.config.dlkit_bridge import require_no_dlkit_overrides
 from neuralls.platform.config.settings import NeurallsSettings
 
 
@@ -52,8 +54,11 @@ def run_report_unit_file(unit: Path, settings: NeurallsSettings) -> tuple[Path, 
     Raises:
         CheckoutNotFoundError: ``unit`` is in no git checkout.
         UnitPathError: ``unit`` is not at a report unit's place.
+        DlkitOverridesError: A dlkit job patch variable (``DLKIT_<SECTION>__<key>``) is set, which dlkit would
+            merge into the jobs the methods are named from.
         Every error of `run_report_unit`.
     """
+    require_no_dlkit_overrides(os.environ)
     checkout = find_checkout_root(unit)
     target = report_target_of_unit(repo_path(unit.resolve(), checkout.path))
     case, config_dir = load_validated_case_config(unit, settings)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from neuralls.domain.solver.models import SystemTag
 from neuralls.domain.solver.models.benchmark_events import (
     ExactReference,
     ExactSolutionUnavailable,
@@ -11,6 +10,7 @@ from neuralls.domain.solver.models.benchmark_events import (
     SolveAttempt,
     SolveConverged,
     SolveOutcome,
+    SystemTag,
     UnknownPeakMemory,
     UnmeasuredResidual,
 )

@@ -33,11 +33,9 @@ from neuralls.domain.solver.models.cost import (
     TrainShareOfGeneration,
     Unavailable,
 )
-from neuralls.platform.storage.generation_timing import GenerationTiming, UnrecordedGeneration
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import CostProvenance
 
-NO_GENERATION_TIMING: Final = "no generation timing is recorded for the fit dataset"
 NO_PINNED_SPLIT: Final = "the fit dataset has no pinned split to take the train share of"
 NO_TRAIN_ROWS: Final = "the fit dataset's pinned split has no train rows"
 
@@ -78,18 +76,6 @@ def generation_share(
 
 
 def _share_of_generation(
-    timing: GenerationTiming, split: IndexSplit | None, folds: FitFolds
-) -> GenerationCost:
-    match timing:
-        case UnrecordedGeneration():
-            return Unavailable(NO_GENERATION_TIMING)
-        case ResourceUsage():
-            return _share_of_measured(timing, split, folds)
-        case unreachable:
-            assert_never(unreachable)
-
-
-def _share_of_measured(
     timing: ResourceUsage, split: IndexSplit | None, folds: FitFolds
 ) -> GenerationCost:
     if split is None:

@@ -17,7 +17,10 @@ A dataset unit of a sweep member is the member's whole rendered dataset config, 
 stage that builds it reads one file.
 
 Every field is written, defaults included: a unit states exactly what its stage reads, so
-a changed source-code default shows in the unit's diff instead of silently changing a run.
+a changed source-code default shows in the unit's diff instead of silently changing a run. A
+train unit (`train_unit_document`) is the one exception by part, not by default: it writes only
+the parts training reads, so the systems and the compare and report settings, which load back
+as their defaults, never retrain a model.
 """
 
 from __future__ import annotations
@@ -59,6 +62,8 @@ _CASE_FIELDS_WRITTEN_APART = frozenset(
 )
 """Case fields whose TOML shape is not their model's: the flat ``[[datasets]]`` entries and
 the one ``[comparison_baseline]`` table the compare, report and notation parts share."""
+_TRAIN_UNIT_FIELDS_LEFT_OUT = frozenset({"comparisons", "comparison_sweeps"})
+"""Case fields a train unit does not write: training reads no system."""
 _DATASET_ENTRY_FIELDS_WRITTEN_APART = frozenset({"id", "source"})
 """A ``[[datasets]]`` entry writes its source as flat keys and no ``id``: the loader reads the
 id from the dataset config, and rejects an entry that sets one."""
@@ -184,19 +189,53 @@ def case_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, To
         StrayAbsolutePathError: A path of the case is under no data root and outside the
             repository.
     """
-    document = _model_document(case, location, "", _CASE_FIELDS_WRITTEN_APART)
+    document = _entries_document(case, location, _CASE_FIELDS_WRITTEN_APART)
+    document[COMPARISON_BASELINE_TABLE] = comparison_baseline_table(
+        _model_document(case.compare, location, COMPARISON_BASELINE_TABLE),
+        _model_document(case.report, location, COMPARISON_BASELINE_TABLE),
+        _presentation_document(case, location),
+    )
+    return document
+
+
+def train_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, TomlValue]:
+    """The train unit TOML mapping that, written at ``location``, loads back to ``case``.
+
+    ``case`` is a symbolically loaded train unit (`units.narrow_to_assignment`). Only what
+    training reads is written: the assignments, jobs and datasets and the notation, as
+    ``[comparison_baseline.presentation]``. The systems and the compare and report settings,
+    at their defaults in a train unit, are left out and load back as those defaults.
+
+    Raises:
+        StrayAbsolutePathError: A path of the case is under no data root and outside the
+            repository.
+    """
+    document = _entries_document(
+        case, location, _CASE_FIELDS_WRITTEN_APART | _TRAIN_UNIT_FIELDS_LEFT_OUT
+    )
+    document[COMPARISON_BASELINE_TABLE] = comparison_baseline_table(
+        {}, {}, _presentation_document(case, location)
+    )
+    return document
+
+
+def _entries_document(
+    case: CaseConfig, location: UnitLocation, exclude: frozenset[str]
+) -> dict[str, TomlValue]:
+    """The case's fields but ``exclude``, then its flat ``[[datasets]]`` entries."""
+    document = _model_document(case, location, "", exclude)
     document[_DATASETS_FIELD] = [
         _dataset_entry_document(entry, location, f"{_DATASETS_FIELD}[{index}]")
         for index, entry in enumerate(case.datasets)
     ]
-    document[COMPARISON_BASELINE_TABLE] = comparison_baseline_table(
-        _model_document(case.compare, location, COMPARISON_BASELINE_TABLE),
-        _model_document(case.report, location, COMPARISON_BASELINE_TABLE),
-        _model_document(
-            case.presentation, location, f"{COMPARISON_BASELINE_TABLE}.{_PRESENTATION_FIELD}"
-        ),
-    )
     return document
+
+
+def _presentation_document(case: CaseConfig, location: UnitLocation) -> TomlValue:
+    """The case's notation, as the ``[comparison_baseline]`` table's sub-table."""
+    return _model_document(
+        case.presentation, location, f"{COMPARISON_BASELINE_TABLE}.{_PRESENTATION_FIELD}"
+    )
 
 
 def data_unit_document(config: DataConfigFile, location: UnitLocation) -> dict[str, TomlValue]:

@@ -25,7 +25,7 @@ from neuralls.domain.presentation.methods import (
 from neuralls.domain.presentation.planner import prepare_presentations
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
-from neuralls.domain.solver.models import SystemTag
+from neuralls.domain.solver.models.benchmark_events import SystemTag
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.figure_scope import SystemScope
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext

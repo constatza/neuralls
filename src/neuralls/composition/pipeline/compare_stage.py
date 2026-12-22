@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from neuralls.composition.pipeline.layout import (
 from neuralls.domain.pipeline.paths import RepoPath, repo_path
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import find_checkout_root
+from neuralls.platform.config.dlkit_bridge import require_no_dlkit_overrides
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.result_directory import result_location
 from neuralls.platform.storage.trained_model import TrainedModels
@@ -79,9 +81,12 @@ def run_compare_unit_file(unit: Path, settings: NeurallsSettings) -> tuple[Path,
     Raises:
         CheckoutNotFoundError: ``unit`` is in no git checkout.
         UnitPathError: ``unit`` is not at a compare unit's place.
+        DlkitOverridesError: A dlkit job patch variable (``DLKIT_<SECTION>__<key>``) is set, which dlkit would
+            merge into the jobs the method is named or built from.
         MissingCompareInputsError: An input the unit reads does not exist.
         Every error of `run_compare_unit`.
     """
+    require_no_dlkit_overrides(os.environ)
     checkout = find_checkout_root(unit)
     target = CompareTarget.of_unit(repo_path(unit.resolve(), checkout.path))
     case, config_dir = load_validated_case_config(unit, settings)

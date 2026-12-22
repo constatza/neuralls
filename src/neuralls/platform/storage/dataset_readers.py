@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator, Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,7 +21,6 @@ from neuralls.platform.storage.manifest import (
 )
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, REGENERATE_DATASETS_COMMAND
-from neuralls.shared.digest import RowSliceable
 from neuralls.shared.enum_codecs import decode_row_kind_array
 from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId, RowKind
 
@@ -390,38 +387,6 @@ def _load_resolved(artifact: ResolvedDatasetArtifact) -> np.ndarray:
             )
 
 
-@contextmanager
-def open_resolved_array(artifact: ResolvedDatasetArtifact) -> Generator[RowSliceable]:
-    """Open one dataset artifact lazily, without coercing dtype or loading it.
-
-    The yielded object supports axis-0 slicing, so callers can stream it in
-    chunks. It is only valid inside the ``with`` block (HDF5 closes its file).
-
-    Args:
-        artifact (ResolvedDatasetArtifact): Artifact to open.
-
-    Yields:
-        RowSliceable: Lazy (memmap / zarr / h5py) view of the stored array.
-
-    Raises:
-        ValueError: If the format is unsupported or an HDF5 key is missing.
-    """
-    match artifact.format:
-        case "zarr":
-            yield zarr.open_array(str(artifact.path), mode="r")  # ty: ignore[invalid-yield]
-        case "npy":
-            yield np.load(artifact.path, mmap_mode="r")
-        case "hdf5":
-            if artifact.key is None:
-                raise ValueError(f"HDF5 artifact at {artifact.path} is missing a required key")
-            with h5py.File(str(artifact.path), "r") as f:
-                yield f[artifact.key]
-        case _:
-            raise ValueError(
-                f"Unsupported dataset artifact format {artifact.format!r} at {artifact.path}"
-            )
-
-
 def _load_resolved_native(artifact: ResolvedDatasetArtifact) -> np.ndarray:
     """Load one dataset artifact without coercing the dtype."""
     match artifact.format:
@@ -458,22 +423,6 @@ def _read_csr_sample(artifact: ResolvedDatasetArtifact, sample_index: int) -> cs
     reader, _ = backend_for(artifact.format)
     location = SparseLocation(path=artifact.path, key=artifact.key)
     return to_scipy(reader.read_sample(location, sample_index))
-
-
-def iter_csr_samples(artifact: ResolvedDatasetArtifact) -> Iterator[csr_array]:
-    """Every CSR sample of a matrix artifact, in order, through one opened container.
-
-    Equal to ``_read_csr_sample`` at every index, without reopening the container and
-    rereading its shape table once per sample.
-
-    Raises:
-        ValueError: If the artifact is not stored as CSR.
-    """
-    if artifact.matrix_format is not MatrixFormat.CSR:
-        raise ValueError(f"Matrix artifact at {artifact.path} is not stored as CSR")
-    reader, _ = backend_for(artifact.format)
-    location = SparseLocation(path=artifact.path, key=artifact.key)
-    return (to_scipy(sample) for sample in reader.iter_samples(location))
 
 
 def _load_matrix_dense_sample(artifact: ResolvedDatasetArtifact, sample_index: int) -> np.ndarray:

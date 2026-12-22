@@ -15,7 +15,6 @@ from neuralls.composition.assignments.compare_inputs import compare_inputs
 from neuralls.composition.assignments.compare_units import compare_units
 from neuralls.composition.assignments.report_inputs import ReportTarget, report_inputs
 from neuralls.composition.assignments.train_inputs import (
-    require_no_dlkit_overrides,
     train_inputs,
 )
 from neuralls.composition.assignments.train_units import train_units
@@ -42,6 +41,7 @@ from neuralls.domain.pipeline.paths import repo_path
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.dlkit_bridge import require_no_dlkit_overrides
 from neuralls.platform.config.loaders import (
     load_symbolic_case_config,
     load_symbolic_data_config,
@@ -109,7 +109,7 @@ def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
     """Render every ``configs/cases/**`` case and ``configs/families/**`` family of the checkout.
 
     Raises:
-        DlkitOverridesError: A ``DLKIT_*`` environment variable is set, which dlkit would merge
+        DlkitOverridesError: A dlkit job patch variable (``DLKIT_<SECTION>__<key>``) is set, which dlkit would merge
             into every train stage's job unseen by its deps.
         Every error of `load_case` and of `render_pipeline`.
     """

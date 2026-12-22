@@ -7,8 +7,8 @@ from dlkit.infrastructure.config.data_entries import DataEntry
 from neuralls.composition.assignments._job_types import TrainLikeJobConfig
 from neuralls.composition.assignments.job_materializer import materialize_training_job
 from neuralls.composition.assignments.runtime_dataset_contract import RuntimeDatasetContract
-from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
+from neuralls.platform.storage.split_store import FsSplitStore
 
 
 def _configure_training_pipeline[T: TrainLikeJobConfig](
@@ -27,5 +27,5 @@ def _configure_training_pipeline[T: TrainLikeJobConfig](
         targets=targets,
         contract=contract,
         dataset_format=dataset_format,
-        split_store=FS_SPLIT_STORE,
+        split_store=FsSplitStore(),
     )

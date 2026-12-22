@@ -1,4 +1,4 @@
-"""Tests for ``neuralls.shared.digest``."""
+"""Tests for ``neuralls.shared.digest``, and for the array digest tests compare datasets by."""
 
 from __future__ import annotations
 
@@ -7,16 +7,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from neuralls.shared import digest as digest_module
 from neuralls.shared.digest import (
-    array_digest,
     canonical_digest,
     content_digest,
     toml_digest,
 )
-from tests.digest_support import (
-    InputModel,
-)
+from tests import digest_support
+from tests.digest_support import InputModel, array_digest
 
 
 @pytest.fixture
@@ -109,7 +106,7 @@ def test_array_digest_is_chunk_size_independent(
 ) -> None:
     """Streaming in tiny chunks yields the same digest as one pass."""
     whole = array_digest(sample_array)
-    monkeypatch.setattr(digest_module, "_ARRAY_CHUNK_BYTES", 100)
+    monkeypatch.setattr(digest_support, "ARRAY_CHUNK_BYTES", 100)
     assert array_digest(sample_array) == whole
 
 

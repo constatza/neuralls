@@ -24,9 +24,8 @@ from dataclasses import dataclass
 from enum import Enum
 from functools import singledispatch
 from pathlib import Path, PurePath
-from typing import Annotated, Any, NewType, Protocol, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, NewType, get_args, get_origin, get_type_hints
 
-import numpy as np
 from pydantic import BaseModel
 
 Digest = NewType("Digest", str)
@@ -95,55 +94,6 @@ def _dumps(structure: Json) -> str:
     return json.dumps(
         structure, sort_keys=True, separators=(",", ":"), allow_nan=False, ensure_ascii=True
     )
-
-
-_ARRAY_CHUNK_BYTES = 64 * 1024 * 1024
-
-
-class RowSliceable(Protocol):
-    """Array-like readable in axis-0 slices (numpy, memmap, h5py, zarr)."""
-
-    @property
-    def shape(self) -> tuple[int, ...]:
-        """Array shape (read-only, as numpy exposes it)."""
-        ...
-
-    @property
-    def dtype(self) -> Any:
-        """Element dtype (read-only, as numpy exposes it)."""
-        ...
-
-    def __getitem__(self, key: Any) -> Any:
-        """Return the sub-array selected by ``key`` (a row slice, or ``()`` for 0-d)."""
-        ...
-
-
-def array_digest(array: RowSliceable | np.ndarray) -> Digest:
-    """Digest an array's *logical* content: dtype, shape and values.
-
-    Independent of the storage format (npy/HDF5/zarr) and of library-version
-    file layout. Values stream through in axis-0 chunks, so an on-disk array
-    is never fully materialized; byte order is normalized to little-endian.
-
-    Args:
-        array (RowSliceable): Array-like exposing ``shape``, ``dtype`` and
-            axis-0 slicing.
-
-    Returns:
-        Digest: ``sha256:<hex>`` over the header and all values.
-    """
-    dtype = np.dtype(array.dtype).newbyteorder("<")
-    shape = tuple(int(n) for n in array.shape)
-    hasher = hashlib.sha256(f"{dtype.str}|{shape}".encode("ascii"))
-    if not shape:
-        hasher.update(np.asarray(array[()], dtype=dtype).tobytes())
-        return _format(hasher.hexdigest())
-    row_bytes = max(1, dtype.itemsize * math.prod(shape[1:]))
-    rows_per_chunk = max(1, _ARRAY_CHUNK_BYTES // row_bytes)
-    for start in range(0, shape[0], rows_per_chunk):
-        chunk = np.asarray(array[start : start + rows_per_chunk], dtype=dtype)
-        hasher.update(np.ascontiguousarray(chunk).tobytes())
-    return _format(hasher.hexdigest())
 
 
 def _format(hexdigest: str) -> Digest:

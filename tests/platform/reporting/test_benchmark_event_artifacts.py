@@ -28,9 +28,10 @@ from neuralls.domain.presentation.methods import (
 from neuralls.domain.presentation.planner import prepare_presentations
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
-from neuralls.domain.solver.models import (
+from neuralls.domain.solver.models.benchmark_events import (
     MatrixSetupEvent,
     MeasuredPeakMemory,
+    MeasuredResidual,
     SetupCompleted,
     SetupFailed,
     SolveAttempt,
@@ -39,7 +40,6 @@ from neuralls.domain.solver.models import (
     SystemTag,
     UnknownPeakMemory,
 )
-from neuralls.domain.solver.models.benchmark_events import MeasuredResidual
 from neuralls.domain.solver.models.cost import NotApplicable
 from neuralls.domain.solver.models.workload import CompleteWorkloadSummary, MethodWorkloadSummary
 from neuralls.domain.solver.reporting.aggregation import summarize_method_workload

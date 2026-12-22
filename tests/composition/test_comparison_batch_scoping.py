@@ -39,7 +39,7 @@ from neuralls.domain.presentation.methods import (
 from neuralls.domain.presentation.planner import prepare_presentations
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
-from neuralls.domain.solver.models import MeasuredPeakMemory
+from neuralls.domain.solver.models.benchmark_events import MeasuredPeakMemory
 from neuralls.domain.solver.models.cost import NotApplicable
 from neuralls.domain.solver.models.workload import MethodWorkload, MethodWorkloadSummary
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig

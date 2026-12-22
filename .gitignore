@@ -220,9 +220,9 @@ GEMINI.md
 # Each machine writes its DVC data roots here (`dvc.yaml` reads it as `vars`).
 /pipeline/machine.yaml
 
-# Stage records DVC caches and pushes from the machine that ran the stage, and the lock of real runs,
-# which only the run branch commits (`git add -f`); `main` never commits them.
-/dvc.lock
+# Stage records DVC caches and pushes from the machine that ran the stage; `main` never commits them.
+# `dvc.lock` is not listed: DVC refuses every command while the lock matches an ignore rule, even a
+# force-tracked one. Only the run branch commits it; `main` leaves it untracked.
 /timings/
 /results/
 /reports/

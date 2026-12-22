@@ -2126,6 +2126,10 @@ stages:
     - pipeline/units/compare/45x15/default-search/neural_assignment_scale_equivariant_constant_width_factorized_optuna_gaussian_cg50_45x15.toml
     - configs/datasets/train/45x15/gaussian-cg50.toml
     - configs/jobs/45x15/scale-equivariant-constant-width-factorized-optuna.toml
+    - configs/profiles/model/scale-equivariant-constant-width-factorized.toml
+    - configs/profiles/data/array-small-batch.toml
+    - configs/profiles/training/conservative-plateau.toml
+    - configs/profiles/plots/default.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -2145,6 +2149,10 @@ stages:
     - pipeline/units/compare/45x15/default-search/neural_assignment_scale_equivariant_constant_width_factorized_relu_optuna_gaussian_cg50_45x15.toml
     - configs/datasets/train/45x15/gaussian-cg50.toml
     - configs/jobs/45x15/scale-equivariant-constant-width-factorized-relu-optuna.toml
+    - configs/profiles/model/scale-equivariant-constant-width-factorized-relu.toml
+    - configs/profiles/data/array-small-batch.toml
+    - configs/profiles/training/conservative-plateau.toml
+    - configs/profiles/plots/default.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -2164,6 +2172,10 @@ stages:
     - pipeline/units/compare/45x15/default-search/neural_assignment_scale_equivariant_embedded_factorized_optuna_gaussian_cg50_45x15.toml
     - configs/datasets/train/45x15/gaussian-cg50.toml
     - configs/jobs/45x15/scale-equivariant-embedded-factorized-optuna.toml
+    - configs/profiles/model/scale-equivariant-embedded-factorized.toml
+    - configs/profiles/data/array-default.toml
+    - configs/profiles/training/extended-conservative-plateau.toml
+    - configs/profiles/plots/default.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -7634,8 +7646,16 @@ stages:
     - pipeline/units/report/45x15/default-search.toml
     - configs/datasets/train/45x15/gaussian-cg50.toml
     - configs/jobs/45x15/scale-equivariant-constant-width-factorized-optuna.toml
+    - configs/profiles/model/scale-equivariant-constant-width-factorized.toml
+    - configs/profiles/data/array-small-batch.toml
+    - configs/profiles/training/conservative-plateau.toml
+    - configs/profiles/plots/default.toml
     - configs/jobs/45x15/scale-equivariant-constant-width-factorized-relu-optuna.toml
+    - configs/profiles/model/scale-equivariant-constant-width-factorized-relu.toml
     - configs/jobs/45x15/scale-equivariant-embedded-factorized-optuna.toml
+    - configs/profiles/model/scale-equivariant-embedded-factorized.toml
+    - configs/profiles/data/array-default.toml
+    - configs/profiles/training/extended-conservative-plateau.toml
     - results/45x15/default-search/identity
     - results/45x15/default-search/jacobi
     - results/45x15/default-search/ic0

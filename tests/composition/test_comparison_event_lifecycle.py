@@ -18,16 +18,14 @@ from neuralls.composition.comparison.models import (
     ResolvedMethod,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.solver.models import (
-    MeasuredPeakMemory,
-    SetupCompleted,
-    SetupFailed,
-    SolveFailed,
-)
 from neuralls.domain.solver.models.benchmark_events import (
     ExactSolutionUnavailable,
+    MeasuredPeakMemory,
     MeasuredResidual,
+    SetupCompleted,
+    SetupFailed,
     SolveConverged,
+    SolveFailed,
     UnmeasuredResidual,
 )
 from neuralls.domain.solver.models.cg_result import CGComparisonResult

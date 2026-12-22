@@ -134,8 +134,4 @@ def test_process_data_from_config_end_to_end(
     assert output_dir == neuralls_settings.processed_dir / "end-to-end-dataset"
     assert output_dir.exists()
     timing_path = tmp_path / "checkout" / "timings" / "datasets" / "end-to-end-dataset.toml"
-    match read_dataset_timing(timing_path):
-        case ResourceUsage(wall_time_seconds=seconds):
-            assert seconds > 0
-        case unrecorded:
-            pytest.fail(f"generation kept no measured timing: {unrecorded}")
+    assert read_dataset_timing(timing_path).wall_time_seconds > 0

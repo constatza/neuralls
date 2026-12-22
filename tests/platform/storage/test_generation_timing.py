@@ -8,13 +8,10 @@ import pytest
 
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.storage.generation_timing import (
-    MANIFEST_WITHOUT_TIMING,
     FsGenerationTimingStore,
     InvalidGenerationTimingError,
     MissingGenerationTimingError,
-    UnrecordedGeneration,
     read_dataset_timing,
-    write_dataset_timing,
 )
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import DatasetId
@@ -43,15 +40,6 @@ def test_a_timing_round_trips_at_the_dataset_id_path(
     assert error.value.path == path
 
 
-def test_an_unrecorded_timing_round_trips(tmp_path: Path) -> None:
-    path = tmp_path / "unrecorded.toml"
-    timing = UnrecordedGeneration(MANIFEST_WITHOUT_TIMING)
-
-    write_dataset_timing(path, timing)
-
-    assert read_dataset_timing(path) == timing
-
-
 @pytest.mark.parametrize(
     "text",
     [
@@ -65,13 +53,10 @@ def test_an_unrecorded_timing_round_trips(tmp_path: Path) -> None:
         pytest.param("duration_seconds = 1.0\npeak_memory_bytes = false\n", id="bool-peak"),
         pytest.param("duration_seconds = 1.0\npeak_memory_bytes = -1\n", id="negative-peak"),
         pytest.param("duration_seconds = 1.0\npeak_memory_bytes = 1.5\n", id="float-peak"),
-        pytest.param(
-            'unrecorded = "lost"\nduration_seconds = 1.0\npeak_memory_bytes = 1\n',
-            id="unrecorded-and-measured",
-        ),
         pytest.param("duration_seconds = 1.0\npeak_memory_bytes = 1\nhost = 1\n", id="unknown-key"),
-        pytest.param('unrecorded = ""\n', id="empty-reason"),
-        pytest.param(b'unrecorded = "\xff"\n', id="not-utf-8"),
+        pytest.param(
+            b'duration_seconds = 1.0\npeak_memory_bytes = 1\nnote = "\xff"\n', id="not-utf-8"
+        ),
     ],
 )
 def test_a_file_without_a_valid_timing_is_refused(tmp_path: Path, text: str | bytes) -> None:

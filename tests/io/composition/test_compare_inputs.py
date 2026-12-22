@@ -38,7 +38,12 @@ _TRAINING_FILES = ("split.json", "manifest.json")
 _KEY = CaseConfigKey("toy", "default")
 _NET = AssignmentId("net")
 _TRAIN_JOB = {
-    "run": {"type": "train", "seed": 42, "precision": "64"},
+    "run": {
+        "type": "train",
+        "seed": 42,
+        "precision": "64",
+        "training": "../profiles/training.toml",
+    },
     "model": {
         "class": "ScaleEquivariantFFNN",
         "module_path": "dlkit.nn",
@@ -46,8 +51,9 @@ _TRAIN_JOB = {
         "num_layers": 1,
     },
     "data": {"class": "FlexibleDataset", "module": {"class": "ArrayDataModule"}},
-    "training": {"trainer": {"max_epochs": 1, "accelerator": "cpu"}},
 }
+"""A train job whose training section is a profile file, which dlkit merges when compare and
+report load the job, so both stages read it."""
 
 
 @pytest.fixture
@@ -64,6 +70,11 @@ def case_path(tmp_path: Path) -> Path:
     configs = tmp_path / "configs"
     (configs / "datasets").mkdir(parents=True)
     (configs / "jobs").mkdir()
+    (configs / "profiles").mkdir()
+    (configs / "profiles" / "training.toml").write_text(
+        tomli_w.dumps({"training": {"trainer": {"max_epochs": 1, "accelerator": "cpu"}}}),
+        encoding="utf-8",
+    )
     (configs / "cases" / "toy").mkdir(parents=True)
     write_dataset_config(configs / "datasets" / "fit.toml", "fit")
     write_dataset_config(configs / "datasets" / "eval.toml", "eval")
@@ -122,6 +133,7 @@ def test_compare_inputs_name_its_configs_datasets_and_raw_vectors(
             tmp_path / "configs" / "datasets" / "train.toml",
             tmp_path / "configs" / "jobs" / "pod.toml",
             tmp_path / "configs" / "jobs" / "net.toml",
+            tmp_path / "configs" / "profiles" / "training.toml",
         ),
         dataset_files=(
             *(processed / "eval" / file for file in _DATASET_FILES),
@@ -169,6 +181,7 @@ def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_
             tmp_path / "configs" / "datasets" / "train.toml",
             tmp_path / "configs" / "jobs" / "pod.toml",
             tmp_path / "configs" / "jobs" / "net.toml",
+            tmp_path / "configs" / "profiles" / "training.toml",
         ),
         (processed / "fit", processed / "eval", processed / "train"),
         {

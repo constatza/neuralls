@@ -5,10 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from neuralls.platform.storage.generation_timing import (
-    GenerationTiming,
-    MissingGenerationTimingError,
-)
+from neuralls.platform.storage.generation_timing import MissingGenerationTimingError
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import DatasetId
 
@@ -19,9 +16,9 @@ def _location(dataset: DatasetId) -> Path:
 
 @dataclass(slots=True)
 class InMemoryGenerationTimingStore:
-    timings: dict[DatasetId, GenerationTiming] = field(default_factory=dict)
+    timings: dict[DatasetId, ResourceUsage] = field(default_factory=dict)
 
-    def read(self, dataset: DatasetId) -> GenerationTiming:
+    def read(self, dataset: DatasetId) -> ResourceUsage:
         if dataset not in self.timings:
             raise MissingGenerationTimingError(_location(dataset))
         return self.timings[dataset]

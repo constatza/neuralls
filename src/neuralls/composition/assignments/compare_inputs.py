@@ -24,6 +24,7 @@ from neuralls.composition.comparison.method_data_origin import (
     TrainedModel,
     method_data_source,
 )
+from neuralls.platform.config.dlkit_bridge import job_profile_files
 from neuralls.platform.config.models.comparison import RawLhsSourceModel, RawRhsSourceModel
 from neuralls.platform.config.models.dataset_source import source_file
 from neuralls.platform.config.models.experiments import CaseConfig
@@ -48,7 +49,7 @@ class CompareInputs:
 
     Attributes:
         configs: The repository configs the unit names: each dataset config or sweep spec,
-            then each job config.
+            then each job config with the dlkit profile files it merges.
         dataset_files: `DATASET_FILES_READ` of every matrix dataset and every fit dataset,
             then `TRAINING_DATASET_FILES_READ` of every dataset a loaded model was trained on.
         trained_models: The checkpoint and fit record of every trained model a method loads,
@@ -126,14 +127,20 @@ def compare_inputs(
 
 
 def unit_configs(unit: CaseConfig, config_dir: Path) -> tuple[Path, ...]:
-    """The repository configs ``unit`` names: each dataset config or sweep spec, then each job."""
+    """The repository configs ``unit`` names: each dataset config or sweep spec, then each job.
+
+    Each job is followed by the dlkit profile files it merges (`job_profile_files`): compare
+    and report load a dlkit job through dlkit's ``load_job``, which reads them. A POD recipe
+    names none.
+    """
+    jobs = (resolve_job_config_path(unit, config_dir, entry.id) for entry in unit.jobs)
     return unique(
         (
             *(
                 source_file(resolve_dataset_source(unit, config_dir, entry.id))
                 for entry in unit.datasets
             ),
-            *(resolve_job_config_path(unit, config_dir, entry.id) for entry in unit.jobs),
+            *(path for job in jobs for path in (job, *job_profile_files(job))),
         )
     )
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
@@ -27,9 +28,56 @@ type AnyJobSettings = DlkitJobSettings | PODJobConfig
 DLKIT_PROFILE_KEYS: Final = ("model", "data", "training", "tracking", "plots")
 """The ``[run]`` keys whose string value names a profile file dlkit merges into the job.
 
-The keys dlkit's ``load_job`` reads (``dlkit/infrastructure/config/factories.py``); a profile
-path is relative to the job file's directory.
+A copy of dlkit's private ``factories._PROFILE_KEYS``, which ``load_job`` reads; a profile
+path is relative to the job file's directory. ``tests/io/configuration`` pins the copy to dlkit's,
+so a key dlkit adds fails a test instead of silently dropping a stage dep.
 """
+
+DLKIT_PATCH_PREFIX: Final = "DLKIT"
+"""The prefix, matched case-insensitively, of the environment variables dlkit patches jobs from."""
+DLKIT_PATCH_DELIMITER: Final = "__"
+"""The separator of a patch variable's path: ``DLKIT_TRAINING__loss`` sets ``training.loss``."""
+
+
+class DlkitOverridesError(ValueError):
+    """dlkit job patch variables are set, which dlkit would merge into every job it loads.
+
+    Attributes:
+        variables: The set variables, sorted.
+    """
+
+    def __init__(self, variables: tuple[str, ...]) -> None:
+        super().__init__(
+            f"dlkit merges {', '.join(variables)} into every job it loads, so the job files "
+            "would not be the whole input of a stage; unset them."
+        )
+        self.variables = variables
+
+
+def is_dlkit_job_patch(name: str) -> bool:
+    """Whether dlkit's ``load_job`` merges the environment variable ``name`` into a job.
+
+    dlkit reads a variable as a job patch when its name starts with `DLKIT_PATCH_PREFIX` in
+    any case and the rest holds `DLKIT_PATCH_DELIMITER` (``DLKIT_RUN__seed``); a variable such
+    as ``DLKIT_LOG_LEVEL`` or ``DLKIT_ROOT_DIR`` steers dlkit's own logging and paths, not a
+    job.
+    """
+    prefix = DLKIT_PATCH_PREFIX
+    return name.upper().startswith(prefix) and DLKIT_PATCH_DELIMITER in name[len(prefix) :]
+
+
+def require_no_dlkit_overrides(environment: Mapping[str, str]) -> None:
+    """Fail when ``environment`` sets a variable dlkit patches jobs from (`is_dlkit_job_patch`).
+
+    A stage that loads a dlkit job (train, compare and report) declares the job and its
+    profile files as its inputs; a patch variable would change the job without changing a dep.
+
+    Raises:
+        DlkitOverridesError: Naming every such variable.
+    """
+    variables = tuple(sorted(name for name in environment if is_dlkit_job_patch(name)))
+    if variables:
+        raise DlkitOverridesError(variables)
 
 
 def load_job_config(path: Path, settings: NeurallsSettings) -> AnyJobSettings:

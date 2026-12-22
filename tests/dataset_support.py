@@ -2,28 +2,35 @@
 
 from __future__ import annotations
 
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
+import h5py
+import numpy as np
+import zarr
 from scipy.sparse import csr_array
 
 from neuralls.composition.generation.dataset_builder import build_dataset
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
+from neuralls.platform.sparse_io.components import to_scipy
+from neuralls.platform.sparse_io.protocol import SparseLocation
+from neuralls.platform.sparse_io.registry import backend_for
 from neuralls.platform.storage.dataset_readers import (
     DatasetArtifacts,
     ResolvedDatasetArtifact,
-    iter_csr_samples,
-    open_resolved_array,
     resolve_dataset_artifacts,
 )
 from neuralls.platform.storage.manifest_io import (
     read_dataset_manifest,
     save_dataset_manifest,
 )
-from neuralls.shared.digest import Digest, array_digest, canonical_digest
+from neuralls.shared.digest import Digest, canonical_digest
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.types import MatrixFormat
+from tests.digest_support import RowSliceable, array_digest
 
 DEFAULT_TEST_PROBLEM = DatasetSourceProvenance(ScientificDescription("Test problem"))
 """The source problem stamped on datasets whose tests do not choose one."""
@@ -36,6 +43,45 @@ def strip_provenance(dataset_dir: str | Path) -> None:
     """Rewrite a dataset's manifest without provenance, as a dataset generated earlier has none."""
     manifest = read_dataset_manifest(dataset_dir)
     save_dataset_manifest(dataset_dir, replace(manifest, provenance=None))
+
+
+@contextmanager
+def open_resolved_array(artifact: ResolvedDatasetArtifact) -> Generator[RowSliceable]:
+    """Open one dataset artifact lazily, without coercing dtype or loading it.
+
+    The yielded memmap, zarr or h5py view supports axis-0 slicing and is only valid inside the
+    ``with`` block (HDF5 closes its file).
+
+    Raises:
+        ValueError: If the format is unsupported or an HDF5 key is missing.
+    """
+    match artifact.format:
+        case "zarr":
+            yield zarr.open_array(str(artifact.path), mode="r")  # ty: ignore[invalid-yield]
+        case "npy":
+            yield np.load(artifact.path, mmap_mode="r")
+        case "hdf5":
+            if artifact.key is None:
+                raise ValueError(f"HDF5 artifact at {artifact.path} is missing a required key")
+            with h5py.File(str(artifact.path), "r") as f:
+                yield f[artifact.key]
+        case _:
+            raise ValueError(
+                f"Unsupported dataset artifact format {artifact.format!r} at {artifact.path}"
+            )
+
+
+def iter_csr_samples(artifact: ResolvedDatasetArtifact) -> Iterator[csr_array]:
+    """Every CSR sample of a matrix artifact, in order, through one opened container.
+
+    Raises:
+        ValueError: If the artifact is not stored as CSR.
+    """
+    if artifact.matrix_format is not MatrixFormat.CSR:
+        raise ValueError(f"Matrix artifact at {artifact.path} is not stored as CSR")
+    reader, _ = backend_for(artifact.format)
+    location = SparseLocation(path=artifact.path, key=artifact.key)
+    return (to_scipy(sample) for sample in reader.iter_samples(location))
 
 
 def _artifact_roles(artifacts: DatasetArtifacts) -> dict[str, ResolvedDatasetArtifact]:

@@ -1,4 +1,4 @@
-"""Stage units: the case narrowed to one compare method, and to the report."""
+"""Stage units: the case narrowed to one assignment, to one compare method, and to the report."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from neuralls.platform.config.units import (
     AssignmentMethod,
     CompareMethod,
     PreconditionerMethod,
+    UnknownAssignmentError,
     UnknownCompareMethodError,
+    narrow_to_assignment,
     narrow_to_method,
     report_unit,
 )
@@ -21,16 +23,26 @@ JACOBI = {"type": "jacobi"}
 NEURAL = {"type": "neural", "assignment": "neural-train", "architecture": "Graph Net"}
 """A declared preconditioner whose checkpoint ref claims the ``neural-train`` assignment."""
 
-DATASETS = {
-    name: {"path": f"datasets/{name}.toml"} for name in ("train", "test", "family", "unrelated")
+DATASETS = {name: {"path": f"datasets/{name}.toml"} for name in ("test", "family", "unrelated")} | {
+    "train": {"path": "datasets/train.toml", "display_name": "Training set"}
 }
 JOBS = {
-    "net": {"id": "net", "path": "jobs/net.toml", "architecture": "Graph Net"},
+    "net": {
+        "id": "net",
+        "path": "jobs/net.toml",
+        "display_name": "Graph Net Search",
+        "architecture": "Graph Net",
+    },
     "pod": {"id": "pod", "path": "jobs/pod.toml"},
     "unused": {"id": "unused", "path": "jobs/unused.toml"},
 }
 ASSIGNMENTS = {
-    "neural-train": {"id": "neural-train", "dataset": "train", "job": "net"},
+    "neural-train": {
+        "id": "neural-train",
+        "dataset": "train",
+        "job": "net",
+        "display_name": "Graph net",
+    },
     "pod-train": {"id": "pod-train", "dataset": "train", "job": "pod"},
 }
 SYSTEMS = {
@@ -178,4 +190,30 @@ def test_narrowing_to_no_method_of_the_case_names_the_available_ones(
     assert (raised.value.method, raised.value.available) == (
         method,
         (JACOBI_METHOD, NEURAL_METHOD, POD_METHOD),
+    )
+
+
+def test_a_train_unit_holds_only_what_training_reads(
+    case: CaseConfig, parse_case: CaseParser
+) -> None:
+    """The assignment's title, the job's architecture and the notation name the training runs;
+    the job's and the dataset's titles, the systems and the solver and report settings do not
+    reach training."""
+    expected = {
+        "datasets": [{"path": "datasets/train.toml"}],
+        "jobs": [{"id": "net", "path": "jobs/net.toml", "architecture": "Graph Net"}],
+        "assignments": [ASSIGNMENTS["neural-train"]],
+        "comparison_baseline": {"presentation": REPORT["presentation"]},
+    }
+
+    assert narrow_to_assignment(case, AssignmentId("neural-train")) == parse_case(expected)
+
+
+def test_narrowing_to_no_assignment_of_the_case_names_the_available_ones(case: CaseConfig) -> None:
+    with pytest.raises(UnknownAssignmentError) as raised:
+        narrow_to_assignment(case, AssignmentId("absent"))
+
+    assert (raised.value.assignment, raised.value.available) == (
+        AssignmentId("absent"),
+        (AssignmentId("neural-train"), AssignmentId("pod-train")),
     )

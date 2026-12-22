@@ -34,14 +34,14 @@ from neuralls.composition.comparison.models import (
 from neuralls.domain.benchmarking.selection import ConfiguredReference
 from neuralls.domain.presentation.methods import ExecutedMethod
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.solver.models import (
+from neuralls.domain.solver.models.benchmark_events import (
     MatrixSetupEvent,
     MeasuredPeakMemory,
     SetupCompleted,
     SolveConverged,
     SystemTag,
+    UnknownPeakMemory,
 )
-from neuralls.domain.solver.models.benchmark_events import UnknownPeakMemory
 from neuralls.domain.solver.models.convergence import ConvergenceSummary
 from neuralls.domain.solver.models.cost import InlineFitStage, NotApplicable
 from neuralls.domain.solver.models.figure_scope import FigureScope, RecipeScope

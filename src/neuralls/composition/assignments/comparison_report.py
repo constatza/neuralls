@@ -73,8 +73,9 @@ from neuralls.platform.reporting.stored_benchmark import (
     read_stored_benchmark,
 )
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
-from neuralls.platform.storage.generation_timing import GenerationTiming, read_dataset_timing
+from neuralls.platform.storage.generation_timing import read_dataset_timing
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
+from neuralls.shared.device import ResourceUsage
 from neuralls.shared.digest import Digest, content_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import DatasetId, PreconditionerName, SystemId
@@ -119,7 +120,7 @@ class _ResolvedTimings:
 
     paths: Mapping[DatasetId, Path]
 
-    def read(self, dataset: DatasetId) -> GenerationTiming:
+    def read(self, dataset: DatasetId) -> ResourceUsage:
         return read_dataset_timing(self.paths[dataset])
 
 
