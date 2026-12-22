@@ -43,8 +43,10 @@ def test_root_help_lists_only_public_commands() -> None:
         "generate",
         "generate-family",
         "generate-single",
+        "pipeline",
         "report",
         "run",
+        "stage",
         "train",
     ]
 

@@ -17,6 +17,11 @@ path = "neuralls"
 depends_on = []
 
 [[modules]]
+path = "neuralls.__main__"
+layer = "entrypoints"
+depends_on = ["neuralls.cli"]
+
+[[modules]]
 path = "neuralls.cli"
 layer = "entrypoints"
 depends_on = ["neuralls.composition", "neuralls.composition.**", "neuralls.shared", "neuralls.shared.**"]
