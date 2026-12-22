@@ -466,7 +466,7 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
   source, built from `file_sources.py`, and an injected reader (`reader: MatrixReader` for
   `Txt`/`Mtx`/`Glob`, `reader: DenseReader` for `Npy` — see `file_sources.py` below).
   `open_matrix_stream()`/`open_vector_stream()` are the entrypoints: each first classifies
-  the path expression as `_GlobExpr` or `_SingleFileExpr` (glob vs. exactly-one-file
+  the path expression as a `sample_ids.SourcePath`, `GlobPath` or `FilePath` (glob vs. exactly-one-file
   cardinality — the two are genuinely different kinds, not alternate formats of the same
   thing), then, for a single file, dispatches on suffix. Both take a `readers: MatrixReaders`
   bundle and hand each constructed stream whichever of `.generic`/`.dense` it needs. Not yet
@@ -476,10 +476,14 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
   assertions to behavioral ones.
 - `sample_ids.py`: sample-id derivation and enumeration rules for glob-matched files —
   `EnumerateBy` (assign sequential ids by name/ctime/mtime instead of parsing filenames),
-  `_split_glob_root` (split a glob into its literal root dir and the remaining, possibly
+  `split_glob_root` (split a glob into its literal root dir and the remaining, possibly
   multi-segment/recursive, pattern — `Path.glob()` already walks arbitrary depth and `**`
   once given the right root, so no custom traversal is needed), `_build_glob_index`
-  (resolve a glob to `{sample_id: path}`), `_is_glob_expression`. Sample ids come from
+  (resolve a glob to `{sample_id: path}`), `is_glob_expression`, and `source_path(expr)`,
+  the lexical classification of a source path expression as `GlobPath(expression)` (whose
+  `root` is its `split_glob_root` root) or `FilePath(path)`, with `source_path_text` its
+  inverse. Every glob is expanded under the root `split_glob_root` gives, the root a
+  pipeline stage declares as its dependency (`composition/pipeline/inputs.py`). Sample ids come from
   wherever the glob's own wildcard put the varying part: `_id_source_text` uses the matched
   directory's name when the glob's leaf (filename) segment is a literal constant (e.g.
   `*/K_ff.mtx` — a directory-per-sample layout), otherwise the matched file's stem (today's
@@ -554,7 +558,7 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
   "smallest"/"largest" reuse `matrix_operator.end_indices` for the index slice, the same rule
   `MatrixOperator._take_end` applies to the dense full spectrum, so the two places agree.
 - `archive_files.py`: `select_archive_files` (deterministic, optionally shuffled file
-  selection from a glob, listed through the `ArchiveSource`). The cheap row count of an
+  selection from a glob, listed through the `ArchiveSource` under its `split_glob_root` root). The cheap row count of an
   explicit solution file is `ArchiveSource.row_count`.
 - `krylov.py`: `_lanczos_iteration` builds a Krylov subspace basis with early termination on
   breakdown; `_generate_krylov_combinations` draws random combinations from it.
