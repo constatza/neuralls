@@ -55,10 +55,34 @@ realized facts for a setup (`setup_fingerprint`: level count and coarse dimensio
 which for POD-SA is realized per matrix and so checked; `None` for Identity, Jacobi, ILU, IC(0),
 neural and POD-coarsened AMG, which therefore store `Unchecked`); the iteration count for a solve.
 
+## One method per process
+
+In the pipeline each method of a case is timed in its own process: one
+`compare-<case>-<config>-<method>` stage (`neuralls stage <unit>`). `neuralls compare` runs the same
+units one after another in one process, so there a later method's CPU peak can include an earlier
+method's. Stages run one after another on one machine, with the thread count
+of `pipeline/machine.yaml` applied at stage start, so no two methods share the machine while one of
+them is timed. The machine facts (host, CPU model, logical CPU count, threads, device) are a params
+dep of every compare stage: a method timed on another machine, or with another thread count, is
+another measurement and reruns.
+
+A paper run measures a whole case in one go, every method in a fresh process on the same machine
+and code, then reports it:
+
+```
+dvc repro -f -s --no-run-cache --glob "compare-<case>-<config>-*"
+dvc repro -s report-<case>-<config>
+```
+
+`-f` and `--no-run-cache` force every method to be timed now rather than restored from an earlier
+run of the same deps; `-s` reruns no upstream data stage.
+
 ## Per-process warm-up
 
-`shared/device.py::warm_up_device` runs once per process and device, before the first method. It
-runs a throwaway 64-row SPD system through the kernels every timed region reaches: dense matmul,
+`shared/device.py::warm_up_device` runs once per process and device, before the first method; in
+a compare stage, whose process times one method, it runs before that method. It covers what every
+process pays once: device initialization and the first, JIT-compiled or lazily loaded, call of
+each kernel family. It runs a throwaway 64-row SPD system through the kernels every timed region reaches: dense matmul,
 triangular solve, CSR matvec, the dot and axpy loop of CG (five iterations), and the dense
 factorizations a POD fit and coarse solve use (QR, Cholesky, SVD, symmetric `eigh`, LU). Without
 it, whichever method runs first would absorb the CUDA context, cuBLAS and cuSPARSE handle creation
@@ -124,26 +148,16 @@ copying the inputs happens before any timed run, so the fit has no sample and co
 seconds, the peak memory of the fit, provenance `MEASURED`, every repeat's seconds and the fit
 device. The samples and device are required to read it back.
 
-**Historical fit of a network.** A neural checkpoint is fitted by its training job, outside the
-comparison, so its fit cost is `HISTORICAL`: the start-to-end wall time of the one MLflow run the
-checkpoint was resolved from (the run dlkit opened around the job's `execute()`; for a `search`
-job the best trial's nested run, never the study run). It spans the whole job (building data and
-model, data loading, epochs, checkpointing), not pure fit time. It never includes sibling or
-parent runs, and the checkpoint is uploaded after the run ended, so upload time is outside it. Two
-checkpoints trained in one run count that run once. An explicit checkpoint path has unavailable
-cost. Separating the fit from the rest of a training job would need instrumentation in the dlkit
-fit path and is not done. The record is fetched once during method preparation, outside every
-timer, and the report reads the stored number back without querying MLflow.
-
 **Generation.** The dataset generation time is the wall time of the whole build, every strategy
 and the storage writes (not the split pinning), with the process peak-RSS growth as its memory. The
 build returns it and generation keeps it in `timings/datasets/<dataset id>.toml` of the checkout,
 outside the dataset directory, whose bytes must not depend on it; it discards the earlier timing
-before the build, so a build that fails leaves none. The comparison reads it back before its
-session (`HISTORICAL`), and a dataset without one leaves generation `Unavailable`. A
-method is charged only the share of the dataset's rows in the folds its fit read: the train fold
-for a POD or POD-SA fit, the train and validation folds for a network (validation selects its checkpoint).
-No fit reads the test fold, so a recorded generation is never charged whole. A dataset without a
+before the build, so a build that fails leaves none. The comparison reads it back before the
+method runs (`HISTORICAL`), and a dataset without one leaves generation `Unavailable`. In the
+pipeline the timing file is a dep of the compare stage, so a regenerated dataset reruns the
+compare even when its bytes are unchanged. A method is charged only the share of the dataset's
+rows in the folds its fit read: the train fold for a POD or POD-SA fit. No fit reads the test
+fold, so a recorded generation is never charged whole. A dataset without a
 pinned split, or with an empty train fold, leaves generation `Unavailable`. The stored stage keeps
 the whole dataset's seconds, the share and the folds.
 
@@ -230,7 +244,9 @@ platforms or, on the CPU, across methods.
   is not total device memory.
 - **CPU.** The process's resident-set high-water mark (`ru_maxrss`; `peak_wset` on Windows) read as
   a delta across the execution. It has no reset, so the delta is a lower bound whenever an earlier
-  workload already set a higher process peak.
+  workload already set a higher process peak. A compare stage's process times one method, so that
+  earlier workload is only the process warm-up, the fit and the method's own earlier operations,
+  never another method.
 - **The warm-up's role.** An event's peak comes from `event_peak_memory`: on CUDA the first timed
   execution's peak; elsewhere the larger of the warm-up's and the first timed execution's, because
   the warm-up (the identical computation) raises the high-water mark first and leaves the timed
@@ -239,7 +255,7 @@ platforms or, on the CPU, across methods.
   the peaks of its setups (both timings) and solves, plus the allocator state between operations,
   without resetting counters around an already-timed operation. Its result is the workload peak
   memory of the method's summary. On the CPU it additionally takes the process delta over the
-  method's lifetime.
+  method's lifetime, which in a compare stage is the peak RSS of the method's own process.
 - A solve or setup with no peak reading stores an explicitly unknown peak, never a zero.
 
 ## What no timer includes
