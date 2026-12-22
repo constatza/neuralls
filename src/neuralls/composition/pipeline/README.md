@@ -1,7 +1,75 @@
 # composition/pipeline
 
-Assembly of the DVC pipeline: what each stage reads and the code and package versions it
-depends on. Each module is a pure core over in-memory values plus one thin reader.
+Assembly of the DVC pipeline: what each stage reads, the code and package versions it depends
+on, the rendered stage graph and its files, and the command every stage runs. Each module is a
+pure core over in-memory values plus one thin shell.
+
+## Workspace layout (`layout.py`)
+
+`neuralls pipeline render` owns `dvc.yaml`, `pipeline/runtime-versions.toml` and every file under
+`pipeline/units` and `pipeline/code`; `dvc.yaml` reads each machine's data roots from the
+git-ignored `pipeline/machine.yaml` (`vars`). `UnitKind` (`family`, `dataset`) is the closed set
+of stage kinds: a unit is `pipeline/units/<kind>/<name>.toml` (`unit_path`) and a kind's code dep
+`pipeline/code/<kind>.toml` (`code_path`). `unit_kind_of(path)` reads the kind from the directory
+below `pipeline/units`; any other path is `UnitPathError(path, reason: UnitPathRejection)`
+(`NOT_UNDER_UNITS`, `UNKNOWN_KIND`).
+
+## Render (`render.py`)
+
+`render_pipeline(cases, families, sources, runtime, launcher, roots) -> RenderedPipeline` is pure.
+Its inputs are configs the shell loaded with sentinel roots (`SymbolicRoots`): `LoadedFamily(path,
+config)`, named by its file's stem, and `LoadedCase(path, datasets)`, the dataset config of each
+`[[datasets]]` entry, sweep members included. The result holds the `PipelineGraph`, each unit
+document by its `RepoPath` (`platform/config/unit_writer.py`), one code document per `UnitKind`
+and the runtime-versions document.
+
+- Paths: `pipeline_path(path, roots, stage)` is the one mapping. A path under a sentinel is a
+  `RootedPath`, a path in the checkout a `RepoPath`; anything else is `StrayPathError(stage,
+  path)`, since another machine could not read it. An out must be a `RootedPath`
+  (`OutOutsideDataRootsError(stage, path)`).
+- `family-<f>`: deps its unit and `pipeline/code/family.toml`; out the family's `[output] dir`,
+  uncached.
+- `dataset-<id>`: one stage per dataset id over every case. The same id with two different
+  configs is `ConflictingDatasetConfigError(dataset_id, first_case, second_case)`; a non-HDF5
+  dataset is `NonHdf5DatasetError` (`rules.py`). Deps: its unit (`[split]` included), each source
+  from `dataset_inputs`, then `pipeline/code/dataset.toml`. A source under a family's out depends
+  on that out exactly, so DVC orders the family stage first; a glob whose literal root is under no
+  family out and not under the raw root is `UnlinkedGlobRootError(stage, root)`, since it could
+  read another stage's files with no link DVC knows of. Outs: `dataset.h5`, `split.json` and
+  `manifest.json` in `<[output] data_dir, else ${roots.processed}>/<id>/`, uncached, and the
+  cached `timings/datasets/<id>.toml`.
+- Order: families, then datasets, each sorted by name, so the case order changes no file. Two
+  stages sanitized to one name are `DuplicateStageNameError`.
+- Commands: `launcher + ("stage", <unit path>)`. Production uses `PRODUCTION_LAUNCHER`
+  (`("neuralls",)`), the console script, which is the same on every machine; a path to the
+  interpreter would differ per machine and need quoting.
+- Code deps: each kind's closure starts from the module its runner lives in
+  (`family_stage.py`, `dataset_stage.py`), read off the imported module, so renaming a runner
+  cannot leave a stale entry.
+
+## Workspace (`workspace.py`, `checkout_render.py`)
+
+- `pipeline_files(rendered)` is the text of every file: `dvc.yaml` through PyYAML
+  (`safe_dump`, keys in render order, block style, no line folding), the rest through `tomli_w`,
+  each headed by a "rendered" comment.
+- `PipelineWorkspace` is the port (`read`, `write`, `delete`, `files_under`); the filesystem
+  adapter is `platform/storage/pipeline_workspace.py::FsPipelineWorkspace`.
+  `check_workspace(rendered, workspace)` returns a `WorkspaceDiff(changed, added, stale)` and
+  writes nothing; `write_workspace` writes the changed and added files and deletes the stale
+  ones, any file under `pipeline/units` or `pipeline/code` the render no longer produces.
+- `checkout_render.py` is the shell: it finds the checkout holding the working directory
+  (`find_checkout_root`), loads `configs/cases/**/*.toml` and `configs/families/*.toml` with
+  sentinel roots, reads `src/neuralls` and `uv.lock`, and writes (`write_rendered_checkout`) or
+  checks (`check_rendered_checkout`).
+
+## Stage runners (`stage_runner.py`, `family_stage.py`, `dataset_stage.py`)
+
+`run_unit(unit, settings)` runs one unit in this process with the machine's settings: it reads
+the unit's kind from its path relative to its checkout and dispatches exhaustively on
+`UnitKind`. `run_family_unit` loads the unit as a family config and writes its members
+(`generate-family`'s core); `run_dataset_unit` builds the dataset through
+`process_data_from_config` (`generate-single`'s core), keeping its timing in the checkout
+holding the unit.
 
 ## Code deps (`code_closure.py`)
 

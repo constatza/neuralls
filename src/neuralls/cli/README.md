@@ -7,6 +7,8 @@ The CLI package defines one public executable: `neuralls`.
 - `neuralls config ...`: manage machine-specific profiles: data and output roots and the machine's MLflow store (`config set tracking-uri <uri>`); `config show` prints the store a session would use and its source (`MLFLOW_TRACKING_URI`, the profile, or the sqlite fallback under the output root)
 - `neuralls generate <case.toml|glob>...`: build every dataset declared in one case, sweep members included, through the same function as `generate-single`. It always writes, replacing an existing dataset: deciding whether a dataset is current is DVC's job. Each dataset's generation wall time and peak memory go to `timings/datasets/<dataset id>.toml` in the git checkout holding the config (the nearest ancestor with a `.git` directory or file); a config outside any checkout is an error
 - `neuralls generate-single <dataset.toml>`: build one dataset config, replacing an existing dataset, and write its timing like `generate`; it reads no case config
+- `neuralls pipeline render [--check]`: render the DVC pipeline of the checkout holding the working directory from its `configs/cases/**` and `configs/families/*` configs, loaded with sentinel roots so every machine renders the same files: `dvc.yaml` (reading `pipeline/machine.yaml` as `vars`), one unit per `family-*` and `dataset-*` stage under `pipeline/units/<kind>/`, `pipeline/code/<kind>.toml` and `pipeline/runtime-versions.toml`; unit and code files the render no longer produces are deleted. `--check` writes nothing and exits 1, listing each changed, added and stale file, when the checkout differs from a fresh render
+- `neuralls stage <unit>`: run one pipeline unit in this process, the command every `dvc.yaml` stage runs; the unit's kind is its directory under `pipeline/units` (`family`, `dataset`). `python -m neuralls` runs the same CLI
 - `neuralls generate-family <family.toml|glob>...`: write one matrix file per member seed of each family config, `<output.dir>/construction/member-<seed:03d>.npz` and `<output.dir>/held-out/member-<seed:03d>.npz`, replacing existing member files. Family configs take the same path and glob arguments as case configs
 - `neuralls train <case.toml|glob>... [--force]`: train every assignment declared in one case (assumes datasets were already generated — run `generate` first; skips an assignment whose dataset/checkpoint already matches unless `--force`), and log the aggregate metric plot/label map. Exits non-zero when any assignment fails; when every assignment is reused it opens no session and prints `All N assignments reused; nothing trained`
 - `neuralls eval <case.toml|glob>...`: evaluate completed assignment checkpoints on their logged test splits
@@ -30,6 +32,8 @@ config file lists other configs.
 - `generate.py`: case-wide dataset generation
 - `generate_single.py`: explicit single-dataset generation
 - `generate_family.py`: parametric family member files from family configs
+- `pipeline.py`: `pipeline render [--check]`
+- `stage.py`: one pipeline unit, dispatched by kind
 - `train.py`: case-wide training and aggregate reporting
 - `eval.py`: case-wide checkpoint evaluation and aggregate reporting
 - `run.py`: end-to-end case execution (generate → train → compare → report via `composition.assignments.case_pipeline.run_case_pipeline`)
