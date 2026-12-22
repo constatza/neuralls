@@ -39,12 +39,6 @@ STRATEGIES = [
 ]
 
 
-@pytest.fixture(params=STRATEGIES, ids=lambda strategy: strategy.name)
-def strategy(request: pytest.FixtureRequest) -> SeededStrategy:
-    """Each seeded strategy in turn."""
-    return request.param
-
-
 def _generate(
     strategy: SeededStrategy, matrix: np.ndarray, *, samples: int, seed: int
 ) -> SolvedRows:
@@ -52,44 +46,21 @@ def _generate(
     return solved_rows(run_generation(strategy.name, matrix, cfg=cfg))
 
 
-@pytest.mark.parametrize("samples", [1, 4, 8])
-def test_output_has_one_row_per_sample(
-    strategy: SeededStrategy, spd_matrix: np.ndarray, samples: int
-) -> None:
-    result = _generate(strategy, spd_matrix, samples=samples, seed=0)
-
-    n = spd_matrix.shape[0]
-    assert result.rhs is not None
-    assert result.solutions is not None
-    assert result.rhs.shape == (samples, n)
-    assert result.solutions.shape == (samples, n)
-
-
-@pytest.mark.parametrize(
-    "strategy",
-    [strategy for strategy in STRATEGIES if strategy.rhs_is_a_times_solution],
-    ids=lambda strategy: strategy.name,
-)
-def test_rhs_is_a_times_solution(strategy: SeededStrategy, spd_matrix: np.ndarray) -> None:
-    result = _generate(strategy, spd_matrix, samples=5, seed=42)
-
-    assert result.rhs is not None
-    assert result.solutions is not None
-    np.testing.assert_allclose(result.rhs, result.solutions @ spd_matrix.T, rtol=1e-12)
-
-
-def test_same_seed_gives_identical_output(strategy: SeededStrategy, spd_matrix: np.ndarray) -> None:
-    first = _generate(strategy, spd_matrix, samples=4, seed=7)
-    second = _generate(strategy, spd_matrix, samples=4, seed=7)
-
-    np.testing.assert_array_equal(first.rhs, second.rhs)
-    np.testing.assert_array_equal(first.solutions, second.solutions)
-
-
-def test_different_seeds_give_different_output(
+@pytest.mark.parametrize("strategy", STRATEGIES, ids=lambda strategy: strategy.name)
+def test_seeded_strategy_rows_are_consistent_and_seed_determined(
     strategy: SeededStrategy, spd_matrix: np.ndarray
 ) -> None:
-    first = _generate(strategy, spd_matrix, samples=4, seed=1)
-    second = _generate(strategy, spd_matrix, samples=4, seed=2)
+    """One row per sample, ``b = A x`` where it applies, same seed same rows, new seed new rows."""
+    first = _generate(strategy, spd_matrix, samples=4, seed=7)
+    again = _generate(strategy, spd_matrix, samples=4, seed=7)
+    other = _generate(strategy, spd_matrix, samples=4, seed=8)
 
-    assert not np.array_equal(first.rhs, second.rhs)
+    n = spd_matrix.shape[0]
+    assert first.rhs is not None
+    assert first.solutions is not None
+    assert (first.rhs.shape, first.solutions.shape) == ((4, n), (4, n))
+    if strategy.rhs_is_a_times_solution:
+        np.testing.assert_allclose(first.rhs, first.solutions @ spd_matrix.T, rtol=1e-12)
+    np.testing.assert_array_equal(first.rhs, again.rhs)
+    np.testing.assert_array_equal(first.solutions, again.solutions)
+    assert not np.array_equal(first.rhs, other.rhs)

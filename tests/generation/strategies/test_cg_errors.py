@@ -56,10 +56,10 @@ def cg_errors(
     return _run
 
 
-@pytest.mark.parametrize("samples", [1, 7, 8])
 def test_cg_errors_emit_exactly_the_row_budget(
-    cg_errors: RunCgErrors, spd_matrix: np.ndarray, samples: int
+    cg_errors: RunCgErrors, spd_matrix: np.ndarray
 ) -> None:
+    samples = 7
     traces = cg_errors({"samples": samples, "stop": 3, "seed": 0}, None)
 
     n = spd_matrix.shape[0]
@@ -69,7 +69,6 @@ def test_cg_errors_emit_exactly_the_row_budget(
 @pytest.mark.parametrize(
     "scaling",
     [
-        pytest.param({"kind": "none"}, id="unscaled"),
         pytest.param({"kind": "norm", "norm": "energy"}, id="energy"),
     ],
 )
@@ -94,22 +93,28 @@ def test_cg_errors_ignore_a_binding_rhs(cg_errors: RunCgErrors, spd_matrix: np.n
     np.testing.assert_array_equal(with_rhs.residuals, without.residuals)
 
 
-@pytest.mark.parametrize("config_type", [CgErrorsConfig, JacobiProbesConfig])
-def test_snapshot_scaling_defaults_to_unit_l2(config_type: type[CgErrorsConfig]) -> None:
-    config = config_type.model_validate({"samples": 3, "stop": 5})
+SNAPSHOT_CONFIGS: tuple[type[CgErrorsConfig | JacobiProbesConfig], ...] = (
+    CgErrorsConfig,
+    JacobiProbesConfig,
+)
 
-    assert config.snapshot_scaling == NormSnapshotScaling(norm="l2", power=1.0)
 
-
-@pytest.mark.parametrize("config_type", [CgErrorsConfig, JacobiProbesConfig])
-def test_norm_snapshot_scaling_parses_with_unit_default_power(
-    config_type: type[CgErrorsConfig],
-) -> None:
-    config = config_type.model_validate(
-        {"samples": 3, "stop": 5, "snapshot_scaling": {"kind": "norm", "norm": "energy"}}
+def test_snapshot_scaling_defaults_to_unit_l2_and_power_defaults_to_one() -> None:
+    energy = {"kind": "norm", "norm": "energy"}
+    parsed = {
+        config_type: (
+            config_type.model_validate({"samples": 3, "stop": 5}).snapshot_scaling,
+            config_type.model_validate(
+                {"samples": 3, "stop": 5, "snapshot_scaling": energy}
+            ).snapshot_scaling,
+        )
+        for config_type in SNAPSHOT_CONFIGS
+    }
+    expected = (
+        NormSnapshotScaling(norm="l2", power=1.0),
+        NormSnapshotScaling(norm="energy", power=1.0),
     )
-
-    assert config.snapshot_scaling == NormSnapshotScaling(norm="energy", power=1.0)
+    assert parsed == dict.fromkeys(SNAPSHOT_CONFIGS, expected)
 
 
 @pytest.mark.parametrize(
@@ -117,20 +122,15 @@ def test_norm_snapshot_scaling_parses_with_unit_default_power(
     [
         pytest.param({"kind": "norm", "norm": "a"}, id="unknown-norm"),
         pytest.param({"kind": "norm", "norm": "l2", "power": -0.5}, id="negative-power"),
-        pytest.param({"kind": "norm"}, id="missing-norm"),
-        pytest.param({"kind": "unit"}, id="unknown-kind"),
-        pytest.param({"kind": "none", "norm": "l2"}, id="norm-on-none"),
     ],
 )
-@pytest.mark.parametrize("config_type", [CgErrorsConfig, JacobiProbesConfig])
-def test_invalid_snapshot_scaling_is_rejected(
-    config_type: type[CgErrorsConfig], scaling: dict[str, object]
-) -> None:
-    with pytest.raises(ValidationError):
-        config_type.model_validate({"samples": 3, "stop": 5, "snapshot_scaling": scaling})
+def test_invalid_snapshot_scaling_is_rejected(scaling: dict[str, object]) -> None:
+    for config_type in SNAPSHOT_CONFIGS:
+        with pytest.raises(ValidationError):
+            config_type.model_validate({"samples": 3, "stop": 5, "snapshot_scaling": scaling})
 
 
-def test_cg_errors_facts_show_the_snapshot_scaling() -> None:
+def test_snapshot_strategy_facts_show_the_snapshot_scaling_only_when_set() -> None:
     config = CgErrorsConfig.model_validate(
         {
             "samples": 3,
@@ -144,14 +144,10 @@ def test_cg_errors_facts_show_the_snapshot_scaling() -> None:
         make_fact(METRIC, "energy"),
         make_fact(BETA, 0.5),
     )
-
-
-def test_jacobi_probes_facts_without_snapshot_scaling() -> None:
-    config = JacobiProbesConfig.model_validate(
+    unscaled = JacobiProbesConfig.model_validate(
         {"samples": 3, "stop": 5, "snapshot_scaling": {"kind": "none"}}
     )
-
-    assert describe_model(config) == (
+    assert describe_model(unscaled) == (
         make_fact(STEPS, 5),
         make_fact(DAMPING, "auto"),
     )

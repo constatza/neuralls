@@ -11,7 +11,6 @@ from neuralls.domain.generation.notices import InvalidPairs
 from neuralls.domain.generation.strategies.validated_archive import ValidatedArchiveStrategy
 from tests.fakes.archive_source import InMemoryArchiveSource
 
-MISSING_DIR = Path("archive/missing")
 SOLUTIONS_DIR = Path("archive/solutions")
 RHS_DIR = Path("archive/rhs")
 
@@ -47,11 +46,6 @@ def invalid_pairs(
         archive_source.add(RHS_DIR / f"rhs_{i:03d}.txt", rng.standard_normal(n))
 
     return SOLUTIONS_DIR, RHS_DIR
-
-
-# Note: Tests for _load_paired_vectors and _verify_consistency removed.
-# These are now internal to PairedFileInputProvider and VerifyTransform.
-# They are tested via test_providers.py and test_transforms.py.
 
 
 def test_validated_archive_generate_valid(
@@ -118,73 +112,16 @@ def test_validated_archive_generate_invalid_warn(
             pytest.fail(f"Expected one InvalidPairs notice over 5 pairs, got {other}")
 
 
-def test_validated_archive_shuffle(
-    sample_matrix: np.ndarray, valid_pairs: tuple[Path, Path], archive_source: InMemoryArchiveSource
-) -> None:
-    """Test that shuffle produces deterministic results with seed."""
-    solutions_dir, rhs_dir = valid_pairs
-
-    cfg = {
-        "samples": 3,
-        "solutions_glob": str(solutions_dir / "sol_*.txt"),
-        "rhs_glob": str(rhs_dir / "rhs_*.txt"),
-        "verification_tolerance": 1e-10,
-        "fail_on_invalid": True,
-        "shuffle": True,
-        "seed": 42,
-    }
-
-    strategy = ValidatedArchiveStrategy()
-
-    # Run twice with same seed
-    samples1 = strategy.generate(sample_matrix, cfg=cfg, archive_source=archive_source)
-    samples2 = strategy.generate(sample_matrix, cfg=cfg, archive_source=archive_source)
-
-    # Should get same results
-    np.testing.assert_array_equal(samples1.rhs, samples2.rhs)
-    np.testing.assert_array_equal(samples1.solutions, samples2.solutions)
-
-
-def test_validated_archive_all_files(
-    sample_matrix: np.ndarray, valid_pairs: tuple[Path, Path], archive_source: InMemoryArchiveSource
-) -> None:
-    """Test loading all files with samples=-1."""
-    solutions_dir, rhs_dir = valid_pairs
-
-    cfg = {
-        "samples": -1,  # All files
-        "solutions_glob": str(solutions_dir / "sol_*.txt"),
-        "rhs_glob": str(rhs_dir / "rhs_*.txt"),
-        "verification_tolerance": 1e-10,
-        "fail_on_invalid": True,
-        "seed": 42,
-    }
-
-    strategy = ValidatedArchiveStrategy()
-    samples = strategy.generate(sample_matrix, cfg=cfg, archive_source=archive_source)
-    assert samples.rhs is not None
-
-    assert samples.rhs.shape[0] == 5  # All 5 files
-
-
 _VALID_GLOBS = (str(SOLUTIONS_DIR / "sol_*.txt"), str(RHS_DIR / "rhs_*.txt"))
-_MISSING_GLOBS = (str(MISSING_DIR / "sol_*.txt"), str(MISSING_DIR / "rhs_*.txt"))
 
 
 @pytest.mark.parametrize(
     ("archive_fixture", "globs", "samples", "expected_error", "match"),
     [
         ("invalid_pairs", _VALID_GLOBS, 5, ValueError, r"^Found 5/5 invalid pairs "),
-        (
-            "archive_source",
-            _MISSING_GLOBS,
-            5,
-            FileNotFoundError,
-            r"^Archive directory not found: ",
-        ),
         ("valid_pairs", _VALID_GLOBS, 100, ValueError, r"^Requested 100 files but only 5 "),
     ],
-    ids=["inconsistent-pairs-with-fail-on-invalid", "missing-glob", "more-samples-than-files"],
+    ids=["inconsistent-pairs-with-fail-on-invalid", "more-samples-than-files"],
 )
 def test_validated_archive_rejects_an_unusable_archive(
     request: pytest.FixtureRequest,

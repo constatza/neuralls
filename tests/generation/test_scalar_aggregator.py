@@ -69,24 +69,16 @@ def test_scalar_aggregator_keeps_first_norm_and_reports_disagreement(
     assert summary.disagreements == frozenset({ScaleField.MATRIX_NORM})
 
 
-@pytest.mark.parametrize(
-    ("second_norm", "expect_disagreement"),
-    [
-        pytest.param(1.0 + 0.5e-10, False, id="inside-rtol"),
-        pytest.param(1.0 + 1e-6, True, id="outside-rtol"),
-    ],
-)
 def test_scalar_aggregator_applies_isclose_tolerance(
     make_binding_scale: Callable[..., BindingScale],
-    second_norm: float,
-    expect_disagreement: bool,
 ) -> None:
-    aggregator = ScalarAggregator()
-    aggregator.observe(make_binding_scale(matrix_norm_value=1.0))
-    aggregator.observe(make_binding_scale(matrix_norm_value=second_norm))
-    disagreements = aggregator.result().disagreements
+    def disagrees(second_norm: float) -> bool:
+        aggregator = ScalarAggregator()
+        aggregator.observe(make_binding_scale(matrix_norm_value=1.0))
+        aggregator.observe(make_binding_scale(matrix_norm_value=second_norm))
+        return ScaleField.MATRIX_NORM in aggregator.result().disagreements
 
-    assert (ScaleField.MATRIX_NORM in disagreements) is expect_disagreement
+    assert (disagrees(1.0 + 0.5e-10), disagrees(1.0 + 1e-6)) == (False, True)
 
 
 def test_scalar_aggregator_rejects_empty_input() -> None:

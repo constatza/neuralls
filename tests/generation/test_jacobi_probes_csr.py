@@ -50,8 +50,7 @@ def _cfg(omega: float | None, distribution: str = "gaussian") -> dict[str, Any]:
     return cfg
 
 
-@pytest.mark.parametrize("omega", [0.67, None])
-@pytest.mark.parametrize("distribution", ["gaussian", "rademacher"])
+@pytest.mark.parametrize(("omega", "distribution"), [(0.67, "gaussian"), (None, "rademacher")])
 def test_csr_output_matches_dense(
     dense_spd: np.ndarray,
     csr_spd: csr_array,

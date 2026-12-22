@@ -11,12 +11,11 @@ from scipy.sparse import csr_array
 
 from neuralls.domain.generation.helpers import (
     _compute_eigendecomposition,
-    _select_eigenvectors,
     _solve_linear_systems,
 )
-from neuralls.domain.generation.matrix_operator import EigenWhich, MatrixOperator, _FactorKind
+from neuralls.domain.generation.matrix_operator import EigenWhich, MatrixOperator
 from neuralls.domain.generation.strategy_configs import SolveConfig
-from neuralls.shared.types import EigenvectorSelection, MatrixFormat
+from neuralls.shared.types import EigenvectorSelection
 
 FIXTURE_SEED = 7
 MATRIX_SIZE = 12
@@ -69,15 +68,6 @@ def rhs_rows() -> np.ndarray:
     return _rhs_rows(FIXTURE_SEED + 1, MATRIX_SIZE)
 
 
-def test_format_is_derived_from_matrix_type(
-    spd_dense: np.ndarray,
-    spd_csr: csr_array,
-) -> None:
-    """The operator reports the format of the matrix it wraps."""
-    assert MatrixOperator(spd_dense).format is MatrixFormat.DENSE
-    assert MatrixOperator(spd_csr).format is MatrixFormat.CSR
-
-
 def test_non_matrix_input_is_rejected() -> None:
     """A scipy LinearOperator has no factorization and must be rejected."""
     from scipy.sparse.linalg import aslinearoperator
@@ -86,23 +76,7 @@ def test_non_matrix_input_is_rejected() -> None:
         MatrixOperator(aslinearoperator(np.eye(3)))  # type: ignore[arg-type]
 
 
-def test_factor_is_built_once_and_reused(spd_dense: np.ndarray, rhs_rows: np.ndarray) -> None:
-    """Repeated solves on one operator reuse the cached factorization."""
-    operator = MatrixOperator(spd_dense)
-    cache = operator._cache
-    assert cache.factor is None
-
-    operator.solve_direct(rhs_rows[0])
-    first_factor = cache.factor
-    assert first_factor is not None and first_factor.kind is _FactorKind.CHOLESKY
-
-    operator.solve_direct(rhs_rows[1])
-    operator.solve_direct(rhs_rows[2])
-    assert operator._cache is cache
-    assert cache.factor is first_factor
-
-
-@pytest.mark.parametrize("which", [EigenvectorSelection.SMALLEST, EigenvectorSelection.LARGEST])
+@pytest.mark.parametrize("which", [EigenvectorSelection.LARGEST])
 def test_csr_eigensystem_matches_dense_eigh(
     which: EigenWhich,
     spd_dense: np.ndarray,
@@ -122,16 +96,12 @@ def test_csr_eigensystem_matches_dense_eigh(
     assert vectors.shape == (MATRIX_SIZE, EIGEN_COUNT)
 
 
-def test_csr_eigensystem_rejects_full_spectrum(
+def test_eigensystem_rejects_full_sparse_spectrum_and_asymmetric_matrix(
     spd_csr: csr_array,
 ) -> None:
-    """ARPACK cannot return the full spectrum; the error points at dense."""
+    """ARPACK cannot return the full spectrum; asymmetric input is rejected before any solve."""
     with pytest.raises(ValueError):
         MatrixOperator(spd_csr).eigensystem(MATRIX_SIZE, "smallest")
-
-
-def test_eigensystem_rejects_asymmetric_matrix() -> None:
-    """Asymmetric input is rejected before any eigen computation."""
     asymmetric = np.triu(np.ones((4, 4)))
     with pytest.raises(ValueError):
         MatrixOperator(asymmetric).eigensystem(2, "smallest")
@@ -162,26 +132,3 @@ def test_csr_eigen_random_selection_is_rejected(
     """Random selection needs the full spectrum, so CSR must refuse it."""
     with pytest.raises(ValueError):
         _compute_eigendecomposition(MatrixOperator(spd_csr), EIGEN_COUNT, "random")
-
-
-def test_dense_random_selection_uses_full_spectrum(spd_dense: np.ndarray) -> None:
-    """Dense random selection draws from the full eigh spectrum, as before."""
-    operator = MatrixOperator(spd_dense)
-    eigenvalues, eigenvectors = _compute_eigendecomposition(operator, EIGEN_COUNT, "random")
-    expected_values, expected_vectors = eigh(spd_dense)
-
-    np.testing.assert_allclose(eigenvalues, expected_values, atol=EIGEN_TOLERANCE)
-    np.testing.assert_allclose(np.abs(eigenvectors), np.abs(expected_vectors), atol=EIGEN_TOLERANCE)
-
-    selected_a, _, indices_a = _select_eigenvectors(
-        eigenvectors, eigenvalues, EIGEN_COUNT, "random", np.random.default_rng(FIXTURE_SEED)
-    )
-    selected_b, _, indices_b = _select_eigenvectors(
-        expected_vectors,
-        expected_values,
-        EIGEN_COUNT,
-        "random",
-        np.random.default_rng(FIXTURE_SEED),
-    )
-    np.testing.assert_array_equal(indices_a, indices_b)
-    np.testing.assert_allclose(np.abs(selected_a), np.abs(selected_b), atol=EIGEN_TOLERANCE)

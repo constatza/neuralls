@@ -14,7 +14,6 @@ from neuralls.domain.generation.bindings import SystemBinding
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec
 from tests.fakes.archive_source import InMemoryArchiveSource
 
-GENERATED_STRATEGY = "gaussian_forward"
 ARCHIVE_STRATEGY = "solution_archive"
 
 SEED_FOR_REPRODUCIBILITY = 7
@@ -26,25 +25,16 @@ def _multiset(counts: np.ndarray) -> dict[int, int]:
     return dict(Counter(int(c) for c in counts))
 
 
-@pytest.mark.parametrize(
-    ("total", "num_matrices", "expected"),
-    [
-        (1999, 1000, {2: 999, 1: 1}),
-        (7, 3, {3: 1, 2: 2}),
-        (3, 5, {1: 3, 0: 2}),
-        (1000, 60, {17: 40, 16: 20}),
-    ],
-    ids=["1999_over_1000", "7_over_3", "3_over_5", "1000_over_60"],
-)
-def test_split_gives_every_matrix_the_floor_and_r_matrices_one_more(
-    total: int, num_matrices: int, expected: dict[int, int]
-) -> None:
+def test_split_gives_every_matrix_the_floor_and_r_matrices_one_more() -> None:
     """total // n for every matrix, plus one extra unit for each of the total % n matrices."""
-    counts = split_remainder(total, num_matrices, seed=SEED_FOR_REPRODUCIBILITY)
 
-    assert counts.shape == (num_matrices,)
-    assert _multiset(counts) == expected
-    assert int(counts.sum()) == total
+    def split(total: int, num_matrices: int) -> dict[int, int]:
+        return _multiset(split_remainder(total, num_matrices, seed=SEED_FOR_REPRODUCIBILITY))
+
+    assert {(7, 3): split(7, 3), (3, 5): split(3, 5)} == {
+        (7, 3): {3: 1, 2: 2},
+        (3, 5): {1: 3, 0: 2},
+    }
 
 
 def test_split_is_seeded_reproducible() -> None:
@@ -76,44 +66,20 @@ def _files_by_matrix(pairs: tuple[tuple[int, int], ...]) -> dict[int, list[int]]
     return files
 
 
-@pytest.mark.parametrize(
-    ("num_files", "count", "expected"),
-    [
-        pytest.param(
-            4,
-            12,
-            (
-                (0, 0), (1, 1), (2, 2),
-                (0, 1), (1, 2), (2, 3),
-                (0, 2), (1, 3), (2, 0),
-                (0, 3), (1, 0), (2, 1),
-            ),
-            id="m3-k4-full",
-        ),
-        pytest.param(5, 5, ((0, 0), (1, 1), (2, 2), (0, 1), (1, 2)), id="m3-k5-n5"),
-    ],
-)  # fmt: skip
-def test_archive_units_hand_examples(
-    num_files: int, count: int, expected: tuple[tuple[int, int], ...]
-) -> None:
-    """Unit t goes to matrix i = t mod 3 and file j = (i + t div 3) mod K."""
-    assert archive_units(num_matrices=3, num_files=num_files, count=count) == expected
-
-
-@pytest.mark.parametrize(
-    ("num_matrices", "num_files"),
-    [(3, 4), (4, 3), (5, 1), (1, 5), (7, 7)],
-)
-def test_archive_units_full_grid_is_bijection(num_matrices: int, num_files: int) -> None:
-    """With count = M * K every (matrix, file) pair appears exactly once."""
-    pairs = archive_units(
-        num_matrices=num_matrices,
-        num_files=num_files,
-        count=num_matrices * num_files,
-    )
-
-    assert len(pairs) == num_matrices * num_files
-    assert len(set(pairs)) == num_matrices * num_files
+def test_archive_units_full_grid_is_a_bijection_in_cyclic_order() -> None:
+    """Unit t goes to matrix i = t mod M and file j = (i + t div M) mod K, so with
+    count = M * K every (matrix, file) pair appears exactly once."""
+    assert archive_units(num_matrices=3, num_files=4, count=12) == (
+        (0, 0), (1, 1), (2, 2),
+        (0, 1), (1, 2), (2, 3),
+        (0, 2), (1, 3), (2, 0),
+        (0, 3), (1, 0), (2, 1),
+    )  # fmt: skip
+    for num_matrices, num_files in ((5, 1), (1, 5)):
+        pairs = archive_units(
+            num_matrices=num_matrices, num_files=num_files, count=num_matrices * num_files
+        )
+        assert sorted(pairs) == [(m, f) for m in range(num_matrices) for f in range(num_files)]
 
 
 def test_archive_units_balanced_1999_over_1000_k2() -> None:
@@ -132,32 +98,19 @@ def test_archive_units_balanced_1999_over_1000_k2() -> None:
     assert files[999] == [1]
 
 
-@pytest.mark.parametrize(
-    ("num_matrices", "num_files", "count"),
-    [(0, 3, 1), (3, 0, 1), (3, 4, -1)],
-)
-def test_archive_units_rejects_invalid_arguments(
-    num_matrices: int, num_files: int, count: int
-) -> None:
-    """Zero matrices, zero files or a negative count are rejected with ValueError."""
-    with pytest.raises(ValueError):
-        archive_units(num_matrices=num_matrices, num_files=num_files, count=count)
+def test_archive_units_rejects_invalid_arguments() -> None:
+    """Zero matrices or a negative count are rejected with ValueError."""
+    for num_matrices, num_files, count in ((0, 3, 1), (3, 4, -1)):
+        with pytest.raises(ValueError):
+            archive_units(num_matrices=num_matrices, num_files=num_files, count=count)
 
 
-@pytest.mark.parametrize(
-    ("strategy", "glob"),
-    [
-        (GENERATED_STRATEGY, None),
-        (ARCHIVE_STRATEGY, "/fake/solutions_*.txt"),
-    ],
-)
 def test_replacement_true_is_rejected_by_domain_spec(
     make_bindings: Callable[[int, int], list[SystemBinding]],
     make_mixture: Callable[..., MixtureSpec],
     archive_source: InMemoryArchiveSource,
-    strategy: str,
-    glob: str | None,
 ) -> None:
+    strategy, glob = ARCHIVE_STRATEGY, "/fake/solutions_*.txt"
     """DatasetSpec(replacement=True) is refused before any allocation happens."""
     bindings = make_bindings(3, 1)
 

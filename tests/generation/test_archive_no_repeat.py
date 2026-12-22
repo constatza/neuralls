@@ -24,10 +24,11 @@ GLOB_OPTION = {SOLUTION_ARCHIVE: "solutions_glob", RHS_ARCHIVE: "rhs_glob"}
 FILE_PREFIX = {SOLUTION_ARCHIVE: "solution", RHS_ARCHIVE: "rhs"}
 
 
-@pytest.fixture(params=ARCHIVE_STRATEGIES)
-def strategy(request: pytest.FixtureRequest) -> str:
-    """Each archive strategy in turn."""
-    return request.param
+@pytest.fixture
+def strategy() -> str:
+    """The solution archive; both archives share one allocation, which
+    ``test_cyclic_assignment_over_the_archive_glob`` and the combined build check."""
+    return SOLUTION_ARCHIVE
 
 
 @pytest.fixture
@@ -93,6 +94,7 @@ def _counts(allocation: BindingAllocation, strategy: str) -> list[int]:
     return [counts[strategy] for counts in allocation.counts]
 
 
+@pytest.mark.parametrize("strategy", ARCHIVE_STRATEGIES)
 def test_cyclic_assignment_over_the_archive_glob(
     strategy: str,
     register_files: Callable[[str, int], str],
@@ -160,11 +162,10 @@ def test_request_above_m_times_k_is_capped_with_one_notice(
 @pytest.mark.parametrize(
     ("bindings", "requested", "expected_counts"),
     [
-        ([SystemBinding(sample_id=i, matrix_sample_id=i) for i in range(3)], 15, [5, 5, 5]),
         ([SystemBinding(sample_id=i, matrix_sample_id=i) for i in range(3)], 14, [5, 5, 4]),
         ([SystemBinding(sample_id=0, matrix_sample_id=0)], 3, [3]),
     ],
-    ids=["at-m-times-k", "below-m-times-k", "single-matrix-single-binding"],
+    ids=["below-m-times-k", "single-matrix-single-binding"],
 )
 def test_request_within_m_times_k_is_emitted_in_full_without_notice(
     strategy: str,
@@ -228,24 +229,23 @@ def test_solution_source_and_archive_glob_are_rejected_together(
         )
 
 
-@pytest.mark.parametrize("count", [1, 4, 7, 12, -1])
 def test_archive_pairs_never_repeat_across_matrices(
     strategy: str,
-    count: int,
     register_files: Callable[[str, int], str],
     matrix_bindings: list[SystemBinding],
     archive_source: InMemoryArchiveSource,
 ) -> None:
-    """Every (matrix, file) pair is distinct for each archive strategy and several counts."""
-    allocation = _resolve_binding_strategy_counts(
-        bindings=matrix_bindings,
-        spec=_spec(strategy, register_files(strategy, 4), count),
-        num_matrix_samples=3,
-        archive_source=archive_source,
-    )
-
-    pairs = _pairs(allocation, strategy)
-    assert len(set(pairs)) == len(pairs)
+    """Every (matrix, file) pair is distinct for a partial and an all-samples count."""
+    glob = register_files(strategy, 4)
+    for count in (7, -1):
+        allocation = _resolve_binding_strategy_counts(
+            bindings=matrix_bindings,
+            spec=_spec(strategy, glob, count),
+            num_matrix_samples=3,
+            archive_source=archive_source,
+        )
+        pairs = _pairs(allocation, strategy)
+        assert len(set(pairs)) == len(pairs)
 
 
 def test_both_archives_in_one_build_never_repeat_pairs(

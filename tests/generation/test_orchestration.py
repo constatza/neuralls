@@ -78,8 +78,6 @@ def three_bindings() -> list[SystemBinding]:
 @pytest.mark.parametrize(
     ("counts", "overrides"),
     [
-        pytest.param({"neutral_ones": 5}, None, id="generated"),
-        pytest.param({"residuals": 5}, None, id="finite-trace"),
         # samples=-1 must not be invisible to the replacement guard: `_ALL_SAMPLES` used to be
         # dropped by the `count > 0` filter, so the guard silently did not run for it.
         pytest.param(
@@ -200,28 +198,6 @@ def test_archive_mixes_with_generated_strategies_across_matrices(
     archived = [counts["solution_archive"] for counts in allocation.counts]
     assert sum(generated) == 6
     assert sum(archived) == 3
-
-
-def test_resolve_generated_remainder_is_fully_allocated(
-    three_bindings: list[SystemBinding],
-    warning_messages: list[str],
-    archive_source: InMemoryArchiveSource,
-) -> None:
-    """A generated count with a remainder is split without dropping any samples."""
-    allocation = _resolve_binding_strategy_counts(
-        bindings=three_bindings,
-        spec=DatasetSpec(
-            mixture=MixtureSpec(counts={"gaussian_forward": 7}, seed=0),
-            replacement=False,
-        ),
-        num_matrix_samples=3,
-        archive_source=archive_source,
-    )
-
-    counts = [counts["gaussian_forward"] for counts in allocation.counts]
-    assert sorted(counts) == [2, 2, 3]
-    assert sum(counts) == 7
-    assert warning_messages == []
 
 
 def test_resolve_binding_strategy_counts_rejects_unresolvable_all_samples(

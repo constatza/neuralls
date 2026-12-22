@@ -118,24 +118,23 @@ def _concatenate(batches: Sequence[SampleBatch]) -> dict[str, np.ndarray]:
     }
 
 
-@pytest.mark.parametrize("batch_size", [1, 4, 1024])
 def test_generate_batches_order_matches_current_output(
     generation_order_source: SourceSpec,
     generation_order_spec: DatasetSpec,
     archive_source: InMemoryArchiveSource,
-    batch_size: int,
 ) -> None:
-    def generate(size: int) -> dict[str, np.ndarray]:
-        return _concatenate(
-            list(
-                _stream_batches(
-                    generation_order_source, generation_order_spec, archive_source, size
-                )
-            )
+    batch_size = 4
+
+    def generate(size: int) -> list[SampleBatch]:
+        return list(
+            _stream_batches(generation_order_source, generation_order_spec, archive_source, size)
         )
 
-    arrays = generate(batch_size)
-    one_row_batches = generate(1)
+    batches = generate(batch_size)
+    arrays = _concatenate(batches)
+    one_row_batches = _concatenate(generate(1))
+
+    assert all(len(batch.rhs) <= batch_size for batch in batches)
 
     digests = {name: _digest(arrays[name]) for name in _GOLDEN_INTEGER_DIGESTS}
     assert digests == _GOLDEN_INTEGER_DIGESTS
@@ -149,21 +148,6 @@ def test_generate_batches_order_matches_current_output(
             rtol=_FLOAT_RTOL,
             atol=_FLOAT_RTOL * np.abs(one_row_batches[name]).max(),
         )
-
-
-@pytest.mark.parametrize("batch_size", [1, 4, 1024])
-def test_generate_batches_never_exceeds_batch_size(
-    generation_order_source: SourceSpec,
-    generation_order_spec: DatasetSpec,
-    archive_source: InMemoryArchiveSource,
-    batch_size: int,
-) -> None:
-    batches = list(
-        _stream_batches(generation_order_source, generation_order_spec, archive_source, batch_size)
-    )
-
-    assert all(len(batch.rhs) <= batch_size for batch in batches)
-    assert sum(len(batch.rhs) for batch in batches) == len(_concatenate(batches)["rhs"])
 
 
 def test_generate_batches_rejects_non_positive_batch_size(

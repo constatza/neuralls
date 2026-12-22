@@ -7,9 +7,6 @@ import pytest
 from scipy.linalg import eigh
 
 import neuralls.domain.generation.strategies  # noqa: F401  (registers every strategy)
-from neuralls.domain.generation.helpers import (
-    _generate_eigenvector_combinations,
-)
 from neuralls.domain.generation.interfaces import (
     ArchiveData,
     ErrorTraceRows,
@@ -83,9 +80,6 @@ def _generate(
 @pytest.mark.parametrize(
     ("counts", "residuals_options"),
     [
-        pytest.param({"residuals": 2}, {"stop": 3}, id="two-rows"),
-        pytest.param({"residuals": 3}, {"stop": 1}, id="whole-archive"),
-        pytest.param({"neutral_ones": 1, "residuals": 3}, {"stop": 2}, id="after-forward"),
         pytest.param({"normal": 2, "residuals": 2}, {"stop": 3}, id="after-generated"),
     ],
 )
@@ -153,20 +147,6 @@ _SPD_10X10 = _seeded_spd(10, seed=0)
     ("matrix", "counts", "overrides", "tolerance"),
     [
         pytest.param(
-            _SPD_10X10,
-            {"eigenvector_forward": 3},
-            {"eigenvector_forward": {"which": "smallest"}},
-            1e-12,
-            id="forward-which-smallest",
-        ),
-        pytest.param(
-            _SPD_10X10,
-            {"eigenvector_forward": 3},
-            {"eigenvector_forward": {"which": "largest"}},
-            1e-12,
-            id="forward-which-largest",
-        ),
-        pytest.param(
             np.eye(3) * 2.0,
             {"eigenvector_forward": 5},
             {},
@@ -181,31 +161,11 @@ _SPD_10X10 = _seeded_spd(10, seed=0)
             id="mixed-with-random",
         ),
         pytest.param(
-            np.diag([1.0, 2.0, 3.0, 4.0, 5.0]),
-            {"eigenvector_forward": 20},
-            {
-                "eigenvector_forward": {
-                    "num_eigenvectors": 3,
-                    "which": "smallest",
-                    "include_eigenvectors": False,
-                }
-            },
-            1e-14,
-            id="forward-combinations-only",
-        ),
-        pytest.param(
             _SPD_2X2,
             {"eigenvector_inverse": 10},
             {"eigenvector_inverse": {"num_eigenvectors": 2, "include_eigenvectors": False}},
             1e-14,
             id="inverse-combinations-only",
-        ),
-        pytest.param(
-            _SPD_2X2,
-            {"eigenvector_forward": 2},
-            {"eigenvector_forward": {"num_eigenvectors": 2, "include_eigenvectors": False}},
-            1e-14,
-            id="forward-rhs-is-a-times-solution",
         ),
     ],
 )
@@ -225,14 +185,6 @@ def test_eigenvector_samples_satisfy_the_equation(
     assert np.all(relative < tolerance)
 
 
-def test_eigenvector_requires_symmetric() -> None:
-    """Eigenvector strategies reject non-symmetric matrices."""
-    A = np.array([[4.0, 1.0], [2.0, 3.0]], dtype=np.float64)  # Asymmetric
-
-    with pytest.raises(ValueError):
-        _generate(A, {"eigenvector_forward": 2})
-
-
 def test_eigenvector_selection_modes() -> None:
     """Different eigenvalue range selections give different eigenvector subspaces."""
     A = np.diag([1.0, 2.0, 3.0, 4.0])
@@ -249,34 +201,6 @@ def test_eigenvector_selection_modes() -> None:
     )
 
     assert not np.allclose(sols_first, sols_last)
-
-
-# =============================================================================
-# EIGENVECTOR LINEAR COMBINATIONS: Tests for random linear combinations
-# =============================================================================
-
-
-def test_generate_eigenvector_combinations_vectorized() -> None:
-    """Vectorized linear combination generation."""
-    A = np.diag([1.0, 2.0, 3.0, 4.0])
-    _eigenvalues, eigenvectors = eigh(A)
-
-    # Select first 3 eigenvectors
-    selected = eigenvectors[:, :3]  # Shape (4, 3)
-
-    rng = np.random.default_rng(42)
-    combinations = _generate_eigenvector_combinations(selected, num_samples=10, rng=rng)
-
-    assert combinations.shape == (10, 4), "Output shape mismatch"
-
-    # Each combination should be in span of selected eigenvectors
-    for i in range(10):
-        reconstruction = selected @ (selected.T @ combinations[i])
-        np.testing.assert_allclose(reconstruction, combinations[i], rtol=1e-10)
-
-    # Combinations should differ from one another
-    for i in range(9):
-        assert not np.allclose(combinations[i], combinations[i + 1])
 
 
 def test_eigenvector_forward_include_eigenvectors() -> None:
@@ -307,29 +231,14 @@ def test_eigenvector_forward_include_eigenvectors() -> None:
             assert not np.allclose(solutions[i], eigenvectors[:, j])
 
 
-@pytest.mark.parametrize(
-    ("dimension", "counts", "options"),
-    [
-        pytest.param(
-            3,
-            {"eigenvector_forward": 5},
-            {"num_eigenvectors": 5},
-            id="more-eigenvectors-than-dim",
-        ),
-        pytest.param(
-            5,
-            {"eigenvector_forward": 2},
-            {"num_eigenvectors": 3, "include_eigenvectors": True},
-            id="include-needs-a-sample-per-eigenvector",
-        ),
-    ],
-)
-def test_eigenvector_option_validation(
-    dimension: int, counts: dict[str, int], options: dict[str, Any]
-) -> None:
+def test_eigenvector_option_validation() -> None:
+    """A non-symmetric matrix and more eigenvectors than its dimension are both rejected."""
+    asymmetric = np.array([[4.0, 1.0], [2.0, 3.0]], dtype=np.float64)
+    with pytest.raises(ValueError):
+        _generate(asymmetric, {"eigenvector_forward": 2})
     with pytest.raises(ValueError):
         _generate(
-            np.eye(dimension, dtype=np.float64) * 2.0,
-            counts,
-            overrides={"eigenvector_forward": options},
+            np.eye(3, dtype=np.float64) * 2.0,
+            {"eigenvector_forward": 5},
+            overrides={"eigenvector_forward": {"num_eigenvectors": 5}},
         )

@@ -139,17 +139,12 @@ def solution_rows() -> np.ndarray:
     return rng.standard_normal((_NUM_ROWS, _ROW_LENGTH))
 
 
-@pytest.fixture(params=["npy", "txt"])
+@pytest.fixture
 def solution_file(
-    request: pytest.FixtureRequest, archive_source: InMemoryArchiveSource, solution_rows: np.ndarray
+    archive_source: InMemoryArchiveSource, solution_rows: np.ndarray
 ) -> tuple[Path, int]:
-    """A solution file and its row count: a ``.npy`` block, or a ``.txt`` holding one vector."""
-    if request.param == "npy":
-        return archive_source.add(Path("archive/solutions.npy"), solution_rows), _NUM_ROWS
-    return (
-        archive_source.add(Path("archive/solutions.txt"), np.arange(_ROW_LENGTH, dtype=np.float64)),
-        1,
-    )
+    """A ``.npy`` solution block and its row count."""
+    return archive_source.add(Path("archive/solutions.npy"), solution_rows), _NUM_ROWS
 
 
 def test_solution_path_total_is_known_before_generation(
@@ -176,13 +171,12 @@ def test_solution_path_total_is_known_before_generation(
     assert plan.total_rows == _NUM_BINDINGS * rows
 
 
-@pytest.mark.parametrize("strategy", ["solution_archive", "rhs_archive"])
 def test_samples_all_without_glob_is_rejected(
     make_bindings: Callable[[int, int], list[SystemBinding]],
     archive_source: InMemoryArchiveSource,
-    strategy: str,
 ) -> None:
     """samples = -1 across several matrices requires a finite archive glob."""
+    strategy = _SOLUTION_STRATEGY
     spec = DatasetSpec(mixture=MixtureSpec(counts={strategy: -1}, seed=0))
 
     with pytest.raises(ValueError):

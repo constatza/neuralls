@@ -35,7 +35,7 @@ def stream() -> _FakeMatrixStream:
     return _FakeMatrixStream()
 
 
-def test_repeat_of_current_matrix_is_not_reloaded(stream: _FakeMatrixStream) -> None:
+def test_only_a_repeat_of_the_current_matrix_is_not_reloaded(stream: _FakeMatrixStream) -> None:
     get_matrix = _cached_matrix_loader(stream, DatasetSpec(), MatrixFormat.DENSE)
 
     first = get_matrix(0)
@@ -43,6 +43,10 @@ def test_repeat_of_current_matrix_is_not_reloaded(stream: _FakeMatrixStream) -> 
 
     assert second is first
     assert stream.load_count == 1
+
+    get_matrix(1)
+    get_matrix(0)
+    assert stream.load_count == 3
 
 
 def test_matrix_of_a_finished_binding_is_released(stream: _FakeMatrixStream) -> None:
@@ -53,13 +57,3 @@ def test_matrix_of_a_finished_binding_is_released(stream: _FakeMatrixStream) -> 
     gc.collect()
 
     assert finished() is None
-
-
-def test_returning_to_an_earlier_matrix_reloads_it(stream: _FakeMatrixStream) -> None:
-    get_matrix = _cached_matrix_loader(stream, DatasetSpec(), MatrixFormat.DENSE)
-
-    get_matrix(0)
-    get_matrix(1)
-    get_matrix(0)
-
-    assert stream.load_count == 3

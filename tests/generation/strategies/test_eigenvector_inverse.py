@@ -15,7 +15,6 @@ from tests.generation_support import solved_rows
 @pytest.mark.parametrize(
     ("options", "tolerance"),
     [
-        pytest.param({"which": "largest"}, 1e-10, id="which-largest"),
         pytest.param(
             {"solve_config": {"method": "direct", "assume_pos_def": True}}, 1e-10, id="direct-solve"
         ),

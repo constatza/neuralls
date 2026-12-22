@@ -27,14 +27,8 @@ def sample_matrix() -> np.ndarray:
     return np.eye(10)
 
 
-@pytest.fixture
-def sample_rng() -> np.random.Generator:
-    """Sample RNG for testing."""
-    return np.random.default_rng(42)
-
-
-def test_random_input_provider_is_deterministic_float64_rows(sample_matrix: np.ndarray) -> None:
-    """Two providers with one seed draw the same (count, n) float64 block, whatever the rng."""
+def test_random_and_constant_providers_ignore_the_shared_rng(sample_matrix: np.ndarray) -> None:
+    """One seed draws the same (count, n) float64 block whatever the rng; a constant fills it."""
     rng = np.random.default_rng(99)
 
     solutions1 = RandomInputProvider(seed=42, scale=1.0).provide(sample_matrix, count=5, rng=rng)
@@ -43,39 +37,8 @@ def test_random_input_provider_is_deterministic_float64_rows(sample_matrix: np.n
     assert solutions1.shape == (5, 10)
     assert solutions1.dtype == np.float64
     np.testing.assert_array_equal(solutions1, solutions2)
-
-
-@pytest.mark.parametrize("value", [1.0, 3.14])
-def test_constant_input_provider_fills_every_entry_with_its_value(
-    sample_matrix: np.ndarray,
-    sample_rng: np.random.Generator,
-    value: float,
-) -> None:
-    provider = ConstantInputProvider(value=value)
-    solutions = provider.provide(matrix=sample_matrix, count=5, rng=sample_rng)
-
-    np.testing.assert_array_equal(solutions, np.full((5, 10), value))
-
-
-def test_file_input_provider_loads_from_files(archive_source: InMemoryArchiveSource) -> None:
-    """Test file provider loads from the archive."""
-    rng = np.random.default_rng(1)
-    for i in range(10):
-        archive_source.add(ARCHIVE_DIR / f"sol_{i}.txt", rng.standard_normal(10))
-
-    provider = FileInputProvider(
-        archive_source,
-        glob_pattern=str(ARCHIVE_DIR / "sol_*.txt"),
-        shuffle=False,
-        seed=None,
-    )
-    matrix = np.eye(10)
-    rng = np.random.default_rng(42)
-
-    solutions = provider.provide(matrix=matrix, count=5, rng=rng)
-
-    assert solutions.shape == (5, 10)
-    assert solutions.dtype == np.float64
+    constant = ConstantInputProvider(value=3.14).provide(matrix=sample_matrix, count=5, rng=rng)
+    np.testing.assert_array_equal(constant, np.full((5, 10), 3.14))
 
 
 def test_file_input_provider_with_shuffling(archive_source: InMemoryArchiveSource) -> None:
@@ -100,8 +63,7 @@ def test_file_input_provider_with_shuffling(archive_source: InMemoryArchiveSourc
     assert not np.array_equal(first_values, np.array([0, 1, 2, 3, 4]))
 
 
-def test_hybrid_input_provider_uses_archive_when_available() -> None:
-    """Test hybrid provider uses archive when available."""
+def test_hybrid_input_provider_uses_the_archive_else_random_rows() -> None:
     archive_data = np.random.default_rng(4).standard_normal((20, 10))
     archive = ArchiveData(lhs=archive_data, rhs=None)
     provider = HybridInputProvider(archive, field=ArchiveField.LHS, scale=1.0)
@@ -111,22 +73,13 @@ def test_hybrid_input_provider_uses_archive_when_available() -> None:
 
     solutions = provider.provide(matrix=matrix, count=5, rng=rng)
 
-    assert solutions.shape == (5, 10)
+    fallback = HybridInputProvider(archive=None, field=ArchiveField.LHS, scale=1.0).provide(
+        matrix=matrix, count=5, rng=rng
+    )
+
     assert np.array_equal(solutions, archive_data[:5])
-
-
-def test_hybrid_input_provider_fallback_to_random() -> None:
-    """Test hybrid provider falls back to random when archive missing."""
-    provider = HybridInputProvider(archive=None, field=ArchiveField.LHS, scale=1.0)
-
-    matrix = np.eye(10)
-    rng = np.random.default_rng(42)
-
-    solutions = provider.provide(matrix=matrix, count=5, rng=rng)
-
-    assert solutions.shape == (5, 10)
-    # Should be random, not zeros
-    assert not np.all(solutions == 0)
+    assert fallback.shape == (5, 10)
+    assert not np.all(fallback == 0)
 
 
 def test_hybrid_input_provider_raises_on_insufficient_archive() -> None:

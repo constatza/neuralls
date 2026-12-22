@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from importlib import import_module
 
-import pytest
-
 from neuralls.domain.generation.runner import registered_config_type, registered_strategy_names
 from neuralls.shared.fact_binding import describe_model
 
@@ -24,12 +22,13 @@ _REQUIRED_FIELDS: dict[str, dict[str, object]] = {
 _PARAMETERLESS = frozenset({"neutral_ones", "solution_archive"})
 
 
-@pytest.mark.parametrize("name", registered_strategy_names())
-def test_every_registered_strategy_config_is_described(name: str) -> None:
-    config = registered_config_type(name).model_validate(
-        {"samples": 3, **_REQUIRED_FIELDS.get(name, {})}
-    )
+def test_every_registered_strategy_config_is_described() -> None:
+    def described(name: str) -> bool:
+        config = registered_config_type(name).model_validate(
+            {"samples": 3, **_REQUIRED_FIELDS.get(name, {})}
+        )
+        return describe_model(config) != ()
 
-    facts = describe_model(config)
-
-    assert (facts == ()) is (name in _PARAMETERLESS)
+    assert {name: described(name) for name in registered_strategy_names()} == {
+        name: name not in _PARAMETERLESS for name in registered_strategy_names()
+    }

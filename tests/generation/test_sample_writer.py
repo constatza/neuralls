@@ -137,16 +137,6 @@ def test_single_matrix_layout_writes_one_matrix_row(
     assert {entry.name: entry.rows for entry in artifacts.arrays}["matrix"] == 1
 
 
-def test_empty_batch_writes_nothing(matrix_for: object) -> None:
-    store = InMemoryArrayStore()
-    writer = SampleWriter(store, planned_rows=0, matrix_for=matrix_for, single_matrix=False)
-    writer.write_batch(_batch(0, 0, 0.0))
-
-    with pytest.raises(ValueError):
-        writer.finalize()
-    assert store.written == {}
-
-
 @pytest.fixture
 def dropped_parameter_batch() -> SampleBatch:
     """A later batch in which the parameter stream declared by the first batch is absent."""

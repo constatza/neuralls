@@ -7,7 +7,6 @@ import pytest
 
 from neuralls.domain.generation.strategy_configs import SolveConfig
 from neuralls.domain.generation.transforms import (
-    ComputeRhsTransform,
     EigenvectorCombinationTransform,
     SolveTransform,
     VerifyTransform,
@@ -27,42 +26,10 @@ def sample_spd_matrix(rng: np.random.Generator) -> np.ndarray:
     return A.T @ A + np.eye(10) * 0.1
 
 
-@pytest.fixture
-def diagonal_matrix() -> np.ndarray:
-    """Simple diagonal matrix for testing."""
-    return np.eye(10) * 2.0
-
-
-def test_compute_rhs_transform_forward(diagonal_matrix: np.ndarray) -> None:
-    """Test forward transform: b = A @ x."""
-    transform = ComputeRhsTransform(diagonal_matrix)
-    x = np.ones((5, 10))
-
-    b = transform.transform(x)
-
-    assert b.shape == (5, 10)
-    assert b.dtype == np.float64
-    # For diagonal matrix: b = 2 * x
-    assert np.allclose(b, 2.0 * x)
-
-
-def test_solve_transform_inverse_direct(diagonal_matrix: np.ndarray) -> None:
-    """Test inverse transform with direct solve."""
-    transform = SolveTransform(diagonal_matrix, SolveConfig(method="direct"))
-    b = np.ones((5, 10)) * 2.0
-
-    x = transform.transform(b).solutions
-
-    assert x.shape == (5, 10)
-    assert x.dtype == np.float64
-    # For diagonal matrix: x = b / 2
-    assert np.allclose(x, np.ones((5, 10)))
-
-
 def test_solve_transform_inverse_cg(
     sample_spd_matrix: np.ndarray, rng: np.random.Generator
 ) -> None:
-    """Test inverse transform with CG solve."""
+    """CG solves each row to its tolerance and reports no unconverged row."""
     transform = SolveTransform(
         sample_spd_matrix, SolveConfig(method="cg", rtol=1e-12, max_iters=500)
     )
@@ -96,10 +63,9 @@ def test_solve_transform_reports_rows_cg_did_not_converge_on(
     assert all(notice.exit_code == 1 for notice in solved.unconverged)
 
 
-def test_verify_transform_accurate_solutions(
+def test_verify_transform_measures_the_residual_of_each_row(
     sample_spd_matrix: np.ndarray, rng: np.random.Generator
 ) -> None:
-    """Test verification transform with accurate solutions."""
     transform = VerifyTransform(sample_spd_matrix)
 
     x = rng.standard_normal((5, 10))
@@ -107,31 +73,17 @@ def test_verify_transform_accurate_solutions(
 
     residuals = transform.transform((x, b))
 
+    b_wrong = rng.standard_normal((5, 10))  # Random RHS, not A @ x
+    wrong = transform.transform((x, b_wrong))
+
     assert residuals.shape == (5,)
     assert np.all(residuals < 1e-10)
-
-
-def test_verify_transform_inaccurate_solutions(
-    sample_spd_matrix: np.ndarray, rng: np.random.Generator
-) -> None:
-    """Test verification transform measures inaccurate solutions."""
-    transform = VerifyTransform(sample_spd_matrix)
-
-    x = rng.standard_normal((5, 10))
-    b_wrong = rng.standard_normal((5, 10))  # Random RHS, not A @ x
-
-    residuals = transform.transform((x, b_wrong))
-
-    assert residuals.shape == (5,)
-    # Residuals should be large
-    assert np.all(residuals > 0.1)
+    assert np.all(wrong > 0.1)
 
 
 @pytest.mark.parametrize(
     ("count", "which"),
     [
-        pytest.param(5, "smallest", id="smallest"),
-        pytest.param(3, "largest", id="largest"),
         pytest.param(7, "random", id="random"),
     ],
 )

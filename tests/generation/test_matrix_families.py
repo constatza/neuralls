@@ -69,7 +69,7 @@ def family_case(request: pytest.FixtureRequest) -> FamilyCase:
     return request.param
 
 
-def test_member_is_spd_of_family_size(family_case: FamilyCase) -> None:
+def test_member_is_spd_of_family_size_and_a_function_of_its_seed(family_case: FamilyCase) -> None:
     dense = build_member(family_case.family, SEED).toarray()
 
     assert dense.shape == (family_case.size, family_case.size)
@@ -77,8 +77,6 @@ def test_member_is_spd_of_family_size(family_case: FamilyCase) -> None:
     assert (np.diag(dense) > 0).all()
     assert np.linalg.eigvalsh(dense)[0] > 0
 
-
-def test_member_is_a_function_of_its_seed(family_case: FamilyCase) -> None:
     first = build_member(family_case.family, SEED)
     again = build_member(family_case.family, SEED)
     other = build_member(family_case.family, OTHER_SEED)

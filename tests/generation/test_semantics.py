@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from neuralls.domain.generation.semantics import classify_strategy_row_kind
 from neuralls.shared.types import GenerationStrategyKind, RowKind
 
@@ -33,16 +31,7 @@ _EXPECTED_ROW_KINDS = [
 """The CG trajectory strategies are CG_INTERNAL; every other strategy draws external (b, x) pairs."""
 
 
-def test_the_expected_table_lists_every_strategy_kind() -> None:
+def test_every_strategy_kind_is_classified() -> None:
     """A new strategy kind must be added to the table above with its row kind."""
-    assert [kind for kind, _ in _EXPECTED_ROW_KINDS] == list(GenerationStrategyKind)
-
-
-@pytest.mark.parametrize(
-    ("kind", "expected"),
-    _EXPECTED_ROW_KINDS,
-    ids=[kind.value for kind, _ in _EXPECTED_ROW_KINDS],
-)
-def test_every_strategy_kind_is_classified(kind: GenerationStrategyKind, expected: RowKind) -> None:
-    """Every GenerationStrategyKind member maps to its row kind, CG trajectories to CG_INTERNAL."""
-    assert classify_strategy_row_kind(kind) == expected
+    classified = [(kind, classify_strategy_row_kind(kind)) for kind in GenerationStrategyKind]
+    assert classified == _EXPECTED_ROW_KINDS

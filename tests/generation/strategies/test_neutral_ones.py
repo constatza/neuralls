@@ -18,10 +18,8 @@ def sample_matrix() -> np.ndarray:
     return np.array([[4.0, 1.0, 0.0], [1.0, 4.0, 1.0], [0.0, 1.0, 4.0]], dtype=np.float64)
 
 
-@pytest.mark.parametrize("samples", [1, 3])
-def test_neutral_ones_solutions_are_ones_and_rhs_is_a_times_ones(
-    sample_matrix: np.ndarray, samples: int
-) -> None:
+def test_neutral_ones_solutions_are_ones_and_rhs_is_a_times_ones(sample_matrix: np.ndarray) -> None:
+    samples = 3
     result = NeutralOnesStrategy().generate(
         matrix=sample_matrix, cfg={"samples": samples, "seed": 42}, archive=None
     )

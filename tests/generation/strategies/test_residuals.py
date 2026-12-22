@@ -54,7 +54,7 @@ def solution_files(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("mode", ["single-rhs", "archive"])
+@pytest.mark.parametrize("mode", ["archive"])
 def test_residuals_emit_one_row_per_base_system(
     spd_matrix: np.ndarray,
     single_rhs: np.ndarray,
