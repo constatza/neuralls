@@ -36,6 +36,13 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         files: ^(src/|pyproject\.toml|uv\.lock|tach\.toml|\.pre-commit-config\.yaml|\.github/workflows/|README\.md)
+      - id: pipeline-render
+        name: "neuralls: rendered pipeline is current"
+        entry: uv run neuralls pipeline render --check
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^(configs|src|pipeline)/|^(uv\.lock|dvc\.yaml)$
       - id: pytest-fast
         name: "pytest: fast smoke"
         entry: uv run pytest tests -m "not slow" --maxfail=1 --disable-warnings -q

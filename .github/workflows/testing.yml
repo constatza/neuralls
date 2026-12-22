@@ -38,6 +38,9 @@ jobs:
       - name: Run ty
         run: uv run ty check src/ tests/ scripts/
 
+      - name: Check the rendered pipeline
+        run: uv run neuralls pipeline render --check
+
       - name: Run pytest fast smoke
         run: uv run pytest tests --maxfail=4 --disable-warnings -q
 
