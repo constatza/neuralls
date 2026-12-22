@@ -589,8 +589,7 @@ real-checkpoint check via dlkit). Its client comes from an injectable
 same factory shape model resolution and evaluation take. Composition derives the identities and tags
 the runs (`StageIdentity.tags()`); platform only owns the MLflow filter/search
 mechanics. Dataset identity lives in `storage/dataset_digest.py`
-(`current_dataset_digest`: O(1) from the manifest while the stat snapshot is
-unchanged, otherwise a recompute of the logical array content).
+(`dataset_content_digest`: a recompute of the logical array content).
 Checkpoint choice is pure: `tracking/checkpoint_selection.py::choose_checkpoint` decides over `CheckpointCandidate`s (path plus content digest), and `find_single_checkpoint` is the thin shell that globs and hashes.
 MLflow artifact recovery follows the same boundary. Platform tracking helpers
 resolve and validate checkpoints, split JSON, and staged config artifacts
@@ -655,13 +654,8 @@ Dataset storage is split by responsibility:
   `.toarray()`.
   `open_resolved_array` opens any artifact lazily (memmap/zarr/h5py) as an axis-0 sliceable
 - `storage/dataset_digest.py`: `dataset_content_digest` (logical-content sha256 over every
-  manifest artifact, identical across npy/hdf5/zarr and independent of location),
-  `stat_digest` (relative path + size + mtime_ns of every reachable file) and
-  `current_dataset_digest` (returns the manifest's stamped `content_digest` in O(1) when the
-  stored `stat_digest` still matches, otherwise recomputes; never writes). Documented blind
-  spot: a same-size edit with a restored mtime passes the fast path (`--force` covers it).
-  The manifest carries `content_digest`, `stat_digest`, `identity_key`, `identity_components`
-  (all optional; legacy manifests load them as None).
+  manifest artifact, identical across npy/hdf5/zarr and independent of location; never
+  writes, and the manifest stores no digest).
 
 `storage/manifest_io.py::load_dataset_manifest` and `storage/dataset_readers.py::load_matrix_dense_sample` read from disk on every call: no process-wide cache, so a read after a write or a regeneration in the same process always sees the files as they are now (a manifest is small JSON, and a dense sample is read once per caller).
 

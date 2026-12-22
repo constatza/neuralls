@@ -22,7 +22,7 @@ Dataset configs own:
 - raw input paths
 - generation strategy
 - system scaling (`[generation] scaling`, default `{ kind = "gershgorin", dimension_factor = "sqrt_n" }`) and output settings
-- processed dataset identity
+- processed dataset id
 
 There should be as many dataset configs as there are real dataset variants.
 Datasets stay dataset-only; they do not own model architecture or training
@@ -50,8 +50,7 @@ matrix file per member seed under `[output] dir`:
 `[family]` picks the parametric family by `kind` (`rotated_anisotropy` or
 `plane_strain_discs`, see `src/neuralls/domain/generation/README.md`),
 and `[members]` lists `construction_seeds` and `held_out_seeds`, which never
-share a seed. A member file that exists is kept unless `--force`, because a
-rewritten archive has new zip timestamps and so a new dataset identity.
+share a seed. Every run writes every member, replacing existing files.
 
 | Family config | kind | side | n |
 |---|---|---|---|

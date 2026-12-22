@@ -6,7 +6,7 @@ The composition package owns wiring and config-driven assembly.
 
 - `assignments/`: registry loading, assignment wiring, training, eval, comparison, inference. Training is `training_batch.py` (reuse check and the dlkit multirun sweep) plus `training_metric_report.py` (`write_metric_report`, the sweep's aggregate bar chart and label map uploaded to MLflow). Evaluation is three modules: `evaluation_prepare.py` (`prepare_eval_run_specs` and the `PreparedEvaluation` family: case and assignments to dlkit run specs), `evaluation.py` (`EvaluationRunResult`, `EvaluationBatchResult`, the sweep, child finalization and `eval_batch`) and `evaluation_metric_report.py` (`write_eval_metric_report`). Comparison is a pipeline of modules: `comparison_topology.py` (`ComparisonTopology`, `resolve_comparison_topology`, which takes the loaded `CaseConfig` and so never reads the case file itself, `failure_boundary`, shared with the report workflow), `comparison_resolution.py` (assignment-derived specs, checkpoint resolution and digests), `comparison_prepared.py` (`PreparedComparisonExecution`, `PreparedComparisonBatch`, `partition_pending`), `comparison_prepare.py` (per-entry validation, resolution and presentation), `comparison_schedule.py` (method -> matrix -> RHS schedule, input loading, session reuse check), `comparison_execute.py` (method runs, outcome projection, batch-level sink inputs), and `comparison_batch.py`, whose `run_comparison_batch(path, ...)` loads the case config from disk and delegates to `run_loaded_comparison_batch(case_cfg, path, ...)`, the thin orchestrator that opens the session run; `case_pipeline` and tests that hold an in-memory `CaseConfig` call the loaded variant directly, so the case file is read once per command
 - `comparison/`: single-run comparison assembly around application/domain logic
-- `generation/`: config-driven dataset orchestration, dataset persistence wiring, and default services (`default_services.py` holds the final-iterate CG solver and `FS_ARCHIVE_SOURCE`, the production `ArchiveSource` that `domain/generation` reads archive files through; each streamed generation run wraps it in its own `CachingArchiveSource`). `family_generation.py::generate_family(config, *, force)` builds and writes each member of a family config whose file is missing (every one when forced) and returns the written and kept paths as a `FamilyGenerationResult`
+- `generation/`: config-driven dataset orchestration, dataset persistence wiring, and default services (`default_services.py` holds the final-iterate CG solver and `FS_ARCHIVE_SOURCE`, the production `ArchiveSource` that `domain/generation` reads archive files through; each streamed generation run wraps it in its own `CachingArchiveSource`). `family_generation.py::generate_family(config)` builds and writes every member of a family config, replacing existing files, and returns the written paths in order
 - `inference/`: inference data-loading composition helpers
 - `preconditioners/`: config-to-`torchalg` preconditioner factory wiring; one `(PreconditionerType, MatrixFormat)` table selects the dense or sparse CSR builder (Identity, Jacobi, ILU, IC0, AMG, ADAPTIVE_SA_AMG, BOOTSTRAP_AMG, NeuralAMG, Neural)
 - `solvers/`: config/workflow-to-`torchalg` solver runner adapters; `solve_pcg_block` accepts a dense ndarray or a `csr_array`, converts CSR once per block of right-hand sides into a sparse CSR tensor and solves the block in one torchalg `BatchedPCGSolver().solve` call, in the generating process, keeping only the final iterate
@@ -100,12 +100,11 @@ a partial dataset. `SampleWriter.finalize` closes the array
 store (the HDF5 file handle, or the zarr group) before the commit runs, because Windows
 refuses to rename a directory with an open file. The commit then renames the staging
 directory to the final name with `os.replace`; only after that rename does `dataset_builder`
-stamp the identity key and content digest into the manifest, so a crash before the stamp
-leaves a dataset that reuse checks reject. Every rename goes through one helper that never
+stamp the provenance and the generation cost into the manifest. Every rename goes through one helper that never
 targets an occupied name and retries only `PermissionError` (transient Windows locks) a
 bounded number of times, then reports the failure through `_raise_storage_error`.
 
-When the final directory already exists (a forced regeneration), it is first renamed aside
+Generation always writes. When the final directory already exists, it is first renamed aside
 to `<name>.old`, the staged directory is renamed into place, and the aside copy is deleted
 last. If the staged rename fails, the aside copy is renamed back before the error propagates,
 so the previous dataset is never lost. At the start of a commit, a leftover `.old` is
@@ -133,8 +132,8 @@ the supported generation formats (`npy` datasets stay readable).
   `duplicate_per_sample` writes one copy per row. A single source matrix is stored once
   under either. The readers find a row's copy from the stored count and
   `matrix_sample_index` (`platform/storage/README.md`), so both layouts read back the same
-  matrix for every row. The setting is part of the dataset identity, so changing it (or
-  its default) regenerates the dataset. It is CSR only, like `sparsity_pattern`: dense
+  matrix for every row. Changing it (or its default) changes the stored bytes, not the
+  dataset's content digest. It is CSR only, like `sparsity_pattern`: dense
   matrices stay one per row, because DLKit's dense matrix feature reads them row-aligned
   with the RHS.
 - `generation/streamed_write.py` holds what both of the above share: planning the batch
@@ -171,8 +170,7 @@ layout come from `describe_csr_matrix_group`.
 A plan whose strategy counts are open-ended (for example a generated strategy with `samples = -1`
 and no file list to size it) has no file grid to pre-size from. Archive sources are always sized
 from their file lists, so they never reach this refusal. `BatchPlan.require_exact` raises a ValueError
-that names the open-ended strategies; there is no fallback. The identity stamp runs after the
-commit, so an interrupted or refused run never leaves a dataset that looks reusable.
+that names the open-ended strategies; there is no fallback.
 
 ## Boundary
 
@@ -219,10 +217,9 @@ dataset's `matrix_sample_index` and its config's `[split]` section
 (`test_ratio`, `val_ratio`, `seed`); `pin_split` stores it through the
 `SplitStore` port (`generation/ports.py`; `platform/storage/split_store.py::FsSplitStore`
 keeps `split.json` in the dataset directory, wired as `default_services.FS_SPLIT_STORE`)
-right after the dataset is written or found reusable, replaces it only when its
-content actually changes, and logs when it does. `[split]` is excluded from the dataset's generation identity
-because it changes no generated byte; training and comparison identities
-instead include the split file's content digest, so a changed split
+right after the dataset is written, replaces it only when its
+content actually changes, and logs when it does. `[split]` changes no generated
+byte; training and comparison identities include the split file's content digest, so a changed split
 invalidates exactly the models and comparisons that depended on it. Training,
 search, evaluation and comparison (including its POD fits) only read the file (via DLKit's
 `ExternalFileSplitStrategy` or `load_split_indices`) and never create or alter
@@ -255,12 +252,13 @@ has its own slug, and two fits that differ only in inner product are distinct me
 Euclidean labels and slugs carry nothing. A POD rank is a mode count (the coarse
 dimension), never an energy fraction.
 
-Comparison consumes hashes: `comparison/input_gate.py::require_current_inputs`
-runs before any planning and checks that each `matrix_dataset` is reusable
-under `generation_identity(cfg)` and that its `split.json` equals what the
-dataset's `[split]` config yields now. A missing or stale input raises
-`StageInputsStale` naming the stage to run; comparison never generates, splits
-or trains. A held-out evaluation dataset declares its own fold in its dataset
+`comparison/input_gate.py::require_current_inputs` runs before any planning and
+checks that each `matrix_dataset` carries scientific provenance and that its
+`split.json` equals what the dataset's `[split]` config yields now. Either missing
+raises `StageInputsStale` naming the stage to run, and a dataset never generated
+has no manifest (`FileNotFoundError`). Whether a dataset is current with its config
+and sources is DVC's job, not the gate's; comparison never generates, splits or
+trains. A held-out evaluation dataset declares its own fold in its dataset
 TOML (e.g. `test_ratio = 1.0`).
 
 For DLKit-supervised training, composition is also the only layer allowed to
@@ -870,7 +868,10 @@ sequence them — no stage's logic is duplicated into another or into the
 orchestrator itself:
 
 1. **Generate** — `generation/multi_generation.py::generate_batch()`, also
-   called directly by `neuralls generate`.
+   called directly by `neuralls generate`. It writes every dataset of the case
+   through `generation/process_data.py::process_data_from_config`, the function
+   `neuralls generate-single` calls, replacing existing datasets; it keeps no
+   identity and never skips, because deciding staleness is DVC's job.
 2. **Train** — `assignments/training_batch.py::run_assignment_sweep()`, also
    called directly by `neuralls train` (renamed from `run_assignment_matrix`
    since it dispatches dlkit's own "multirun"/sweep mechanism, not a 2D
@@ -899,35 +900,22 @@ itself — it only resolves the already-generated dataset's directory
 constraint, not just tidiness: it's what makes stage 1 the single place
 dataset generation happens, so `neuralls train`'s original "assumes data
 already generated" contract holds whether you call it standalone or through
-`run`. Each stage keeps its own independent force switch (the frozen
-`ForcePolicy` of `generate`/`train`/`compare`, resolved once at the CLI from
-the blanket `--force` and the per-stage flags) and its own MLflow-backed reuse check.
+`run`. Training and comparison each keep their own independent force switch (the
+frozen `ForcePolicy` of `train`/`compare`, resolved once at the CLI from the blanket
+`--force` and the per-stage flags) and their own MLflow-backed reuse check.
 
-Three reuse checks compose into one cascade, so rerunning `run` after any
-change only redoes the affected work:
+Two reuse checks compose into one cascade, so rerunning `run` after any
+change only retrains and recompares the affected work:
 
-1. Dataset generation derives a `StageIdentity` (`identity/generation.py::generation_identity`:
-   the validated dataset config, minus cosmetic fields such as output dir and id,
-   plus the content digest of every raw source file the config declares) *before*
-   loading any source data (`generation/process_data.py`). It skips
-   regeneration iff the manifest's `identity_key` equals that key *and*
-   `platform.storage.dataset_digest.current_dataset_digest` equals the manifest's
-   `content_digest` (O(1) while the stat snapshot is unchanged; re-hashes the
-   logical arrays after a copy), unless `ForcePolicy.generate` is set
-   (`generation/dataset_builder.py::is_dataset_reusable`). A fresh write stamps
-   `identity_key`, `identity_components`, `content_digest` and `stat_digest`
-   into the manifest as its last step; a manifest without `identity_key`
-   (legacy, or a crash between write and stamp) is regenerated, never trusted
-   by existence. Declared sources that do not exist raise `FileNotFoundError`.
-2. Training's reuse check (`run_assignment`, inside `run_assignment_sweep`)
+1. Training's reuse check (`run_assignment`, inside `run_assignment_sweep`)
    derives the assignment's training identity
    (`identity/training.py::training_identity`) from three inputs: the
    dataset's *content* digest (`platform.storage.dataset_digest
-   .current_dataset_digest`) and the job hashed after DLKit loads it (defaults
+   .dataset_content_digest`, recomputed from the logical arrays) and the job hashed after DLKit loads it (defaults
    filled, data profile inlined, minus the `tracking`/`plots`/`experiment`
    sections). `MlflowIdentityStore` then looks for a FINISHED run with a real
    checkpoint carrying that key. The key is tagged on the new run, so a
-   changed hyperparameter or a dataset regenerated by stage 1 since the last
+   changed hyperparameter or a dataset whose content changed since the last
    training run never reads as "already trained" — retraining happens
    automatically the next time `run_assignment_sweep` is invoked (via `run` or
    standalone `train`). After training, the dataset is re-checked against the
@@ -935,7 +923,7 @@ change only redoes the affected work:
    the run FAILED. There is no CLI override for job config content (e.g.
    epochs) — a smoke test points at its own job TOML instead, so the identity
    never needs to reconcile a config value with a flag that silently replaced it.
-3. Comparison's identity mirrors this one level up
+2. Comparison's identity mirrors this one level up
    (`identity/comparison.py::comparison_identity`): the key covers the
    resolved solver/data/RHS config, every preconditioner's settings, the
    matrix/RHS data and the *content digest of each resolved checkpoint* — so
@@ -973,8 +961,8 @@ change only redoes the affected work:
    the missing session report instead of returning a bare method cache hit.
 
 Every key is derived by the pipeline from the inputs themselves (never
-authored in a config or bumped by hand), and user ids stay pure labels. All
-three checks share `shared/digest.py` (canonical digests, `array_digest` over
+authored in a config or bumped by hand), and user ids stay pure labels. Both
+checks share `shared/digest.py` (canonical digests, `array_digest` over
 logical array content, `Cosmetic`/`InputData`/`InputConfig` field markers) and
 one lookup, `platform/tracking/mlflow_store.py::MlflowIdentityStore`; tags are
 written through `StageIdentity.tags()` (`domain/identity.py`).

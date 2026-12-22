@@ -198,8 +198,9 @@ uv run neuralls generate-single configs/datasets/train/45x15/gaussian-cg50.toml 
 ```
 
 The batch form materializes every dataset referenced by the case config under
-the resolved processed root. The `generate-single` form restores the one-dataset path
-when you want to validate one dataset config in isolation.
+the resolved processed root, through the same function as `generate-single`.
+Both always write, replacing an existing dataset. The `generate-single` form
+validates one dataset config in isolation.
 
 ### 4. Train one case batch
 
@@ -217,7 +218,7 @@ uv run neuralls run configs/cases/45x15/default.toml --env-file .env.windows
 uv run neuralls compare configs/cases/45x15/default.toml --env-file .env.windows
 ```
 
-`neuralls run` generates datasets as needed and trains the full assignment
+`neuralls run` generates every dataset and trains the full assignment
 matrix. `neuralls compare` benchmarks the configured solver setups for the same
 case.
 
