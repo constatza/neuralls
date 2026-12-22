@@ -17,14 +17,23 @@ from neuralls.platform.storage.facts_codec import (
 )
 from neuralls.platform.storage.manifest import (
     DatasetArtifact,
+    DatasetGenerationIncompleteError,
     DatasetManifest,
     DatasetScaling,
+    GenerationInProgress,
     InvalidDatasetManifestError,
+    ManifestState,
     MissingDatasetProvenanceError,
+    NotGenerated,
     manifest_path_for,
 )
 from neuralls.shared.system_scaling import parse_system_scaling
 from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId
+
+_IN_PROGRESS_KEY = "generation_in_progress"
+"""The only key of an unfinished build's manifest; no dataset manifest has it."""
+_IN_PROGRESS_FORMAT_KEY = "format"
+_MANIFEST_INDENT = 2
 
 
 def _encode_scaling(scaling: DatasetScaling) -> dict[str, Any]:
@@ -102,6 +111,13 @@ def manifest_to_dict(manifest: DatasetManifest) -> dict[str, Any]:
     return payload
 
 
+def _write_manifest(dataset_dir: str | Path, payload: dict[str, Any]) -> None:
+    """Write ``payload`` as the dataset's manifest, replacing the file in place."""
+    manifest_path_for(dataset_dir).write_text(
+        json.dumps(payload, indent=_MANIFEST_INDENT, sort_keys=True), encoding="utf-8"
+    )
+
+
 def save_dataset_manifest(dataset_dir: str | Path, manifest: DatasetManifest) -> None:
     """Write a typed dataset manifest to disk.
 
@@ -109,15 +125,36 @@ def save_dataset_manifest(dataset_dir: str | Path, manifest: DatasetManifest) ->
         dataset_dir: Directory in which to write the manifest file.
         manifest: The typed dataset manifest to persist.
     """
+    _write_manifest(dataset_dir, manifest_to_dict(manifest))
+
+
+def mark_generation_in_progress(dataset_dir: str | Path, dataset_format: str) -> None:
+    """Replace the dataset's manifest with `GenerationInProgress`, creating its directory.
+
+    A build calls it before it opens the dataset's store, so until its final manifest
+    replaces this one every reader sees an unfinished build, not the previous dataset.
+    """
+    Path(dataset_dir).mkdir(parents=True, exist_ok=True)
+    _write_manifest(dataset_dir, {_IN_PROGRESS_KEY: {_IN_PROGRESS_FORMAT_KEY: dataset_format}})
+
+
+def _raw_manifest(dataset_dir: str | Path) -> dict[str, Any] | None:
+    """The manifest file as JSON; None when there is none.
+
+    Raises:
+        TypeError: If the file is not a JSON object.
+    """
     path = manifest_path_for(dataset_dir)
-    path.write_text(
-        json.dumps(manifest_to_dict(manifest), indent=2, sort_keys=True),
-        encoding="utf-8",
-    )
+    if not path.exists():
+        return None
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise TypeError(f"Invalid dataset manifest in {path}")
+    return manifest
 
 
 def load_dataset_manifest(dataset_dir: str | Path) -> dict[str, Any]:
-    """Load the raw manifest dictionary.
+    """Load the raw manifest dictionary of a finished build.
 
     Args:
         dataset_dir: Directory containing the manifest file.
@@ -127,15 +164,61 @@ def load_dataset_manifest(dataset_dir: str | Path) -> dict[str, Any]:
 
     Raises:
         FileNotFoundError: If the manifest file does not exist.
+        DatasetGenerationIncompleteError: If the dataset's last build did not finish.
         TypeError: If the file is not a JSON object.
     """
-    path = manifest_path_for(dataset_dir)
-    if not path.exists():
-        raise FileNotFoundError(f"Dataset manifest not found: {path}")
-    manifest = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(manifest, dict):
-        raise TypeError(f"Invalid dataset manifest in {path}")
-    return manifest
+    match _raw_manifest(dataset_dir):
+        case None:
+            raise FileNotFoundError(f"Dataset manifest not found: {manifest_path_for(dataset_dir)}")
+        case {**raw} if _IN_PROGRESS_KEY in raw:
+            raise DatasetGenerationIncompleteError(dataset_dir)
+        case raw:
+            return raw
+
+
+def stored_dataset_format(dataset_dir: str | Path) -> str | None:
+    """The storage format the dataset at ``dataset_dir`` was, or is being, written in.
+
+    Only the format is read, so a manifest from an older version still answers instead of
+    failing to decode. None when no build ever wrote the directory.
+
+    Raises:
+        TypeError: If the manifest file is not a JSON object.
+        InvalidDatasetManifestError: If the manifest names no format.
+    """
+    match _raw_manifest(dataset_dir):
+        case None:
+            return None
+        case {**raw} if _IN_PROGRESS_KEY in raw:
+            return _decode_block(
+                dataset_dir,
+                _IN_PROGRESS_KEY,
+                lambda: str(raw[_IN_PROGRESS_KEY][_IN_PROGRESS_FORMAT_KEY]),
+            )
+        case raw:
+            return _decode_block(dataset_dir, "matrix", lambda: str(raw["matrix"]["format"]))
+
+
+def read_manifest_state(dataset_dir: str | Path) -> ManifestState:
+    """What the dataset directory's manifest says: no build, an unfinished one, or the dataset.
+
+    Raises:
+        TypeError: If the manifest file is not a JSON object.
+        ValueError: If a finished build's manifest is invalid (see `read_dataset_manifest`).
+    """
+    match _raw_manifest(dataset_dir):
+        case None:
+            return NotGenerated()
+        case {**raw} if _IN_PROGRESS_KEY in raw:
+            return GenerationInProgress(
+                _decode_block(
+                    dataset_dir,
+                    _IN_PROGRESS_KEY,
+                    lambda: str(raw[_IN_PROGRESS_KEY][_IN_PROGRESS_FORMAT_KEY]),
+                )
+            )
+        case _:
+            return read_dataset_manifest(dataset_dir)
 
 
 def read_dataset_manifest(dataset_dir: str | Path) -> DatasetManifest:
@@ -149,6 +232,7 @@ def read_dataset_manifest(dataset_dir: str | Path) -> DatasetManifest:
 
     Raises:
         FileNotFoundError: If the manifest file does not exist.
+        DatasetGenerationIncompleteError: If the dataset's last build did not finish.
         ValueError: If the manifest is invalid; ``InvalidDatasetManifestError`` (naming the
             block) when its ``scaling`` or ``provenance`` block cannot be decoded.
     """

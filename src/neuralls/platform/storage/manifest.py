@@ -128,6 +128,45 @@ class InvalidDatasetManifestError(ValueError):
         )
 
 
+@dataclass(frozen=True, slots=True)
+class NotGenerated:
+    """No build has written the dataset: its directory holds no manifest."""
+
+
+@dataclass(frozen=True, slots=True)
+class GenerationInProgress:
+    """A build of the dataset started and has not finished.
+
+    A build rewrites its dataset in place, so it first replaces the manifest with this state
+    and writes the final manifest only once the dataset is written: a build that fails
+    part-way leaves this state, never the previous build's manifest beside its partial files.
+
+    Attributes:
+        dataset_format: The storage format the build writes.
+    """
+
+    dataset_format: str
+
+
+type ManifestState = NotGenerated | GenerationInProgress | DatasetManifest
+"""What a dataset directory's manifest says: no build, an unfinished build, or the dataset."""
+
+
+class DatasetGenerationIncompleteError(ValueError):
+    """A dataset whose last build did not finish, read as if it were a dataset.
+
+    Attributes:
+        dataset_dir: The dataset directory.
+    """
+
+    def __init__(self, dataset_dir: str | Path) -> None:
+        self.dataset_dir = Path(dataset_dir)
+        super().__init__(
+            f"The last build of the dataset at '{dataset_dir}' did not finish, so its files are "
+            f"partial. Rebuild it with `{REGENERATE_DATASETS_COMMAND}`."
+        )
+
+
 def manifest_path_for(dataset_dir: str | Path) -> Path:
     """Return the canonical manifest path for a dataset directory.
 

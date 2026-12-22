@@ -36,6 +36,7 @@ class StageInputsStaleReason(StrEnum):
     """Why an earlier stage's output cannot be consumed."""
 
     NOT_GENERATED = "not_generated"
+    GENERATION_INCOMPLETE = "generation_incomplete"
     NO_PROVENANCE = "no_provenance"
     SPLIT_MISSING = "split_missing"
 

@@ -1,4 +1,4 @@
-"""Comparison refuses datasets not generated, without provenance or without a pinned split."""
+"""Comparison refuses datasets not generated, partly rebuilt, without provenance or a split."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import pytest
 
 from neuralls.composition.comparison import config_assembler
 from neuralls.composition.comparison.input_gate import require_current_inputs
+from neuralls.composition.generation import dataset_builder
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.processing import process_config
 from neuralls.composition.generation.split_pinning import pin_split, plan_split
@@ -54,6 +55,30 @@ def test_a_dataset_never_generated_asks_for_generation(
     with pytest.raises(StageInputsStale) as raised:
         _gate(data_config)
     assert raised.value.reason is StageInputsStaleReason.NOT_GENERATED
+
+
+class _BuildInterruptedError(RuntimeError):
+    """Stands in for whatever kills a build after it opened its store."""
+
+
+def _interrupted_writer(*_args: object) -> tuple[()]:
+    raise _BuildInterruptedError
+
+
+def test_a_rebuild_that_died_part_way_is_refused_despite_the_previous_split(
+    data_config: DataConfigFile,
+    served_config: list[DataConfigFile],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    served_config.append(data_config)
+    _generate_and_pin(data_config)
+    monkeypatch.setattr(dataset_builder, "_streamed_writer_for", lambda *_args: _interrupted_writer)
+    with pytest.raises(_BuildInterruptedError):
+        process_config(data_config)
+
+    with pytest.raises(StageInputsStale) as raised:
+        _gate(data_config)
+    assert raised.value.reason is StageInputsStaleReason.GENERATION_INCOMPLETE
 
 
 def test_a_missing_split_asks_for_generation(

@@ -20,11 +20,11 @@ from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
 from neuralls.platform.storage.dense_stream import STREAMED_DENSE_FORMATS
 from neuralls.platform.storage.manifest_io import (
-    load_dataset_manifest,
+    mark_generation_in_progress,
     read_dataset_manifest,
     save_dataset_manifest,
+    stored_dataset_format,
 )
-from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.device import ResourceUsage, track_resource_usage
 from neuralls.shared.types import DatasetFormat, MatrixFormat, MatrixReplication, SparsityPattern
 
@@ -49,16 +49,13 @@ def _refuse_non_generation_format(dataset_format: DatasetFormat) -> None:
 
 
 def _guard_format_conflict(dataset_dir: Path, intended: DatasetFormat) -> None:
-    manifest_path = dataset_dir / DATASET_MANIFEST_FILENAME
-    if not manifest_path.exists():
-        return
-    # Only the raw format is read, so a manifest from an older version still guards
-    # against a cross-format overwrite instead of failing to decode.
-    try:
-        existing = load_dataset_manifest(dataset_dir)["matrix"]["format"]
-    except FileNotFoundError:
-        return
-    if existing != intended:
+    """Refuse to rewrite a dataset, finished or not, in another storage format.
+
+    Raises:
+        ValueError: The dataset at ``dataset_dir`` is, or was being, written in another format.
+    """
+    existing = stored_dataset_format(dataset_dir)
+    if existing is not None and existing != intended:
         raise ValueError(
             f"Dataset at '{dataset_dir}' was generated as format '{existing}'. "
             f"Cannot overwrite with format '{intended}'. "
@@ -162,8 +159,11 @@ def build_dataset(
 ) -> GeneratedDataset:
     """Build a persisted dataset by streaming batches from the generator to storage.
 
-    Always writes, replacing a dataset already at `dataset_dir`. The provenance is stamped
-    into the manifest after the commit rename; the generation's cost is returned, not stored.
+    Always writes, replacing a dataset already at `dataset_dir` in place. Before the store
+    opens, the manifest is replaced by `GenerationInProgress`; the storage backend writes the
+    final manifest once the arrays are written, and the provenance is stamped into it last,
+    so a build that fails part-way leaves a dataset every reader refuses. The generation's
+    cost is returned, not stored.
 
     Args:
         source: Where the run reads its matrix/RHS/solution/parameter samples from.
@@ -191,6 +191,7 @@ def build_dataset(
     dataset_path = Path(dataset_dir)
     _guard_format_conflict(dataset_path, dataset_format)
     streamed_writer = _streamed_writer_for(matrix_format, sparsity_pattern, matrix_replication)
+    mark_generation_in_progress(dataset_path, dataset_format)
     # Generation stays on the CPU: numpy/scipy sampling, and the residual PCG
     # runs on CPU tensors (composition/solvers/torchalg_runner.py), so the
     # measurement must not report CUDA memory for work that never reaches it.
