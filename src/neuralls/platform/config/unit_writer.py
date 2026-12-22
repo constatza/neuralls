@@ -1,12 +1,19 @@
-"""Write a stage unit back as the case TOML it reads, naming no machine's directories.
+"""Write a stage unit back as the config TOML it reads, naming no machine's directories.
 
-A unit (`units.py`) is a case config loaded with sentinel roots (`load_symbolic_case_config`):
-its data-root paths lie under sentinels and every other relative path is anchored in the
-repository. `case_unit_document` turns it back into the mapping a case file holds, so the
-written unit reads back to an equal config and is the same file on every machine. A path
-under a sentinel is written as its ``${NEURALLS_*}`` placeholder, a path in the repository
-relative to the unit file's directory, and any other absolute path (a home directory, a
-machine's own directory) is an error, since another machine could not read it.
+A unit is a config loaded with sentinel roots: a case (`units.py`, `load_symbolic_case_config`),
+a dataset config (`load_symbolic_data_config`) or a family config
+(`load_symbolic_family_config`). Its data-root paths lie under sentinels and every other
+relative path is anchored in the repository. `case_unit_document`, `data_unit_document` and
+`family_unit_document` turn it back into the mapping its file holds, through one walk over
+the config model, so the written unit reads back to an equal config and is the same file on
+every machine. A path under a sentinel is written as its ``${NEURALLS_*}`` placeholder, a path
+in the repository relative to the unit file's directory, and any other absolute path (a home
+directory, a machine's own directory) is an error, since another machine could not read it.
+A path a model holds as text (a glob, or a path field typed as text) is anchored like any
+other, so an absolute text leaf is written the same way.
+
+A dataset unit of a sweep member is the member's whole rendered dataset config, so the
+stage that builds it reads one file.
 
 Every field is written, defaults included: a unit states exactly what its stage reads, so
 a changed source-code default shows in the unit's diff instead of silently changing a run.
@@ -24,6 +31,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import (
     DatasetFile,
     DatasetSource,
@@ -36,6 +44,7 @@ from neuralls.platform.config.models.experiments import (
     DatasetEntry,
     comparison_baseline_table,
 )
+from neuralls.platform.config.models.family import FamilyConfigFile
 
 type TomlValue = str | int | float | bool | list[TomlValue] | dict[str, TomlValue]
 """A value TOML can write: no null."""
@@ -182,6 +191,30 @@ def case_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, To
     return document
 
 
+def data_unit_document(config: DataConfigFile, location: UnitLocation) -> dict[str, TomlValue]:
+    """The dataset config TOML mapping that, written at ``location``, loads back to ``config``.
+
+    ``config`` is a symbolically loaded dataset config, a sweep member's included;
+    `load_symbolic_data_config` of the written file with the same roots returns a config
+    equal to it.
+
+    Raises:
+        StrayAbsolutePathError: A path of the config is under no data root and outside the
+            repository.
+    """
+    return _model_document(config, location, "")
+
+
+def family_unit_document(config: FamilyConfigFile, location: UnitLocation) -> dict[str, TomlValue]:
+    """The family config TOML mapping that, written at ``location``, loads back to ``config``.
+
+    Raises:
+        StrayAbsolutePathError: The output directory is under no data root and outside the
+            repository.
+    """
+    return _model_document(config, location, "")
+
+
 def _dataset_entry_document(
     entry: DatasetEntry, location: UnitLocation, field: str
 ) -> dict[str, TomlValue]:
@@ -223,7 +256,8 @@ def _fields_document(
 
     The dump carries each field's alias and custom serializer; the model itself is walked
     beside it to find the dataset sources, whose serializer writes a path as plain text, and
-    the paths, which every serializer must dump as paths.
+    the paths, which every serializer must dump as paths. The extra fields a model allows
+    (a generation strategy's own options) follow its declared ones.
 
     Raises:
         UnwritableNullError: A field dumps as None but does not hold its default.
@@ -239,6 +273,13 @@ def _fields_document(
             document[key] = value
         elif held != info.get_default(call_default_factory=True, validated_data={}):
             raise UnwritableNullError(_member(field, key))
+    extras = model.model_extra or {}
+    document.update(
+        _table(
+            (key, _document(held, dumped[key], location, _member(field, key)))
+            for key, held in extras.items()
+        )
+    )
     return document
 
 
@@ -277,7 +318,11 @@ def _document(
 
 
 def _scalar(dumped: object, location: UnitLocation, field: str) -> TomlValue | None:
-    """A dumped leaf: a path written for the unit, an enum as its value, None as unset."""
+    """A dumped leaf: a path written for the unit, an enum as its value, None as unset.
+
+    Text that is an absolute path is a path its validator anchored (a glob, or a path field
+    typed as text), so it is written like a path.
+    """
     match dumped:
         case None:
             return None
@@ -285,6 +330,8 @@ def _scalar(dumped: object, location: UnitLocation, field: str) -> TomlValue | N
             return location.path_text(dumped, field)
         case Enum():
             return _scalar(dumped.value, location, field)
+        case str() if Path(dumped).is_absolute():
+            return location.path_text(Path(dumped), field)
         case bool() | int() | float() | str():
             return dumped
         case _:

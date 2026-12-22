@@ -12,6 +12,8 @@ from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.loaders import (
     ConfigOutsideRepositoryError,
     load_symbolic_case_config,
+    load_symbolic_data_config,
+    load_symbolic_family_config,
 )
 from neuralls.platform.config.models.comparison import RawLhsSourceModel
 from neuralls.platform.config.models.dataset_source import DatasetFile, SweepMember
@@ -178,3 +180,26 @@ def test_a_symbolic_load_rejects_a_case_outside_the_repository(
         load_symbolic_case_config(case, symbolic_roots)
 
     assert error.value.path == case.resolve()
+
+
+@pytest.mark.parametrize(
+    "load",
+    [
+        lambda path, roots: load_symbolic_data_config(DatasetFile(path), roots),
+        lambda path, roots: load_symbolic_data_config(SweepMember(path, 10), roots),
+        load_symbolic_family_config,
+    ],
+    ids=["dataset-file", "sweep-member", "family"],
+)
+def test_a_symbolic_dataset_or_family_load_rejects_a_config_outside_the_repository(
+    symbolic_roots: SymbolicRoots,
+    tmp_path: Path,
+    load: Callable[[Path, SymbolicRoots], object],
+) -> None:
+    config = tmp_path / "elsewhere.toml"
+    config.write_text("", encoding="utf-8")
+
+    with pytest.raises(ConfigOutsideRepositoryError) as error:
+        load(config, symbolic_roots)
+
+    assert error.value.path == config.resolve()

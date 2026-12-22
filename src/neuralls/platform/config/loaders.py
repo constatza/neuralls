@@ -20,6 +20,7 @@ from neuralls.platform.config.models.dataset_source import (
     DatasetFile,
     DatasetSource,
     SweepMember,
+    map_source_file,
     parse_dataset_source,
     source_file,
     sweep_value,
@@ -59,16 +60,29 @@ def parse_data_config(raw: Mapping[str, Any], ctx: ConfigContext) -> DataConfigF
     return DataConfigFile.model_validate(raw, context=ctx.as_pydantic_context())
 
 
+def _read_data_config(
+    source: DatasetSource, ctx: ConfigContext, read_config: DatasetConfigReader
+) -> DataConfigFile:
+    """Read, through ``read_config``, the dataset config ``source`` names and validate it at ``ctx``."""
+    return parse_data_config(read_dataset_source(source, read_config), ctx)
+
+
 def load_data_config(source: DatasetSource, settings: NeurallsSettings) -> DataConfigFile:
     """Read the dataset config a source names and validate it, anchored at the source's file."""
     ctx = ConfigContext.for_file(source_file(source), settings)
-    return parse_data_config(read_dataset_source(source, load_raw_toml), ctx)
+    return _read_data_config(source, ctx, load_raw_toml)
+
+
+def _read_family_config(ctx: ConfigContext, read_config: DatasetConfigReader) -> FamilyConfigFile:
+    """Read, through ``read_config``, the family config at ``ctx.config_path`` and validate it."""
+    return FamilyConfigFile.model_validate(
+        dict(read_config(ctx.config_path)), context=ctx.as_pydantic_context()
+    )
 
 
 def load_family_config(path: Path, settings: NeurallsSettings) -> FamilyConfigFile:
     """Read a family config TOML and validate it, expanding its output directory."""
-    ctx = ConfigContext.for_file(path, settings)
-    return FamilyConfigFile.model_validate(load_raw_toml(path), context=ctx.as_pydantic_context())
+    return _read_family_config(ConfigContext.for_file(path, settings), load_raw_toml)
 
 
 def load_comparison_config(path: Path, settings: NeurallsSettings) -> ComparisonConfig:
@@ -256,7 +270,7 @@ class ConfigOutsideRepositoryError(ValueError):
         self.repo_root = repo_root
         super().__init__(
             f"The config '{path}' is outside the repository '{repo_root}'; a symbolic load "
-            "reads only the case, dataset configs and sweep specs of the checkout."
+            "reads only the case, dataset, sweep and family configs of the checkout."
         )
 
 
@@ -283,6 +297,36 @@ def load_symbolic_case_config(path: Path, roots: SymbolicRoots) -> CaseConfig:
             spec is outside the repository.
     """
     return _read_case_config(
+        ConfigContext.symbolic(path, roots), partial(_read_repository_config, roots=roots)
+    )
+
+
+def load_symbolic_data_config(source: DatasetSource, roots: SymbolicRoots) -> DataConfigFile:
+    """Read and validate the dataset config ``source`` names with sentinel roots.
+
+    The symbolic form of `load_data_config`: a sweep member is rendered in memory, and the
+    dataset config or sweep spec read (once resolved) must lie inside ``roots.repo_root``.
+
+    Raises:
+        ConfigOutsideRepositoryError: The dataset config or sweep spec is outside the
+            repository.
+    """
+    resolved = map_source_file(source, Path.resolve)
+    return _read_data_config(
+        resolved,
+        ConfigContext.symbolic(source_file(resolved), roots),
+        partial(_read_repository_config, roots=roots),
+    )
+
+
+def load_symbolic_family_config(path: Path, roots: SymbolicRoots) -> FamilyConfigFile:
+    """Read and validate a family config with sentinel roots; the symbolic `load_family_config`.
+
+    Raises:
+        ConfigOutsideRepositoryError: The family config (once resolved) is outside the
+            repository.
+    """
+    return _read_family_config(
         ConfigContext.symbolic(path, roots), partial(_read_repository_config, roots=roots)
     )
 

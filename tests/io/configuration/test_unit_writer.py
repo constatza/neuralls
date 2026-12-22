@@ -11,13 +11,21 @@ import pytest
 import tomli_w
 
 from neuralls.platform.config.context import SymbolicRoots
-from neuralls.platform.config.loaders import load_symbolic_case_config
+from neuralls.platform.config.loaders import (
+    load_symbolic_case_config,
+    load_symbolic_data_config,
+    load_symbolic_family_config,
+)
+from neuralls.platform.config.models.dataset_source import DatasetFile, DatasetSource, SweepMember
 from neuralls.platform.config.models.experiments import CaseConfig, CompareSettings, ReportSettings
 from neuralls.platform.config.unit_writer import (
     StrayAbsolutePathError,
+    TomlValue,
     UnitLocation,
     UnitOutsideRepositoryError,
     case_unit_document,
+    data_unit_document,
+    family_unit_document,
 )
 from neuralls.platform.config.units import compare_methods, narrow_to_method, report_unit
 
@@ -263,3 +271,127 @@ def test_a_unit_outside_the_repository_is_rejected(
         UnitLocation(tmp_path / "elsewhere" / "unit.toml", symbolic_roots)
 
     assert error.value.unit_path == tmp_path / "elsewhere" / "unit.toml"
+
+
+_FAMILY = """\
+[family]
+kind = "rotated_anisotropy"
+side = 9
+eps = 1e-3
+angle_deg = [20.0, 40.0]
+
+[members]
+construction_seeds = [0, 1]
+held_out_seeds = [100]
+
+[output]
+dir = "${NEURALLS_RAW_DIR}/families/fam"
+"""
+
+_FAMILY_DATASET = """\
+id = "fam-eval"
+
+[source]
+matrix_path = "${NEURALLS_RAW_DIR}/families/fam/held-out/*.npz"
+parameters_paths = ["../params/*/theta.txt"]
+
+[[generation.strategy]]
+name = "neutral_ones"
+samples = 4
+"""
+
+_UNIT_TO_REPO_CONFIGS = "../../../configs"
+"""From the unit directory `pipeline/units/datasets` up to the repository's `configs`."""
+
+
+@pytest.fixture
+def family_repo(symbolic_repo: Path) -> Path:
+    """`symbolic_repo` plus `configs/families/fam.toml` and a dataset reading its members."""
+    (symbolic_repo / "configs" / "families").mkdir()
+    (symbolic_repo / "configs" / "families" / "fam.toml").write_text(_FAMILY, encoding="utf-8")
+    (symbolic_repo / "configs" / "datasets" / "fam-eval.toml").write_text(
+        _FAMILY_DATASET, encoding="utf-8"
+    )
+    return symbolic_repo
+
+
+type WrittenUnit = tuple[object, dict[str, TomlValue], Callable[[], object]]
+"""A loaded config, its unit document, and the load of the written unit file."""
+type UnitWriter = Callable[[Path, SymbolicRoots, UnitLocation], WrittenUnit]
+"""Loads a config of the repository and writes its unit at the location."""
+
+
+def _dataset_unit(source: Callable[[Path], DatasetSource]) -> UnitWriter:
+    """Load the dataset config ``source`` names in the repository and write its unit."""
+
+    def unit(repo: Path, roots: SymbolicRoots, location: UnitLocation) -> WrittenUnit:
+        config = load_symbolic_data_config(source(repo / "configs" / "datasets"), roots)
+        return (
+            config,
+            data_unit_document(config, location),
+            lambda: load_symbolic_data_config(DatasetFile(location.path), roots),
+        )
+
+    return unit
+
+
+def _family_unit(repo: Path, roots: SymbolicRoots, location: UnitLocation) -> WrittenUnit:
+    """Load the repository's family config and write its unit."""
+    config = load_symbolic_family_config(repo / "configs" / "families" / "fam.toml", roots)
+    return (
+        config,
+        family_unit_document(config, location),
+        lambda: load_symbolic_family_config(location.path, roots),
+    )
+
+
+@pytest.mark.parametrize(
+    ("write_unit", "keys", "expected"),
+    [
+        pytest.param(
+            _dataset_unit(lambda datasets: DatasetFile(datasets / "plain.toml")),
+            ("source", "matrix_path"),
+            "${NEURALLS_RAW_DIR}/matrix.mtx",
+            id="dataset-file",
+        ),
+        pytest.param(
+            _dataset_unit(lambda datasets: SweepMember(datasets / "gaussian-cg.sweep.toml", 10)),
+            ("generation", "strategy", 0),
+            {"name": "cg_errors", "samples": 10, "stop": 5},
+            id="sweep-member",
+        ),
+        pytest.param(
+            _dataset_unit(lambda datasets: DatasetFile(datasets / "fam-eval.toml")),
+            ("source",),
+            {
+                "matrix_path": "${NEURALLS_RAW_DIR}/families/fam/held-out/*.npz",
+                "parameters_paths": [f"{_UNIT_TO_REPO_CONFIGS}/params/*/theta.txt"],
+                "exclude_indices": [],
+            },
+            id="dataset-globs",
+        ),
+        pytest.param(
+            _family_unit,
+            ("output",),
+            {"dir": "${NEURALLS_RAW_DIR}/families/fam"},
+            id="family",
+        ),
+    ],
+)
+def test_a_written_dataset_or_family_unit_loads_back_equal(
+    family_repo: Path,
+    write_unit: UnitWriter,
+    keys: tuple[str | int, ...],
+    expected: object,
+) -> None:
+    roots = SymbolicRoots.for_checkout(family_repo)
+    location = UnitLocation(
+        roots.repo_root / "pipeline" / "units" / "datasets" / "unit.toml", roots
+    )
+    config, document, load_back = write_unit(roots.repo_root, roots, location)
+    location.path.parent.mkdir(parents=True)
+    location.path.write_text(tomli_w.dumps(document), encoding="utf-8")
+
+    assert load_back() == config
+    assert [leaf for leaf in _string_leaves(document) if _is_absolute(leaf)] == []
+    assert _at(document, keys) == expected
