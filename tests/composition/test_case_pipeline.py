@@ -100,10 +100,8 @@ def test_threads_force_flags_to_each_stage() -> None:
         run_case_pipeline(
             case_config_path,
             settings,
-            force=ForcePolicy(generate=True, train=True, compare=True),
+            force=ForcePolicy(train=True, compare=True),
         )
-
-    assert mocks.generate.call_args.kwargs["force"] is True
 
     sweep_kwargs = mocks.sweep.call_args.kwargs
     assert sweep_kwargs["force"] is True

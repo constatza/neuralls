@@ -8,7 +8,6 @@ from functools import partial
 from pathlib import Path
 
 import torch
-from loguru import logger
 
 from neuralls.composition.generation.csr_streaming import write_csr_streamed
 from neuralls.composition.generation.default_services import make_solver
@@ -18,13 +17,7 @@ from neuralls.domain.generation.interfaces import FinalIterateSolverCallable
 from neuralls.domain.generation.provenance import describe_dataset_generation
 from neuralls.domain.generation.sample_writer import StrategyRowCount
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
-from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
-from neuralls.platform.storage.dataset_digest import (
-    current_dataset_digest,
-    dataset_content_digest,
-    stat_digest,
-)
 from neuralls.platform.storage.dense_stream import STREAMED_DENSE_FORMATS
 from neuralls.platform.storage.manifest_io import (
     load_dataset_manifest,
@@ -87,25 +80,21 @@ class DatasetProvenanceMismatchError(ValueError):
         )
 
 
-def _stamp_dataset_identity(
+def _stamp_dataset_provenance(
     dataset_dir: Path,
-    identity: StageIdentity | None,
     *,
     generation_usage: ResourceUsage | None,
     presentation: DatasetPresentation,
 ) -> None:
-    """Record digests, identity (when known) and provenance of the freshly written dataset.
+    """Record the provenance and generation cost of the freshly written dataset.
 
-    Runs after the storage backend has written both the arrays and the
-    manifest. Until this stamp lands the manifest has no ``identity_key``, so a
-    crash in between leaves a dataset that is regenerated, never trusted.
+    Runs after the storage backend has written both the arrays and the manifest.
 
     Args:
         dataset_dir: Directory holding the dataset just written.
-        identity: Generation identity to persist, or None for identity-less builds.
         generation_usage: Wall time/peak memory of the generation that just
-            produced this dataset — stamped so a later consumer that skips
-            regeneration can still charge this cost (see
+            produced this dataset — stamped so a consumer that did not run the
+            generation can still charge its cost (see
             ``DatasetManifest.generation_duration_seconds``).
         presentation: The dataset's finished scientific presentation.
 
@@ -121,10 +110,6 @@ def _stamp_dataset_identity(
     stamped = replace(
         manifest,
         provenance=presentation,
-        content_digest=dataset_content_digest(dataset_dir),
-        stat_digest=stat_digest(dataset_dir),
-        identity_key=identity.key if identity is not None else None,
-        identity_components=dict(identity.components) if identity is not None else None,
         generation_duration_seconds=(
             generation_usage.wall_time_seconds if generation_usage is not None else None
         ),
@@ -133,29 +118,6 @@ def _stamp_dataset_identity(
         ),
     )
     save_dataset_manifest(dataset_dir, stamped)
-
-
-def is_dataset_reusable(dataset_dir: Path, identity: StageIdentity) -> bool:
-    """Return True when dataset_dir holds a dataset generated under ``identity``.
-
-    Requires the manifest to carry the same ``identity_key`` (a manifest without
-    one is never trusted) and the artifacts' current content digest to equal the
-    stamped one. Read-only.
-
-    Args:
-        dataset_dir: Candidate dataset directory.
-        identity: Identity the dataset would be generated under now.
-
-    Returns:
-        True when regeneration can be skipped.
-    """
-    try:
-        manifest = read_dataset_manifest(dataset_dir)
-        if manifest.identity_key != identity.key or manifest.content_digest is None:
-            return False
-        return current_dataset_digest(dataset_dir) == manifest.content_digest
-    except FileNotFoundError, ValueError:
-        return False
 
 
 def _streamed_writer_for(
@@ -199,20 +161,14 @@ def build_dataset(
     *,
     source_provenance: DatasetSourceProvenance,
     dataset_format: DatasetFormat = "hdf5",
-    force: bool = False,
-    identity: StageIdentity | None = None,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
 ) -> str:
     """Build a persisted dataset by streaming batches from the generator to storage.
 
-    Skips regeneration when `dataset_dir` holds a dataset stamped with the same
-    generation `identity` whose artifact content still matches its stamped
-    digest, unless `force=True`. Without an `identity` nothing can be proven
-    about an existing dataset, so it is always regenerated. Each fresh write
-    stamps the identity and content/stat digests into the manifest after the
-    commit rename.
+    Always writes, replacing a dataset already at `dataset_dir`. The provenance and the
+    generation cost are stamped into the manifest after the commit rename.
 
     Args:
         source: Where the run reads its matrix/RHS/solution/parameter samples from.
@@ -220,8 +176,6 @@ def build_dataset(
             replacement policy and scaling.
         dataset_dir: Target directory for the persisted dataset.
         dataset_format: Storage format family; zarr or hdf5 (npy is refused).
-        force: Regenerate even when a complete dataset already exists.
-        identity: Generation identity used for reuse and stamped into the manifest.
         matrix_format: Storage format of the system matrices (``[output].matrix_format``).
         sparsity_pattern: Stored CSR layout (``[output].sparsity_pattern``); CSR only.
         matrix_replication: Stored CSR matrix copies (``[output].matrix_replication``);
@@ -241,9 +195,6 @@ def build_dataset(
     _refuse_non_generation_format(dataset_format)
     dataset_path = Path(dataset_dir)
     _guard_format_conflict(dataset_path, dataset_format)
-    if not force and identity is not None and is_dataset_reusable(dataset_path, identity):
-        logger.info(f"Dataset already exists at '{dataset_dir}'; skipping regeneration.")
-        return dataset_dir
     streamed_writer = _streamed_writer_for(matrix_format, sparsity_pattern, matrix_replication)
     # Generation stays on the CPU: numpy/scipy sampling, and the residual PCG
     # runs on CPU tensors (composition/solvers/torchalg_runner.py), so the
@@ -253,10 +204,8 @@ def build_dataset(
             source, _with_default_solvers(spec, make_solver()), dataset_path, dataset_format
         )
     log_strategy_rows(realized)
-    # Stamped only after the commit rename: an interrupted run never gets an identity.
-    _stamp_dataset_identity(
+    _stamp_dataset_provenance(
         dataset_path,
-        identity,
         generation_usage=usage(),
         presentation=DatasetPresentation(
             source=source_provenance, generation=describe_dataset_generation(spec, realized)

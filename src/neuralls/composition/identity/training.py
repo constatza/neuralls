@@ -13,7 +13,7 @@ from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.dataset_identity import resolve_dataset_identity
 from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.storage.dataset_digest import current_dataset_digest
+from neuralls.platform.storage.dataset_digest import dataset_content_digest
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.digest import canonical_digest, content_digest
 from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
@@ -108,7 +108,7 @@ def dataset_training_identity(
         FileNotFoundError: If the dataset has not been generated.
         StageInputsStale: If generation has not pinned the dataset's split.
     """
-    dataset_digest = current_dataset_digest(dataset_dir)
+    dataset_digest = dataset_content_digest(dataset_dir)
     split_path = dataset_dir / SPLIT_FILENAME
     if not split_path.exists():
         raise StageInputsStale(
@@ -146,5 +146,5 @@ def dataset_unchanged_since(
         still equals the dataset's current digest.
     """
     recorded = json.loads(tags[IdentityTag.COMPONENTS])["dataset"]
-    current = current_dataset_digest(assignment_dataset_dir(data_source, settings))
+    current = dataset_content_digest(assignment_dataset_dir(data_source, settings))
     return current.startswith(recorded)

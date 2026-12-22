@@ -47,19 +47,17 @@ def generate_batch(
     cfg: CaseConfig,
     configs_dir: Path,
     settings: NeurallsSettings,
-    *,
-    force: bool = False,
 ) -> list[GenerationResult]:
     """Generate all datasets listed in the case config.
 
     Iterates ``cfg.datasets``, anchors each entry's source file at ``configs_dir``, and
-    calls ``process_data_from_config()`` for each one.
+    calls ``process_data_from_config()`` for each one, the function ``generate-single``
+    calls, so every dataset is written whether or not one already exists.
 
     Args:
         cfg: Validated case configuration.
         configs_dir: Parent directory of the case TOML (for anchoring relative
             dataset config and sweep spec paths).
-        force: Regenerate every dataset even if a matching one already exists.
 
     Returns:
         List of ``GenerationResult`` in the same order as ``cfg.datasets``.
@@ -70,7 +68,7 @@ def generate_batch(
         source = map_source_file(
             entry.source, lambda path: resolve_registry_path(configs_dir, path)
         )
-        output_dir = process_data_from_config(source, settings, force=force)
+        output_dir = process_data_from_config(source, settings)
         result = GenerationResult(
             dataset_id=entry.id,
             data_source=source,

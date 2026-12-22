@@ -5,14 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-from loguru import logger
 from pydantic import ValidationError
 
-from neuralls.composition.generation.dataset_builder import is_dataset_reusable
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.processing import process_config
 from neuralls.composition.generation.split_pinning import pin_split, plan_split
-from neuralls.composition.identity.generation import generation_identity
 from neuralls.domain.generation.sample_ids import _is_glob_expression
 from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.data_models import DataConfigFile
@@ -31,18 +28,17 @@ def _pin_split(dataset_dir: Path, config: DataConfigFile) -> None:
 def process_data_from_config(
     source: DatasetSource,
     settings: NeurallsSettings,
-    *,
-    force: bool = False,
 ) -> Path:
     """Unified entry point for data collection and generation.
 
     This function handles both data collection (from existing RHS archives)
-    and synthetic data generation through the same unified pipeline.
+    and synthetic data generation through the same unified pipeline. It always
+    writes the dataset its config names, replacing one already there: deciding
+    whether an existing dataset is current is DVC's job, not this function's.
 
     Args:
         source: Where the dataset configuration is read from.
         settings: Resolved runtime settings.
-        force: Regenerate even if a matching dataset already exists.
 
     Returns:
         Path to output dataset directory.
@@ -60,15 +56,6 @@ def process_data_from_config(
     if matrix_path is None:
         raise ValueError("Missing 'source.matrix_path' in config")
 
-    # Identity is derived from config + raw source bytes, before any source is
-    # loaded, so a reusable dataset never pays for loading the matrix.
-    identity = generation_identity(config)
-    dataset_dir = (config.output.data_dir or settings.processed_dir) / config.id
-    if not force and is_dataset_reusable(dataset_dir, identity):
-        logger.info(f"Dataset already exists at '{dataset_dir}'; skipping regeneration.")
-        _pin_split(dataset_dir, config)
-        return dataset_dir
-
     # Glob paths fan out to multiple matrix files; GlobMatrixStream handles loading.
     # Eager single-file load is only needed for the provide_rhs=True edge case.
     matrix: np.ndarray | None = (
@@ -78,8 +65,6 @@ def process_data_from_config(
         written_dir = process_config(
             config,
             matrix,
-            force=force,
-            identity=identity,
             matrix_format=config.output.matrix_format,
             sparsity_pattern=config.output.sparsity_pattern,
             matrix_replication=config.output.matrix_replication,

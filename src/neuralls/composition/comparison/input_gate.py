@@ -1,10 +1,11 @@
-"""Refuse to compare against datasets that generation has not produced and pinned.
+"""Refuse to compare against datasets without provenance or a current pinned split.
 
-Comparison consumes hashes: it selects systems out of an existing pinned test
-fold and never generates, splits or trains anything itself. This gate proves,
-before any planning, that each dataset it will read still matches what the case
-config would generate today, so a stale or missing one fails with the stage to
-run instead of silently comparing on the wrong data.
+Comparison selects systems out of an existing pinned test fold and never generates,
+splits or trains anything itself. Whether a dataset is current with its config and
+sources is DVC's job, not this gate's. This gate proves, before any planning, that each
+dataset it will read carries provenance and a split matching its `[split]` config, so a
+dataset missing either fails with the stage to run instead of silently comparing on the
+wrong folds.
 """
 
 from __future__ import annotations
@@ -13,10 +14,8 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
-from neuralls.composition.generation.dataset_builder import is_dataset_reusable
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.split_pinning import plan_split, split_is_current
-from neuralls.composition.identity.generation import generation_identity
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
 from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.experiments import CaseConfig
@@ -36,7 +35,7 @@ def require_current_inputs(
     settings: NeurallsSettings,
     dataset_ids: Iterable[str],
 ) -> tuple[DatasetSplitRecord, ...]:
-    """Check each dataset is generated under its current identity with a current split.
+    """Check each dataset carries provenance and a split matching its `[split]` config.
 
     Args:
         case_cfg: The validated case config.
@@ -49,6 +48,7 @@ def require_current_inputs(
 
     Raises:
         StageInputsStale: Naming the dataset and the stage to run first.
+        FileNotFoundError: A dataset has not been generated (it has no manifest).
         ValueError: A pinned split puts a row, or a matrix of a multi-matrix dataset, in both
             the fit and the test folds.
     """
@@ -58,12 +58,6 @@ def require_current_inputs(
             resolve_dataset_source(case_cfg, config_dir, dataset_id), settings
         )
         dataset_dir = resolve_dataset_dir(case_cfg, config_dir, dataset_id, settings)
-        if not is_dataset_reusable(dataset_dir, generation_identity(data_cfg)):
-            raise StageInputsStale(
-                StageInputsStaleReason.DATASET_STALE,
-                f"Dataset '{dataset_id}' at '{dataset_dir}' is missing or no longer matches "
-                "its config and sources: run `neuralls generate` (or `neuralls run`) first.",
-            )
         if read_dataset_manifest(dataset_dir).provenance is None:
             raise StageInputsStale(
                 StageInputsStaleReason.NO_PROVENANCE,

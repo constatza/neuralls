@@ -82,7 +82,6 @@ def test_generate_invokes_batch_workflow(
         cfg=cfg,
         configs_dir=config.resolve().parent,
         settings=settings,
-        force=False,
     )
 
 
@@ -164,7 +163,7 @@ def test_generate_single_builds_one_dataset_without_a_case_config(
 
     assert result.exit_code == 0
     mock_load_settings.assert_called_once_with(None, profile=None)
-    mock_process_data.assert_called_once_with(DatasetFile(dataset_config), settings, force=False)
+    mock_process_data.assert_called_once_with(DatasetFile(dataset_config), settings)
 
 
 @patch("neuralls.cli.train.write_metric_report")
@@ -324,7 +323,7 @@ def test_run_global_force_cascades_to_every_stage(
     mock_run_case_pipeline: MagicMock,
     tmp_path: Path,
 ) -> None:
-    """Regression test: bare `--force` must force generate/train/compare alike,
+    """Regression test: bare `--force` must force train and compare alike,
     not just training — the bug this cascade was added to fix."""
     config = tmp_path / "case.toml"
     config.write_text("", encoding="utf-8")
@@ -335,7 +334,7 @@ def test_run_global_force_cascades_to_every_stage(
 
     assert result.exit_code == 0
     call_kwargs = mock_run_case_pipeline.call_args.kwargs
-    assert call_kwargs["force"] == ForcePolicy(generate=True, train=True, compare=True)
+    assert call_kwargs["force"] == ForcePolicy(train=True, compare=True)
 
 
 @patch("neuralls.cli.run.run_case_pipeline")
@@ -350,11 +349,11 @@ def test_run_per_stage_force_flags_stay_independent(
     mock_load_settings.return_value = MagicMock()
     mock_run_case_pipeline.return_value = ([], [])
 
-    result = runner.invoke(app, ["run", str(config), "--force-generate"])
+    result = runner.invoke(app, ["run", str(config), "--force-train"])
 
     assert result.exit_code == 0
     call_kwargs = mock_run_case_pipeline.call_args.kwargs
-    assert call_kwargs["force"] == ForcePolicy(generate=True)
+    assert call_kwargs["force"] == ForcePolicy(train=True)
 
 
 @patch("neuralls.cli.compare.run_comparison_batch")

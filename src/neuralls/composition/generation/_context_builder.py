@@ -15,7 +15,6 @@ from neuralls.domain.generation.plan import (
 )
 from neuralls.domain.generation.source_streams import EnumerateBy
 from neuralls.domain.generation.specs import SourceSpec
-from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
 from neuralls.platform.config.models.data_models import DataConfigFile, GenerationConfig
 from neuralls.shared.constants import DEFAULT_WRITE_BATCH_SIZE
@@ -44,7 +43,6 @@ class DataGenerationContext:
         replacement: Must be False; generation rejects ``True`` (see ``GenerationConfig``).
         parameters_paths: Tuple of additional parameter file paths.
         dataset_format: Storage format family for persisted dataset artifacts.
-        identity: Generation identity used for reuse and stamped into the manifest.
         write_batch_size: Rows generated and written per batch.
         source_provenance: Scientific description of the source problem, from the
             required ``[source] problem``.
@@ -66,7 +64,6 @@ class DataGenerationContext:
     source_provenance: DatasetSourceProvenance
     parameters_paths: tuple[str, ...] = ()
     dataset_format: DatasetFormat = "hdf5"
-    identity: StageIdentity | None = None
     write_batch_size: int = DEFAULT_WRITE_BATCH_SIZE
 
     def source_spec(self, *, rhs_path: str | None = None) -> SourceSpec:

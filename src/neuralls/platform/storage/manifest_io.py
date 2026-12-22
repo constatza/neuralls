@@ -23,14 +23,8 @@ from neuralls.platform.storage.manifest import (
     MissingDatasetProvenanceError,
     manifest_path_for,
 )
-from neuralls.shared.digest import Digest
 from neuralls.shared.system_scaling import parse_system_scaling
 from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId
-
-
-def _optional_str(raw: dict[str, Any], key: str) -> str | None:
-    value = raw.get(key)
-    return str(value) if value is not None else None
 
 
 def _encode_scaling(scaling: DatasetScaling) -> dict[str, Any]:
@@ -199,14 +193,6 @@ def read_dataset_manifest(dataset_dir: str | Path) -> DatasetManifest:
             if raw.get("matrix_sample_index") is not None
             else None
         ),
-        content_digest=_optional_str(raw, "content_digest"),
-        stat_digest=_optional_str(raw, "stat_digest"),
-        identity_key=_optional_str(raw, "identity_key"),
-        identity_components=(
-            {str(k): str(v) for k, v in raw["identity_components"].items()}
-            if raw.get("identity_components") is not None
-            else None
-        ),
         generation_duration_seconds=(
             float(raw["generation_duration_seconds"])
             if raw.get("generation_duration_seconds") is not None
@@ -248,10 +234,6 @@ def make_dataset_manifest(
     params: tuple[DatasetArtifact, ...] = (),
     row_kind: DatasetArtifact | None = None,
     matrix_sample_index: DatasetArtifact | None = None,
-    content_digest: Digest | None = None,
-    stat_digest: str | None = None,
-    identity_key: Digest | None = None,
-    identity_components: dict[str, str] | None = None,
     generation_duration_seconds: float | None = None,
     generation_peak_memory_bytes: int | None = None,
     provenance: DatasetPresentation | None = None,
@@ -266,11 +248,6 @@ def make_dataset_manifest(
         params: Optional parameter artifact descriptors.
         row_kind: Optional row-kind artifact descriptor.
         matrix_sample_index: Optional per-row matrix binding artifact descriptor.
-        content_digest: Optional logical-content digest stamped after the
-            artifacts are on disk; storage writers leave this unset.
-        stat_digest: Optional file-stat snapshot stamped with `content_digest`.
-        identity_key: Optional generation identity key stamped after writing.
-        identity_components: Optional short per-input digests behind the key.
         generation_duration_seconds: Optional wall time of the generation
             that produced this dataset, stamped after writing.
         generation_peak_memory_bytes: Optional peak memory of that generation.
@@ -287,10 +264,6 @@ def make_dataset_manifest(
         params=params,
         row_kind=row_kind,
         matrix_sample_index=matrix_sample_index,
-        content_digest=content_digest,
-        stat_digest=stat_digest,
-        identity_key=identity_key,
-        identity_components=identity_components,
         generation_duration_seconds=generation_duration_seconds,
         generation_peak_memory_bytes=generation_peak_memory_bytes,
         provenance=provenance,

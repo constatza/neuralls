@@ -81,7 +81,7 @@ from neuralls.platform.config.models.experiments import (
 from neuralls.platform.config.registry import resolve_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
-from neuralls.platform.storage.dataset_digest import current_dataset_digest
+from neuralls.platform.storage.dataset_digest import dataset_content_digest
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.platform.tracking.run_duration import run_wall_seconds_from_run
 from neuralls.platform.tracking.run_names import run_name_text
@@ -213,7 +213,7 @@ def prepare_comparison_entry(
                 training_dataset_dir=lambda source: assignment_dataset_dir(
                     source, context.settings
                 ),
-                dataset_digest=current_dataset_digest,
+                dataset_digest=dataset_content_digest,
                 pinned_split=lambda path: read_pinned_split(path, FS_SPLIT_STORE),
             )
             for spec in resolved.specs

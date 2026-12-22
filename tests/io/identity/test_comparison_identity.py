@@ -127,7 +127,7 @@ def test_dataset_input_digest_is_computed_once_per_directory_inside_a_memo_scope
         calls.append(path)
         return "sha256:stub"
 
-    monkeypatch.setattr(identity_module, "current_dataset_digest", counting)
+    monkeypatch.setattr(identity_module, "dataset_content_digest", counting)
 
     with digest_memo():
         digests = {input_digest(tmp_path) for _ in range(5)}

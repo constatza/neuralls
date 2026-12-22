@@ -28,7 +28,6 @@ def _execute_solution_archive(
     strategy: StrategySpec,
     generation_cfg: Any,
     *,
-    force: bool = False,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
@@ -82,8 +81,6 @@ def _execute_solution_archive(
         str(context.dataset_dir),
         dataset_format=context.dataset_format,
         source_provenance=context.source_provenance,
-        force=force,
-        identity=context.identity,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
         matrix_replication=matrix_replication,
@@ -99,7 +96,6 @@ def _execute_synthetic_generation(
     generation_cfg: Any,
     matrix: np.ndarray | None,
     *,
-    force: bool = False,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
@@ -184,8 +180,6 @@ def _execute_synthetic_generation(
         str(context.dataset_dir),
         dataset_format=context.dataset_format,
         source_provenance=context.source_provenance,
-        force=force,
-        identity=context.identity,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
         matrix_replication=matrix_replication,
@@ -198,7 +192,6 @@ def _execute_rhs_archive_only(
     strategy: StrategySpec,
     generation_cfg: Any,
     *,
-    force: bool = False,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
@@ -243,8 +236,6 @@ def _execute_rhs_archive_only(
         str(context.dataset_dir),
         dataset_format=context.dataset_format,
         source_provenance=context.source_provenance,
-        force=force,
-        identity=context.identity,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
         matrix_replication=matrix_replication,
@@ -258,7 +249,6 @@ def _execute_plan(
     plan: GenerationPlan,
     matrix: np.ndarray | None,
     *,
-    force: bool = False,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
@@ -270,8 +260,6 @@ def _execute_plan(
         generation_cfg: GenerationConfig providing global options.
         plan: Resolved generation plan (synthetic + archive strategies).
         matrix: Optional loaded system matrix.
-        force: Regenerate even if a matching dataset already exists at
-            `context.dataset_dir`.
         matrix_format: Storage format of the system matrices.
         sparsity_pattern: Layout of the stored CSR samples (`[output].sparsity_pattern`).
         matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
@@ -295,7 +283,6 @@ def _execute_plan(
             context,
             solution_archive_strategy,
             generation_cfg,
-            force=force,
             matrix_format=matrix_format,
             sparsity_pattern=sparsity_pattern,
             matrix_replication=matrix_replication,
@@ -309,7 +296,6 @@ def _execute_plan(
             solution_archive_strategy=solution_archive_strategy,
             generation_cfg=generation_cfg,
             matrix=matrix,
-            force=force,
             matrix_format=matrix_format,
             sparsity_pattern=sparsity_pattern,
             matrix_replication=matrix_replication,
@@ -322,7 +308,6 @@ def _execute_plan(
         context,
         rhs_archive_strategy,
         generation_cfg,
-        force=force,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
         matrix_replication=matrix_replication,

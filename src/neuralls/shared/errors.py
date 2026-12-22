@@ -35,7 +35,6 @@ class ReasonedError[Reason: StrEnum](Exception):
 class StageInputsStaleReason(StrEnum):
     """Why an earlier stage's output cannot be consumed."""
 
-    DATASET_STALE = "dataset_stale"
     NO_PROVENANCE = "no_provenance"
     SPLIT_NOT_CURRENT = "split_not_current"
     SPLIT_MISSING = "split_missing"

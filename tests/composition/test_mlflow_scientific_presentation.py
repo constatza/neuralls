@@ -117,7 +117,7 @@ def test_recorded_dataset_digest_mismatch_blocks_before_presentation_reuse_or_ru
             comparison_prepare, "assignment_dataset_dir", return_value=Path("training-dataset")
         ),
         patch.object(
-            comparison_prepare, "current_dataset_digest", return_value="sha256:" + "b" * 64
+            comparison_prepare, "dataset_content_digest", return_value="sha256:" + "b" * 64
         ),
         patch.object(comparison_prepare, "prepare_comparison_presentation") as preflight,
         pytest.raises(ValueError, match="training dataset digest mismatch"),

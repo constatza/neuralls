@@ -10,7 +10,7 @@ from neuralls.domain.identity import StageIdentity
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.storage.comparison import COMPARISON_MATRIX_FORMAT
-from neuralls.platform.storage.dataset_digest import current_dataset_digest
+from neuralls.platform.storage.dataset_digest import dataset_content_digest
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SPLIT_FILENAME
 from neuralls.shared.digest import Digest, canonical_digest, content_digest, memoized
 
@@ -33,8 +33,8 @@ def input_digest(path: Path) -> Digest:
 def _dataset_input_digest(path: Path) -> Digest:
     split_path = path / SPLIT_FILENAME
     if not split_path.exists():
-        return current_dataset_digest(path)
-    return canonical_digest(current_dataset_digest(path), content_digest(split_path))
+        return dataset_content_digest(path)
+    return canonical_digest(dataset_content_digest(path), content_digest(split_path))
 
 
 def _digestible_params(params: Mapping[str, object] | None) -> dict[str, object] | None:

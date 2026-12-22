@@ -123,7 +123,7 @@ def build_in(
 def generated_dataset_dir(
     tmp_path: Path, build_in: Callable[[Path, DatasetFormat], Path], dataset_format: DatasetFormat
 ) -> Path:
-    """A freshly generated dataset (every generation format), stamped with digests but no identity."""
+    """A freshly generated dataset, in every generation format."""
     return build_in(tmp_path / "dataset", dataset_format)
 
 

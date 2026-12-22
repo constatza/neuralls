@@ -1,4 +1,4 @@
-"""Family member files: layout, matrix ids, round trip and skip-unless-forced."""
+"""Family member files: layout, matrix ids and round trip."""
 
 from __future__ import annotations
 
@@ -67,25 +67,14 @@ def _ids(glob: str) -> tuple[int, ...]:
 
 
 def test_members_round_trip_with_seed_ids(family_config: FamilyConfigFile, tmp_path: Path) -> None:
-    result = generate_family(family_config, force=False)
+    written = generate_family(family_config)
 
     root = tmp_path / "raw" / "families" / FAMILY_NAME
     assert family_config.output.dir == root
-    assert result.skipped == ()
-    assert set(result.written) == set(root.glob("*/*.npz"))
+    assert set(written) == set(root.glob("*/*.npz"))
     assert _ids(f"{root}/construction/*.npz") == CONSTRUCTION_SEEDS
     assert _ids(f"{root}/held-out/*.npz") == HELD_OUT_SEEDS
     family = family_config.matrix_family()
     for seed in CONSTRUCTION_SEEDS:
         stored = read_matrix(root / "construction" / f"member-{seed:03d}.npz")
         assert _identical(stored, build_member(family, seed))
-
-
-def test_existing_members_are_kept_unless_forced(family_config: FamilyConfigFile) -> None:
-    first = generate_family(family_config, force=False)
-
-    kept = generate_family(family_config, force=False)
-    forced = generate_family(family_config, force=True)
-
-    assert (kept.written, kept.skipped) == ((), first.written)
-    assert (forced.written, forced.skipped) == (first.written, ())

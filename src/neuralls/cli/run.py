@@ -27,13 +27,8 @@ def run_case_pipeline_command(
         False,
         "--force",
         "-f",
-        help="Force every stage — generate, train, and compare — even if a "
-        "matching result already exists.",
-    ),
-    force_generate: bool = typer.Option(
-        False,
-        "--force-generate",
-        help="Regenerate every dataset even if a matching one already exists.",
+        help="Force training and comparison even if a matching result already exists "
+        "(generation always runs).",
     ),
     force_train: bool = typer.Option(
         False,
@@ -56,14 +51,11 @@ def run_case_pipeline_command(
             typer.echo(f"Running case pipeline from: {config}")
             policy = ForcePolicy.resolve(
                 everything=force,
-                generate=force_generate,
                 train=force_train,
                 compare=force_compare,
             )
             if force:
-                typer.echo(
-                    "Force mode enabled: generation, training, and comparison will all rerun."
-                )
+                typer.echo("Force mode enabled: training and comparison will both rerun.")
 
             results, comparison_outcomes = run_case_pipeline(
                 case_config_path=CaseConfigPath.resolve(config),

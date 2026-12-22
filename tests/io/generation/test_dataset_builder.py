@@ -1,4 +1,4 @@
-"""Tests for format-overwrite protection and skip-by-default generation in dataset_builder."""
+"""Tests for format-overwrite protection and the provenance stamp in dataset_builder."""
 
 from __future__ import annotations
 
@@ -11,14 +11,11 @@ import pytest
 from neuralls.composition.generation.dataset_builder import (
     DatasetProvenanceMismatchError,
     _guard_format_conflict,
-    _stamp_dataset_identity,
-    is_dataset_reusable,
+    _stamp_dataset_provenance,
 )
-from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.platform.storage.manifest import DatasetArtifact, DatasetScaling
 from neuralls.platform.storage.manifest_io import make_dataset_manifest, save_dataset_manifest
-from neuralls.shared.digest import canonical_digest
 from neuralls.shared.system_scaling import GershgorinScaling
 
 
@@ -80,48 +77,6 @@ def complete_npy_dataset_dir(tmp_path: Path, dataset_presentation: DatasetPresen
     return tmp_path
 
 
-@pytest.fixture
-def identity() -> StageIdentity:
-    """A generation identity with one component."""
-    return StageIdentity.build("generation", {"config": canonical_digest("a")})
-
-
-@pytest.fixture
-def stamped_npy_dataset_dir(
-    complete_npy_dataset_dir: Path,
-    identity: StageIdentity,
-    dataset_presentation: DatasetPresentation,
-) -> Path:
-    """Complete dataset whose manifest is stamped with `identity`."""
-    _stamp_dataset_identity(
-        complete_npy_dataset_dir,
-        identity,
-        generation_usage=None,
-        presentation=dataset_presentation,
-    )
-    return complete_npy_dataset_dir
-
-
-class TestIsDatasetReusable:
-    def test_no_manifest_returns_false(self, tmp_path: Path, identity: StageIdentity) -> None:
-        assert is_dataset_reusable(tmp_path, identity) is False
-
-    def test_manifest_with_missing_files_returns_false(
-        self, zarr_manifest_dir: Path, identity: StageIdentity
-    ) -> None:
-        """The manifest references files ('x') that were never written to disk."""
-        assert is_dataset_reusable(zarr_manifest_dir, identity) is False
-
-    def test_stamped_manifest_with_same_identity_is_reusable(
-        self, stamped_npy_dataset_dir: Path, identity: StageIdentity
-    ) -> None:
-        assert is_dataset_reusable(stamped_npy_dataset_dir, identity) is True
-
-    def test_different_identity_is_not_reusable(self, stamped_npy_dataset_dir: Path) -> None:
-        other = StageIdentity.build("generation", {"config": canonical_digest("b")})
-        assert is_dataset_reusable(stamped_npy_dataset_dir, other) is False
-
-
 class TestStampRefusesInconsistentProvenance:
     def test_rows_recorded_differently_from_the_persisted_count_raise(
         self,
@@ -140,9 +95,8 @@ class TestStampRefusesInconsistentProvenance:
             ),
         )
         with pytest.raises(DatasetProvenanceMismatchError) as error:
-            _stamp_dataset_identity(
+            _stamp_dataset_provenance(
                 complete_npy_dataset_dir,
-                None,
                 generation_usage=None,
                 presentation=replace(dataset_presentation, generation=generation),
             )
@@ -169,8 +123,8 @@ class TestStampRefusesInconsistentProvenance:
         )
         save_dataset_manifest(tmp_path, manifest)
         with pytest.raises(DatasetProvenanceMismatchError) as error:
-            _stamp_dataset_identity(
-                tmp_path, None, generation_usage=None, presentation=dataset_presentation
+            _stamp_dataset_provenance(
+                tmp_path, generation_usage=None, presentation=dataset_presentation
             )
         assert (error.value.recorded_rows, error.value.persisted_rows) == (
             dataset_presentation.generation.generated_rows,

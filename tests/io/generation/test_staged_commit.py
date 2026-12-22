@@ -1,9 +1,8 @@
-"""Committing a staged dataset: atomic commit, identity stamp order, replacement and failures.
+"""Committing a staged dataset: atomic commit, replacement and failures.
 
 A streamed dataset appears at its final path only as one completed commit. Interruption is
-injected through the SampleWriter seam in ``dense_streaming`` and each build's stream seam; the
-identity stamp is written only after the commit rename. A forced regeneration renames the old
-dataset aside, renames the staged dataset into place and only then deletes the old copy, so the
+injected through the SampleWriter seam in ``dense_streaming`` and each build's stream seam.
+A regeneration renames the old dataset aside, renames the staged dataset into place and only then deletes the old copy, so the
 old dataset survives any failed swap and a restore failure never hides the commit error. The
 shared source and spec fixtures come from ``tests/atomic_support.py`` through
 ``tests/io/generation/conftest.py``.
@@ -11,7 +10,6 @@ shared source and spec fixtures come from ``tests/atomic_support.py`` through
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -21,13 +19,11 @@ import pytest
 from scipy.sparse import csr_array
 from tests.dataset_support import build_test_dataset
 
-from neuralls.composition.generation import dataset_builder, dense_streaming
+from neuralls.composition.generation import dense_streaming
 from neuralls.domain.generation.sample_writer import SampleWriter
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.domain.identity import StageIdentity
 from neuralls.platform.storage import staged_commit
 from neuralls.platform.storage.dataset_digest import dataset_content_digest
-from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import DatasetFormat, LayoutType, MatrixFormat
 
@@ -53,7 +49,6 @@ def build_into(
             atomic_spec,
             str(final),
             dataset_format=dense_format,
-            force=True,
         )
         return final
 
@@ -110,35 +105,6 @@ def test_commit_is_single_rename(
     assert final.is_dir()
 
 
-_RENAME = "rename"
-_STAMP = "stamp"
-
-
-@pytest.fixture
-def stage_identity() -> StageIdentity:
-    return StageIdentity(stage="generation", key="atomic-commit-test", components={"spec": "fixed"})
-
-
-@pytest.fixture
-def event_log(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Record rename and stamp events in the order they happen."""
-    events: list[str] = []
-    original_rename = staged_commit._rename_staged
-    original_stamp: Callable[..., None] = dataset_builder._stamp_dataset_identity
-
-    def _recording_rename(staging: Path, final: Path) -> None:
-        events.append(_RENAME)
-        original_rename(staging, final)
-
-    def _recording_stamp(dataset_dir: Path, *args: object, **kwargs: object) -> None:
-        events.append(_STAMP)
-        original_stamp(dataset_dir, *args, **kwargs)
-
-    monkeypatch.setattr(staged_commit, "_rename_staged", _recording_rename)
-    monkeypatch.setattr(dataset_builder, "_stamp_dataset_identity", _recording_stamp)
-    return events
-
-
 @pytest.fixture
 def interrupt_csr_stream(monkeypatch: pytest.MonkeyPatch) -> Callable[[int], None]:
     """Make the streamed CSR sink raise on the batch after ``n`` batches were written."""
@@ -179,49 +145,20 @@ def interrupt_csr_stream(monkeypatch: pytest.MonkeyPatch) -> Callable[[int], Non
 
 
 @pytest.mark.parametrize(
-    "matrix_format", [MatrixFormat.DENSE, MatrixFormat.CSR], ids=["dense", "csr"]
-)
-def test_identity_stamped_after_rename(
-    matrix_format: MatrixFormat,
-    atomic_source: SourceSpec,
-    atomic_spec: DatasetSpec,
-    dense_format: DatasetFormat,
-    stage_identity: StageIdentity,
-    event_log: list[str],
-    tmp_path: Path,
-) -> None:
-    final = tmp_path / "dataset"
-    build_test_dataset(
-        atomic_source,
-        atomic_spec,
-        str(final),
-        dataset_format=dense_format,
-        identity=stage_identity,
-        matrix_format=matrix_format,
-    )
-    assert event_log == [_RENAME, _STAMP]
-    manifest = json.loads((final / DATASET_MANIFEST_FILENAME).read_text(encoding="utf-8"))
-    assert manifest["identity_key"] == stage_identity.key
-    assert manifest["content_digest"]
-
-
-@pytest.mark.parametrize(
     ("matrix_format", "interrupt_fixture"),
     [(MatrixFormat.DENSE, "interrupt_writer"), (MatrixFormat.CSR, "interrupt_csr_stream")],
     ids=["dense", "csr"],
 )
-def test_interrupted_run_has_no_identity(
+def test_interrupted_run_leaves_no_final_directory(
     request: pytest.FixtureRequest,
     matrix_format: MatrixFormat,
     interrupt_fixture: str,
     atomic_source: SourceSpec,
     atomic_spec: DatasetSpec,
     dense_format: DatasetFormat,
-    stage_identity: StageIdentity,
-    event_log: list[str],
     tmp_path: Path,
 ) -> None:
-    """An interrupted dense or CSR build leaves no final directory and stamps nothing."""
+    """An interrupted dense or CSR build leaves no final directory."""
     interrupt: Callable[[int], None] = request.getfixturevalue(interrupt_fixture)
     interrupt(_INTERRUPT_AFTER_BATCHES)
     final = tmp_path / "dataset"
@@ -231,14 +168,9 @@ def test_interrupted_run_has_no_identity(
             atomic_spec,
             str(final),
             dataset_format=dense_format,
-            identity=stage_identity,
             matrix_format=matrix_format,
         )
-    assert event_log == []
     assert not final.exists()
-    for manifest in tmp_path.rglob(DATASET_MANIFEST_FILENAME):
-        stored = json.loads(manifest.read_text(encoding="utf-8"))
-        assert stored.get("identity_key") is None
 
 
 _OLD_SUFFIX = ".old"
@@ -264,7 +196,7 @@ def replace_build(
 
     def _build(spec: DatasetSpec) -> Path:
         final = root / _DATASET_NAME
-        build_test_dataset(atomic_source, spec, str(final), dataset_format=dense_format, force=True)
+        build_test_dataset(atomic_source, spec, str(final), dataset_format=dense_format)
         return final
 
     return _build
@@ -275,7 +207,7 @@ def replacement_spec(atomic_spec: DatasetSpec) -> DatasetSpec:
     return replace(atomic_spec, mixture=replace(atomic_spec.mixture, seed=_REPLACEMENT_SEED))
 
 
-def test_forced_regeneration_replaces_old_dataset(
+def test_regeneration_replaces_old_dataset(
     replace_build: SpecBuilder,
     atomic_spec: DatasetSpec,
     replacement_spec: DatasetSpec,
@@ -488,7 +420,7 @@ class _RestoreFailure(OSError):
 
 @pytest.fixture
 def existing_dataset(tmp_path: Path) -> Path:
-    """A final dataset directory that a forced replacement would move aside."""
+    """A final dataset directory that a replacement would move aside."""
     final_dir = tmp_path / "dataset"
     final_dir.mkdir()
     (final_dir / "old.txt").write_text("previous", encoding="utf-8")

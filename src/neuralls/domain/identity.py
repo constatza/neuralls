@@ -1,4 +1,4 @@
-"""Stage identity value objects: what makes a generated/trained/compared artifact reusable."""
+"""Stage identity value objects: what makes a trained/compared artifact reusable."""
 
 from __future__ import annotations
 
@@ -64,10 +64,6 @@ class StageIdentity:
             IdentityTag.KEY: self.key,
             IdentityTag.COMPONENTS: json.dumps(dict(self.components), sort_keys=True),
         }
-
-    def manifest_fields(self) -> dict[str, object]:
-        """Return the fields to persist in a dataset manifest."""
-        return {"identity_key": self.key, "identity_components": dict(self.components)}
 
 
 @dataclass(frozen=True, slots=True)

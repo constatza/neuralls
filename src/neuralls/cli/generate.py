@@ -9,7 +9,7 @@ import typer
 
 from neuralls.cli.batch import expand_case_configs, run_each
 from neuralls.cli.error_messages import format_cli_error
-from neuralls.cli.options import CaseConfigsArgument, EnvFileOption, ForceOption, ProfileOption
+from neuralls.cli.options import CaseConfigsArgument, EnvFileOption, ProfileOption
 from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.config import load_case_settings, load_raw_toml
 from neuralls.composition.display import generation_label
@@ -25,7 +25,6 @@ def _looks_like_dataset_config(raw_config: dict[str, Any]) -> bool:
 
 def generate_case(
     configs: CaseConfigsArgument,
-    force: ForceOption = False,
     env_file: EnvFileOption = None,
     profile: ProfileOption = None,
 ) -> None:
@@ -48,7 +47,7 @@ def generate_case(
                     "Case config does not define any [[datasets]] entries for batch generation."
                 )
             results = generate_batch(
-                cfg=cfg, configs_dir=config.resolve().parent, settings=settings, force=force
+                cfg=cfg, configs_dir=config.resolve().parent, settings=settings
             )
         except (FileNotFoundError, OSError, RuntimeError, ValueError) as exc:
             typer.echo(format_cli_error("Error during batch generation", exc), err=True)
