@@ -36,6 +36,7 @@ from neuralls.platform.config.models.preconditioner_family import (
 )
 from neuralls.platform.reporting.result_directory import ResultSource
 from neuralls.platform.reporting.stored_benchmark import StoredBenchmark, StoredMethod
+from neuralls.shared.digest import Digest
 from neuralls.shared.types import DatasetId, PreconditionerName, SystemId
 
 
@@ -45,7 +46,7 @@ class ReportedMethod:
 
     method: PreconditionerName
     source: ResultSource
-    config_digest: str
+    config_digest: Digest
     planned: tuple[SystemTag, ...]
     setup_events: tuple[MatrixSetupEvent, ...]
     solve_attempts: tuple[SolveAttempt, ...]

@@ -71,6 +71,9 @@ from neuralls.shared.digest import Digest, content_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import DatasetId, PreconditionerName, SystemId
 
+SYSTEM_FIGURES_TEMP_PREFIX = "neuralls-system-figures-"
+"""Prefix of the temporary directory system figures are drawn in before the sink stages them."""
+
 
 class StaleResultError(ValueError):
     """A stored result that is not the current case's method: its compare stage is out of date.
@@ -318,7 +321,7 @@ def _report_systems(
         metrics[method_metric_key("converged", str(attempt.method))] = float(
             isinstance(attempt.outcome, SolveConverged)
         )
-    with tempfile.TemporaryDirectory(prefix="neuralls-system-figures-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=SYSTEM_FIGURES_TEMP_PREFIX) as tmp:
         figures = write_system_figures(
             methods,
             inputs.convergence,

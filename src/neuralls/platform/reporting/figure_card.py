@@ -95,6 +95,7 @@ from neuralls.platform.storage.facts_codec import (
     encode_method_presentation,
     encode_recipe,
 )
+from neuralls.shared.digest import parse_digest
 from neuralls.shared.errors import ReasonedError
 from neuralls.shared.rhs_recipe import RhsRecipe, recipe_key
 from neuralls.shared.runtime_environment import (
@@ -820,7 +821,7 @@ def _common_fields(kind: FigureKind, payload: Mapping[str, Any]) -> dict[str, An
             FigureMethod(
                 method_id=PreconditionerName(method["method_id"]),
                 presentation=decode_method_presentation(method["presentation"]),
-                config_digest=str(method["config_digest"]),
+                config_digest=parse_digest(str(method["config_digest"])),
             )
             for method in payload["methods"]
         ),
@@ -829,7 +830,7 @@ def _common_fields(kind: FigureKind, payload: Mapping[str, Any]) -> dict[str, An
                 method=PreconditionerName(name),
                 result=ResultSource(
                     path=PurePosixPath(str(source["path"])),
-                    digest=str(source["digest"]),
+                    digest=parse_digest(str(source["digest"])),
                     revision=_revision(str(payload["source"]["revisions"][name])),
                 ),
                 artifact_paths=tuple(str(artifact) for artifact in source["artifact_paths"]),

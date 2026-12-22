@@ -17,23 +17,48 @@ import dataclasses
 import hashlib
 import json
 import math
+import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from functools import singledispatch
 from pathlib import Path, PurePath
-from typing import Annotated, Any, Protocol, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, NewType, Protocol, get_args, get_origin, get_type_hints
 
 import numpy as np
 from pydantic import BaseModel
 
-type Digest = str
+Digest = NewType("Digest", str)
 """Always ``"sha256:<64 hex>"``."""
 
 type Json = None | bool | int | float | str | list[Json] | dict[str, Json]
 
 _ALGORITHM = "sha256"
+_DIGEST_PATTERN = re.compile(rf"{_ALGORITHM}:[0-9a-f]{{64}}")
+
+
+class MalformedDigestError(ValueError):
+    """Stored text that is not a ``"sha256:<64 lowercase hex>"`` digest.
+
+    Attributes:
+        text: The text read.
+    """
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        super().__init__(f"{text!r} is not a {_ALGORITHM}:<64 lowercase hex> digest")
+
+
+def parse_digest(text: str) -> Digest:
+    """Read a stored digest back.
+
+    Raises:
+        MalformedDigestError: ``text`` is not a digest.
+    """
+    if _DIGEST_PATTERN.fullmatch(text) is None:
+        raise MalformedDigestError(text)
+    return Digest(text)
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +147,7 @@ def array_digest(array: RowSliceable | np.ndarray) -> Digest:
 
 
 def _format(hexdigest: str) -> Digest:
-    return f"{_ALGORITHM}:{hexdigest}"
+    return Digest(f"{_ALGORITHM}:{hexdigest}")
 
 
 def text_digest(text: str) -> Digest:

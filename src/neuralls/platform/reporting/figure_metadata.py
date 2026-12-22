@@ -35,6 +35,7 @@ from neuralls.platform.reporting.figure_evidence import (
 )
 from neuralls.platform.reporting.figure_formats import FigureTarget
 from neuralls.platform.reporting.result_directory import ResultSource
+from neuralls.shared.digest import Digest
 from neuralls.shared.rhs_recipe import RhsRecipe
 from neuralls.shared.scientific_description.policy import RenderProfile
 from neuralls.shared.types import DatasetId, PreconditionerName
@@ -268,7 +269,7 @@ class FigureMethod:
 
     method_id: PreconditionerName
     presentation: ConfiguredMethodPresentation
-    config_digest: str
+    config_digest: Digest
 
 
 @dataclass(frozen=True, slots=True)

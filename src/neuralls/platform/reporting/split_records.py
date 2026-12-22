@@ -19,6 +19,7 @@ from neuralls.domain.solver.models.split_record import (
     MatrixSeparation,
     SingleMatrixShared,
 )
+from neuralls.shared.digest import parse_digest
 from neuralls.shared.types import DatasetId, MatrixId
 
 SPLITS_FILE: Final = "splits.toml"
@@ -69,7 +70,7 @@ def _decode_record(dataset: DatasetId, table: object) -> DatasetSplitRecord:
         raise TypeError(f"split record of dataset {dataset!r} is not a table")
     return DatasetSplitRecord(
         dataset=dataset,
-        split_digest=str(table["split_digest"]),
+        split_digest=parse_digest(str(table["split_digest"])),
         train_rows=int(table["train_rows"]),
         validation_rows=int(table["validation_rows"]),
         test_rows=int(table["test_rows"]),

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from neuralls.shared.digest import canonical_digest
+from neuralls.shared.digest import MalformedDigestError, canonical_digest, parse_digest
 from tests.digest_support import (
     CosmeticDataclass,
     CosmeticModel,
@@ -20,6 +20,20 @@ from tests.digest_support import (
 def test_digest_format() -> None:
     assert canonical_digest(1).startswith("sha256:")
     assert len(canonical_digest(1)) == len("sha256:") + 64
+
+
+def test_a_stored_digest_reads_back() -> None:
+    digest = canonical_digest({"a": 1})
+
+    assert parse_digest(str(digest)) == digest
+
+
+@pytest.mark.parametrize("text", ["sha256:" + "A" * 64, "md5:" + "a" * 32, "a" * 64])
+def test_a_malformed_stored_digest_is_refused(text: str) -> None:
+    with pytest.raises(MalformedDigestError) as raised:
+        parse_digest(text)
+
+    assert raised.value.text == text
 
 
 def test_dict_key_order_independent() -> None:

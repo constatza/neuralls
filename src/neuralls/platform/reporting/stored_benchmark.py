@@ -46,7 +46,7 @@ from neuralls.platform.reporting.result_directory import (
     ConfigDigestMismatchError,
     ResultSource,
 )
-from neuralls.shared.digest import Digest
+from neuralls.shared.digest import Digest, parse_digest
 from neuralls.shared.runtime_environment import (
     MachineEnvironment,
     RuntimeEnvironment,
@@ -82,7 +82,7 @@ class MethodResult:
     """
 
     name: PreconditionerName
-    config_digest: str
+    config_digest: Digest
     config: PreconditionerConfig
     presentation: ExecutedMethod
     fit: InlineFitStage
@@ -349,7 +349,7 @@ def _read_method(
             raise ValueError(f"{table} in {directory} belong to another method")
     method = MethodResult(
         name=name,
-        config_digest=str(summary["method"]["config_digest"]),
+        config_digest=parse_digest(str(summary["method"]["config_digest"])),
         config=config,
         presentation=stored.method,
         fit=decode_fit_stage(summary.get("fit")),
