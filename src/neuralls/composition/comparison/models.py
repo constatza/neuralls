@@ -32,6 +32,7 @@ from neuralls.platform.config.models.dataset_source import (
 )
 from neuralls.platform.config.models.experiments import ComparisonRegistryEntry
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
+from neuralls.platform.reporting.benchmark_events import METHOD_NAME_KEY
 from neuralls.platform.storage.manifest import PersistedMatrixScaling
 from neuralls.shared.digest import Digest, Json, canonical
 from neuralls.shared.types import (
@@ -73,7 +74,7 @@ def canonical_method_config(config: PreconditionerConfig) -> dict[str, Json]:
     if not isinstance(payload, dict):
         raise TypeError("preconditioner config must canonicalize to an object")
     payload = _with_persisted_sources(config, payload)
-    payload["name"] = config.name
+    payload[METHOD_NAME_KEY] = config.name
     return _without_none(payload)
 
 

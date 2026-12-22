@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import assert_never
 
-from neuralls.shared.digest import Digest
-from neuralls.shared.types import CostProvenance, DatasetId, FitDevice
+from neuralls.shared.types import CostProvenance, FitDevice
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,14 +199,15 @@ class OfflineStages:
     def fit_origin(self) -> FitOrigin:
         """Where the method's fit happened, read from the fit stage's provenance.
 
-        A `MeasuredFit` ran inside the comparison; a `Known` fit stage is a training job's
-        historical cost, and an `Unavailable` one is read as a fit job too. A method with no fit
-        stage has nothing to fit.
+        A `MeasuredFit` ran inside the comparison, and an `Unavailable` fit is one that failed
+        there before any timed run: a training job's fit record always holds its wall time. A
+        bare `Known` fit stage is a training job's historical cost. A method with no fit stage
+        has nothing to fit.
         """
         match self.fit:
-            case MeasuredFit():
+            case MeasuredFit() | Unavailable():
                 return InlineFit()
-            case Known() | Unavailable():
+            case Known():
                 return FitJob()
             case NotApplicable():
                 return NoFit()
@@ -247,63 +246,6 @@ class OfflineStages:
             max(memories) if memories else None,
             CostProvenance.MEASURED if live else CostProvenance.HISTORICAL,
         )
-
-
-@dataclass(frozen=True, slots=True)
-class TrackedRun:
-    """The tracking run a training job logged to live, for viewing only.
-
-    Attributes:
-        uri: The tracking store's URI.
-        run_id: The run's id in that store.
-    """
-
-    uri: str
-    run_id: str
-
-
-@dataclass(frozen=True, slots=True)
-class Untracked:
-    """A training job that logged to no tracking run."""
-
-
-type FitTracking = TrackedRun | Untracked
-
-
-@dataclass(frozen=True, slots=True)
-class FitRecord:
-    """What fitting one trained model read and cost, written beside its checkpoint by training.
-
-    Compare builds the model's method from it and the report charges its offline cost from
-    it, so neither reads a tracking store.
-
-    Attributes:
-        wall_time_s: Wall time of the training job, in seconds.
-        dataset: The dataset the job trained on.
-        folds: The folds of the dataset's pinned split the job read.
-        split_digest: Content digest of the pinned split file the job read, so a reader can
-            tell a regenerated split from the one the model was fit on.
-        extra_feature_names: Dataset arrays the network takes besides the residual.
-        tracking: The tracking run the job logged to, if any.
-    """
-
-    wall_time_s: float
-    dataset: DatasetId
-    folds: FitFolds
-    split_digest: Digest
-    extra_feature_names: tuple[str, ...]
-    tracking: FitTracking
-
-    def __post_init__(self) -> None:
-        """Reject a negative or non-finite wall time."""
-        if not math.isfinite(self.wall_time_s) or self.wall_time_s < 0.0:
-            raise ValueError(
-                f"a fit wall time is a finite non-negative number, got {self.wall_time_s}"
-            )
-
-    def fit_cost(self) -> Known:
-        """The fit stage this record charges: its wall time, from a past run."""
-        return Known(self.wall_time_s, None, CostProvenance.HISTORICAL)
 
 
 NO_OFFLINE_COST = OfflineStages(generation=NotApplicable(), fit=NotApplicable())

@@ -81,6 +81,7 @@ from .fitted_coarse_space import (
     FittedCoarseSpace,
     require_local_prolongator_fit,
 )
+from .trained_checkpoints import NO_TRAINED_CHECKPOINTS, TrainedCheckpoints
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -98,13 +99,14 @@ class _BuildDeps:
 
     ``staged_fit_data`` holds the parameter arrays a neural POD predicts its snapshots from;
     ``coarse_space`` is what a POD or learned-local-prolongator method fitted once, before
-    its timed setups.
+    its timed setups; ``trained`` is the checkpoint file of each trained model it loads.
     """
 
     loaders: CheckpointLoaders | None
     preloaded: PreloadedCheckpoints = NO_PRELOADED
     staged_fit_data: tuple[np.ndarray, ...] | None = None
     coarse_space: FittedCoarseSpace = NO_FITTED_COARSE_SPACE
+    trained: TrainedCheckpoints = NO_TRAINED_CHECKPOINTS
 
 
 type PreconditionerBuilder = Callable[
@@ -227,6 +229,7 @@ def _build_sparse_amg(
         preloaded=deps.preloaded,
         staged_fit_data=deps.staged_fit_data,
         coarse_space=deps.coarse_space,
+        trained=deps.trained,
     )
     cycle = MultigridVCycle(
         resolve_jacobi_default(None, config.smoother_omega),
@@ -241,12 +244,7 @@ def _build_sparse_amg(
 
 
 def _build_amg(
-    matrix: torch.Tensor,
-    config: AMGPreconditionerConfig,
-    loaders: CheckpointLoaders | None = None,
-    preloaded: PreloadedCheckpoints = NO_PRELOADED,
-    staged_fit_data: tuple[np.ndarray, ...] | None = None,
-    coarse_space: FittedCoarseSpace = NO_FITTED_COARSE_SPACE,
+    matrix: torch.Tensor, config: AMGPreconditionerConfig, deps: _BuildDeps
 ) -> tuple[Preconditioner, CoarseningStrategy]:
     """Assemble an `AMGPreconditioner` and return it alongside its coarsening strategy.
 
@@ -262,10 +260,9 @@ def _build_amg(
     Args:
         matrix: System matrix A.
         config: AMG preconditioner configuration.
-        loaders: Checkpoint loaders, needed only by neural POD coarsening.
-        preloaded: Checkpoints loaded ahead of the build; the default loads inside it.
-        staged_fit_data: Parameter arrays a neural POD predicts its snapshots from.
-        coarse_space: What the method fitted before its timed setups (a POD basis).
+        deps: The build's collaborators: checkpoint loaders and trained checkpoints (neural
+            POD coarsening), preloaded checkpoints, staged fit data and the fitted coarse
+            space (a POD basis).
 
     Returns:
         The assembled preconditioner and the coarsening strategy used to build it.
@@ -276,10 +273,11 @@ def _build_amg(
     coarsening = _build_amg_coarsening(
         matrix,
         config,
-        loaders,
-        preloaded=preloaded,
-        staged_fit_data=staged_fit_data,
-        coarse_space=coarse_space,
+        deps.loaders,
+        preloaded=deps.preloaded,
+        staged_fit_data=deps.staged_fit_data,
+        coarse_space=deps.coarse_space,
+        trained=deps.trained,
     )
     smoother = JacobiSmoother(omega=config.smoother_omega)
     cycle = VCycle(
@@ -299,14 +297,7 @@ def _build_dense_amg(
     """Dense AMG: the one builder whose coarsening is exposed in its return."""
     if not isinstance(config, AMGPreconditionerConfig):
         raise TypeError(f"AMG type requires AMGPreconditionerConfig, got {type(config)}")
-    return _build_amg(
-        matrix,
-        config,
-        deps.loaders,
-        deps.preloaded,
-        deps.staged_fit_data,
-        deps.coarse_space,
-    )
+    return _build_amg(matrix, config, deps)
 
 
 def _build_adaptive_sa(
@@ -462,11 +453,7 @@ def _build_neural(
     """
     if not isinstance(config, NeuralPreconditionerConfig):
         raise TypeError(f"Neural type requires NeuralPreconditionerConfig, got {type(config)}")
-    ckpt = config.active_checkpoint_path
-    if ckpt is None:
-        raise ValueError(
-            "NeuralPreconditionerConfig requires checkpoint_path or resolved_checkpoint_path"
-        )
+    ckpt = deps.trained.of(config)
     del matrix  # A neural preconditioner's setup is matrix-independent.
     extra_input_names = tuple(config.extra_input_names)
     preloaded = deps.preloaded.predictor(PredictorKey(ckpt))
@@ -498,17 +485,11 @@ def _build_neural_amg(
             f"NEURAL_AMG type requires NeuralAMGPreconditionerConfig, got {type(config)}"
         )
     p_cfg = config.prolongation
-    ckpt_p = p_cfg.active_checkpoint_path
-    if ckpt_p is None:
-        raise ValueError("NeuralAMGPreconditionerConfig.prolongation requires a checkpoint")
-    prolongator = _create_predictor(p_cfg, ckpt_p, deps)
+    prolongator = _create_predictor(p_cfg, deps.trained.of(p_cfg), deps)
     restrictor = None
     if config.restriction is not None:
         r_cfg = config.restriction
-        ckpt_r = r_cfg.active_checkpoint_path
-        if ckpt_r is None:
-            raise ValueError("NeuralAMGPreconditionerConfig.restriction requires a checkpoint")
-        restrictor = _create_predictor(r_cfg, ckpt_r, deps)
+        restrictor = _create_predictor(r_cfg, deps.trained.of(r_cfg), deps)
     coarsening = NeuralCoarseningStrategy(prolongator=prolongator, restrictor=restrictor)
     cycle = VCycle(
         smoother=JacobiSmoother(omega=config.smoother_omega),

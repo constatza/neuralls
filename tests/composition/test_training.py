@@ -11,10 +11,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 from dlkit.common.results import TrainingResult
 
-from neuralls.composition.assignments.assembler import AssignmentIdentity
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
+from neuralls.platform.config.registry import ResolvedAssignmentBinding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import ServerStore
 from neuralls.platform.tracking.run_names import run_name_text
@@ -48,35 +48,20 @@ def scratch_dir() -> Iterator[ScratchDir]:
         yield ScratchDir(scratch, shutil_module.rmtree)
 
 
-@pytest.mark.parametrize(
-    ("identity", "job_id", "expected_tags"),
-    [
-        (
-            AssignmentIdentity(
-                assignment_id="exp-1", dataset_registry_id="dataset-1", job_registry_id="job-1"
-            ),
-            "job-1",
-            {
-                "phase": "training",
-                "assignment_id": "exp-1",
-                "dataset_id": "dataset-1",
-                "dataset": "Test problem | CG Errors (k=20, N=100)",
-                "job_id": "job-1",
-                "assignment_label": "POD | CG Errors (k=20, N=100)",
-            },
-        ),
-        (
-            AssignmentIdentity(assignment_id="legacy-exp", dataset_registry_id="dataset-legacy"),
-            None,
-            {},
-        ),
-    ],
-    ids=["registry-ids-tag-the-run", "no-registry-ids-untagged"],
-)
+@pytest.fixture
+def binding() -> ResolvedAssignmentBinding:
+    """An assignment as its case binds it; its configs are identifiers, never read."""
+    return ResolvedAssignmentBinding(
+        assignment_id="exp-1",
+        dataset_id="dataset-1",
+        job_id="job-1",
+        data_source=DatasetFile(Path("configs/data.toml")),
+        job_config_path=Path("configs/model.toml"),
+    )
+
+
 def test_prepare_training_settings_builds_explicit_mlflow_run_config(
-    identity: AssignmentIdentity,
-    job_id: str | None,
-    expected_tags: dict[str, str],
+    binding: ResolvedAssignmentBinding,
     scratch_dir: ScratchDir,
     training_presentation: TrainingPresentation,
     neuralls_settings: NeurallsSettings,
@@ -93,11 +78,8 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
         prepare_training_settings,
     )
 
-    config_path = Path("configs/model.toml")
-    data_config_path = Path("configs/data.toml")
-
     workspace = AssignmentWorkspace(
-        dataset_id=identity.dataset_registry_id,
+        dataset_id=binding.dataset_id,
         run_id="workspace-run",
         root_dir=scratch_dir.path / "workspace",
         data_dir=scratch_dir.path / "workspace" / "data",
@@ -107,9 +89,9 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
         settings=SimpleNamespace(data=None),
         workspace=workspace,
         spec=SimpleNamespace(
-            assignment_id=identity.assignment_id,
-            dataset_id=identity.dataset_registry_id,
-            job_id=job_id,
+            assignment_id=binding.assignment_id,
+            dataset_id=binding.dataset_id,
+            job_id=binding.job_id,
         ),
     )
 
@@ -139,10 +121,8 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
         ),
     ):
         prepared = prepare_training_settings(
+            binding=binding,
             settings=neuralls_settings,
-            config_path=config_path,
-            data_source=DatasetFile(data_config_path),
-            identity=identity,
             presentation=training_presentation,
             experiment_name="CustomTrain",
             tracking_store=TRACKING_STORE,
@@ -152,14 +132,23 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
     scratch_dir.rmtree.assert_called_once_with(scratch_dir.path, ignore_errors=True)
 
     load_kwargs = mock_load.call_args.kwargs
-    assert load_kwargs["job_config_path"] == config_path
-    assert load_kwargs["data_source"] == DatasetFile(data_config_path)
+    assert (load_kwargs["job_config_path"], load_kwargs["data_source"]) == (
+        binding.job_config_path,
+        binding.data_source,
+    )
 
     run_config = prepared.run_config
     assert run_config.experiment_name == "CustomTrain"
     # The one child of its session's sweep: the session parent run carries the timestamp.
     assert run_name_text(run_config.name) == "POD | CG Errors (k=20, N=100)"
-    assert run_config.tags == expected_tags
+    assert run_config.tags == {
+        "phase": "training",
+        "assignment_id": "exp-1",
+        "dataset_id": "dataset-1",
+        "dataset": "Test problem | CG Errors (k=20, N=100)",
+        "job_id": "job-1",
+        "assignment_label": "POD | CG Errors (k=20, N=100)",
+    }
     # The job's dlkit settings track to the session's store, not to one of their own.
     assert mock_patch_model.call_args.args[1] == {
         "tracking": {"backend": "mlflow", "uri": TRACKING_STORE.uri}

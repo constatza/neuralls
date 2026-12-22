@@ -81,7 +81,7 @@ class StrayAbsolutePathError(ValueError):
 
     Attributes:
         path: The absolute path.
-        field: Where the unit holds it, as a dotted TOML location (``assignments[0].checkpoint_path``).
+        field: Where the unit holds it, as a dotted TOML location (``jobs[0].path``).
     """
 
     def __init__(self, path: Path, field: str) -> None:

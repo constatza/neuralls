@@ -30,6 +30,7 @@ _FIELD_MAP = {
     "raw-dir": "raw_dir",
     "processed-dir": "processed_dir",
     "output-dir": "output_dir",
+    "archive-dir": "archive_dir",
     "tracking-uri": TRACKING_URI_KEY,
 }
 """CLI field name to profile TOML key."""
@@ -43,7 +44,11 @@ _TEMPLATE = """# neuralls machine profile configuration
 # raw_dir = "/path/to/raw"
 # processed_dir = "/path/to/processed"
 # output_dir = "/path/to/output"
+# archive_dir = "/path/to/checkpoint-archive"
 # tracking_uri = "http://localhost:5000"
+#
+# archive_dir is where training keeps a write-once copy of each checkpoint,
+# named by its md5; every pipeline stage and `neuralls train` need it.
 #
 # tracking_uri is this machine's MLflow store: http://, https:// or
 # sqlite:////absolute/path/mlflow.db. Without it, runs go to a sqlite database
@@ -184,6 +189,7 @@ def show(
     typer.echo(f"  raw_dir:       {profile.raw_dir}")
     typer.echo(f"  processed_dir: {profile.processed_dir}")
     typer.echo(f"  output_dir:    {profile.output_dir}")
+    typer.echo(f"  archive_dir:   {profile.archive_dir}")
     typer.echo(f"  {TRACKING_URI_KEY}:  {_stored_uri(profile)}")
     try:
         settings = load_case_settings(profile=resolved)
@@ -200,6 +206,9 @@ def create(
     raw_dir: str = typer.Option(..., "--raw-dir", help="Raw matrices and archives root."),
     processed_dir: str = typer.Option(..., "--processed-dir", help="Processed datasets root."),
     output_dir: str = typer.Option(..., "--output-dir", help="Outputs root."),
+    archive_dir: str | None = typer.Option(
+        None, "--archive-dir", help="Write-once checkpoint archive root."
+    ),
     tracking_uri: str | None = typer.Option(
         None,
         "--tracking-uri",
@@ -214,6 +223,7 @@ def create(
         raw_dir: Raw matrices and archives root directory.
         processed_dir: Processed datasets root directory.
         output_dir: Outputs (MLflow, checkpoints) root directory.
+        archive_dir: Write-once checkpoint archive root; training refuses to run without it.
         tracking_uri: MLflow tracking store of this machine; ``None`` tracks to a sqlite
             database under ``output_dir``.
         force: When ``True``, overwrite an existing profile with the same name.
@@ -229,6 +239,7 @@ def create(
                     "raw_dir": raw_dir,
                     "processed_dir": processed_dir,
                     "output_dir": output_dir,
+                    "archive_dir": archive_dir,
                     TRACKING_URI_KEY: tracking_uri,
                 }
             )
@@ -248,7 +259,10 @@ def create(
 def set_cmd(
     field: str = typer.Argument(
         ...,
-        help="Field to update: 'raw-dir', 'processed-dir', 'output-dir' or 'tracking-uri'.",
+        help=(
+            "Field to update: 'raw-dir', 'processed-dir', 'output-dir', 'archive-dir' or "
+            "'tracking-uri'."
+        ),
     ),
     value: str = typer.Argument(..., help="New path, or MLflow store URI for 'tracking-uri'."),
     name: str | None = typer.Argument(None, help="Profile name. Defaults to the active profile."),
@@ -256,8 +270,8 @@ def set_cmd(
     """Overwrite a single field in an existing profile.
 
     Args:
-        field: Which field to update: ``"raw-dir"``, ``"processed-dir"``, ``"output-dir"``
-            or ``"tracking-uri"``.
+        field: Which field to update: ``"raw-dir"``, ``"processed-dir"``, ``"output-dir"``,
+            ``"archive-dir"`` or ``"tracking-uri"``.
         value: The new path, or tracking URI, replacing the existing field value.
         name: Profile name. Defaults to the active profile.
 

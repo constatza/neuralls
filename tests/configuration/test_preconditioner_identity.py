@@ -279,13 +279,6 @@ def test_adaptive_sa_slug_names_its_smoothing_sweeps_only_away_from_v11(
     assert cfg.name == f"asa_levels2_k3_iters5_maxcoarse10_theta0_omega1p33333_seed0{suffix}"
 
 
-def test_neural_slug_ignores_the_resolved_checkpoint_of_its_assignment() -> None:
-    """The trained checkpoint compare resolves lies at a machine's own path: no rename."""
-    before = NeuralPreconditionerConfig(assignment="abc123")
-    after = before.model_copy(update={"resolved_checkpoint_path": "tmp/models/model.ckpt"})
-    assert before.name == after.name
-
-
 @pytest.mark.parametrize(
     "build",
     [

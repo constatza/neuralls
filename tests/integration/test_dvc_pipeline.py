@@ -206,6 +206,7 @@ def _environment(tmp_path: Path, data: Path) -> dict[str, str]:
         "NEURALLS_RAW_DIR": str(data / "raw"),
         "NEURALLS_PROCESSED_DIR": str(data / "processed"),
         "NEURALLS_OUTPUT_DIR": str(data / "output"),
+        "NEURALLS_ARCHIVE_DIR": str(data / "archive"),
         "CUDA_VISIBLE_DEVICES": "",
         "DVC_NO_ANALYTICS": "1",
     }

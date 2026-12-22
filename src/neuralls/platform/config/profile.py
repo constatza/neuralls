@@ -18,7 +18,7 @@ from neuralls.platform.config.tracking_store import TrackingUri
 PROFILE_ENV_VAR = "NEURALLS_PROFILE"
 USER_CONFIG_DIR = Path(user_config_dir("neuralls"))
 USER_CONFIG_FILE = USER_CONFIG_DIR / "config.toml"
-_PROFILE_FIELDS = ("raw_dir", "processed_dir", "output_dir")
+_PROFILE_FIELDS = ("raw_dir", "processed_dir", "output_dir", "archive_dir")
 TRACKING_URI_KEY = "tracking_uri"
 """Profile TOML key of the tracking store, written as its URI."""
 
@@ -30,6 +30,7 @@ class ProfileConfig(BaseModel):
         raw_dir: Raw matrices and archives root.
         processed_dir: Processed datasets root.
         output_dir: Outputs (MLflow, checkpoints) root.
+        archive_dir: Write-once checkpoint archive root (on 205, the ``M:`` share).
         tracking_store: MLflow tracking store of this machine, read and written only as the
             ``tracking_uri`` key, so a profile is built with
             ``model_validate({TRACKING_URI_KEY: ...})``; unset, sessions track to a sqlite
@@ -42,13 +43,16 @@ class ProfileConfig(BaseModel):
     raw_dir: Path | None = Field(default=None, description="Raw matrices and archives root.")
     processed_dir: Path = Field(..., description="Processed datasets root.")
     output_dir: Path = Field(..., description="Outputs (MLflow, checkpoints) root.")
+    archive_dir: Path | None = Field(
+        default=None, description="Write-once checkpoint archive root."
+    )
     tracking_store: TrackingUri | None = Field(
         default=None,
         alias=TRACKING_URI_KEY,
         description="MLflow tracking store (http(s):// or sqlite:///).",
     )
 
-    @field_validator("raw_dir", "processed_dir", "output_dir", mode="before")
+    @field_validator(*_PROFILE_FIELDS, mode="before")
     @classmethod
     def _normalize_path_input(cls, value: object) -> object:
         """Reject blank path inputs and trim surrounding whitespace."""
@@ -66,8 +70,7 @@ class ProfileConfig(BaseModel):
 
         Returns:
             A dict with ``processed_dir`` and ``output_dir`` as strings, plus
-            ``raw_dir`` when it is set (used to expand ``${NEURALLS_RAW_DIR}``
-            placeholders in dataset configs).
+            ``raw_dir`` and ``archive_dir`` when they are set.
         """
         mapping: dict[str, str] = {
             "processed_dir": str(self.processed_dir),
@@ -75,6 +78,8 @@ class ProfileConfig(BaseModel):
         }
         if self.raw_dir is not None:
             mapping["raw_dir"] = str(self.raw_dir)
+        if self.archive_dir is not None:
+            mapping["archive_dir"] = str(self.archive_dir)
         return mapping
 
 

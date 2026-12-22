@@ -17,7 +17,7 @@ import torch
 from dlkit.infrastructure.types.split import IndexSplit
 from torchalg.preconditioners.implementations.amg._jacobi_omega import jacobi_spectral_radius
 
-from neuralls.composition.comparison import comparison_run
+from neuralls.composition.comparison import comparison_run, trained_methods
 from neuralls.composition.comparison._method_fit import fit_method
 from neuralls.composition.comparison.comparison_run import execute_method_workload
 from neuralls.composition.comparison.method_data_origin import InlineFit
@@ -75,7 +75,7 @@ def pod_fit_data(monkeypatch: pytest.MonkeyPatch) -> FakeFitData:
     )
     monkeypatch.setattr(comparison_run, "FS_FIT_DATA", fit_data)
     # The stored method config digests its fit dataset's files, which this test has none of.
-    monkeypatch.setattr(comparison_run, "canonical_method_config", lambda cfg: {"name": cfg.name})
+    monkeypatch.setattr(trained_methods, "canonical_method_config", lambda cfg: {"name": cfg.name})
     return fit_data
 
 

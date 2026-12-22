@@ -105,17 +105,19 @@ class RootSpelling:
 
 @dataclass(frozen=True, slots=True)
 class MachineRoots:
-    """The machine's three data roots, each as ``dvc.yaml`` reads it.
+    """The machine's data roots, each as ``dvc.yaml`` reads it.
 
     Attributes:
         raw: The raw root.
         processed: The processed root.
         output: The output root.
+        archive: The write-once checkpoint archive root.
     """
 
     raw: RootSpelling
     processed: RootSpelling
     output: RootSpelling
+    archive: RootSpelling
 
     def spelling(self, root: DataRoot) -> RootSpelling:
         """The spelling of ``root``."""
@@ -126,6 +128,8 @@ class MachineRoots:
                 return self.processed
             case DataRoot.OUTPUT:
                 return self.output
+            case DataRoot.ARCHIVE:
+                return self.archive
             case unreachable:
                 assert_never(unreachable)
 

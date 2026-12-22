@@ -49,7 +49,7 @@ JACOBI = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
         (
             AMGPreconditionerConfig(
                 coarsening=NeuralPODCoarseningConfig(
-                    dataset_dir=POD_DATASET_DIR, input_names=("params",)
+                    dataset_dir=POD_DATASET_DIR, input_names=("params",), assignment="pod"
                 )
             ),
             str(POD_DATASET_DIR),
@@ -90,7 +90,7 @@ def test_stored_config_keeps_family_and_missing_keys(
     pod = _pod(fit_dataset_dirs[0])
     neural_pod = AMGPreconditionerConfig(
         coarsening=NeuralPODCoarseningConfig(
-            dataset_dir=fit_dataset_dirs[0], input_names=("params",)
+            dataset_dir=fit_dataset_dirs[0], input_names=("params",), assignment="pod"
         )
     )
     for config in (pod, neural_pod, JACOBI):

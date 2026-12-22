@@ -37,6 +37,7 @@ from neuralls.platform.tracking.run_names import (
     render_training_subject,
 )
 from neuralls.platform.tracking.run_writer import RUN_DESCRIPTION_TAG
+from neuralls.shared.constants import PROJECT_NAME, PROJECT_TAG
 from neuralls.shared.runtime_environment import CheckoutRevision, Unreported
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
@@ -168,8 +169,13 @@ TITLE_TAG = "title"
 
 
 def root_run_tags(phase: SessionPhase, config: CaseConfigKey) -> dict[str, str]:
-    """The tags every root run carries: its lookup phase, config key and stage word."""
-    return {"phase": phase, CONFIG_TAG: str(config), "neuralls.stage": session_stage(phase)}
+    """The tags every root run carries: its lookup phase, config key, stage word and project."""
+    return {
+        "phase": phase,
+        CONFIG_TAG: str(config),
+        "neuralls.stage": session_stage(phase),
+        PROJECT_TAG: PROJECT_NAME,
+    }
 
 
 def title_tags(title: str) -> dict[str, str]:

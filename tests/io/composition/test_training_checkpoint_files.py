@@ -24,10 +24,16 @@ from neuralls.composition.assignments.training import (
     finalize_prepared_training,
 )
 from neuralls.domain.presentation.run_names import TrainingPresentation
-from neuralls.domain.solver.models.cost import FitFolds, FitRecord, TrackedRun
+from neuralls.domain.solver.models.cost import FitFolds
+from neuralls.domain.solver.models.fit_record import FitRecord, TrackedRun
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.tracking_store import ServerStore
-from neuralls.platform.storage.trained_model import TrainedModelFiles, read_fit_record
+from neuralls.platform.storage.trained_model import (
+    CheckpointArchive,
+    TrainedModelFiles,
+    checkpoint_md5,
+    read_fit_record,
+)
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.shared.digest import parse_digest
 from neuralls.shared.types import DatasetId
@@ -147,7 +153,15 @@ def files(tmp_path: Path) -> TrainedModelFiles:
     )
 
 
-def _finalize(prepared: PreparedTraining, files: TrainedModelFiles) -> FitRecord:
+@pytest.fixture
+def archive(tmp_path: Path) -> CheckpointArchive:
+    """The machine's checkpoint archive."""
+    return CheckpointArchive(tmp_path / "archive")
+
+
+def _finalize(
+    prepared: PreparedTraining, files: TrainedModelFiles, archive: CheckpointArchive
+) -> FitRecord:
     return finalize_prepared_training(
         prepared,
         TrainingResult(
@@ -160,15 +174,16 @@ def _finalize(prepared: PreparedTraining, files: TrainedModelFiles) -> FitRecord
         dataset=DatasetId("training"),
         split_digest=SPLIT_DIGEST,
         files=files,
+        archive=archive,
     )
 
 
-def test_finalization_writes_the_checkpoint_and_the_fit_record_naming_it(
-    prepared: PreparedTraining, files: TrainedModelFiles
+def test_finalization_writes_the_checkpoint_its_archived_copy_and_the_fit_record_naming_it(
+    prepared: PreparedTraining, files: TrainedModelFiles, archive: CheckpointArchive
 ) -> None:
     (prepared.workspace.checkpoint_dir / "epoch.ckpt").write_bytes(b"weights")
 
-    record = _finalize(prepared, files)
+    record = _finalize(prepared, files, archive)
 
     assert record == FitRecord(
         wall_time_s=12.5,
@@ -176,19 +191,37 @@ def test_finalization_writes_the_checkpoint_and_the_fit_record_naming_it(
         folds=FitFolds.TRAIN_AND_VALIDATION,
         split_digest=SPLIT_DIGEST,
         extra_feature_names=(),
+        checkpoint=checkpoint_md5(files.checkpoint),
         tracking=TrackedRun(TRACKING_STORE.uri, "r1"),
     )
-    assert (files.checkpoint.read_bytes(), read_fit_record(files.fit_record)) == (
-        b"weights",
-        record,
-    )
+    assert (
+        files.checkpoint.read_bytes(),
+        archive.path(record.checkpoint).read_bytes(),
+        read_fit_record(files.fit_record),
+    ) == (b"weights", b"weights", record)
+
+
+def test_a_finalization_stopped_after_the_checkpoint_leaves_no_fit_record(
+    prepared: PreparedTraining, files: TrainedModelFiles, tmp_path: Path
+) -> None:
+    """The old record goes before the new checkpoint, so no record names another checkpoint."""
+    (prepared.workspace.checkpoint_dir / "epoch.ckpt").write_bytes(b"retrained")
+    files.fit_record.parent.mkdir(parents=True)
+    files.fit_record.write_text("old record", encoding="utf-8")
+    unwritable = CheckpointArchive(tmp_path / "archive-is-a-file")
+    unwritable.root.write_text("", encoding="utf-8")
+
+    with pytest.raises(OSError):
+        _finalize(prepared, files, unwritable)
+
+    assert (files.checkpoint.read_bytes(), files.fit_record.exists()) == (b"retrained", False)
 
 
 def test_a_job_without_a_checkpoint_writes_neither_file(
-    prepared: PreparedTraining, files: TrainedModelFiles
+    prepared: PreparedTraining, files: TrainedModelFiles, archive: CheckpointArchive
 ) -> None:
     with pytest.raises(MissingCheckpointError) as missing:
-        _finalize(prepared, files)
+        _finalize(prepared, files, archive)
 
     assert missing.value.checkpoint_dir == prepared.workspace.checkpoint_dir
     assert (files.checkpoint.exists(), files.fit_record.exists()) == (False, False)

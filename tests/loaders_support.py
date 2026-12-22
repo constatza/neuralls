@@ -1,8 +1,12 @@
-"""CPU `CheckpointLoaders` for tests that inject one collaborator and leave the other unused."""
+"""CPU `CheckpointLoaders` for tests that inject one collaborator and leave the other unused.
+
+Also the trained model of one assignment at a location only the mock loaders see.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
+from types import MappingProxyType
 
 import torch
 from torchalg.preconditioners.ports import ExtraInputPredictorPort, PredictorAdapter
@@ -11,9 +15,17 @@ from neuralls.composition.preconditioners.checkpoint_store import (
     CheckpointLoaders,
     PredictorFactory,
 )
+from neuralls.composition.preconditioners.trained_checkpoints import TrainedCheckpoints
 from neuralls.domain.inference_ports import InferencePredictorPort
+from neuralls.shared.types import AssignmentId
 
 CPU = torch.device("cpu")
+MOCK_ASSIGNMENT = AssignmentId("net")
+"""The assignment whose trained model `MOCK_TRAINED` holds."""
+MOCK_TRAINED = TrainedCheckpoints(
+    MappingProxyType({MOCK_ASSIGNMENT: Path("virtual/mock_checkpoint.ckpt")})
+)
+"""`MOCK_ASSIGNMENT`'s checkpoint, a location no file exists at: only mock loaders see it."""
 
 
 class _UnusedAdapter(PredictorAdapter):

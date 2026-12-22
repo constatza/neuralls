@@ -7,7 +7,7 @@ import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any, assert_never, cast
+from typing import Any, Final, assert_never, cast
 
 import polars as pl
 import pyarrow.parquet as pq
@@ -230,6 +230,13 @@ def _decode_data_evidence(value: object) -> MethodDataEvidence:
     if status == "checkpoint" and set(value) == {"status"}:
         return CheckpointEvidence()
     raise ValueError("invalid data_origin evidence")
+
+
+METHOD_NAME_KEY: Final = "name"
+"""The key of a stored method configuration holding the method's recorded name."""
+TRAINED_MODELS_KEY: Final = "trained_models"
+"""The key of a stored method configuration holding the checkpoint md5 of each trained model
+the method loaded, by assignment. Like the name, it is a fact beside the config's own fields."""
 
 
 def method_config_digest(config: Mapping[str, Json]) -> Digest:

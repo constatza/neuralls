@@ -154,27 +154,9 @@ class AssignmentEntry(BaseModel):
     id: str = Field(..., min_length=1)
     dataset_id: str = Field(..., alias="dataset")
     job_id: str = Field(..., alias="job")
-    checkpoint_path: Path | None = None
     display_name: str | None = None
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
-
-    @field_validator("checkpoint_path", mode="before")
-    @classmethod
-    def _expand_checkpoint_path(cls, v: object, info: ValidationInfo) -> object:
-        """Expand ${NEURALLS_*} placeholders and resolve checkpoint path.
-
-        Args:
-            v: Raw value from config field.
-            info: Pydantic validation info carrying context.
-
-        Returns:
-            Anchored path string, or original value if not a string.
-        """
-        if v is None or info.context is None or not isinstance(v, str):
-            return v
-
-        return expand_config_path(v, ConfigContext.from_pydantic_context(info.context))
 
 
 class CompareSettings(BaseModel):

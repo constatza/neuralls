@@ -32,6 +32,7 @@ from neuralls.shared.types import MatrixFormat
 from .builders import _BuildDeps, _lookup_builder, _resolve_format_input
 from .checkpoint_store import NO_PRELOADED, CheckpointLoaders, PreloadedCheckpoints
 from .fitted_coarse_space import NO_FITTED_COARSE_SPACE, FittedCoarseSpace
+from .trained_checkpoints import NO_TRAINED_CHECKPOINTS, TrainedCheckpoints
 
 if TYPE_CHECKING:
     from torchalg.preconditioners.implementations.amg.protocols import CoarseningStrategy
@@ -47,6 +48,7 @@ def create_preconditioner(
     preloaded: PreloadedCheckpoints = NO_PRELOADED,
     staged_fit_data: tuple[np.ndarray, ...] | None = None,
     coarse_space: FittedCoarseSpace = NO_FITTED_COARSE_SPACE,
+    trained: TrainedCheckpoints = NO_TRAINED_CHECKPOINTS,
 ) -> Preconditioner:
     """Create a preconditioner from configuration for a matrix in the given format.
 
@@ -67,6 +69,9 @@ def create_preconditioner(
         coarse_space: What a POD or learned-local-prolongator method fitted once, before
             its timed setups; a fitted coarsening built without its own raises
             `FittedCoarseSpaceMismatchError`.
+        trained: The checkpoint file of each trained model a checkpoint-backed
+            preconditioner loads; a ref whose assignment is not in it raises
+            `UnresolvedCheckpointError`.
 
     Returns:
         Preconditioner instance
@@ -82,6 +87,7 @@ def create_preconditioner(
         preloaded,
         staged_fit_data,
         coarse_space,
+        trained,
     )
     return preconditioner
 
@@ -94,6 +100,7 @@ def create_preconditioner_with_coarsening(
     preloaded: PreloadedCheckpoints = NO_PRELOADED,
     staged_fit_data: tuple[np.ndarray, ...] | None = None,
     coarse_space: FittedCoarseSpace = NO_FITTED_COARSE_SPACE,
+    trained: TrainedCheckpoints = NO_TRAINED_CHECKPOINTS,
 ) -> tuple[Preconditioner, CoarseningStrategy | None]:
     """Create a preconditioner, also returning its coarsening strategy when it has one.
 
@@ -114,6 +121,7 @@ def create_preconditioner_with_coarsening(
         preloaded: Checkpoints loaded ahead of the build; see `create_preconditioner`.
         staged_fit_data: Neural POD parameter arrays; see `create_preconditioner`.
         coarse_space: The method's fitted coarse space; see `create_preconditioner`.
+        trained: The trained models' checkpoint files; see `create_preconditioner`.
 
     Returns:
         The preconditioner, and its coarsening strategy if the dense AMG path
@@ -128,6 +136,7 @@ def create_preconditioner_with_coarsening(
         preloaded=preloaded,
         staged_fit_data=staged_fit_data,
         coarse_space=coarse_space,
+        trained=trained,
     )
     operator, resolved_format = _resolve_format_input(matrix, config.type, matrix_format)
     builder = _lookup_builder(config.type, resolved_format)

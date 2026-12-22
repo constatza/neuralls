@@ -8,10 +8,10 @@ from typing import Any, Final
 
 from dlkit.common.results import TrainingResult as DlkitTrainingResult
 
-from neuralls.composition.assignments.assembler import AssignmentIdentity
-from neuralls.composition.tracking.run_specs import build_training_run_spec, training_run_name
+from neuralls.composition.tracking.run_specs import build_training_run_spec
 from neuralls.domain.presentation.run_names import TrainingPresentation
-from neuralls.domain.solver.models.cost import FitTracking, TrackedRun, Untracked
+from neuralls.domain.solver.models.fit_record import FitTracking, TrackedRun, Untracked
+from neuralls.platform.config.registry import ResolvedAssignmentBinding
 from neuralls.platform.config.tracking_store import (
     ServerStore,
     SqliteStore,
@@ -64,39 +64,30 @@ class MissingCheckpointError(RuntimeError):
 
 def _build_training_run_config(
     *,
-    identity: AssignmentIdentity,
+    binding: ResolvedAssignmentBinding,
     presentation: TrainingPresentation,
     experiment_name: str,
     workspace_root: Path,
 ) -> MlflowRunConfig:
     """Build the MLflow run config of a training run, the one child of its session's sweep.
 
-    The run is named without a timestamp: its session parent run carries one.
+    The run is named without a timestamp: its session parent run carries one, and it is
+    tagged with the assignment's registry ids.
 
     Args:
-        identity: Resolved assignment identity. A run is tagged with the
-            structured training tags only when its assignment, dataset, and job
-            registry ids are all present; otherwise it falls back to a bare,
-            untagged run.
+        binding: The assignment as its case binds it.
         presentation: What the run trains and the notation its name is rendered with.
         experiment_name: The case config's MLflow experiment.
         workspace_root: Root directory for the training workspace.
     """
-    if identity.assignment_id and identity.dataset_registry_id and identity.job_registry_id:
-        return build_training_run_spec(
-            assignment_id=identity.assignment_id,
-            dataset_id=identity.dataset_registry_id,
-            job_id=identity.job_registry_id,
-            presentation=presentation,
-            experiment_name=experiment_name,
-            workspace_root=workspace_root,
-            include_timestamp=False,
-        )
-    return MlflowRunConfig(
+    return build_training_run_spec(
+        assignment_id=binding.assignment_id,
+        dataset_id=binding.dataset_id,
+        job_id=binding.job_id,
+        presentation=presentation,
         experiment_name=experiment_name,
-        name=training_run_name(presentation, include_timestamp=False),
-        tags={},
         workspace_root=workspace_root,
+        include_timestamp=False,
     )
 
 

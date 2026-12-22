@@ -29,7 +29,6 @@ from neuralls.composition.assignments.report_inputs import (
     report_inputs as report_stage_inputs,
 )
 from neuralls.composition.comparison.method_data_origin import dataset_id_of
-from neuralls.composition.comparison.models import canonical_method_config
 from neuralls.composition.comparison.postprocessing.generation_share import generation_share
 from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
 from neuralls.composition.comparison.postprocessing.ports import ReportSink
@@ -248,7 +247,7 @@ def _read_one(
         return ResultMissing(method.name, path)
     digest = content_digest(method.result)
     runnable = method.resolved()
-    expected = (method.name, method_config_digest(canonical_method_config(runnable.config)))
+    expected = (method.name, method_config_digest(runnable.identity()))
     match read_result_directory(ResultDirectory(method.result)):
         case MethodFailed(context=context) as failure:
             if context.method != method.name:

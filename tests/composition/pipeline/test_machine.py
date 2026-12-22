@@ -26,6 +26,7 @@ _MACHINE = MachineVars(
         raw=RootSpelling("data/raw"),
         processed=RootSpelling("data/processed"),
         output=RootSpelling("data/output"),
+        archive=RootSpelling("data/archive"),
     ),
     MachineFacts("box", "Ryzen 5", 12, 6, "cpu"),
 )
@@ -36,6 +37,7 @@ def _settings(raw: str | None, processed: str) -> NeurallsSettings:
         raw_dir=None if raw is None else Path(raw),
         processed_dir=Path(processed),
         output_dir=Path("data/output"),
+        archive_dir=Path("data/archive"),
     )
 
 

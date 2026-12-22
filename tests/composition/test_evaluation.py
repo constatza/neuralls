@@ -35,15 +35,24 @@ from neuralls.composition.assignments.evaluation_prepare import (
 from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
 )
+from neuralls.composition.comparison.trained_methods import StaleFitReason, StaleFitRecordError
 from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.domain.solver.models.cost import FitFolds
+from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.dataset_entries import entry_from_path
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import AssignmentEntry
-from neuralls.platform.storage.trained_model import TrainedModels
+from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.storage.trained_model import (
+    TrainedModels,
+    checkpoint_md5,
+    write_fit_record,
+)
 from neuralls.platform.tracking.run_names import render_training_label
-from neuralls.shared.types import AssignmentId
+from neuralls.shared.digest import content_digest
+from neuralls.shared.types import AssignmentId, DatasetId
 from tests.fakes.mlflow_client import FAKE_STORE
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
@@ -86,6 +95,7 @@ def eval_inputs() -> EvaluationInputs:
         job_config_path=Path("jobs/ffnn.toml"),
         data_source=DatasetFile(Path("datasets/test-solutions.toml")),
         checkpoint=Path("output/models/case/config/a1/model.ckpt"),
+        fit_record=Path("fits/case/config/a1.toml"),
         split_file=Path("processed/test-solutions/split.json"),
     )
 
@@ -360,38 +370,88 @@ def test_one_failed_evaluation_keeps_the_others_and_fails_the_session(
     assert finalize.call_args.kwargs["status"] == "FAILED"
 
 
-def test_an_untrained_assignment_is_refused_naming_its_missing_files(
-    two_assignment_case_config: Path, neuralls_settings
-) -> None:
-    cfg = load_case_config(two_assignment_case_config, neuralls_settings)
-    checkout = two_assignment_case_config.parent
-    models = TrainedModels(
+@pytest.fixture
+def trained_models(
+    two_assignment_case_config: Path, neuralls_settings: NeurallsSettings
+) -> TrainedModels:
+    """Where the case's trained models lie: nothing is trained yet."""
+    return TrainedModels(
         CaseConfigPath.resolve(two_assignment_case_config).key,
         neuralls_settings.output_dir,
-        checkout,
+        two_assignment_case_config.parent,
     )
-    with (
-        patch(
-            "neuralls.composition.assignments.evaluation_prepare.dataset_directory",
-            return_value=neuralls_settings.processed_dir / "test-solutions",
-        ),
-        pytest.raises(MissingEvaluationInputsError) as missing,
+
+
+def _evaluation_inputs_of_first_assignment(
+    case_config: Path, settings: NeurallsSettings, models: TrainedModels
+) -> EvaluationInputs:
+    cfg = load_case_config(case_config, settings)
+    with patch(
+        "neuralls.composition.assignments.evaluation_prepare.dataset_directory",
+        return_value=settings.processed_dir / "test-solutions",
     ):
-        evaluation_inputs(
+        return evaluation_inputs(
             cfg.assignments[0],
             cfg=cfg,
-            configs_dir=checkout,
-            settings=neuralls_settings,
+            configs_dir=case_config.parent,
+            settings=settings,
             models=models,
         )
 
+
+def test_an_untrained_assignment_is_refused_naming_its_missing_files(
+    two_assignment_case_config: Path,
+    neuralls_settings: NeurallsSettings,
+    trained_models: TrainedModels,
+) -> None:
+    with pytest.raises(MissingEvaluationInputsError) as missing:
+        _evaluation_inputs_of_first_assignment(
+            two_assignment_case_config, neuralls_settings, trained_models
+        )
+
+    files = trained_models.files(AssignmentId("assign-ok"))
     assert (missing.value.assignment, missing.value.missing) == (
         "assign-ok",
         (
-            models.files(AssignmentId("assign-ok")).checkpoint,
+            files.checkpoint,
+            files.fit_record,
             neuralls_settings.processed_dir / "test-solutions" / "split.json",
         ),
     )
+
+
+def test_a_model_fit_on_another_split_is_never_evaluated(
+    two_assignment_case_config: Path,
+    neuralls_settings: NeurallsSettings,
+    trained_models: TrainedModels,
+) -> None:
+    """Its test fold may hold systems the model trained on."""
+    files = trained_models.files(AssignmentId("assign-ok"))
+    split_file = neuralls_settings.processed_dir / "test-solutions" / "split.json"
+    split_file.parent.mkdir(parents=True)
+    _write_split(split_file)
+    files.checkpoint.parent.mkdir(parents=True)
+    files.checkpoint.write_bytes(b"weights")
+    write_fit_record(
+        files.fit_record,
+        FitRecord(
+            wall_time_s=1.0,
+            dataset=DatasetId("test-solutions"),
+            folds=FitFolds.TRAIN_AND_VALIDATION,
+            split_digest=content_digest(split_file),
+            extra_feature_names=(),
+            checkpoint=checkpoint_md5(files.checkpoint),
+            tracking=Untracked(),
+        ),
+    )
+    split_file.write_text('{"train": [3], "validation": [], "test": [0]}', encoding="utf-8")
+
+    with pytest.raises(StaleFitRecordError) as stale:
+        _evaluation_inputs_of_first_assignment(
+            two_assignment_case_config, neuralls_settings, trained_models
+        )
+
+    assert (stale.value.reason, stale.value.assignment) == (StaleFitReason.OTHER_SPLIT, "assign-ok")
 
 
 def test_to_eval_run_spec_builds_run_spec_from_prepared_evaluation(

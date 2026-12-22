@@ -26,7 +26,6 @@ class ResolvedAssignmentBinding:
     job_id: str
     data_source: DatasetSource
     job_config_path: Path
-    checkpoint_path: Path | None = None
     architecture: ValidatedLabel | None = None
     """The job's explicit neural architecture name; never derived from its training title."""
 
@@ -136,11 +135,6 @@ def resolve_assignment_binding(
             config_dir,
             entry.job_id,
             assignment_id=entry.id,
-        ),
-        checkpoint_path=(
-            resolve_registry_path(config_dir, entry.checkpoint_path)
-            if entry.checkpoint_path is not None
-            else None
         ),
         architecture=job_entry.architecture_label,
     )

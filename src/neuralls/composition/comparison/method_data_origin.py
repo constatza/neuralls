@@ -15,7 +15,8 @@ from typing import assert_never
 
 from dlkit.infrastructure.types.split import IndexSplit
 
-from neuralls.domain.solver.models.cost import FitFolds, FitRecord, Known
+from neuralls.domain.solver.models.cost import FitFolds, Known
+from neuralls.domain.solver.models.fit_record import FitRecord
 from neuralls.platform.config.models.checkpoint_refs import CheckpointRefBearing
 from neuralls.platform.config.models.coarsening import (
     InlineFitCoarseningConfig,
@@ -34,7 +35,6 @@ from neuralls.shared.types import (
     InlineFitEvidence,
     MethodDataEvidence,
     NoFitDataEvidence,
-    PreconditionerName,
 )
 
 
@@ -200,24 +200,6 @@ def origin_evidence(origin: MethodDataOrigin) -> MethodDataEvidence:
             assert_never(unreachable)
 
 
-class UnboundCheckpointError(ValueError):
-    """A checkpoint ref that names no assignment: no ``train-*`` stage writes its model.
-
-    Attributes:
-        method: The method bearing the ref.
-        label: The ref's place in the method (empty for the method itself).
-    """
-
-    def __init__(self, method: PreconditionerName, label: str) -> None:
-        place = f" ({label})" if label else ""
-        super().__init__(
-            f"Method '{method}' loads a checkpoint{place} that names no assignment; a trained "
-            "model is the output of an assignment of the case."
-        )
-        self.method = method
-        self.label = label
-
-
 def method_data_source(cfg: PreconditionerConfig, trained: TrainedModelLookup) -> MethodDataSource:
     """What ``cfg`` is built from besides the comparison matrix, from its config alone.
 
@@ -226,7 +208,6 @@ def method_data_source(cfg: PreconditionerConfig, trained: TrainedModelLookup) -
     method is built from the matrix alone.
 
     Raises:
-        UnboundCheckpointError: A checkpoint ref names no assignment.
         UnknownAssignmentError: A checkpoint ref names an assignment the case does not declare.
     """
     match cfg:
@@ -236,22 +217,7 @@ def method_data_source(cfg: PreconditionerConfig, trained: TrainedModelLookup) -
             return InlineFit(fitted)
         case CheckpointRefBearing() if cfg.checkpoint_refs():
             return Checkpoints(
-                tuple(
-                    dict.fromkeys(
-                        trained(_bound_assignment(cfg, label, ref.assignment))
-                        for label, ref in cfg.checkpoint_refs()
-                    )
-                )
+                tuple(dict.fromkeys(trained(ref.assignment) for _, ref in cfg.checkpoint_refs()))
             )
         case _:
             return NoFitData()
-
-
-def _bound_assignment(
-    cfg: PreconditionerConfig, label: str, assignment: str | None
-) -> AssignmentId:
-    match assignment:
-        case str():
-            return AssignmentId(assignment)
-        case None:
-            raise UnboundCheckpointError(PreconditionerName(cfg.name), label)

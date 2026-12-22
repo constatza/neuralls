@@ -31,6 +31,7 @@ class RootVariable(StrEnum):
     RAW_DIR = "NEURALLS_RAW_DIR"
     PROCESSED_DIR = "NEURALLS_PROCESSED_DIR"
     OUTPUT_DIR = "NEURALLS_OUTPUT_DIR"
+    ARCHIVE_DIR = "NEURALLS_ARCHIVE_DIR"
 
     @property
     def field(self) -> str:
@@ -67,6 +68,13 @@ class NeurallsSettings(BaseModel):
     raw_dir: Path | None = Field(default=None, description="Raw matrices and archives root")
     processed_dir: Path = Field(..., description="Generated datasets root")
     output_dir: Path = Field(..., description="MLflow artifacts, checkpoints, figures root")
+    archive_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Write-once checkpoint archive root: training keeps a copy of each checkpoint here, "
+            "named by its md5, that outlives the next training of its assignment"
+        ),
+    )
     tracking_store: TrackingUri | None = Field(
         default=None,
         description=(

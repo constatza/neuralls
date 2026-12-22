@@ -166,7 +166,6 @@ def method_sources(
     """Every compare method of ``unit`` with its data source, read from configs alone.
 
     Raises:
-        UnboundCheckpointError: A checkpoint ref names no assignment.
         UnknownAssignmentError: A checkpoint ref names an assignment the case does not declare.
     """
     lookup = case_trained_models(unit, config_dir, settings, models)

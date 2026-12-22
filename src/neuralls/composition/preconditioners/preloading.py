@@ -21,6 +21,7 @@ from neuralls.composition.preconditioners.checkpoint_store import (
     PredictorKey,
     require_loaders,
 )
+from neuralls.composition.preconditioners.trained_checkpoints import TrainedCheckpoints
 from neuralls.platform.config.models.checkpoint_refs import (
     CheckpointRefBearing,
     NeuralCheckpointRef,
@@ -82,22 +83,22 @@ def preload_checkpoints(
     matrix: torch.Tensor,
     store: CheckpointStore,
     loaders: CheckpointLoaders | None,
+    trained: TrainedCheckpoints,
 ) -> None:
     """Load every checkpoint ``config`` depends on into ``store`` (a no-op for other configs).
 
     Idempotent per checkpoint, so a later matrix of the same dataset (or a timing
     repeat) finds everything already loaded. ``loaders`` is needed only to load a predictor; a
-    config without one loads without them.
+    config without one loads without them. Each ref's file is its assignment's in ``trained``.
 
     Raises:
         TypeError: If the config exposes a checkpoint ref of a kind with no preloader.
+        UnresolvedCheckpointError: A ref's assignment has no checkpoint in ``trained``.
     """
     if not isinstance(config, CheckpointRefBearing):
         return
     for _, ref in config.checkpoint_refs():
-        path = ref.active_checkpoint_path
-        if path is None:
-            continue
+        path = trained.of(ref)
         preloader = _REF_PRELOADERS.get(type(ref))
         if preloader is None:
             raise TypeError(f"No checkpoint preloader for {type(ref).__name__}")

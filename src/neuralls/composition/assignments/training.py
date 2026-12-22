@@ -1,8 +1,9 @@
 """One assignment's dlkit training: its settings prepared, then its result finalized to files.
 
 Finalization writes the two files a ``train-*`` stage outputs: the checkpoint the job left on
-disk, copied to the assignment's ``model.ckpt``, and its fit record. MLflow sees only the job's
-live logs, which dlkit writes to the session store patched into its settings.
+disk, copied to the assignment's ``model.ckpt``, and its fit record; it also keeps a write-once
+copy of the checkpoint in the machine's archive. MLflow sees only the job's live logs, which
+dlkit writes to the session store patched into its settings.
 """
 
 from __future__ import annotations
@@ -36,14 +37,18 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
 )
 from neuralls.domain.presentation.run_names import TrainingPresentation
-from neuralls.domain.solver.models.cost import FitFolds, FitRecord
+from neuralls.domain.solver.models.cost import FitFolds
+from neuralls.domain.solver.models.fit_record import FitRecord
 from neuralls.platform.config.loaders import load_tracking_config
-from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.workspace import AssignmentWorkspace, RunnableAssignment
+from neuralls.platform.config.registry import ResolvedAssignmentBinding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.storage.trained_model import (
+    CheckpointArchive,
     TrainedModelFiles,
+    checkpoint_md5,
+    remove_fit_record,
     write_checkpoint,
     write_fit_record,
 )
@@ -108,10 +113,8 @@ class PreparedTraining:
 
 def prepare_training_settings(
     *,
-    config_path: Path,
-    data_source: DatasetSource,
+    binding: ResolvedAssignmentBinding,
     settings: NeurallsSettings,
-    identity: AssignmentIdentity,
     presentation: TrainingPresentation,
     experiment_name: str,
     tracking_store: TrackingStore,
@@ -125,11 +128,9 @@ def prepare_training_settings(
     ``finalize_prepared_training()`` have both run.
 
     Args:
-        config_path: Path to a job configuration TOML.
-        data_source: Where the dataset configuration is read from.
+        binding: The assignment as its case binds it: its registry ids, job config and
+            dataset source.
         settings: The roots the assignment is loaded with.
-        identity: Registry identity of the assignment being prepared, threaded
-            straight through to `load_assignment`.
         presentation: What the run trains; its name and labels are rendered from it.
         experiment_name: The case config's MLflow experiment.
         tracking_store: The session's store, patched into the job's settings.
@@ -142,17 +143,21 @@ def prepare_training_settings(
     tmp_path = Path(tempfile.mkdtemp(prefix="neuralls_train_"))
     try:
         assignment = load_assignment(
-            job_config_path=config_path,
-            data_source=data_source,
+            job_config_path=binding.job_config_path,
+            data_source=binding.data_source,
             neuralls_settings=settings,
             output_root=tmp_path,
-            identity=identity,
+            identity=AssignmentIdentity(
+                assignment_id=binding.assignment_id,
+                dataset_registry_id=binding.dataset_id,
+                job_registry_id=binding.job_id,
+            ),
         )
         workspace = assignment.workspace
         contract = default_training_dataset_contract()
         arrays, features, targets = _load_and_prepare_data(assignment.settings, workspace, contract)
         run_config = _build_training_run_config(
-            identity=AssignmentIdentity.from_spec(assignment.spec),
+            binding=binding,
             presentation=presentation,
             experiment_name=experiment_name,
             workspace_root=workspace.root_dir,
@@ -224,14 +229,17 @@ def finalize_prepared_training(
     dataset: DatasetId,
     split_digest: Digest,
     files: TrainedModelFiles,
+    archive: CheckpointArchive,
 ) -> FitRecord:
-    """Write one finished job's checkpoint and fit record to ``files``.
+    """Write one finished job's checkpoint, its archived copy and its fit record.
 
-    The checkpoint is the one the job left on disk (`_resolve_local_training_checkpoint`),
-    copied over ``files.checkpoint`` in place; the fit record is written after it, so a
-    record always names a complete checkpoint. Must be called while ``prepared.tmp_path``
-    still exists on disk — call ``cleanup_prepared_training(prepared)`` afterward regardless
-    of outcome.
+    The checkpoint is the one the job left on disk (`_resolve_local_training_checkpoint`).
+    The assignment's old fit record is removed first; the checkpoint is then copied over
+    ``files.checkpoint`` in place and kept in ``archive`` under its md5, and the record,
+    which carries that md5, is written last. A finalization stopped halfway so leaves no
+    record, and a record always names the checkpoint beside it. Must be called while
+    ``prepared.tmp_path`` still exists on disk — call ``cleanup_prepared_training(prepared)``
+    afterward regardless of outcome.
 
     Args:
         prepared: The assignment's prepared training inputs.
@@ -241,6 +249,7 @@ def finalize_prepared_training(
         dataset: The dataset the job trained on: its directory's name, its config's id.
         split_digest: Content digest of the dataset's pinned split the job read.
         files: Where the assignment's checkpoint and fit record go.
+        archive: The machine's write-once checkpoint archive.
 
     Returns:
         The written fit record.
@@ -257,16 +266,22 @@ def finalize_prepared_training(
     )
     if checkpoint is None:
         raise MissingCheckpointError(prepared.workspace.checkpoint_dir)
+    tracking = fit_tracking(training_result, prepared.tracking_store)
+    extra_feature_names = tuple(
+        _extra_feature_names_from_settings(prepared.workflow_settings, prepared.contract)
+    )
+    remove_fit_record(files.fit_record)
+    write_checkpoint(checkpoint, files.checkpoint)
+    md5 = checkpoint_md5(files.checkpoint)
+    archive.keep(files.checkpoint, md5)
     record = FitRecord(
         wall_time_s=wall_time_s,
         dataset=dataset,
         folds=FitFolds.TRAIN_AND_VALIDATION,
         split_digest=split_digest,
-        extra_feature_names=tuple(
-            _extra_feature_names_from_settings(prepared.workflow_settings, prepared.contract)
-        ),
-        tracking=fit_tracking(training_result, prepared.tracking_store),
+        extra_feature_names=extra_feature_names,
+        checkpoint=md5,
+        tracking=tracking,
     )
-    write_checkpoint(checkpoint, files.checkpoint)
     write_fit_record(files.fit_record, record)
     return record

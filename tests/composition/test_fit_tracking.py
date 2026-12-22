@@ -13,7 +13,7 @@ from neuralls.composition.assignments._training_artifacts import (
     TrackingStoreMismatchError,
     fit_tracking,
 )
-from neuralls.domain.solver.models.cost import FitTracking, TrackedRun, Untracked
+from neuralls.domain.solver.models.fit_record import FitTracking, TrackedRun, Untracked
 from neuralls.platform.config.tracking_store import ServerStore, SqliteStore
 
 TRACKING_STORE = ServerStore(url="http://tracking.test:5000")

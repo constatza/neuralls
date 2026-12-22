@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from neuralls.composition.assignments.comparison_resolution import (
+    InferenceAssignmentError,
     neural_specs_from_assignments,
 )
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
@@ -40,6 +41,15 @@ def _write_train_job_config(path: Path) -> None:
 def _write_pod_recipe(path: Path, *, rank: int = 10) -> None:
     """Write a `run.type = "pod"` recipe job."""
     path.write_text(f'[run]\ntype = "pod"\n\n[pod]\nrank = {rank}\n', encoding="utf-8")
+
+
+def _write_inference_job_config(path: Path) -> None:
+    """Write a `run.type = "predict"` job config: an inference job, which trains nothing."""
+    path.write_text(
+        '[run]\ntype = "predict"\n\n[model]\nname = "ScaleEquivariantEmbeddedFactorizedFFNN"\n'
+        'checkpoint = "model.ckpt"\n',
+        encoding="utf-8",
+    )
 
 
 def _case_config_with_assignment(
@@ -143,3 +153,17 @@ def test_neural_specs_from_assignments_dispatches_a_pod_recipe_to_a_pod_method(
             ),
         )
     ]
+
+
+def test_an_inference_assignment_is_refused_naming_it(
+    tmp_path: Path, neuralls_settings: NeurallsSettings
+) -> None:
+    """An inference job trains no model, so there is nothing to compare."""
+    cfg, config_dir = _case_config_with_assignment(tmp_path, job_writer=_write_inference_job_config)
+
+    with pytest.raises(InferenceAssignmentError) as refused:
+        neural_specs_from_assignments(
+            cfg.assignments, set(), cfg=cfg, config_dir=config_dir, settings=neuralls_settings
+        )
+
+    assert refused.value.assignment == "ffnn_solutions"

@@ -26,16 +26,12 @@ from neuralls.composition.assignments._training_artifacts import (
     MissingCheckpointError,
     TrackingStoreMismatchError,
 )
-from neuralls.composition.assignments.assembler import (
-    AssignmentIdentity,
-    load_validated_case_config,
-)
+from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.assignment_subjects import (
     case_notation,
     training_presentations,
 )
 from neuralls.composition.assignments.train_inputs import (
-    TrainInputs,
     require_train_inputs,
     train_inputs,
 )
@@ -49,17 +45,21 @@ from neuralls.composition.assignments.training import (
 )
 from neuralls.composition.comparison.method_data_origin import dataset_id_of
 from neuralls.composition.tracking.run_specs import build_session_run_spec
-from neuralls.domain.presentation.run_names import TrainingPresentation, training_dataset
+from neuralls.domain.presentation.run_names import training_dataset
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, session_title
-from neuralls.domain.solver.models.cost import FitRecord
+from neuralls.domain.solver.models.fit_record import FitRecord
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.config.dlkit_bridge import require_no_dlkit_overrides
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.platform.storage.split_store import FsSplitStore
-from neuralls.platform.storage.trained_model import TrainedModelFiles, TrainedModels
+from neuralls.platform.storage.trained_model import (
+    CheckpointArchive,
+    TrainedModelFiles,
+    TrainedModels,
+    checkpoint_archive,
+)
 from neuralls.platform.tracking.environment import scoped_mlflow_environment
 from neuralls.platform.tracking.mlflow import (
     finalize_session_parent_run,
@@ -101,7 +101,10 @@ class Trained:
 
 @dataclass(frozen=True, slots=True)
 class TrainingFailed:
-    """An assignment whose training or finalization failed; nothing usable was written.
+    """An assignment whose training or finalization failed; no fit record names its checkpoint.
+
+    The checkpoint may have been written before finalization stopped, but its old fit record
+    was removed first and no new one was written, so no reader takes the checkpoint as current.
 
     Attributes:
         assignment: The assignment.
@@ -225,10 +228,12 @@ def train_unit(
 
     Raises:
         DlkitOverridesError: A dlkit job patch variable (``DLKIT_<SECTION>__<key>``) is set.
+        ArchiveRootUnsetError: The checkpoint archive root is unset.
         MissingTrainInputsError: An input the unit reads does not exist.
         Every error of `prepare_training_settings`.
     """
     require_no_dlkit_overrides(os.environ)
+    archive = checkpoint_archive(settings)
     config_dir = config_path.resolve().parent
     inputs = train_inputs(unit, config_dir, settings, models.checkout)
     require_train_inputs(inputs)
@@ -255,7 +260,14 @@ def train_unit(
             phase="session_training",
             revision=neuralls_revision(),
         )
-        prepared = _prepare(unit, inputs, settings, presentation, experiment_name, store)
+        prepared = prepare_training_settings(
+            binding=inputs.binding,
+            settings=settings,
+            presentation=presentation,
+            experiment_name=experiment_name,
+            tracking_store=store,
+            tracking_config=inputs.tracking_config,
+        )
         usage = _ChildUsage()
         try:
             sweep = run_multirun_spec(
@@ -274,6 +286,7 @@ def train_unit(
                 usage,
                 _FitData(dataset_id_of(inputs.dataset_dir), split_digest),
                 models.files(unit.assignment),
+                archive,
             )
         finally:
             cleanup_prepared_training(prepared)
@@ -283,32 +296,6 @@ def train_unit(
             status="FINISHED" if isinstance(outcome, Trained) else "FAILED",
         )
     return outcome
-
-
-def _prepare(
-    unit: TrainUnit,
-    inputs: TrainInputs,
-    settings: NeurallsSettings,
-    presentation: TrainingPresentation,
-    experiment_name: str,
-    store: TrackingStore,
-) -> PreparedTraining:
-    """The dlkit settings of the unit's assignment, tracking to the session's ``store``."""
-    binding = inputs.binding
-    return prepare_training_settings(
-        config_path=binding.job_config_path,
-        data_source=binding.data_source,
-        settings=settings,
-        identity=AssignmentIdentity(
-            assignment_id=unit.assignment,
-            dataset_registry_id=binding.dataset_id,
-            job_registry_id=binding.job_id,
-        ),
-        presentation=presentation,
-        experiment_name=experiment_name,
-        tracking_store=store,
-        tracking_config=inputs.tracking_config,
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,6 +312,7 @@ def _sweep_outcome(
     usage: _ChildUsage,
     data: _FitData,
     files: TrainedModelFiles,
+    archive: CheckpointArchive,
 ) -> TrainingOutcome:
     """The outcome of the sweep's one child, its checkpoint and fit record written on success."""
     assignment = AssignmentId(prepared.assignment.spec.assignment_id)
@@ -345,6 +333,7 @@ def _sweep_outcome(
                     dataset=data.dataset,
                     split_digest=data.split_digest,
                     files=files,
+                    archive=archive,
                 )
             except (*_FINALIZATION_ERRORS, UnmeasuredChildError) as error:
                 logger.error("{} failed: {}", render_training_label(prepared.presentation), error)

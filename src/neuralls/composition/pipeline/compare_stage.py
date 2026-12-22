@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
-from neuralls.composition.assignments.compare_inputs import compare_inputs, require_compare_inputs
 from neuralls.composition.assignments.comparison_batch import run_compare_unit
 from neuralls.composition.pipeline.layout import (
     TOML_SUFFIX,
@@ -83,15 +82,13 @@ def run_compare_unit_file(unit: Path, settings: NeurallsSettings) -> tuple[Path,
         UnitPathError: ``unit`` is not at a compare unit's place.
         DlkitOverridesError: A dlkit job patch variable (``DLKIT_<SECTION>__<key>``) is set, which dlkit would
             merge into the jobs the method is named or built from.
-        MissingCompareInputsError: An input the unit reads does not exist.
         Every error of `run_compare_unit`.
     """
     require_no_dlkit_overrides(os.environ)
     checkout = find_checkout_root(unit)
     target = CompareTarget.of_unit(repo_path(unit.resolve(), checkout.path))
-    case, config_dir = load_validated_case_config(unit, settings)
+    case, _ = load_validated_case_config(unit, settings)
     models = TrainedModels(target.key, settings.output_dir, checkout.path)
-    require_compare_inputs(compare_inputs(case, config_dir, settings, models))
     result_dir = checkout.path.joinpath(*target.result.path.parts)
     run_compare_unit(case, unit, settings, models=models, result_dir=result_dir)
     return (result_dir,)

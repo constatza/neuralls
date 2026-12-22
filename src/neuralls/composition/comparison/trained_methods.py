@@ -4,15 +4,21 @@ Compare and the report both pass every method through `resolve_method`, so the c
 result records and the one the report expects of it are built by one function. A method that
 loads trained models reads each model's fit record (its ``train-*`` stage's out): the record
 must be of the dataset the case trains the model on, and of that dataset's split as it is now,
-else the model is stale and nothing runs. Its checkpoint ref then points at the model's
-checkpoint, and a network that takes extra inputs gets the names its training recorded.
+else the model is stale and nothing runs. A network that takes extra inputs gets the names its
+training recorded, and the md5 of each model's checkpoint is part of the method's identity
+(`RunnableMethod.identity`), so a retrained model makes the results of the old one stale.
+
+Compare and eval also read the checkpoint itself, so before they run they check its md5
+against its record (`require_current_model`); the report reads only the records.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import assert_never
+from types import MappingProxyType
+from typing import Final, assert_never
 
 from neuralls.composition.comparison.method_data_origin import (
     CheckpointBased,
@@ -25,15 +31,21 @@ from neuralls.composition.comparison.method_data_origin import (
     TrainedModel,
     dataset_id_of,
 )
+from neuralls.composition.comparison.models import canonical_method_config
+from neuralls.composition.preconditioners.trained_checkpoints import (
+    NO_TRAINED_CHECKPOINTS,
+    TrainedCheckpoints,
+)
 from neuralls.platform.config.models.checkpoint_refs import CheckpointRefBearing
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
-from neuralls.platform.storage.trained_model import read_fit_record
+from neuralls.platform.reporting.benchmark_events import TRAINED_MODELS_KEY
+from neuralls.platform.storage.trained_model import checkpoint_md5, read_fit_record
 from neuralls.shared.constants import SPLIT_FILENAME
-from neuralls.shared.digest import content_digest
+from neuralls.shared.digest import Json, content_digest
 from neuralls.shared.errors import ReasonedError
 from neuralls.shared.types import AssignmentId
 
-EXTRA_INPUT_NAMES_FIELD = "extra_input_names"
+EXTRA_INPUT_NAMES_FIELD: Final = "extra_input_names"
 """The field of a checkpoint ref that names the dataset arrays its network takes."""
 
 
@@ -44,6 +56,8 @@ class StaleFitReason(StrEnum):
     """The record names another dataset than the one the case trains the assignment on."""
     OTHER_SPLIT = "other_split"
     """The dataset's pinned split changed since the model was fit."""
+    OTHER_CHECKPOINT = "other_checkpoint"
+    """The checkpoint's md5 is not the one its fit record names: another training wrote it."""
 
 
 class StaleFitRecordError(ReasonedError[StaleFitReason], ValueError):
@@ -67,7 +81,7 @@ class StaleFitRecordError(ReasonedError[StaleFitReason], ValueError):
 
 @dataclass(frozen=True, slots=True)
 class RunnableMethod:
-    """A method as it runs: its config with its trained models filled in, and its origin.
+    """A method as it runs: its config with its trained models' inputs filled in, and its origin.
 
     Attributes:
         config: The configuration the method is built and recorded with.
@@ -77,9 +91,48 @@ class RunnableMethod:
     config: PreconditionerConfig
     origin: MethodDataOrigin
 
+    def identity(self) -> dict[str, Json]:
+        """The configuration a result records: the canonical config, plus each trained model.
+
+        A method that loads trained models also records the md5 of each checkpoint, by
+        assignment, under `TRAINED_MODELS_KEY`, so a result of an older model of the same
+        assignment differs from the current one.
+        """
+        payload = canonical_method_config(self.config)
+        match self.origin:
+            case CheckpointBased(models=models):
+                payload[TRAINED_MODELS_KEY] = {
+                    str(recorded.model.assignment): recorded.record.checkpoint.hex
+                    for recorded in models
+                }
+            case NoFitData() | InlineFit():
+                pass
+            case unreachable:
+                assert_never(unreachable)
+        return payload
+
+    def trained_checkpoints(self) -> TrainedCheckpoints:
+        """The checkpoint file of each trained model the method loads, for its build."""
+        match self.origin:
+            case CheckpointBased(models=models):
+                return TrainedCheckpoints(
+                    MappingProxyType(
+                        {
+                            recorded.model.assignment: recorded.model.files.checkpoint
+                            for recorded in models
+                        }
+                    )
+                )
+            case NoFitData() | InlineFit():
+                return NO_TRAINED_CHECKPOINTS
+            case unreachable:
+                assert_never(unreachable)
+
 
 def resolve_method(config: PreconditionerConfig, source: MethodDataSource) -> RunnableMethod:
     """``config`` and its origin as compare builds the method and the report checks its result.
+
+    Reads each trained model's fit record, not its checkpoint.
 
     Raises:
         FileNotFoundError: A trained model's fit record or its dataset's split does not exist.
@@ -90,13 +143,21 @@ def resolve_method(config: PreconditionerConfig, source: MethodDataSource) -> Ru
         case NoFitData() | InlineFit():
             return RunnableMethod(config, source)
         case Checkpoints(models=models):
-            origin = CheckpointBased(tuple(_recorded(model) for model in models))
+            origin = CheckpointBased(tuple(recorded_model(model) for model in models))
             return RunnableMethod(_with_trained_models(config, origin), origin)
         case unreachable:
             assert_never(unreachable)
 
 
-def _recorded(model: TrainedModel) -> RecordedModel:
+def recorded_model(model: TrainedModel) -> RecordedModel:
+    """``model`` with its fit record, which must be of the model's current dataset and split.
+
+    Raises:
+        FileNotFoundError: The fit record or the dataset's split does not exist.
+        InvalidFitRecordError: The fit record is malformed.
+        StaleFitRecordError: The record is of another dataset (`OTHER_DATASET`) or split
+            (`OTHER_SPLIT`).
+    """
     record = read_fit_record(model.files.fit_record)
     if record.dataset != dataset_id_of(model.dataset_dir):
         raise StaleFitRecordError(StaleFitReason.OTHER_DATASET, model.assignment)
@@ -105,21 +166,46 @@ def _recorded(model: TrainedModel) -> RecordedModel:
     return RecordedModel(model, record)
 
 
+def require_current_model(model: TrainedModel) -> RecordedModel:
+    """`recorded_model`, with the checkpoint beside the record checked to be the one it names.
+
+    What compare and eval call before they load a checkpoint: the record checks the dataset
+    and split, the checkpoint's md5 checks that no other training wrote the file since.
+
+    Raises:
+        FileNotFoundError: The checkpoint, the fit record or the dataset's split does not exist.
+        InvalidFitRecordError: The fit record is malformed.
+        StaleFitRecordError: The record is of another dataset or split, or the checkpoint's
+            md5 is not the record's (`OTHER_CHECKPOINT`).
+    """
+    recorded = recorded_model(model)
+    if checkpoint_md5(model.files.checkpoint) != recorded.record.checkpoint:
+        raise StaleFitRecordError(StaleFitReason.OTHER_CHECKPOINT, model.assignment)
+    return recorded
+
+
+def require_current_models(models: Iterable[TrainedModel]) -> None:
+    """`require_current_model` for each of ``models``.
+
+    Raises:
+        Every error of `require_current_model`.
+    """
+    for model in models:
+        require_current_model(model)
+
+
 def _with_trained_models(
     config: PreconditionerConfig, origin: CheckpointBased
 ) -> PreconditionerConfig:
-    """``config`` with each checkpoint ref pointed at its assignment's trained model.
-
-    A ref that takes extra inputs takes the ones its model's training recorded.
-    """
+    """``config`` with each checkpoint ref taking the extra inputs its model's training recorded."""
     if not isinstance(config, CheckpointRefBearing):
         return config
     by_assignment = {recorded.model.assignment: recorded for recorded in origin.models}
     resolved = []
     for label, ref in config.checkpoint_refs():
-        recorded = by_assignment[AssignmentId(str(ref.assignment))]
-        update: dict[str, object] = {"resolved_checkpoint_path": recorded.model.files.checkpoint}
-        if EXTRA_INPUT_NAMES_FIELD in type(ref).model_fields:
-            update[EXTRA_INPUT_NAMES_FIELD] = recorded.record.extra_feature_names
-        resolved.append((label, ref.model_copy(update=update)))
+        if EXTRA_INPUT_NAMES_FIELD not in type(ref).model_fields:
+            resolved.append((label, ref))
+            continue
+        names = by_assignment[ref.assignment].record.extra_feature_names
+        resolved.append((label, ref.model_copy(update={EXTRA_INPUT_NAMES_FIELD: names})))
     return config.with_resolved_refs(tuple(resolved))

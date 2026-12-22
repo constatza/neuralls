@@ -35,54 +35,48 @@ path = "../jobs/job.toml"
 [[assignments]]
 dataset = "plain"
 job = "job"
-checkpoint_path = "{checkpoint}"
 
 [[comparisons]]
 matrix_dataset = "plain"
-rhs_source = {{ kind = "raw_lhs", path = "${{NEURALLS_RAW_DIR}}/rhs.txt", row_kind = "standard", scale = 1.0 }}
+rhs_source = {{ kind = "raw_lhs", path = "{rhs_path}", row_kind = "standard", scale = 1.0 }}
 """
 
 
 @pytest.mark.usefixtures("machine_roots")
 @pytest.mark.parametrize(
-    ("checkpoint", "expected_checkpoint"),
+    ("rhs_path", "expected_rhs_path"),
     [
-        (
-            "${NEURALLS_RAW_DIR}/a.ckpt",
-            lambda roots: roots.sentinels[RootVariable.RAW_DIR] / "a.ckpt",
+        *(
+            pytest.param(
+                f"${{{variable.value}}}/rhs.txt",
+                lambda roots, variable=variable: roots.sentinels[variable] / "rhs.txt",
+                id=variable.name.lower().replace("_", "-"),
+            )
+            for variable in RootVariable
         ),
-        (
-            "${NEURALLS_PROCESSED_DIR}/a.ckpt",
-            lambda roots: roots.sentinels[RootVariable.PROCESSED_DIR] / "a.ckpt",
-        ),
-        (
-            "${NEURALLS_OUTPUT_DIR}/a.ckpt",
-            lambda roots: roots.sentinels[RootVariable.OUTPUT_DIR] / "a.ckpt",
-        ),
-        ("~/a.ckpt", lambda roots: roots.home / "a.ckpt"),
-        (
-            "../checkpoints/a.ckpt",
-            lambda roots: roots.repo_root / "configs" / "checkpoints" / "a.ckpt",
+        pytest.param("~/rhs.txt", lambda roots: roots.home / "rhs.txt", id="home"),
+        pytest.param(
+            "../systems/rhs.txt",
+            lambda roots: roots.repo_root / "configs" / "systems" / "rhs.txt",
+            id="repo-relative",
         ),
     ],
-    ids=["raw-dir", "processed-dir", "output-dir", "home", "repo-relative"],
 )
 def test_a_symbolic_case_names_sentinel_roots_and_repository_paths(
     write_symbolic_case: Callable[[str], Path],
     symbolic_roots: SymbolicRoots,
-    checkpoint: str,
-    expected_checkpoint: Callable[[SymbolicRoots], Path],
+    rhs_path: str,
+    expected_rhs_path: Callable[[SymbolicRoots], Path],
 ) -> None:
     """Env, profile and home name other roots (`machine_roots`); the load reads none of them."""
     config = load_symbolic_case_config(
-        write_symbolic_case(_CASE.format(checkpoint=checkpoint)), symbolic_roots
+        write_symbolic_case(_CASE.format(rhs_path=rhs_path)), symbolic_roots
     )
 
     datasets = symbolic_roots.repo_root / "configs" / "datasets"
     assert (
         [entry.source for entry in config.datasets],
         [job.path for job in config.jobs],
-        [assignment.checkpoint_path for assignment in config.assignments],
         [comparison.rhs_source for comparison in config.comparisons],
     ) == (
         [
@@ -90,11 +84,10 @@ def test_a_symbolic_case_names_sentinel_roots_and_repository_paths(
             SweepMember(datasets / "gaussian-cg.sweep.toml", 10),
         ],
         [symbolic_roots.repo_root / "configs" / "jobs" / "job.toml"],
-        [expected_checkpoint(symbolic_roots)],
         [
             RawLhsSourceModel.model_validate(
                 {
-                    "path": symbolic_roots.sentinels[RootVariable.RAW_DIR] / "rhs.txt",
+                    "path": expected_rhs_path(symbolic_roots),
                     "row_kind": "standard",
                 }
             )

@@ -45,9 +45,9 @@ def identity_spec() -> StandardPreconditionerConfig:
 
 @pytest.fixture
 def make_neural_spec() -> NeuralSpecFactory:
-    """Build a neural preconditioner spec with an optional assignment."""
+    """Build a neural preconditioner spec loading ``assignment``'s trained model."""
 
-    def _build(*, assignment: str | None = None) -> NeuralPreconditionerConfig:
+    def _build(*, assignment: str) -> NeuralPreconditionerConfig:
         return NeuralPreconditionerConfig(type=PreconditionerType.NEURAL, assignment=assignment)
 
     return _build
@@ -55,9 +55,9 @@ def make_neural_spec() -> NeuralSpecFactory:
 
 @pytest.fixture
 def make_pod_amg_spec() -> AmgSpecFactory:
-    """Build an AMG spec whose neural POD coarsening carries optional checkpoint identity."""
+    """Build an AMG spec whose neural POD coarsening loads ``assignment``'s trained model."""
 
-    def _build(*, assignment: str | None = None) -> AMGPreconditionerConfig:
+    def _build(*, assignment: str) -> AMGPreconditionerConfig:
         return AMGPreconditionerConfig(
             type=PreconditionerType.AMG,
             coarsening=NeuralPODCoarseningConfig(
@@ -85,12 +85,6 @@ def test_referenced_assignment_ids_preserves_first_seen_order(
     assert referenced_assignment_ids(specs) == ("b", "a")
 
 
-def test_referenced_assignment_ids_skips_refs_without_an_assignment(
-    make_neural_spec: NeuralSpecFactory,
-) -> None:
-    assert referenced_assignment_ids((make_neural_spec(),)) == ()
-
-
 def test_existing_assignment_ids_collects_claimed_ids_as_a_set(
     make_neural_spec: NeuralSpecFactory,
     make_pod_amg_spec: AmgSpecFactory,
@@ -105,22 +99,11 @@ def test_existing_assignment_ids_collects_claimed_ids_as_a_set(
     assert existing_assignment_ids(specs) == {"a", "b"}
 
 
-def test_existing_assignment_ids_ignores_unassigned_refs(
-    make_neural_spec: NeuralSpecFactory,
+def test_neural_pod_coarsening_is_always_checkpoint_backed(
+    make_pod_amg_spec: AmgSpecFactory,
 ) -> None:
-    assert existing_assignment_ids((make_neural_spec(),)) == set()
-
-
-def test_neural_pod_coarsening_is_always_checkpoint_backed() -> None:
-    """Its snapshot ensemble only exists via a checkpoint, so it needs no identity fields."""
-    spec = AMGPreconditionerConfig(
-        type=PreconditionerType.AMG,
-        coarsening=NeuralPODCoarseningConfig(
-            dataset_dir=WORKSPACE / "params",
-            input_names=("params",),
-            rank=4,
-        ),
-    )
+    """Its snapshot ensemble only exists via a trained model, so it is its own ref."""
+    spec = make_pod_amg_spec(assignment="a")
     assert spec.checkpoint_refs() == (("coarsening", spec.coarsening),)
 
 

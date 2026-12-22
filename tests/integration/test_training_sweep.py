@@ -29,14 +29,20 @@ from neuralls.composition.assignments.training_batch import Trained, train_case
 from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
-from neuralls.domain.solver.models.cost import FitFolds, FitRecord, Untracked
+from neuralls.domain.solver.models.cost import FitFolds
+from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.loaders import TRACKING_CONFIG
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import parse_tracking_store
-from neuralls.platform.storage.trained_model import TrainedModels, read_fit_record
+from neuralls.platform.storage.trained_model import (
+    TrainedModels,
+    checkpoint_archive,
+    checkpoint_md5,
+    read_fit_record,
+)
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.shared.digest import content_digest
 from neuralls.shared.types import AssignmentId, DatasetId
@@ -241,10 +247,17 @@ def _finished_sweep(prepared: PreparedTraining) -> Callable[..., MultiRunResult]
     return run
 
 
+@pytest.fixture
+def archived_settings(neuralls_settings: NeurallsSettings, tmp_path: Path) -> NeurallsSettings:
+    """`neuralls_settings` with the checkpoint archive root training keeps every model in."""
+    return neuralls_settings.model_copy(update={"archive_dir": tmp_path / "archive"})
+
+
 def test_training_a_case_writes_each_unit_checkpoint_and_fit_record(
     checkout: Path,
     case_path: CaseConfigPath,
     neuralls_settings: NeurallsSettings,
+    archived_settings: NeurallsSettings,
     prepared: PreparedTraining,
     training_presentation: TrainingPresentation,
     mlflow_tracking_uri: str,
@@ -262,7 +275,7 @@ def test_training_a_case_writes_each_unit_checkpoint_and_fit_record(
         patch(f"{_MODULE}.run_multirun_spec", side_effect=_finished_sweep(prepared)),
         patch(f"{_MODULE}.finalize_session_parent_run"),
     ):
-        (outcome,) = train_case(case_path, neuralls_settings)
+        (outcome,) = train_case(case_path, archived_settings)
 
     files = TrainedModels(case_path.key, neuralls_settings.output_dir, checkout).files(ASSIGNMENT)
     dataset_dir = neuralls_settings.processed_dir / DATASET
@@ -273,11 +286,14 @@ def test_training_a_case_writes_each_unit_checkpoint_and_fit_record(
         folds=FitFolds.TRAIN_AND_VALIDATION,
         split_digest=content_digest(dataset_dir / "split.json"),
         extra_feature_names=(),
+        checkpoint=checkpoint_md5(files.checkpoint),
         tracking=Untracked(),
     )
-    assert (outcome.files, files.checkpoint.read_bytes(), read_fit_record(files.fit_record)) == (
-        files,
-        CHECKPOINT_BYTES,
-        outcome.record,
-    )
+    archive = checkpoint_archive(archived_settings)
+    assert (
+        outcome.files,
+        files.checkpoint.read_bytes(),
+        archive.path(outcome.record.checkpoint).read_bytes(),
+        read_fit_record(files.fit_record),
+    ) == (files, CHECKPOINT_BYTES, CHECKPOINT_BYTES, outcome.record)
     assert prepare.call_args.kwargs["experiment_name"] == case_path.key.experiment_name

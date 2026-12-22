@@ -32,6 +32,7 @@ def test_check_lists_changed_added_and_stale_files_and_render_fixes_them(
             RepoPath(PurePosixPath("configs/cases/one.toml")),
             (dataset("ds", raw / "a.mtx"),),
             NoComparison(),
+            (),
         )
     )
     committed = {

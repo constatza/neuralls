@@ -63,6 +63,7 @@ class _Roots(_Model):
     raw: str
     processed: str
     output: str
+    archive: str
 
 
 type _Text = Annotated[str, StringConstraints(min_length=1)]
@@ -96,6 +97,7 @@ def read_machine_vars(path: Path) -> MachineVars:
             raw=RootSpelling(document.roots.raw),
             processed=RootSpelling(document.roots.processed),
             output=RootSpelling(document.roots.output),
+            archive=RootSpelling(document.roots.archive),
         )
     except (yaml.YAMLError, ValidationError, InvalidRootSpellingError) as error:
         raise InvalidMachineVarsError(path, str(error)) from error

@@ -36,7 +36,7 @@ from neuralls.shared.device import resolve_device
 
 
 class UnsetRootError(ValueError):
-    """The profile leaves a data root unset; every stage needs all three.
+    """The profile leaves a data root unset; every stage needs all of them.
 
     Attributes:
         variable: The variable that would set it.
@@ -91,6 +91,7 @@ def profile_roots(settings: NeurallsSettings) -> MachineRoots:
         raw=spelled[DataRoot.RAW],
         processed=spelled[DataRoot.PROCESSED],
         output=spelled[DataRoot.OUTPUT],
+        archive=spelled[DataRoot.ARCHIVE],
     )
 
 

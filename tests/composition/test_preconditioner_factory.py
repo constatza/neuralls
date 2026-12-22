@@ -55,7 +55,7 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from tests.fakes.inference_predictor import full_rank_predictor_factory
 from tests.fakes.predictor import RecordingAdapter
-from tests.loaders_support import cpu_loaders
+from tests.loaders_support import MOCK_ASSIGNMENT, MOCK_TRAINED, cpu_loaders
 
 HALF = 0.5
 """Scale of the fake predictor, so its output differs from the identity's."""
@@ -123,12 +123,6 @@ def residual_vector() -> torch.Tensor:
     return torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float64)
 
 
-@pytest.fixture
-def mock_checkpoint() -> Path:
-    """A checkpoint location that only the mock adapters see, so no file exists there."""
-    return Path("virtual/mock_checkpoint.ckpt")
-
-
 FIT_DIR = Path("pod-fit")
 
 
@@ -167,18 +161,21 @@ def test_factory_creates_ilu_preconditioner(dense_spd_matrix: torch.Tensor) -> N
 
 
 def test_neural_preconditioner_with_custom_adapter(
-    well_conditioned_matrix: torch.Tensor, mock_checkpoint: Path, residual_vector: torch.Tensor
+    well_conditioned_matrix: torch.Tensor, residual_vector: torch.Tensor
 ) -> None:
     """NeuralPreconditioner delegates to the injected adapter's predictor (DIP)."""
     mock_adapter = RecordingAdapter(scale=HALF)
 
     config = NeuralPreconditionerConfig(
         type=PreconditionerType.NEURAL,
-        checkpoint_path=mock_checkpoint,
+        assignment=MOCK_ASSIGNMENT,
     )
 
     precond = create_preconditioner(
-        well_conditioned_matrix, config, loaders=cpu_loaders(adapter=mock_adapter)
+        well_conditioned_matrix,
+        config,
+        loaders=cpu_loaders(adapter=mock_adapter),
+        trained=MOCK_TRAINED,
     )
     result = precond.apply(residual_vector)
 
@@ -191,16 +188,17 @@ def test_neural_preconditioner_checkpoint_not_found(
 ) -> None:
     """NeuralPreconditioner surfaces a missing checkpoint as FileNotFoundError."""
     mock_adapter = MissingCheckpointAdapter()
-    missing_checkpoint = Path("virtual/missing/checkpoint.ckpt")
-
     config = NeuralPreconditionerConfig(
         type=PreconditionerType.NEURAL,
-        checkpoint_path=missing_checkpoint,
+        assignment=MOCK_ASSIGNMENT,
     )
 
     with pytest.raises(FileNotFoundError):
         create_preconditioner(
-            well_conditioned_matrix, config, loaders=cpu_loaders(adapter=mock_adapter)
+            well_conditioned_matrix,
+            config,
+            loaders=cpu_loaders(adapter=mock_adapter),
+            trained=MOCK_TRAINED,
         )
 
 
@@ -274,7 +272,6 @@ def test_factory_creates_amg_preconditioner_with_neural_pod_coarsening(
     well_conditioned_matrix: torch.Tensor,
     residual_vector: torch.Tensor,
     parameter_arrays: tuple[np.ndarray, ...],
-    mock_checkpoint: Path,
 ) -> None:
     """Factory creates AMGPreconditioner for AMG type with neural POD coarsening.
 
@@ -284,7 +281,7 @@ def test_factory_creates_amg_preconditioner_with_neural_pod_coarsening(
     """
     coarsening = NeuralPODCoarseningConfig(
         dataset_dir=FIT_DIR,
-        checkpoint_path=mock_checkpoint,
+        assignment=MOCK_ASSIGNMENT,
         input_names=("x",),
         rank=2,
     )
@@ -295,6 +292,7 @@ def test_factory_creates_amg_preconditioner_with_neural_pod_coarsening(
         well_conditioned_matrix,
         config,
         loaders=cpu_loaders(factory=factory),
+        trained=MOCK_TRAINED,
         staged_fit_data=parameter_arrays,
     )
 
@@ -305,7 +303,6 @@ def test_factory_creates_amg_preconditioner_with_neural_pod_coarsening(
 
 def test_factory_neural_pod_coarsening_requires_params_in_dataset(
     well_conditioned_matrix: torch.Tensor,
-    mock_checkpoint: Path,
 ) -> None:
     """A dataset with no `params` array raises a count-mismatch error.
 
@@ -315,7 +312,7 @@ def test_factory_neural_pod_coarsening_requires_params_in_dataset(
     """
     coarsening = NeuralPODCoarseningConfig(
         dataset_dir=FIT_DIR,
-        checkpoint_path=mock_checkpoint,
+        assignment=MOCK_ASSIGNMENT,
         input_names=("x",),
         rank=2,
     )
@@ -327,6 +324,7 @@ def test_factory_neural_pod_coarsening_requires_params_in_dataset(
             well_conditioned_matrix,
             config,
             loaders=cpu_loaders(factory=factory),
+            trained=MOCK_TRAINED,
             staged_fit_data=(),
         )
 
@@ -334,7 +332,6 @@ def test_factory_neural_pod_coarsening_requires_params_in_dataset(
 def test_factory_neural_pod_coarsening_rejects_input_names_count_mismatch(
     well_conditioned_matrix: torch.Tensor,
     parameter_arrays: tuple[np.ndarray, ...],
-    mock_checkpoint: Path,
 ) -> None:
     """Declaring more/fewer input_names than the dataset has params arrays is rejected.
 
@@ -344,7 +341,7 @@ def test_factory_neural_pod_coarsening_rejects_input_names_count_mismatch(
     """
     coarsening = NeuralPODCoarseningConfig(
         dataset_dir=FIT_DIR,
-        checkpoint_path=mock_checkpoint,
+        assignment=MOCK_ASSIGNMENT,
         input_names=("young_modulus", "poisson_ratio"),
         rank=2,
     )
@@ -356,6 +353,7 @@ def test_factory_neural_pod_coarsening_rejects_input_names_count_mismatch(
             well_conditioned_matrix,
             config,
             loaders=cpu_loaders(factory=factory),
+            trained=MOCK_TRAINED,
             staged_fit_data=parameter_arrays,
         )
 

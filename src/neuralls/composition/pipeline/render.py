@@ -187,7 +187,7 @@ class LoadedCase:
     path: RepoPath
     datasets: tuple[DataConfigFile, ...]
     comparison: CaseComparison
-    train: tuple[LoadedTrainUnit, ...] = ()
+    train: tuple[LoadedTrainUnit, ...]
 
     @property
     def target(self) -> ReportTarget:

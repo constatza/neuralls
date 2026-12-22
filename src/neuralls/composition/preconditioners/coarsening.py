@@ -34,6 +34,10 @@ from neuralls.composition.preconditioners.fitted_coarse_space import (
     require_pod_basis,
 )
 from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
+from neuralls.composition.preconditioners.trained_checkpoints import (
+    NO_TRAINED_CHECKPOINTS,
+    TrainedCheckpoints,
+)
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     LocalPODSACoarseningConfig,
@@ -44,6 +48,8 @@ from neuralls.platform.config.models.coarsening import (
 from neuralls.platform.config.models.preconditioner import AMGPreconditionerConfig
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from torchalg.preconditioners.implementations.amg.protocols import CoarseningStrategy
 
 
@@ -94,17 +100,13 @@ def _pod_coarsening(
 
 def _neural_pod_coarsening(
     cfg: NeuralPODCoarseningConfig,
+    ckpt: Path,
     matrix: torch.Tensor,
     loaders: CheckpointLoaders | None,
     preloaded: PreloadedCheckpoints,
     staged_fit_data: tuple[np.ndarray, ...] | None = None,
 ) -> PODCoarseningStrategy:
-    """POD basis fit on a neural model's predictions over the parameter samples."""
-    ckpt = cfg.active_checkpoint_path
-    if ckpt is None:
-        raise ValueError(
-            "NeuralPODCoarseningConfig requires checkpoint_path or resolved_checkpoint_path"
-        )
+    """POD basis fit on the predictions of the model at ``ckpt`` over the parameter samples."""
     # Loaders are needed even when the predictor was preloaded: their device is the one the
     # prediction's memory is measured on.
     loaders = require_loaders(loaders, "neural POD coarsening")
@@ -144,6 +146,7 @@ def _build_amg_coarsening(
     preloaded: PreloadedCheckpoints = NO_PRELOADED,
     staged_fit_data: tuple[np.ndarray, ...] | None = None,
     coarse_space: FittedCoarseSpace = NO_FITTED_COARSE_SPACE,
+    trained: TrainedCheckpoints = NO_TRAINED_CHECKPOINTS,
 ) -> CoarseningStrategy:
     """Build the coarsening strategy selected by an AMG config's ``coarsening`` field.
 
@@ -159,6 +162,7 @@ def _build_amg_coarsening(
         staged_fit_data: Parameter arrays a neural POD predicts its snapshots from.
         coarse_space: What the method fitted before its timed setups; a POD build needs its
             `PODBasis`.
+        trained: The checkpoint file of each trained model; a neural POD loads its own.
 
     Returns:
         A ready-to-use coarsening strategy (already fit, if applicable).
@@ -184,6 +188,7 @@ def _build_amg_coarsening(
         case NeuralPODCoarseningConfig() as neural_pod:
             return _neural_pod_coarsening(
                 neural_pod,
+                trained.of(neural_pod),
                 matrix,
                 loaders,
                 preloaded,

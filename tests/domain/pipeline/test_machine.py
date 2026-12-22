@@ -19,6 +19,7 @@ _ROOTS = MachineRoots(
     raw=RootSpelling("//NComp/MGroup/raw"),
     processed=RootSpelling("/data/processed"),
     output=RootSpelling("C:/out"),
+    archive=RootSpelling("//NComp/MGroup/archive"),
 )
 
 
@@ -28,7 +29,12 @@ def test_machine_document() -> None:
 
     # Through YAML's safe writer and reader, which represent only plain types.
     assert yaml.safe_load(yaml.safe_dump(document)) == {
-        "roots": {"raw": "//NComp/MGroup/raw", "processed": "/data/processed", "output": "C:/out"},
+        "roots": {
+            "raw": "//NComp/MGroup/raw",
+            "processed": "/data/processed",
+            "output": "C:/out",
+            "archive": "//NComp/MGroup/archive",
+        },
         "machine": {
             "host": "box",
             "cpu_model": "Ryzen 5",

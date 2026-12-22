@@ -112,5 +112,7 @@ def data_root(variable: RootVariable) -> DataRoot:
             return DataRoot.PROCESSED
         case RootVariable.OUTPUT_DIR:
             return DataRoot.OUTPUT
+        case RootVariable.ARCHIVE_DIR:
+            return DataRoot.ARCHIVE
         case unreachable:
             assert_never(unreachable)

@@ -58,6 +58,7 @@ from neuralls.platform.tracking.mlflow import (
 )
 from neuralls.platform.tracking.run_names import render_training_label, run_name_text
 from neuralls.platform.tracking.runtime_environment import neuralls_revision
+from neuralls.shared.types import AssignmentId
 
 EVAL_OUTPUT_DIR_NAME = "eval"
 
@@ -81,7 +82,7 @@ class _EvaluationSweep:
 
     parent_run_id: str
     results: list[EvaluationRunResult]
-    failed: tuple[str, ...]
+    failed: tuple[AssignmentId, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,7 +99,7 @@ class EvaluationBatchResult:
     """
 
     results: list[EvaluationRunResult]
-    failed: tuple[str, ...]
+    failed: tuple[AssignmentId, ...]
     label_map: dict[str, dict[str, str | None]]
     output_dir: Path
     tracking_store: TrackingStore
@@ -206,14 +207,14 @@ def _run_prepared_eval_sweep(
         )
     )
     results: list[EvaluationRunResult] = []
-    failed: list[str] = []
+    failed: list[AssignmentId] = []
     for child_outcome in sweep_result.children:
         prepared = preparation.prepared_by_child_id[child_outcome.child_id]
         match child_outcome:
             case ChildSuccess():
                 results.append(_finalize_eval_child(prepared, child_outcome.result, client))
             case ChildFailure():
-                failed.append(prepared.assignment.id)
+                failed.append(AssignmentId(prepared.assignment.id))
                 logger.error(
                     "{} failed: {}",
                     render_training_label(prepared.presentation),

@@ -10,7 +10,7 @@ import pytest
 import neuralls.platform.config.profile as profile_module
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots
 from neuralls.platform.config.profile import PROFILE_ENV_VAR, ProfileConfig, save_profile
-from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.settings import NeurallsSettings, RootVariable
 
 _SWEEP_SPEC = """\
 id = "sweep-ds"
@@ -104,8 +104,8 @@ def symbolic_roots(symbolic_repo: Path) -> SymbolicRoots:
 def machine_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A machine whose env, profile and home all name data roots a symbolic load must ignore."""
     machine = tmp_path / "machine"
-    for name in ("NEURALLS_RAW_DIR", "NEURALLS_PROCESSED_DIR", "NEURALLS_OUTPUT_DIR"):
-        monkeypatch.setenv(name, str(machine / "env" / name))
+    for variable in RootVariable:
+        monkeypatch.setenv(variable.value, str(machine / "env" / variable.value))
     monkeypatch.setenv("HOME", str(machine / "home"))
     monkeypatch.setenv("USERPROFILE", str(machine / "home"))
     monkeypatch.delenv(PROFILE_ENV_VAR, raising=False)
@@ -118,6 +118,7 @@ def machine_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             raw_dir=machine / "profile" / "raw",
             processed_dir=machine / "profile" / "processed",
             output_dir=machine / "profile" / "output",
+            archive_dir=machine / "profile" / "archive",
         ),
         _config_file=profile_file,
     )

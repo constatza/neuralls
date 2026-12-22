@@ -33,7 +33,7 @@ def test_neural_pod_coarsening_config_requires_input_names() -> None:
         NeuralPODCoarseningConfig.model_validate(
             {
                 "dataset_dir": str(WORKSPACE / "params-dataset"),
-                "checkpoint_path": str(WORKSPACE / "model.ckpt"),
+                "assignment": "net",
             }
         )
 
@@ -44,7 +44,7 @@ def test_amg_config_resolves_neural_pod_coarsening_via_discriminator() -> None:
         coarsening={
             "method": "neural_pod",
             "dataset_dir": str(WORKSPACE / "params-dataset"),
-            "checkpoint_path": str(WORKSPACE / "model.ckpt"),
+            "assignment": "net",
             "input_names": ["young_modulus"],
             "rank": 12,
         },
@@ -58,7 +58,7 @@ def neural_pod_fields() -> dict[str, object]:
     """Every field a NeuralPODCoarseningConfig needs besides its rank."""
     return {
         "dataset_dir": WORKSPACE / "params-dataset",
-        "checkpoint_path": WORKSPACE / "model.ckpt",
+        "assignment": "net",
         "input_names": ("young_modulus",),
     }
 

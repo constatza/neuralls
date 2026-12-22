@@ -188,7 +188,7 @@ def test_cost_breakdown_has_no_full_cost_when_an_offline_stage_is_unavailable(
             generation=TrainShareOfGeneration(
                 Known(10.0, None, CostProvenance.HISTORICAL), TrainShare(1.0, FitFolds.TRAIN)
             ),
-            fit=Unavailable("1 of 1 checkpoints have no recorded training run"),
+            fit=Unavailable("the POD fit ran out of memory"),
         ),
     }
 
@@ -203,7 +203,7 @@ def test_cost_breakdown_has_no_full_cost_when_an_offline_stage_is_unavailable(
         "generation_folds": "train",
         "fit_s": None,
         "fit_status": "unavailable",
-        "fit_origin": "job",
+        "fit_origin": "inline",
         "workload_setup_s": 2.0,
         "workload_solve_s": 1.5,
         "full_s": None,

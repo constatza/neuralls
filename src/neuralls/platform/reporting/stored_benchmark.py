@@ -32,6 +32,8 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.reporting.benchmark_events import (
     MEASURED_MEMORY_STATUS,
+    METHOD_NAME_KEY,
+    TRAINED_MODELS_KEY,
     UNKNOWN_MEMORY_STATUS,
     MethodBenchmarkArtifacts,
     method_config_digest,
@@ -359,8 +361,10 @@ def _read_method(
     stored_config = _load_toml(directory / artifacts.method_config)
     # The stored config holds input digests in place of paths, so a name derived from an
     # input path (a POD fit dataset) is read as recorded, never re-derived from it; the
-    # recorded name is metadata beside the config's own fields, not one of them.
-    name = PreconditionerName(str(stored_config.pop("name")))
+    # recorded name and the trained models' md5s are metadata beside the config's own
+    # fields, not among them.
+    name = PreconditionerName(str(stored_config.pop(METHOD_NAME_KEY)))
+    stored_config.pop(TRAINED_MODELS_KEY, None)
     config = parse_preconditioner_config(stored_config)
     stored = read_presentation(directory / artifacts.presentation)
     systems = read_planned_systems(directory / artifacts.planned_systems)

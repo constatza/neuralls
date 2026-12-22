@@ -34,7 +34,7 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.shared.types import MatrixFormat
 from tests.fakes.predictor import RecordingAdapter
-from tests.loaders_support import cpu_loaders
+from tests.loaders_support import MOCK_ASSIGNMENT, MOCK_TRAINED, cpu_loaders
 
 
 @pytest.fixture
@@ -47,12 +47,6 @@ def laplacian_dense(laplacian_csr: csr_array) -> torch.Tensor:
 def stub_adapter() -> PredictorAdapter:
     """Adapter that never loads a real checkpoint."""
     return RecordingAdapter()
-
-
-@pytest.fixture
-def mock_checkpoint() -> Path:
-    """Placeholder checkpoint path for neural config validation (never opened)."""
-    return Path("model.ckpt")
 
 
 @pytest.fixture
@@ -105,13 +99,12 @@ def test_identity_resolves_for_both_formats(
 
 def test_neural_csr_request_reaches_dense_neural_builder(
     laplacian_csr: csr_array,
-    mock_checkpoint: Path,
     stub_adapter: PredictorAdapter,
 ) -> None:
     """A CSR neural request reaches the dense neural builder."""
     config = NeuralPreconditionerConfig(
         type=PreconditionerType.NEURAL,
-        checkpoint_path=mock_checkpoint,
+        assignment=MOCK_ASSIGNMENT,
     )
 
     precond = create_preconditioner(
@@ -119,6 +112,7 @@ def test_neural_csr_request_reaches_dense_neural_builder(
         config,
         loaders=cpu_loaders(adapter=stub_adapter),
         matrix_format=MatrixFormat.CSR,
+        trained=MOCK_TRAINED,
     )
 
     assert isinstance(precond, NeuralPreconditioner)

@@ -1,7 +1,9 @@
 """Eval-only preparation: turn a case's trained assignments into dlkit run specs.
 
 An assignment is evaluated from the files its ``train-*`` stage wrote: its checkpoint, at the
-place `TrainedModels` names, and its dataset's pinned split. Nothing is looked up in a
+place `TrainedModels` names, and its dataset's pinned split. Its fit record is checked first,
+as compare checks it, so a model fit on another split, or a checkpoint that another training
+replaced, is never scored on a test fold it may have trained on. Nothing is looked up in a
 tracking store.
 """
 
@@ -29,6 +31,8 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
 from neuralls.composition.assignments.runtime_dataset_patcher import patch_runtime_dataset
 from neuralls.composition.assignments.runtime_workspace_patcher import patch_dataloader_runtime
 from neuralls.composition.comparison.config_assembler import dataset_directory
+from neuralls.composition.comparison.method_data_origin import TrainedModel
+from neuralls.composition.comparison.trained_methods import require_current_model
 from neuralls.composition.tracking.run_specs import build_evaluation_run
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.models.dataset_source import DatasetSource
@@ -51,17 +55,19 @@ class EvaluationInputs:
         job_config_path: The assignment's job config, from the case.
         data_source: The assignment's dataset config or sweep member, from the case.
         checkpoint: The checkpoint its train stage wrote.
+        fit_record: The fit record its train stage wrote beside the checkpoint.
         split_file: The pinned split of its dataset, whose test fold is evaluated.
     """
 
     job_config_path: Path
     data_source: DatasetSource
     checkpoint: Path
+    fit_record: Path
     split_file: Path
 
 
 class MissingEvaluationInputsError(FileNotFoundError):
-    """An assignment whose checkpoint or pinned split does not exist: train it first.
+    """An assignment whose checkpoint, fit record or pinned split does not exist: train it first.
 
     Attributes:
         assignment: The assignment.
@@ -108,18 +114,31 @@ def evaluation_inputs(
 
     Raises:
         FileNotFoundError: The job config or the dataset source's file does not exist.
-        MissingEvaluationInputsError: The checkpoint or the pinned split does not exist.
+        MissingEvaluationInputsError: The checkpoint, the fit record or the pinned split does
+            not exist.
+        InvalidFitRecordError: The fit record is malformed.
+        StaleFitRecordError: The fit record is of another dataset or split, or the checkpoint
+            is not the one it names.
     """
+    assignment_id = AssignmentId(assignment.id)
     job_config_path, data_source = _resolve_config_paths(assignment, configs_dir, cfg)
+    dataset_dir = dataset_directory(data_source, settings)
+    files = models.files(assignment_id)
     inputs = EvaluationInputs(
         job_config_path=job_config_path,
         data_source=data_source,
-        checkpoint=models.files(AssignmentId(assignment.id)).checkpoint,
-        split_file=dataset_directory(data_source, settings) / SPLIT_FILENAME,
+        checkpoint=files.checkpoint,
+        fit_record=files.fit_record,
+        split_file=dataset_dir / SPLIT_FILENAME,
     )
-    missing = tuple(path for path in (inputs.checkpoint, inputs.split_file) if not path.exists())
+    missing = tuple(
+        path
+        for path in (inputs.checkpoint, inputs.fit_record, inputs.split_file)
+        if not path.exists()
+    )
     if missing:
-        raise MissingEvaluationInputsError(AssignmentId(assignment.id), missing)
+        raise MissingEvaluationInputsError(assignment_id, missing)
+    require_current_model(TrainedModel(assignment_id, files, dataset_dir))
     return inputs
 
 

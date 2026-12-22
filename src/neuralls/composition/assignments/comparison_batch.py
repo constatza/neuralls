@@ -19,6 +19,12 @@ from pathlib import Path
 from loguru import logger
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
+from neuralls.composition.assignments.compare_inputs import (
+    compare_inputs,
+    method_sources,
+    require_compare_inputs,
+    trained_models,
+)
 from neuralls.composition.assignments.compare_units import compare_units
 from neuralls.composition.assignments.comparison_execute import (
     MethodExecutionFailed,
@@ -29,6 +35,7 @@ from neuralls.composition.assignments.comparison_execute import (
     execute_unit,
 )
 from neuralls.composition.assignments.comparison_prepare import prepare_comparison_batch
+from neuralls.composition.comparison.trained_methods import require_current_models
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.models.experiments import CaseConfig
@@ -99,8 +106,12 @@ def run_compare_unit(
 ) -> MethodOutcome:
     """Run the one method of ``unit`` and write its result directory ``result_dir``.
 
-    ``result_dir`` is emptied first, so it never mixes two runs. The method's own failure is
-    recorded as its ``[failed]`` outcome and returned.
+    Every input the unit reads must exist, and every trained model it loads must be current:
+    its fit record of the dataset and split as they are, its checkpoint the one the record
+    names. Both are checked before anything runs, so a missing or replaced checkpoint is an
+    error, never the method's own setup failure. ``result_dir`` is then emptied, so it never
+    mixes two runs. The method's own failure is recorded as its ``[failed]`` outcome and
+    returned.
 
     Args:
         unit: The compare unit: a case narrowed to one method.
@@ -115,11 +126,17 @@ def run_compare_unit(
 
     Raises:
         NoComparisonsError: The unit plans no system.
-        StaleFitRecordError: A trained model the method loads is not of its current dataset.
+        MissingCompareInputsError: An input the unit reads does not exist.
+        InvalidFitRecordError: A trained model's fit record is malformed.
+        StaleFitRecordError: A trained model the method loads is not of its current dataset
+            or split, or its checkpoint is not the one its fit record names.
         UnitMethodCountError: The unit's systems solve with other than exactly one method.
     """
     if not unit.comparisons and not unit.comparison_sweeps:
         raise NoComparisonsError
+    config_dir = unit_path.resolve().parent
+    require_compare_inputs(compare_inputs(unit, config_dir, settings, models))
+    require_current_models(trained_models(method_sources(unit, config_dir, settings, models)))
     if result_dir.exists():
         shutil.rmtree(result_dir)
     batch = prepare_comparison_batch(unit, unit_path, settings, models)

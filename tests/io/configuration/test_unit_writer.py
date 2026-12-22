@@ -60,11 +60,10 @@ path = "../jobs/job.toml"
 id = "trained"
 dataset = "plain"
 job = "job"
-checkpoint_path = "{checkpoint}"
 
 [[comparisons]]
 matrix_dataset = "plain"
-rhs_source = {{ kind = "raw_lhs", path = "${{NEURALLS_RAW_DIR}}/rhs.txt", row_kind = "standard", scale = 1.0 }}
+rhs_source = {{ kind = "raw_lhs", path = "{rhs_path}", row_kind = "standard", scale = 1.0 }}
 
 [[comparison_sweeps]]
 matrix_dataset = "sweep-ds-10"
@@ -78,7 +77,7 @@ reference_preconditioner = "jacobi"
 preconditioners = [
     {{ type = "jacobi" }},
     {{ type = "amg", coarsening = {{ method = "pod", dataset_dir = "${{NEURALLS_PROCESSED_DIR}}", rank = 4 }} }},
-    {{ type = "neural", architecture = "Graph Net", config_path = "../jobs/job.toml", data_source = {{ path = "../datasets/plain.toml" }}, assignment = "graph_net" }},
+    {{ type = "neural", architecture = "Graph Net", config_path = "../jobs/job.toml", assignment = "graph_net" }},
     {{ type = "neural", architecture = "Other Net", assignment = "other_net" }},
 ]
 
@@ -114,10 +113,10 @@ def unit_location(symbolic_roots: SymbolicRoots) -> UnitLocation:
 def load_case(
     write_symbolic_case: Callable[[str], Path], symbolic_roots: SymbolicRoots
 ) -> Callable[[str], CaseConfig]:
-    """Load the module's case symbolically with the given assignment checkpoint path."""
+    """Load the module's case symbolically with the given right-hand-side file path."""
 
-    def load(checkpoint: str) -> CaseConfig:
-        path = write_symbolic_case(_CASE.format(checkpoint=checkpoint))
+    def load(rhs_path: str) -> CaseConfig:
+        path = write_symbolic_case(_CASE.format(rhs_path=rhs_path))
         return load_symbolic_case_config(path, symbolic_roots)
 
     return load
@@ -183,10 +182,10 @@ def _at(document: dict[str, Any], keys: tuple[str | int, ...]) -> object:
         pytest.param(
             _compare_unit(2),
             lambda repo, tmp_path: repo,
-            (*_PRECONDITIONERS, 0, "data_source"),
-            {"path": f"{_UNIT_TO_CONFIGS}/datasets/plain.toml"},
+            (*_PRECONDITIONERS, 0, "config_path"),
+            f"{_UNIT_TO_CONFIGS}/jobs/job.toml",
             _COMPARE_BASELINE_KEYS,
-            id="neural-with-data-source",
+            id="neural-with-config-path",
         ),
         pytest.param(
             _compare_unit(3),
@@ -194,7 +193,7 @@ def _at(document: dict[str, Any], keys: tuple[str | int, ...]) -> object:
             ("comparison_sweeps", 0, "matrix_dataset"),
             "sweep-ds-10",
             _COMPARE_BASELINE_KEYS,
-            id="neural-without-data-source",
+            id="neural-without-config-path",
         ),
         pytest.param(
             _compare_unit(4),
@@ -233,9 +232,7 @@ def test_a_written_unit_loads_back_equal_and_names_no_absolute_path(
     expected: object,
     baseline_keys: set[str],
 ) -> None:
-    case_path = write_symbolic_case(
-        _CASE.format(checkpoint="${NEURALLS_PROCESSED_DIR}/runs/a.ckpt")
-    )
+    case_path = write_symbolic_case(_CASE.format(rhs_path="${NEURALLS_RAW_DIR}/rhs.txt"))
     entry = repo_entry(symbolic_repo, tmp_path)
     roots = SymbolicRoots.for_checkout(entry)
     unit = unit_of(load_symbolic_case_config(entry / case_path.relative_to(symbolic_repo), roots))
@@ -254,7 +251,7 @@ def test_a_written_train_unit_loads_back_equal_and_holds_only_what_training_read
     load_case: Callable[[str], CaseConfig], unit_location: UnitLocation
 ) -> None:
     """The systems and the compare and report settings are left out; they load as defaults."""
-    case = load_case("${NEURALLS_PROCESSED_DIR}/runs/a.ckpt")
+    case = load_case("${NEURALLS_RAW_DIR}/rhs.txt")
     unit = narrow_to_assignment(case, AssignmentId("trained"))
     document = train_unit_document(unit, unit_location)
     unit_location.path.parent.mkdir(parents=True)
@@ -268,10 +265,10 @@ def test_a_written_train_unit_loads_back_equal_and_holds_only_what_training_read
 
 
 @pytest.mark.parametrize(
-    ("checkpoint", "expected_path"),
+    ("rhs_path", "expected_path"),
     [
-        ("~/a.ckpt", lambda roots, machine: roots.home / "a.ckpt"),
-        ("{machine}/a.ckpt", lambda roots, machine: machine / "a.ckpt"),
+        ("~/rhs.txt", lambda roots, machine: roots.home / "rhs.txt"),
+        ("{machine}/rhs.txt", lambda roots, machine: machine / "rhs.txt"),
     ],
     ids=["home", "machine-directory"],
 )
@@ -280,18 +277,18 @@ def test_a_path_under_no_root_and_outside_the_repository_is_a_render_error(
     unit_location: UnitLocation,
     symbolic_roots: SymbolicRoots,
     tmp_path: Path,
-    checkpoint: str,
+    rhs_path: str,
     expected_path: Callable[[SymbolicRoots, Path], Path],
 ) -> None:
     machine = tmp_path / "machine"
-    case = load_case(checkpoint.format(machine=machine.as_posix()))
+    case = load_case(rhs_path.format(machine=machine.as_posix()))
 
     with pytest.raises(StrayAbsolutePathError) as error:
-        case_unit_document(report_unit(case), unit_location)
+        case_unit_document(_compare_unit(0)(case), unit_location)
 
     assert (error.value.path, error.value.field) == (
         expected_path(symbolic_roots, machine),
-        "assignments[0].checkpoint_path",
+        "comparisons[0].rhs_source.path",
     )
 
 

@@ -13,14 +13,14 @@ from pydantic import (
 )
 
 from neuralls.platform.config.context import ConfigContext, expand_config_path
-from neuralls.platform.config.models.dataset_source import DatasetSourceField
 from neuralls.platform.config.models.fact_roles import IDENTITY_ROLE
 from neuralls.platform.config.models.slugs import slug_text
-from neuralls.shared.digest import Cosmetic, InputConfig, InputData
+from neuralls.shared.digest import InputConfig
+from neuralls.shared.types import AssignmentId
 
 
 class NeuralCheckpointRef(BaseModel):
-    """Shared checkpoint-identity fields for any config that loads a trained network.
+    """The trained network a config loads: the model its case's assignment trains.
 
     Composition (a nested ``identity`` field) would be the usual preference for
     an orthogonal concern like this, but Pydantic composition would force a
@@ -28,41 +28,30 @@ class NeuralCheckpointRef(BaseModel):
     already embed these fields. Inheritance keeps the flat shape. Consumers
     that only need to resolve a checkpoint should type against this mixin
     directly rather than against a concrete leaf class.
+
+    The checkpoint file itself is not part of the config: it is the ``model.ckpt`` the
+    assignment's ``train-*`` stage writes, on each machine at its own place, so compare hands
+    it to the build beside the config (`composition/preconditioners/trained_checkpoints.py`).
+
+    Attributes:
+        assignment: The case assignment whose trained model this loads.
+        config_path: The job config dlkit rebuilds the network from, when the checkpoint
+            alone does not name it.
     """
 
-    checkpoint_path: Annotated[Path | None, InputData(), IDENTITY_ROLE] = None
-    assignment: Annotated[str | None, IDENTITY_ROLE] = None
+    assignment: Annotated[AssignmentId, IDENTITY_ROLE]
     config_path: Annotated[Path | None, InputConfig(), IDENTITY_ROLE] = None
-    data_source: Annotated[DatasetSourceField | None, IDENTITY_ROLE] = None
-    """The dataset config the network was trained on, as ``{path = ...}`` or
-    ``{sweep = ..., value = ...}``; its identity is the config's content."""
-    resolved_checkpoint_path: Annotated[Path | None, Cosmetic(), IDENTITY_ROLE] = None
-    """The trained checkpoint of `assignment` on this machine, set by compare before it builds
-    the method (`composition/comparison/trained_methods.py`); never read from a config."""
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    @property
-    def active_checkpoint_path(self) -> Path | None:
-        """The checkpoint to load: the resolved trained model when set, else the explicit path."""
-        return self.resolved_checkpoint_path or self.checkpoint_path
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     def checkpoint_slug(self) -> str:
-        """Deterministic slug for whichever checkpoint source this ref sets.
+        """The slug of the bound assignment, the stable logical name of the model."""
+        return f"assignment_{slug_text(self.assignment)}"
 
-        The assignment (the stable, logical reference) wins over a bare ``checkpoint_path``:
-        a trained model's file lies at a machine's own path, which must not rename the method.
-        """
-        if self.assignment is not None:
-            return f"assignment_{slug_text(self.assignment)}"
-        if self.checkpoint_path is not None:
-            return f"path_{slug_text(self.checkpoint_path.stem)}"
-        return "unset"
-
-    @field_validator("checkpoint_path", "config_path", mode="before")
+    @field_validator("config_path", mode="before")
     @classmethod
     def _expand_paths(cls, v: object, info: ValidationInfo) -> object:
-        """Expand ${NEURALLS_*} placeholders and resolve checkpoint-related paths.
+        """Expand ${NEURALLS_*} placeholders and resolve the config path.
 
         Args:
             v: Raw value from config field.

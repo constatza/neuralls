@@ -189,7 +189,6 @@ def report_inputs(
 
     Raises:
         DuplicateMethodNameError: Two methods share a result identifier.
-        UnboundCheckpointError: A checkpoint ref names no assignment.
         UnknownAssignmentError: A checkpoint ref names an assignment the case does not declare.
     """
     sources = method_sources(

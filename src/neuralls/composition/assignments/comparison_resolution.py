@@ -33,12 +33,24 @@ from neuralls.platform.config.models.preconditioner import (
     referenced_assignment_ids,
 )
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.shared.types import ComparisonRhsSourceKind
+from neuralls.shared.types import AssignmentId, ComparisonRhsSourceKind
 
 
 def existing_assignment_ids(specs: tuple[PreconditionerConfig, ...]) -> set[str]:
     """Return assignment ids already claimed by explicit checkpoint-bearing preconditioners."""
     return set(referenced_assignment_ids(specs))
+
+
+class InferenceAssignmentError(TypeError):
+    """An assignment whose job is an inference job: it trains no model a comparison could load.
+
+    Attributes:
+        assignment: The assignment.
+    """
+
+    def __init__(self, assignment: AssignmentId) -> None:
+        super().__init__(f"Assignment '{assignment}' is an inference job; it trains no model.")
+        self.assignment = assignment
 
 
 def neural_specs_from_assignments(
@@ -69,7 +81,8 @@ def neural_specs_from_assignments(
         List of auto-generated preconditioner configs, one per unclaimed entry.
 
     Raises:
-        TypeError: An unclaimed assignment's job is an inference job, which trains no model.
+        InferenceAssignmentError: An unclaimed assignment's job is an inference job, which
+            trains no model.
     """
     specs: list[PreconditionerConfig] = []
     for entry in entries:
@@ -86,7 +99,7 @@ def neural_specs_from_assignments(
                     )
                 )
             case InferenceJobConfig():
-                raise TypeError(f"Assignment '{entry.id}' is an inference job; it trains no model.")
+                raise InferenceAssignmentError(AssignmentId(entry.id))
             case _ as unreachable:
                 assert_never(unreachable)
     return specs

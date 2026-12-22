@@ -41,8 +41,8 @@ from neuralls.composition.comparison.models import (
     CompletedMethodWorkload,
     MatrixWorkload,
     ResolvedMethod,
-    canonical_method_config,
 )
+from neuralls.composition.comparison.trained_methods import RunnableMethod
 from neuralls.composition.preconditioners.checkpoint_store import CheckpointLoaders, CheckpointStore
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.domain.presentation.methods import (
@@ -598,6 +598,7 @@ def execute_method_workload(
             target.applied_rel,
         )
 
+    runnable = RunnableMethod(method.config, origin)
     with CheckpointStore() as checkpoints:
         run = _MethodRun(
             method=method,
@@ -606,6 +607,7 @@ def execute_method_workload(
                 CheckpointLoaders.dlkit(device),
                 checkpoints=checkpoints,
                 coarse_space=fitted_coarse_space(fit),
+                trained=runnable.trained_checkpoints(),
             ),
             fit=fit,
             params=params,
@@ -625,7 +627,7 @@ def execute_method_workload(
             realizations.extend(result.realizations)
             del bundle
 
-    method_config = canonical_method_config(method.config)
+    method_config = runnable.identity()
     return CompletedMethodWorkload(
         method=PreconditionerName(method.name),
         planned=tuple(planned_list),

@@ -3,7 +3,8 @@
 A ``train`` assignment's method is built from the files its ``train-*`` stage writes: the
 checkpoint under the output root and the fit record in the checkout. Loading the network is
 dlkit's (its own tests), so the build of the neural method is stood in for by an identity; what
-is under test is the config compare hands it and the fit cost its result records.
+is under test is the checkpoint compare hands it, the fit cost its result records, and the
+refusal to run a model whose checkpoint is missing or is not the one its record names.
 """
 
 from __future__ import annotations
@@ -20,10 +21,13 @@ from mlflow.tracking import MlflowClient
 from tests.comparison_support import write_dataset_config
 from torchalg.preconditioners.base import Preconditioner
 
+from neuralls.composition.assignments.compare_inputs import MissingCompareInputsError
 from neuralls.composition.assignments.comparison_batch import run_comparison_batch
-from neuralls.composition.comparison import comparison_run
-from neuralls.composition.comparison._preconditioner_setup import PreconditionerService
-from neuralls.domain.solver.models.cost import FitFolds, FitRecord, Known, Untracked
+from neuralls.composition.comparison import _preconditioner_setup, comparison_run
+from neuralls.composition.comparison.trained_methods import StaleFitReason, StaleFitRecordError
+from neuralls.composition.preconditioners.trained_checkpoints import TrainedCheckpoints
+from neuralls.domain.solver.models.cost import FitFolds, Known
+from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.models.preconditioner import (
     NeuralPreconditionerConfig,
@@ -37,7 +41,11 @@ from neuralls.platform.reporting.stored_benchmark import (
     ResultDirectory,
     read_result_directory,
 )
-from neuralls.platform.storage.trained_model import TrainedModels, write_fit_record
+from neuralls.platform.storage.trained_model import (
+    TrainedModels,
+    checkpoint_md5,
+    write_fit_record,
+)
 from neuralls.shared.digest import content_digest
 from neuralls.shared.types import AssignmentId, CostProvenance, DatasetId
 
@@ -137,6 +145,7 @@ def trained_checkpoint(
             folds=FitFolds.TRAIN_AND_VALIDATION,
             split_digest=content_digest(training / "split.json"),
             extra_feature_names=(),
+            checkpoint=checkpoint_md5(files.checkpoint),
             tracking=Untracked(),
         ),
     )
@@ -154,32 +163,32 @@ def no_tracking_store(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def built_neural_configs(monkeypatch: pytest.MonkeyPatch) -> list[NeuralPreconditionerConfig]:
-    """Record each neural config compare preloads and builds; build an identity in its place."""
-    built: list[NeuralPreconditionerConfig] = []
+def loaded_checkpoints(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """Record the checkpoint each neural preload is handed; build an identity in its place."""
+    loaded: list[Path] = []
     identity = parse_preconditioner_config({"type": "identity"})
-    original_preload = PreconditionerService.preload
     original_build = comparison_run._build_scheduled
 
     def preload(
-        service: PreconditionerService, matrix: torch.Tensor, config: PreconditionerConfig
+        config: PreconditionerConfig,
+        matrix: torch.Tensor,
+        store: object,
+        loaders: object,
+        trained: TrainedCheckpoints,
     ) -> None:
-        if isinstance(config, NeuralPreconditionerConfig):
-            built.append(config)
-            return
-        original_preload(service, matrix, config)
+        assert isinstance(config, NeuralPreconditionerConfig)
+        loaded.append(trained.of(config))
 
     def build(
-        service: PreconditionerService, matrix: torch.Tensor, config: PreconditionerConfig
+        service: object, matrix: torch.Tensor, config: PreconditionerConfig
     ) -> Preconditioner:
         if isinstance(config, NeuralPreconditionerConfig):
-            built.append(config)
             return original_build(service, matrix, identity)
         return original_build(service, matrix, config)
 
-    monkeypatch.setattr(PreconditionerService, "preload", preload)
+    monkeypatch.setattr(_preconditioner_setup, "preload_checkpoints", preload)
     monkeypatch.setattr(comparison_run, "_build_scheduled", build)
-    return built
+    return loaded
 
 
 @pytest.mark.usefixtures("no_tracking_store")
@@ -187,15 +196,60 @@ def test_a_trained_assignment_is_built_from_its_checkpoint_and_charged_its_recor
     case_path: CaseConfigPath,
     neuralls_settings: NeurallsSettings,
     trained_checkpoint: Path,
-    built_neural_configs: list[NeuralPreconditionerConfig],
+    loaded_checkpoints: list[Path],
 ) -> None:
     (compared,) = run_comparison_batch(case_path, neuralls_settings)
 
     assert compared.outcome == MethodCompleted()
-    assert built_neural_configs
-    assert {config.resolved_checkpoint_path for config in built_neural_configs} == {
-        trained_checkpoint
-    }
+    assert set(loaded_checkpoints) == {trained_checkpoint}
     stored = read_result_directory(ResultDirectory(compared.directory))
     assert isinstance(stored, CompletedResult)
     assert stored.method.fit == Known(TRAINING_WALL_TIME_S, None, CostProvenance.HISTORICAL)
+
+
+def _remove(checkpoint: Path) -> None:
+    checkpoint.unlink()
+
+
+def _overwrite(checkpoint: Path) -> None:
+    checkpoint.write_bytes(b"another training")
+
+
+@pytest.mark.usefixtures("no_tracking_store")
+@pytest.mark.parametrize(
+    ("change", "error", "fields"),
+    [
+        pytest.param(
+            _remove,
+            MissingCompareInputsError,
+            lambda checkpoint: {"missing": (checkpoint,)},
+            id="missing-checkpoint",
+        ),
+        pytest.param(
+            _overwrite,
+            StaleFitRecordError,
+            lambda checkpoint: {
+                "reason": StaleFitReason.OTHER_CHECKPOINT,
+                "assignment": ASSIGNMENT,
+            },
+            id="checkpoint-of-another-training",
+        ),
+    ],
+)
+def test_a_checkpoint_that_is_not_the_recorded_one_is_refused_before_anything_runs(
+    case_path: CaseConfigPath,
+    neuralls_settings: NeurallsSettings,
+    trained_checkpoint: Path,
+    loaded_checkpoints: list[Path],
+    change: Callable[[Path], None],
+    error: type[Exception],
+    fields: Callable[[Path], dict[str, object]],
+) -> None:
+    change(trained_checkpoint)
+
+    with pytest.raises(error) as refused:
+        run_comparison_batch(case_path, neuralls_settings)
+
+    expected = fields(trained_checkpoint)
+    assert {name: getattr(refused.value, name) for name in expected} == expected
+    assert loaded_checkpoints == []

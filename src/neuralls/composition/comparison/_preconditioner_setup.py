@@ -31,6 +31,10 @@ from neuralls.composition.preconditioners.schedule import (
     PreconditionerScheduleConfig,
     create_scheduled_preconditioner,
 )
+from neuralls.composition.preconditioners.trained_checkpoints import (
+    NO_TRAINED_CHECKPOINTS,
+    TrainedCheckpoints,
+)
 from neuralls.domain.presentation.methods import SystemRealization
 from neuralls.platform.config.models.coarsening import NeuralPODCoarseningConfig
 from neuralls.platform.config.models.preconditioner import (
@@ -67,6 +71,7 @@ class PreconditionerService:
             inside the build, and so inside its timed region.
         coarse_space: What a POD or learned-local-prolongator method fitted once before its
             timed setups (`_method_fit.fit_method`); every build of the method borrows it.
+        trained: The checkpoint file of each trained model the method loads.
     """
 
     def __init__(
@@ -75,11 +80,13 @@ class PreconditionerService:
         loaders: CheckpointLoaders | None = None,
         checkpoints: CheckpointStore | None = None,
         coarse_space: FittedCoarseSpace = NO_FITTED_COARSE_SPACE,
+        trained: TrainedCheckpoints = NO_TRAINED_CHECKPOINTS,
     ) -> None:
         self._fit_data = fit_data
         self._loaders = loaders
         self._checkpoints = checkpoints
         self._coarse_space = coarse_space
+        self._trained = trained
         self._staged_fit_data: dict[str, tuple[np.ndarray, ...]] = {}
 
     def preload(self, matrix: torch.Tensor, config: PreconditionerConfig) -> None:
@@ -102,6 +109,7 @@ class PreconditionerService:
                 matrix,
                 self._checkpoints,
                 self._loaders,
+                self._trained,
             )
         match config:
             case AMGPreconditionerConfig(coarsening=NeuralPODCoarseningConfig() as coarsening):
@@ -137,6 +145,7 @@ class PreconditionerService:
             preloaded=preloaded,
             staged_fit_data=self._staged_fit_data.get(config.name),
             coarse_space=self._coarse_space,
+            trained=self._trained,
         )
 
 

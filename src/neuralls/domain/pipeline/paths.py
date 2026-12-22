@@ -1,8 +1,8 @@
 """Paths a pipeline stage names: repository files and files under a machine's data roots.
 
 A rendered ``dvc.yaml`` is committed and must be identical on every machine, so no path in it
-is absolute. A repository path is relative to the checkout; a data path is relative to one of
-the three data roots and renders through DVC's ``${roots.<root>}`` interpolation, whose values
+is absolute. A repository path is relative to the checkout; a data path is relative to
+one of the data roots and renders through DVC's ``${roots.<root>}`` interpolation, whose values
 each machine writes to its own git-ignored vars file.
 """
 
@@ -22,6 +22,7 @@ class DataRoot(StrEnum):
     RAW = "raw"
     PROCESSED = "processed"
     OUTPUT = "output"
+    ARCHIVE = "archive"
 
 
 class PathRejection(StrEnum):

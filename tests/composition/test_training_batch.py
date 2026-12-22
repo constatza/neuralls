@@ -23,7 +23,7 @@ from neuralls.composition.assignments.training_batch import (
     _sweep_outcome,
 )
 from neuralls.domain.presentation.run_names import TrainingPresentation
-from neuralls.platform.storage.trained_model import TrainedModelFiles
+from neuralls.platform.storage.trained_model import CheckpointArchive, TrainedModelFiles
 from neuralls.shared.device import ResourceUsage, ResourceUsageToken
 from neuralls.shared.digest import parse_digest
 from neuralls.shared.types import AssignmentId, DatasetId
@@ -124,6 +124,7 @@ def test_a_sweep_without_one_trained_child_fails_its_assignment(
         _ChildUsage(),
         _FitData(DatasetId("training"), parse_digest("sha256:" + "0" * 64)),
         MagicMock(spec=TrainedModelFiles),
+        MagicMock(spec=CheckpointArchive),
     )
 
     assert outcome == TrainingFailed(AssignmentId("net"), error)

@@ -24,7 +24,6 @@ class AssignmentSpec(BaseModel):
         assignment_id: Stable assignment identifier.
         job_config_path: Path to job config TOML.
         data_source: Where the dataset config is read from.
-        checkpoint_path: Optional explicit checkpoint path.
     """
 
     assignment_id: str = Field(..., description="Stable assignment identifier")
@@ -32,10 +31,6 @@ class AssignmentSpec(BaseModel):
     job_id: str | None = Field(default=None, description="Registry job identifier")
     job_config_path: Path = Field(..., description="Path to job config")
     data_source: DatasetSourceField = Field(..., description="Dataset config source")
-    checkpoint_path: Path | None = Field(
-        default=None,
-        description="Explicit checkpoint path (optional)",
-    )
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 

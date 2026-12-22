@@ -133,6 +133,7 @@ def test_session_run_spec_name_and_tags(
         "started_at": ISO,
         "neuralls.config": "spectral/ffnn",
         "neuralls.stage": stage,
+        "neuralls.project": "neuralls",
         "title": title_text,
         "mlflow.note.content": title_text,
     }

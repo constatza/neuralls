@@ -63,7 +63,7 @@ _RUNTIME_VERSIONS = "pipeline/runtime-versions.toml"
 
 def _case(name: str, *datasets: DataConfigFile) -> LoadedCase:
     return LoadedCase(
-        RepoPath(PurePosixPath(f"configs/cases/{name}.toml")), datasets, NoComparison()
+        RepoPath(PurePosixPath(f"configs/cases/{name}.toml")), datasets, NoComparison(), ()
     )
 
 
@@ -354,6 +354,7 @@ def compare_case(comparison: LoadedComparison, raw: Path, dataset: DatasetFactor
         RepoPath(PurePosixPath("configs/cases/toy/default.toml")),
         (dataset("fit", raw / "a.mtx"),),
         comparison,
+        (),
     )
 
 

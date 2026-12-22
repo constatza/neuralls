@@ -17,7 +17,6 @@ from neuralls.domain.solver.models.config import (
 )
 from neuralls.platform.config.context import ConfigContext, expand_config_path
 from neuralls.platform.config.models.preconditioner import (
-    NeuralPreconditionerConfig,
     PreconditionerConfig,
 )
 from neuralls.shared.constants import (
@@ -293,18 +292,6 @@ class ComparisonConfigModel(BaseModel):
         names = [spec.name for spec in self.preconditioners]
         if len(names) != len(set(names)):
             raise ValueError("Comparison config cannot define duplicate preconditioner names.")
-        neural_specs = [
-            spec for spec in self.preconditioners if isinstance(spec, NeuralPreconditionerConfig)
-        ]
-        for spec in neural_specs:
-            if spec.assignment is None:
-                raise ValueError(
-                    f"Neural preconditioner '{spec.name}' must name the assignment that trains it."
-                )
-            if spec.checkpoint_path is not None:
-                raise ValueError(
-                    f"Neural preconditioner '{spec.name}' cannot use checkpoint_path in comparison configs."
-                )
         return self
 
 

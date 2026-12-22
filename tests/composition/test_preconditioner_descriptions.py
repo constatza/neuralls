@@ -160,7 +160,7 @@ POD_DATASET_DIR = Path("pod-fit-dataset")
         pytest.param(
             AMGPreconditionerConfig(
                 coarsening=NeuralPODCoarseningConfig(
-                    dataset_dir=POD_DATASET_DIR, rank=6, input_names=("x",)
+                    dataset_dir=POD_DATASET_DIR, rank=6, input_names=("x",), assignment="pod"
                 )
             ),
             "POD (c=6)",
@@ -219,12 +219,14 @@ def test_any_algorithmic_change_changes_the_description(
 
 def test_neural_without_an_architecture_name_fails_instead_of_guessing() -> None:
     with pytest.raises(MissingArchitectureNameError):
-        describe_configured_preconditioner(NeuralPreconditionerConfig())
+        describe_configured_preconditioner(NeuralPreconditionerConfig(assignment="net"))
 
 
 def test_neural_architecture_must_be_a_plain_name() -> None:
     with pytest.raises(ValueError):
-        describe_configured_preconditioner(NeuralPreconditionerConfig(architecture="graph_net"))
+        describe_configured_preconditioner(
+            NeuralPreconditionerConfig(architecture="graph_net", assignment="net")
+        )
 
 
 # --- every config field is bound ----------------------------------------------------
@@ -247,6 +249,6 @@ def test_every_config_field_is_bound(model: type[BaseModel]) -> None:
 
 @pytest.mark.parametrize("model", _config_models(), ids=lambda model: model.__name__)
 def test_identity_and_provenance_fields_are_never_facts(model: type[BaseModel]) -> None:
-    for name in ("assignment", "checkpoint_path", "dataset_dir", "model_ref"):
+    for name in ("assignment", "dataset_dir", "model_ref"):
         if name in model.model_fields:
             assert not any(isinstance(m, Fact) for m in model.model_fields[name].metadata)

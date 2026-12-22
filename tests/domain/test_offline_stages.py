@@ -119,8 +119,8 @@ MEASURED_FIT = MeasuredFit(Known(3.0, 100, CostProvenance.MEASURED), (3.0, 3.0, 
         (UNAVAILABLE, MEASURED_FIT, InlineFit()),
         (GENERATION, FIT, FitJob()),
         (UNAVAILABLE, FIT, FitJob()),
-        (GENERATION, UNAVAILABLE, FitJob()),
-        (NotApplicable(), UNAVAILABLE, FitJob()),
+        (GENERATION, UNAVAILABLE, InlineFit()),
+        (NotApplicable(), UNAVAILABLE, InlineFit()),
     ],
 )
 def test_the_fit_origin_is_read_from_the_fit_stage(
