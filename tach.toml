@@ -108,6 +108,11 @@ layer = "domain"
 depends_on = ["neuralls.domain.**", "neuralls.shared", "neuralls.shared.**"]
 
 [[modules]]
+path = "neuralls.domain.pipeline"
+layer = "domain"
+depends_on = ["neuralls.shared", "neuralls.shared.**"]
+
+[[modules]]
 path = "neuralls.shared"
 layer = "shared"
 depends_on = ["neuralls.shared.**"]
