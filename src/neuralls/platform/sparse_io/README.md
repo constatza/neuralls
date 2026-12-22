@@ -117,20 +117,3 @@ selects code for sparse batches. Callers pass the format name recorded in the
 dataset manifest (`"zarr"` or `"hdf5"`). Adding a format means registering one
 entry in `registry.py`, not adding a branch at each call site. A format without an
 entry raises `ValueError` naming the format.
-
-## Content digest
-
-The dataset content digest (`platform/storage/dataset_digest.py`) hashes each CSR
-sample from its components: shape, indptr, indices and data. It never hashes the
-stored layout or the container. A zarr and an hdf5 CSR dataset holding the same
-matrices therefore share one content digest, and a dataset can move between
-containers without changing its identity. The samples are read with `iter_samples`
-and hashed on a few threads (sha256 releases the GIL), with a bounded read-ahead and the
-digests combined in sample order, so the value equals hashing them one by one.
-
-The digest covers the stored samples, not one matrix per row. Which stored sample a row
-reads is fixed by the stored sample count and the `matrix_sample_index` artifact, which
-the digest also hashes (`platform/storage/dataset_readers.py::matrix_row`). A dataset
-stored one matrix per matrix id (`[output].matrix_replication = "one_per_binding"`) and
-the same rows stored one matrix per row therefore digest differently, while a
-single-matrix dataset, stored once under either setting, keeps one digest.

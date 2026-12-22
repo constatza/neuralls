@@ -350,8 +350,9 @@ both methods. `standalone`, `allocated`, `total` (as a cost), `training` (as a c
 figure-stem word naming a stage are not cost names.
 
 Where the numbers come from: `generation` is `HISTORICAL` (the timing its dataset's generation
-kept), charged by the report from that timing and the pinned split, never by compare; a fit inside
-the comparison, `setup` and `solve` are `MEASURED` (`measurement-protocol.md`) and stored by
+kept), charged by the report from that timing and the pinned split, never by compare; a trained
+model's `fit` is `HISTORICAL` too (its `train-*` stage's wall time, from the fit record), stored by
+compare as the method's fit stage; a fit inside the comparison, `setup` and `solve` are `MEASURED` (`measurement-protocol.md`) and stored by
 compare in the method's result directory; `offline` is `OfflineStages.combined()`
 and `full` is `full_cost_seconds`, derived and never stored.
 
@@ -632,13 +633,27 @@ is never charged whole. `OfflineStages(generation, fit)` pairs the
 two offline stages of a method, `charged_generation()` is the generation as a `StageCost`, and
 `OfflineStages.combined()` adds the charged stages into the `offline` cost: seconds sum, peak memory is
 the largest, and the result is `Unavailable` when either stage is. Compare stores only the fit
-stage, the method's measured fit (`composition/comparison/_method_fit.py::fit_cost`); the report
+stage: the method's measured fit (`composition/comparison/_method_fit.py::fit_cost`), or for a
+method that loads trained models the sum of their fit records' wall times
+(`composition/comparison/method_data_origin.py::CheckpointBased.fit_cost`); the report
 chooses the generation variant from a validated method data origin
 (`composition/comparison/postprocessing/generation_share.py::generation_share`) and pairs the two
 (`platform/reporting/stored_benchmark.py::StoredMethod.offline`): a method with nothing fitted has
 neither stage, and a fit inside the comparison is charged its measured fit and the train-fold share
 of its dataset's generation, which is `Unavailable` without a kept generation timing or a pinned
-split with train rows.
+split with train rows; a trained method is charged its training time and the train-and-validation
+share of its training dataset's generation, `Unavailable` when its models were trained on several
+datasets or folds.
+
+`models/cost.py::FitRecord(wall_time_s, dataset, folds, split_digest, extra_feature_names,
+tracking)` is what a `train-*` stage writes beside its checkpoint
+(`fits/<case>/<config>/<assignment>.toml`, codec `platform/storage/trained_model.py`): the
+training's wall time, the dataset and `FitFolds` it read, the content digest of the pinned
+`split.json` it read, so a regenerated split is told from the one the model was fit on, the extra
+dataset arrays the network takes, and `tracking`, the run it logged to live (`TrackedRun(uri,
+run_id)` or `Untracked`), for viewing only. `FitRecord.fit_cost()` is its `Known` `HISTORICAL` fit
+stage. Compare and the report read a trained model's cost and data from it alone, never from a
+tracking store.
 `recorded_seconds` returns the seconds of a `Known` cost and `None` otherwise.
 `MethodWorkload` also requires the resolved method's path-free data evidence; the artifact writer records it with the scientific presentation, so provenance is stored as data, not rendered text.
 

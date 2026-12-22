@@ -15,7 +15,6 @@ The domain package contains the pure computational core of `neuralls`.
 - `masking.py`: vector zero-masks — `random_support_mask` chooses a support, `apply_mask` zeros everything outside it; no knowledge of where the vector comes from
 - `graph.py`: pure CSR-to-edge-list view, computed on demand, never stored
 
-- `identity.py` / `identity_ports.py`: `StageIdentity` (derived key + per-input components), the `IdentityTag` names, and the `IdentityStore` port that composition's `gate_reuse` uses to decide reuse (implemented in `platform`)
 
 ## Semantic Difference
 

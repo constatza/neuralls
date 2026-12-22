@@ -8,11 +8,17 @@ pure core over in-memory values plus one thin shell.
 
 `neuralls pipeline render` owns `dvc.yaml`, `pipeline/runtime-versions.toml` and every file under
 `pipeline/units` and `pipeline/code`; `dvc.yaml` reads each machine's data roots from the
-git-ignored `pipeline/machine.yaml` (`vars`). `UnitKind` (`family`, `dataset`, `compare`,
-`report`) is the closed set of stage kinds: a unit is `pipeline/units/<kind>/<name>.toml` (`unit_path`) and a kind's
+git-ignored `pipeline/machine.yaml` (`vars`). `UnitKind` (`family`, `dataset`, `train`,
+`compare`, `report`) is the closed set of stage kinds: a unit is `pipeline/units/<kind>/<name>.toml` (`unit_path`) and a kind's
 code dep `pipeline/code/<kind>.toml` (`code_path`). `unit_kind_of(path)` reads the kind from the
 directory below `pipeline/units`; any other path is `UnitPathError(path, reason:
-UnitPathRejection)` (`NOT_UNDER_UNITS`, `UNKNOWN_KIND`). A compare unit is
+UnitPathRejection)` (`NOT_UNDER_UNITS`, `UNKNOWN_KIND`). A train unit is
+`pipeline/units/train/<case>/<config>/<assignment>.toml`, the place `train_stage.py::TrainTarget`
+names; `TrainTarget.of_unit` reads case, config and assignment back from it (else
+`NOT_A_TRAIN_UNIT`), so the stage finds its two outs from where its unit lies: the checkpoint
+`${roots.output}/models/<case>/<config>/<assignment>/model.ckpt` (`TrainTarget.checkpoint`) and
+the fit record `fits/<case>/<config>/<assignment>.toml` (`TrainTarget.fit_record`), the places
+`platform/storage/trained_model.py` names for every reader. A compare unit is
 `pipeline/units/compare/<case>/<config>/<method>.toml`, the place `compare_stage.py::CompareTarget`
 names; `CompareTarget.of_unit` reads case, config and method back from it (else
 `NOT_A_COMPARE_UNIT`), so the stage finds its result directory, `results/<case>/<config>/<method>`
@@ -33,9 +39,12 @@ config is missing from a hand-placed raw file.
 
 `render_pipeline(cases, families, sources, runtime, launcher, roots) -> RenderedPipeline` is pure.
 Its inputs are configs the shell loaded with sentinel roots (`SymbolicRoots`): `LoadedFamily(path,
-config)`, named by its file's stem, and `LoadedCase(path, datasets, comparison)`: the dataset
-config of each `[[datasets]]` entry, sweep members included, and either `NoComparison()` for a
-case that plans no system or `LoadedComparison(compare, report)`: one `LoadedCompareUnit(unit,
+config)`, named by its file's stem, and `LoadedCase(path, datasets, comparison, train)`: the dataset
+config of each `[[datasets]]` entry, sweep members included, either `NoComparison()` for a
+case that plans no system or `LoadedComparison(compare, report)`, and `train`, one
+`LoadedTrainUnit(unit, inputs)` per assignment dlkit trains (`assignments/train_units.py::train_units`:
+the case narrowed to the assignment, its job and its dataset, `platform/config/units.py::narrow_to_assignment`)
+with what its stage reads (`assignments/train_inputs.py::train_inputs`). `LoadedComparison` holds one `LoadedCompareUnit(unit,
 inputs)` per compare method, the case narrowed to the method
 (`assignments/compare_units.py::compare_units`) and what its stage reads (`compare_inputs`,
 below), and one `LoadedReport(unit, inputs)`, the case narrowed to what the report reads
@@ -61,25 +70,38 @@ and the runtime-versions document.
   it could read another stage's files with no link DVC knows of. Outs: `dataset.h5`, `split.json` and
   `manifest.json` in `<[output] data_dir, else ${roots.processed}>/<id>/`, uncached, and the
   cached `timings/datasets/<id>.toml`.
+- `train-<case>-<config>-<assignment>`: one stage per train unit. Deps: its unit, then every
+  input from `train_inputs`: the job, the dlkit profile files it merges, `configs/tracking.toml`,
+  the dataset config, and `dataset.h5`, `split.json` and `manifest.json` of the assignment's
+  dataset (a dataset stage's outs, so DVC trains after generating); then
+  `pipeline/code/train.toml`, `pipeline/runtime-versions.toml` and the params dep
+  `pipeline/machine.yaml: machine`, since the fit record keeps the training's wall time. Outs: the
+  checkpoint, uncached and persisted (heavy, it never leaves the machine that trained it), and
+  the cached fit record, which DVC pushes. The unit document is `case_unit_document` of the
+  narrowed case, its systems dropped and compare, report and notation settings at their
+  defaults, so retuning a solve or restyling a report never retrains. The shell refuses to
+  render or train with a `DLKIT_*` environment variable set (`DlkitOverridesError`), since dlkit
+  would merge it into every job.
 - `compare-<case>-<config>-<method>`: one stage per compare unit, `<case>` the case config's
   directory and `<config>` its stem. Deps: its unit, then every input from `compare_inputs`: the
   dataset configs, sweep specs and job configs the unit names, `dataset.h5`, `split.json` and
-  `manifest.json` of each matrix dataset and each fit dataset, and the vector files of `raw_lhs`
-  and `raw_rhs` RHS sources; then `pipeline/code/compare.toml`,
+  `manifest.json` of each matrix dataset and each fit dataset, `split.json` and `manifest.json`
+  of each dataset a loaded model was trained on (its fit record must match that split, and the
+  method is presented with that manifest), each such model's checkpoint and fit record (a train stage's outs,
+  so DVC compares after training), and the vector files of `raw_lhs` and `raw_rhs` RHS sources; then `pipeline/code/compare.toml`,
   `pipeline/runtime-versions.toml` and the params dep `pipeline/machine.yaml: machine`, so a unit
   timed on another machine or with another thread count reruns. Out: the cached
   `results/<case>/<config>/<method>`. The unit document is `case_unit_document` of the narrowed
   case, notation and report settings at their defaults, so restyling a report reruns no compare.
-  The shell refuses a method that loads a trained checkpoint
-  (`assignments/checkpoint_methods.py::CheckpointMethodError`)
-  and two methods of one name (`DuplicateMethodNameError`); a case that plans no system has no
-  compare stage.
+  The shell refuses two methods of one name (`DuplicateMethodNameError`); a case that plans no
+  system has no compare stage.
 - `report-<case>-<config>`: one stage per case config with a comparison. Deps: its unit, then
   every input from `report_inputs`: the configs the unit names, every method's result directory
   (each a compare stage's out, so DVC runs the report after them), `dataset.h5` and `split.json`
   of each of the unit's datasets and each fit dataset, whose pinned splits `splits.toml` records,
-  and `timings/datasets/<id>.toml` of each fit dataset, whose generation time the fit's offline
-  cost charges a share of (a fit dataset in no case's datasets has no stage writing its timing:
+  the fit record of each trained model a method loads, `manifest.json` of each training dataset,
+  and `timings/datasets/<id>.toml` of each fit and training dataset, whose generation time the
+  method's offline cost charges a share of (a fit dataset in no case's datasets has no stage writing its timing:
   `FitDatasetNotRenderedError(stage, path)`); then `pipeline/code/report.toml` and
   `pipeline/runtime-versions.toml`. It times nothing, so it reads no machine params: a result,
   dataset, timing, unit or code change reruns it, a new generation timing reruns it and no
@@ -90,14 +112,14 @@ and the runtime-versions document.
 - Runtime versions are a dep of every stage: a numerics library upgrade can change the bytes a
   stage generates, and a rerun that writes the same bytes changes no out hash, so nothing
   downstream reruns.
-- Order: families, then datasets, then compare stages, then report stages, each sorted by name, so the case order
+- Order: families, then datasets, then train stages, then compare stages, then report stages, each sorted by name, so the case order
   changes no file. Two
   stages sanitized to one name are `DuplicateStageNameError`.
 - Commands: `launcher + ("stage", <unit path>)`. Production uses `PRODUCTION_LAUNCHER`
   (`("neuralls",)`), the console script, which is the same on every machine; a path to the
   interpreter would differ per machine and need quoting.
 - Code deps: each kind's closure starts from the module its runner lives in
-  (`family_stage.py`, `dataset_stage.py`, `compare_stage.py`, `report_stage.py`) and from `stage_start.py`, which every stage runs
+  (`family_stage.py`, `dataset_stage.py`, `train_stage.py`, `compare_stage.py`, `report_stage.py`) and from `stage_start.py`, which every stage runs
   first, each read off the imported module, so renaming one cannot leave a stale entry. The
   dispatch over kinds (`stage_runner.py`) is in neither, so one kind's runner never enters the
   other kind's closure.
@@ -131,26 +153,33 @@ archive strategy's files (its own glob, else the generation-level or `[source]` 
 with: its file options replaced by these. No `[source] matrix_path` is
 `MissingMatrixSourceError(dataset_id)`. A family stage reads nothing besides its unit.
 
-`assignments/compare_inputs.py::compare_inputs(unit, config_dir, settings) -> CompareInputs(configs,
-dataset_files, raw_vectors)` is the one resolver of what a compare stage reads besides its
+`assignments/compare_inputs.py::compare_inputs(unit, config_dir, settings, models) -> CompareInputs(configs,
+dataset_files, trained_models, raw_vectors)` is the one resolver of what a compare stage reads besides its
 unit, each path once: the render declares it and the stage checks it before running
 (`require_compare_inputs`, `MissingCompareInputsError(missing)`). A fit dataset is the
 `InlineFit.fit_dataset` of each method the unit solves with, declared or generated from a POD
-recipe assignment (`fit_dataset_dirs`, from `compare_units.py::case_method_specs`).
+recipe assignment (`fit_dataset_dirs`, from `compare_units.py::case_method_specs`). A method that
+loads trained models adds each model's checkpoint and fit record (`trained_models`, from the
+`TrainedModels` of the case config: `assignments/case_models.py::case_trained_models`) and the
+`TRAINING_DATASET_FILES_READ` (`split.json`, `manifest.json`) of each dataset a model was trained
+on.
 
 `assignments/report_inputs.py::report_inputs(unit, config_dir, settings, *, checkout, target) ->
-ReportInputs(configs, methods, dataset_dirs, fit_timings)` is the one resolver of what a report
+ReportInputs(configs, methods, dataset_dirs, fit_timings, fit_records)` is the one resolver of what a report
 stage reads besides its unit: the render declares `ReportInputs.files` and
 `assignments/comparison_report.py::run_report_unit` reads exactly what it lists. `methods` holds
-one `ReportedMethodInput(config, result)` per method of the case, in case order: the
-configuration the case declares, which its stored result must have run (`StaleResultError`
-otherwise) and whose data origin decides the generation share it is charged, and its result
-directory. `dataset_dirs` are the unit's datasets, then each fit dataset not among them;
-`fit_timings` maps each fit dataset directory to its generation timing file. A fit dataset is
+one `ReportedMethodInput(config, source, result)` per method of the case, in case order: the
+configuration the case declares, its `MethodDataSource` and its result directory.
+`ReportedMethodInput.resolved()` passes them through `comparison/trained_methods.py::resolve_method`,
+as compare does, so the stored result must have run the resolved configuration
+(`StaleResultError` otherwise) and its origin decides the generation share it is charged.
+`dataset_dirs` are the unit's datasets, then each fit dataset not among them; `fit_timings` maps
+each fit or training dataset directory to its generation timing file, and `fit_records` lists the
+fit record of every trained model a method loads. A fit dataset is
 read whole (`dataset.h5`, `split.json`, `manifest.json`), since its files are in its method's
 configuration digest.
 
-## Stage runners (`stage_runner.py`, `stage_start.py`, `family_stage.py`, `dataset_stage.py`, `compare_stage.py`, `report_stage.py`)
+## Stage runners (`stage_runner.py`, `stage_start.py`, `family_stage.py`, `dataset_stage.py`, `train_stage.py`, `compare_stage.py`, `report_stage.py`)
 
 `run_unit(unit, settings) -> StageRun(machine, written)` runs one unit in this process: it reads
 the unit's kind from its path relative to its checkout, runs `start_stage` and dispatches
@@ -160,7 +189,10 @@ installed runtime packages against `pipeline/runtime-versions.toml` (`require_in
 a git pin's commit from `direct_url.json`), then enters the machine (below). `run_family_unit` loads the unit as a family config and writes its members
 (`generate-family`'s core); `run_dataset_unit` builds the dataset through
 `process_data_from_config` (`generate-single`'s core), keeping its timing in the checkout
-holding the unit. `run_compare_unit_file` loads the unit as a case, checks its inputs and runs its
+holding the unit. `run_train_unit_file` loads the unit as a case and trains its assignment through
+`assignments/training_batch.py::train_unit` (`neuralls train`'s core) into the checkpoint and fit
+record `TrainTarget` names; a failed training raises `TrainingFailedError(assignment, error)`, so
+the stage exits non-zero and DVC records nothing. `run_compare_unit_file` loads the unit as a case, checks its inputs and runs its
 one method through `assignments/comparison_batch.py::run_compare_unit` (`neuralls compare`'s core)
 into `results/<case>/<config>/<method>` of the checkout holding the unit; the method's own failure
 is its `[failed]` outcome and the stage exits 0. `run_report_unit_file` loads the unit as a case
@@ -168,7 +200,7 @@ and writes its report through `assignments/comparison_report.py::run_report_unit
 (`neuralls report`'s core) from `results/<case>/<config>/*` into `reports/<case>/<config>` of the
 checkout holding the unit.
 
-The family and dataset runners overwrite their outs in place and never delete or rename a previous run's file:
+The family, dataset and train runners overwrite their outs in place and never delete or rename a previous run's file:
 outs on a data root are `persist: true`, and a share refuses to delete or rename a file a past
 run opened. A family whose output directory holds a file no member writes fails with
 `StaleFamilyMembersError(output_dir, stale)` (`composition/generation/family_generation.py`).
@@ -199,14 +231,16 @@ wrote another.
 
 ## Adopt (`adopt.py`)
 
-`neuralls pipeline adopt` brings data a machine generated before DVC ran its stages into the
-first `dvc.lock` without a rerun. `adopt_checkout(checkout, settings)` takes the roots of
+`neuralls pipeline adopt` brings data a machine generated, and models it trained, before DVC
+ran its stages into the first `dvc.lock` without a rerun. `adopt_checkout(checkout, settings)` takes the roots of
 `checked_machine_vars` (the paths DVC will hash), renders the checkout (`render_checkout`) and
-hands its `data_stages(graph)` to `adopt_stages(stages, checkout, roots, settings)`.
+hands its `adoptable_stages(graph)` to `adopt_stages(stages, checkout, roots, settings)`.
 
-- `data_stages` reads each stage's kind from its unit dep (`unit_kind_of`): a `FamilyStage(name,
-  outs, unit)` or a `DatasetStage(name, outs, manifest, timing)`; compare and report stages are
-  left out. A dataset stage without exactly one `manifest.json` out and one cached timing out is
+- `adoptable_stages` reads each stage's kind from its unit dep (`unit_kind_of`): a
+  `FamilyStage(name, outs, unit)`, a `DatasetStage(name, outs, manifest, timing)` or a
+  `TrainStage(name, checkpoint, fit_record)` (the closed `AdoptableStage`); compare and report
+  stages are left out. A dataset stage without exactly one `manifest.json` out and one cached
+  timing out, or a train stage without exactly one checkpoint out and one fit record out, is
   `DataStageShapeError(reason, stage)`.
 - A stage with an out missing under this machine's roots is `NotGenerated(stage, missing)`,
   left for `dvc repro`. A family runs the check `neuralls generate-family` runs before it writes
@@ -221,6 +255,11 @@ hands its `data_stages(graph)` to `adopt_stages(stages, checkout, roots, setting
   (both, or neither for an `UnrecordedGeneration(MANIFEST_WITHOUT_TIMING)`, fixed text with no
   path, since the timing is a cached out equal on every machine; one alone or a malformed value
   is `InvalidManifestTimingError(path)`), and adopt writes it: `TimingWritten(stage, file, timing)`.
+- A train stage whose checkpoint exists is `ModelAdopted(stage)` once its fit record exists and
+  reads back whole (`platform/storage/trained_model.py::read_fit_record`,
+  `InvalidFitRecordError` otherwise); without a record it is `NotGenerated` naming the record.
+  Adopt writes no fit record: the wall time, split and features it keeps are known only to the
+  training that wrote the checkpoint, so `dvc repro` trains that assignment again.
 - `Adoption(stages).commit_targets()` is every stage but the `NotGenerated` ones, the targets of
   the `dvc commit -f` line the command prints; `describe_adoption` is each stage's line.
 

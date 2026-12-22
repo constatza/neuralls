@@ -146,7 +146,12 @@ copying the inputs happens before any timed run, so the fit has no sample and co
 
 **What is stored.** The `[fit]` table of the method's `summary.toml` is a `MeasuredFit`: the reduced
 seconds, the peak memory of the fit, provenance `MEASURED`, every repeat's seconds and the fit
-device. The samples and device are required to read it back.
+device. The samples and device are required to read it back. A method that loads trained models
+fits nothing in the comparison: its `[fit]` is the sum of its models' training wall times, read from
+the fit records their `train-*` stages wrote (`HISTORICAL`, no samples, no device). A training's wall
+time runs from the sweep's dispatch of its dlkit job to the job's end, measured by the sweep's
+lifecycle hooks since dlkit reports no training duration: the job's own data loading is inside it,
+the checkpoint copy and fit record written after it are not.
 
 **Generation.** The dataset generation time is the wall time of the whole build, every strategy
 and the storage writes (not the split pinning), with the process peak-RSS growth as its memory. The
@@ -156,7 +161,8 @@ before the build, so a build that fails leaves none. Compare never reads it: the
 back (`HISTORICAL`), and a dataset without one leaves generation `Unavailable`. In the pipeline
 the timing file is a dep of the report stage and of no compare stage, so a regenerated dataset
 whose bytes are unchanged reruns the report and no compare. A method is charged only the share of the dataset's
-rows in the folds its fit read: the train fold for a POD or POD-SA fit. No fit reads the test
+rows in the folds its fit read: the train fold for a POD or POD-SA fit, the train and validation
+folds for a trained model, which selects its checkpoint on validation. No fit reads the test
 fold, so a recorded generation is never charged whole. A dataset without a
 pinned split, or with an empty train fold, leaves generation `Unavailable`. The charged stage keeps
 the whole dataset's seconds, the share and the folds.
