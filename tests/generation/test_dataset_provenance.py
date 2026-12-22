@@ -44,7 +44,6 @@ def streamed_config() -> DataConfigFile:
         source=SourceConfig(
             matrix_path="unopened/*.mtx",
             problem="Spectral 3D field",
-            solutions_path="unopened/solutions/*.npz",
             enumerate_by=EnumerateBy.MTIME,
             exclude_indices=(3,),
         ),
@@ -64,11 +63,10 @@ def test_context_threads_source_and_generation_fields(streamed_config: DataConfi
 
     assert (
         context.dataset_dir,
-        context.solutions_path,
         context.seed,
         context.shuffle,
         context.replacement,
-    ) == (DATA_DIR / "ds", "unopened/solutions/*.npz", 7, False, False)
+    ) == (DATA_DIR / "ds", 7, False, False)
     assert context.source_spec(rhs_path="unopened/rhs/*.npy") == SourceSpec(
         matrix_path="unopened/*.mtx",
         rhs_path="unopened/rhs/*.npy",

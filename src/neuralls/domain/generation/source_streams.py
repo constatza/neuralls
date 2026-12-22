@@ -35,7 +35,7 @@ from .file_sources import (
     _SingleFileSource,
 )
 from .ports import ArchiveSource
-from .sample_ids import EnumerateBy, _is_glob_expression
+from .sample_ids import EnumerateBy, FilePath, GlobPath, SourcePath, source_path
 
 
 def _normalize_vector(array: np.ndarray, source: Path) -> np.ndarray:
@@ -369,37 +369,16 @@ class GlobVectorStream(_VectorStream):
         )
 
 
-@dataclass(frozen=True, slots=True)
-class _GlobExpr:
-    """A path expression whose wildcard may match any number of files."""
-
-    expr: str
-
-
-@dataclass(frozen=True, slots=True)
-class _SingleFileExpr:
-    """A path expression naming exactly one, already-existing file."""
-
-    path: Path
-
-
-_PathExpr = _GlobExpr | _SingleFileExpr
-
-
-def _resolve_path_expr(expr: str, *, noun: str, archive_source: ArchiveSource) -> _PathExpr:
-    """Classify a config path expression by cardinality: glob or single file.
-
-    A glob may match any number of files; a plain path names exactly one,
-    which must already exist. This is the one place that decides which of
-    the two an expression is — callers match on the result instead of
-    re-deriving the distinction with their own `_is_glob_expression` check.
-    """
-    if _is_glob_expression(expr):
-        return _GlobExpr(expr)
-    path = Path(expr)
-    if not archive_source.exists(path):
-        raise FileNotFoundError(f"{noun.capitalize()} source not found: {path}")
-    return _SingleFileExpr(path)
+def _resolve_path_expr(expr: str, *, noun: str, archive_source: ArchiveSource) -> SourcePath:
+    """Classify a config path expression (`source_path`); a single file must already exist."""
+    classified = source_path(expr)
+    match classified:
+        case GlobPath():
+            return classified
+        case FilePath(path=path):
+            if not archive_source.exists(path):
+                raise FileNotFoundError(f"{noun.capitalize()} source not found: {path}")
+            return classified
 
 
 def open_matrix_stream(
@@ -414,7 +393,7 @@ def open_matrix_stream(
 ) -> MatrixSampleStream:
     """Create a matrix sample stream from path expression."""
     match _resolve_path_expr(matrix_path_expr, noun="matrix", archive_source=archive_source):
-        case _GlobExpr(expr):
+        case GlobPath(expression=expr):
             return GlobMatrixStream(
                 expr,
                 sample_id_regex=sample_id_regex,
@@ -424,7 +403,7 @@ def open_matrix_stream(
                 archive_source=archive_source,
                 reader=readers.generic,
             )
-        case _SingleFileExpr(path):
+        case FilePath(path=path):
             if include_indices is not None or exclude_indices:
                 raise ValueError("include_indices/exclude_indices require a glob matrix source.")
             match path.suffix:
@@ -453,7 +432,7 @@ def open_vector_stream(
 ) -> VectorSampleStream:
     """Create a vector sample stream from path expression."""
     match _resolve_path_expr(vector_path_expr, noun="vector", archive_source=archive_source):
-        case _GlobExpr(expr):
+        case GlobPath(expression=expr):
             return GlobVectorStream(
                 expr,
                 sample_id_regex=sample_id_regex,
@@ -463,7 +442,7 @@ def open_vector_stream(
                 archive_source=archive_source,
                 reader=readers.generic,
             )
-        case _SingleFileExpr(path):
+        case FilePath(path=path):
             if include_indices is not None or exclude_indices:
                 raise ValueError("include_indices/exclude_indices require a glob vector source.")
             match path.suffix:

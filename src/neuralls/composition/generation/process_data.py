@@ -11,7 +11,8 @@ from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.generation.processing import process_config
 from neuralls.composition.generation.split_pinning import pin_split, plan_split
-from neuralls.domain.generation.sample_ids import _is_glob_expression
+from neuralls.composition.pipeline.inputs import dataset_inputs
+from neuralls.domain.generation.sample_ids import FilePath, GlobPath
 from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import DatasetSource
@@ -52,23 +53,19 @@ def process_data_from_config(
         Path to output dataset directory.
     """
     config = load_data_config(source, settings)
-    if config.source.matrix_path is None:
-        raise ValueError("Missing 'source.matrix_path' in config")
-
     if config.output.data_dir is None:
         config = config.model_copy(
             update={"output": config.output.with_data_dir(settings.processed_dir)}
         )
 
-    matrix_path = config.source.matrix_path
-    if matrix_path is None:
-        raise ValueError("Missing 'source.matrix_path' in config")
-
     # Glob paths fan out to multiple matrix files; GlobMatrixStream handles loading.
     # Eager single-file load is only needed for the provide_rhs=True edge case.
-    matrix: np.ndarray | None = (
-        None if _is_glob_expression(matrix_path) else load_matrix(Path(matrix_path))
-    )
+    matrix: np.ndarray | None
+    match dataset_inputs(config).matrices:
+        case GlobPath():
+            matrix = None
+        case FilePath(path=path):
+            matrix = load_matrix(path)
     dataset = DatasetId(config.id)
     timings.discard(dataset)
     try:

@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from .ports import ArchiveSource
+from .sample_ids import split_glob_root
 from .seeds import rng_from_seed
 
 
@@ -49,9 +48,7 @@ def select_archive_files(
         >>> # Select 50 shuffled files
         >>> files = select_archive_files(source, "/data/vec_*.txt", 50, True, 42)
     """
-    pattern_path = Path(glob_pattern)
-    directory = pattern_path.parent
-    pattern = pattern_path.name
+    directory, pattern = split_glob_root(glob_pattern)
 
     # Validate directory exists
     if not source.exists(directory):

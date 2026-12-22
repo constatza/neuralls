@@ -19,6 +19,12 @@ from pydantic import (
     model_validator,
 )
 
+from neuralls.domain.generation.plan import (
+    GenerationPlan,
+    StrategySpec,
+    canonicalize_strategy_kind,
+    plan_from_specs,
+)
 from neuralls.domain.generation.source_streams import EnumerateBy
 from neuralls.domain.generation.strategy_configs import (
     EIGENVECTOR_STRATEGY_NAMES,
@@ -378,6 +384,34 @@ class GenerationConfig(BaseModel):
         if v is None or info.context is None:
             return v
         return expand_config_glob(v, ConfigContext.from_pydantic_context(info.context))
+
+    def plan(self) -> GenerationPlan:
+        """The generation plan the ``[[generation.strategy]]`` entries declare.
+
+        Each entry becomes a `StrategySpec` whose options are its fields other than ``name``
+        and ``samples``, its own extra options included.
+
+        Raises:
+            ValueError: No strategy entry is declared.
+        """
+        if not self.strategy:
+            raise ValueError(
+                "Missing '[[generation.strategy]]' entries in config. "
+                "Add at least one strategy with 'name' and 'samples' fields."
+            )
+        return plan_from_specs(
+            [
+                StrategySpec(
+                    raw_name=entry.name,
+                    kind=canonicalize_strategy_kind(entry.name),
+                    samples=entry.samples,
+                    options=entry.model_dump(
+                        mode="python", exclude={"name", "samples"}, exclude_none=True
+                    ),
+                )
+                for entry in self.strategy
+            ]
+        )
 
 
 class OutputConfig(BaseModel):

@@ -14,6 +14,7 @@ from neuralls.composition.generation.default_services import FS_ARCHIVE_SOURCE
 from neuralls.domain.generation.interfaces import ErrorTraceRows, ResidualTraceRows, SolvedRows
 from neuralls.domain.generation.plan import StrategySpec
 from neuralls.domain.generation.runner import run_generation
+from neuralls.domain.generation.sample_ids import source_path_text, split_glob_root
 from neuralls.platform.config.models.data_models import GenerationConfig
 
 
@@ -41,60 +42,6 @@ def _merge_rhs_archive_options(
     return merged
 
 
-def _resolve_rhs_archive_glob(
-    strategy: StrategySpec | None,
-    context: DataGenerationContext,
-    generation_cfg: GenerationConfig,
-) -> str | None:
-    """Resolve the RHS glob path to use for RHS archive samples.
-
-    Tries in priority order: strategy rhs_glob, strategy rhs_path,
-    generation-level rhs_archive_glob, context rhs_path.
-
-    Args:
-        strategy: Optional strategy spec with rhs_glob / rhs_path options.
-        context: Generation context providing the fallback rhs_path.
-        generation_cfg: Generation config providing the rhs_archive_glob fallback.
-
-    Returns:
-        Resolved glob string, or None if no source is available.
-    """
-    candidates: tuple[Any, ...] = (
-        strategy.options.get("rhs_glob") if strategy else None,
-        strategy.options.get("rhs_path") if strategy else None,
-        generation_cfg.rhs_archive_glob,
-        context.rhs_path,
-    )
-    for candidate in candidates:
-        if isinstance(candidate, str) and candidate:
-            return candidate
-    return None
-
-
-def _resolve_solution_archive_path(
-    strategy: StrategySpec,
-    context: DataGenerationContext,
-) -> str | None:
-    """Resolve the solutions glob/path for solution archive ingestion.
-
-    Args:
-        strategy: Strategy spec with solutions_glob / solutions_path options.
-        context: Generation context providing the fallback solutions_path.
-
-    Returns:
-        Resolved solutions path string, or None if unavailable.
-    """
-    candidates: tuple[Any, ...] = (
-        strategy.options.get("solutions_glob"),
-        strategy.options.get("solutions_path"),
-        context.solutions_path,
-    )
-    for candidate in candidates:
-        if isinstance(candidate, str) and candidate:
-            return candidate
-    return None
-
-
 def compute_rhs_from_solution(
     *,
     matrix: np.ndarray,
@@ -118,14 +65,13 @@ def compute_rhs_from_solution(
         FileNotFoundError: If the solutions directory or files don't exist.
         ValueError: If no RHS could be loaded from the representative solution.
     """
-    pattern = Path(solutions_glob)
-    solution_dir = pattern.parent
+    solution_dir, pattern = split_glob_root(solutions_glob)
     if not solution_dir.exists():
         raise FileNotFoundError(
             f"Solutions directory not found for provide_rhs automation: {solution_dir}"
         )
 
-    candidates = sorted(solution_dir.glob(pattern.name))
+    candidates = sorted(solution_dir.glob(pattern))
     if not candidates:
         raise FileNotFoundError(
             "No solution files available to derive RHS for provide_rhs automation: "
@@ -167,7 +113,7 @@ def persist_derived_rhs(rhs_vector: np.ndarray, *, dataset_dir: Path) -> Path:
 
 @dataclass(frozen=True, slots=True)
 class NoRhs:
-    """No RHS is provided beyond what the context's ``rhs_path`` already names."""
+    """No RHS is provided beyond what the context's ``inputs.rhs`` already names."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,7 +190,7 @@ def _resolve_rhs_source(
     """Determine the RHS path for synthetic generation, with provide_rhs overrides.
 
     Args:
-        context: Generation context (rhs_path used as first priority).
+        context: Generation context (``inputs.rhs`` used as first priority).
         solution_archive_options: Options from the solution_archive strategy,
             required when the RHS is derived from solutions.
         provide_rhs_option: How the dataset is given its RHS beyond the context's path.
@@ -257,8 +203,8 @@ def _resolve_rhs_source(
         FileNotFoundError: If a provide_rhs path doesn't exist.
         ValueError: If the RHS is derived from solutions but required config is missing.
     """
-    if context.rhs_path:
-        return context.rhs_path
+    if context.inputs.rhs is not None:
+        return source_path_text(context.inputs.rhs)
 
     match provide_rhs_option:
         case NoRhs():

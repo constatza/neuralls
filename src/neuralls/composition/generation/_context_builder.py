@@ -7,12 +7,9 @@ from pathlib import Path
 
 from loguru import logger
 
-from neuralls.domain.generation.plan import (
-    GenerationPlan,
-    StrategySpec,
-    canonicalize_strategy_kind,
-    plan_from_specs,
-)
+from neuralls.composition.pipeline.inputs import DatasetInputs, dataset_inputs
+from neuralls.domain.generation.plan import GenerationPlan
+from neuralls.domain.generation.sample_ids import source_path_text
 from neuralls.domain.generation.source_streams import EnumerateBy
 from neuralls.domain.generation.specs import SourceSpec
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
@@ -28,10 +25,8 @@ class DataGenerationContext:
     """Immutable context assembled from config inputs.
 
     Attributes:
-        matrix_path: Path to the system matrix file or glob.
-        rhs_path: Optional path to the RHS vector file or glob.
-        solutions_path: Optional path to a solutions archive glob.
-        solution_path: Optional path to a single solution file.
+        inputs: The source files the dataset stage reads (`dataset_inputs`), the one
+            place generation takes its source paths from.
         sample_id_regex: Optional regex for extracting sample IDs.
         enumerate_by: Optional enumeration strategy for archive sources.
         include_indices: Restrict every glob-based stream to exactly these sample ids.
@@ -41,17 +36,13 @@ class DataGenerationContext:
         seed: Random seed for reproducibility.
         shuffle: Ignored by storage; stored order is always generation order.
         replacement: Must be False; generation rejects ``True`` (see ``GenerationConfig``).
-        parameters_paths: Tuple of additional parameter file paths.
         dataset_format: Storage format family for persisted dataset artifacts.
         write_batch_size: Rows generated and written per batch.
         source_provenance: Scientific description of the source problem, from the
             required ``[source] problem``.
     """
 
-    matrix_path: str
-    rhs_path: str | None
-    solutions_path: str | None
-    solution_path: str | None
+    inputs: DatasetInputs
     sample_id_regex: str | None
     enumerate_by: EnumerateBy | None
     include_indices: tuple[int, ...] | None
@@ -62,7 +53,6 @@ class DataGenerationContext:
     shuffle: bool
     replacement: bool
     source_provenance: DatasetSourceProvenance
-    parameters_paths: tuple[str, ...] = ()
     dataset_format: DatasetFormat = "hdf5"
     write_batch_size: int = DEFAULT_WRITE_BATCH_SIZE
 
@@ -73,62 +63,26 @@ class DataGenerationContext:
         receives this projection instead of either side re-declaring the same
         eight source fields at every call boundary.
 
-        ``self.rhs_path`` and ``self.solutions_path`` are deliberately *not*
-        projected: both are glob fallbacks consumed by archive resolution in
-        this layer, not stream paths. Only the synthetic executor opens an RHS
-        stream, and it passes the already-resolved path in as ``rhs_path``;
-        archive-only executors leave it unset because the archive itself
+        The archive inputs and ``inputs.rhs`` are deliberately *not* projected: the
+        archive strategies receive their globs as options. Only the synthetic executor
+        opens an RHS stream, and it passes the already-resolved path in as
+        ``rhs_path``; archive-only executors leave it unset because the archive itself
         supplies the RHS.
 
         Args:
             rhs_path: Resolved RHS stream path, or None to open no RHS stream.
         """
+        solutions = self.inputs.solutions
         return SourceSpec(
-            matrix_path=self.matrix_path,
+            matrix_path=source_path_text(self.inputs.matrices),
             rhs_path=rhs_path,
-            solution_path=self.solution_path,
-            parameters_paths=self.parameters_paths,
+            solution_path=None if solutions is None else source_path_text(solutions),
+            parameters_paths=tuple(source_path_text(path) for path in self.inputs.parameters),
             sample_id_regex=self.sample_id_regex,
             enumerate_by=self.enumerate_by,
             include_indices=self.include_indices,
             exclude_indices=self.exclude_indices,
         )
-
-
-def _plan_from_generation_config(
-    generation_cfg: GenerationConfig,
-) -> GenerationPlan:
-    """Translate a validated GenerationConfig into a GenerationPlan.
-
-    Converts Pydantic StrategyConfig objects directly to StrategySpec objects,
-    bypassing raw-dict re-parsing.
-
-    Args:
-        generation_cfg: Validated generation configuration.
-
-    Returns:
-        GenerationPlan with resolved strategy specs.
-
-    Raises:
-        ValueError: If no strategy entries are declared.
-    """
-    if not generation_cfg.strategy:
-        raise ValueError(
-            "Missing '[[generation.strategy]]' entries in config. "
-            "Add at least one strategy with 'name' and 'samples' fields."
-        )
-    specs: list[StrategySpec] = []
-    for sc in generation_cfg.strategy:
-        options = sc.model_dump(mode="python", exclude={"name", "samples"}, exclude_none=True)
-        specs.append(
-            StrategySpec(
-                raw_name=sc.name,
-                kind=canonicalize_strategy_kind(sc.name),
-                samples=sc.samples,
-                options=options,
-            )
-        )
-    return plan_from_specs(specs)
 
 
 def _build_context(
@@ -144,25 +98,20 @@ def _build_context(
         (DataGenerationContext, GenerationPlan) pair.
 
     Raises:
-        ValueError: If output.data_dir is None or matrix_path is missing.
+        ValueError: If output.data_dir is None or no strategy is declared.
+        MissingMatrixSourceError: If matrix_path is missing.
     """
     if config.output.data_dir is None:
         raise ValueError("output.data_dir must be resolved before process_config().")
     dataset_dir = config.output.data_dir / config.id
 
-    matrix_path = config.source.matrix_path
-    if not matrix_path:
-        raise ValueError("Missing 'source.matrix_path' in config")
-
-    plan = _plan_from_generation_config(config.generation)
+    inputs = dataset_inputs(config)
+    plan = config.generation.plan()
     _warn_if_shuffle_requested(config.generation)
     source_provenance = _source_provenance(config)
 
     return DataGenerationContext(
-        matrix_path=matrix_path,
-        rhs_path=config.source.rhs_path,
-        solutions_path=config.source.solutions_path,
-        solution_path=config.source.solution_path,
+        inputs=inputs,
         sample_id_regex=config.source.sample_id_regex,
         enumerate_by=config.source.enumerate_by,
         include_indices=config.source.include_indices,
@@ -172,7 +121,6 @@ def _build_context(
         seed=config.generation.seed,
         shuffle=config.generation.shuffle,
         replacement=config.generation.replacement,
-        parameters_paths=config.source.parameters_paths,
         dataset_format=config.output.dataset_format,
         write_batch_size=config.generation.write_batch_size,
         source_provenance=source_provenance,

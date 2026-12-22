@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
@@ -82,12 +83,12 @@ def _filter_mapping(
     return mapping
 
 
-def _is_glob_expression(expr: str) -> bool:
+def is_glob_expression(expr: str) -> bool:
     """Return True when the path expression contains glob meta characters."""
     return any(char in expr for char in _GLOB_CHARS)
 
 
-def _split_glob_root(expr: str) -> tuple[Path, str]:
+def split_glob_root(expr: str) -> tuple[Path, str]:
     """Split a glob expression into its literal root dir and glob pattern.
 
     Everything up to the first path segment containing a glob character is
@@ -98,9 +99,50 @@ def _split_glob_root(expr: str) -> tuple[Path, str]:
     """
     parts = Path(expr).parts
     for i, part in enumerate(parts):
-        if _is_glob_expression(part):
+        if is_glob_expression(part):
             return Path(*parts[:i]), "/".join(parts[i:])
     return Path(expr).parent, Path(expr).name
+
+
+@dataclass(frozen=True, slots=True)
+class GlobPath:
+    """A source path expression whose wildcard may match any number of files.
+
+    The files are found under the glob's literal root (`split_glob_root`) when it is
+    expanded, so the root is all a reader of the expression depends on before then.
+    """
+
+    expression: str
+
+    @property
+    def root(self) -> Path:
+        """The directory the glob is expanded under."""
+        return split_glob_root(self.expression)[0]
+
+
+@dataclass(frozen=True, slots=True)
+class FilePath:
+    """A source path expression naming exactly one file."""
+
+    path: Path
+
+
+type SourcePath = GlobPath | FilePath
+"""A config source path expression, classified by how many files it names."""
+
+
+def source_path(expr: str) -> SourcePath:
+    """Classify a source path expression: a glob, or one file. Lexical; reads no disk."""
+    return GlobPath(expr) if is_glob_expression(expr) else FilePath(Path(expr))
+
+
+def source_path_text(source: SourcePath) -> str:
+    """The expression a reader opens: the glob as written, or the file's path."""
+    match source:
+        case GlobPath(expression=expression):
+            return expression
+        case FilePath(path=path):
+            return str(path)
 
 
 def _id_source_text(path: Path, *, leaf_is_literal: bool) -> str:
@@ -163,7 +205,7 @@ def _build_glob_index(
         expr: Glob expression. Everything before its first wildcard segment
             is the literal root directory, which must already exist; the
             rest may span multiple path segments and use "**" for recursive
-            matching (see ``_split_glob_root``).
+            matching (see ``split_glob_root``).
         noun: Source kind used in error messages ("matrix" or "vector").
         sample_id_regex: Regex whose first group holds the id. Searched
             against the matched directory's name when the glob's leaf
@@ -178,7 +220,7 @@ def _build_glob_index(
     Returns:
         Mapping of sample id to source file, without renumbering.
     """
-    root, pattern = _split_glob_root(expr)
+    root, pattern = split_glob_root(expr)
     if not source.exists(root):
         raise FileNotFoundError(f"{noun.capitalize()} glob root directory not found: {root}")
     paths = source.glob(root, pattern)
@@ -191,7 +233,7 @@ def _build_glob_index(
             paths,
             noun=noun,
             sample_id_regex=sample_id_regex,
-            leaf_is_literal=not _is_glob_expression(pattern.rsplit("/", 1)[-1]),
+            leaf_is_literal=not is_glob_expression(pattern.rsplit("/", 1)[-1]),
         )
     )
     mapping = _filter_mapping(

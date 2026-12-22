@@ -1,1 +1,1 @@
-"""Pipeline assembly: stage inputs, code and runtime deps, and the rendered workspace."""
+"""Pipeline assembly: stage inputs and rules, code and runtime deps, and the rendered workspace."""

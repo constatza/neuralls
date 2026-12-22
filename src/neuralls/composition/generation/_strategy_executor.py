@@ -10,16 +10,20 @@ import numpy as np
 from neuralls.composition.generation._archive_resolution import (
     NoRhs,
     _merge_rhs_archive_options,
-    _resolve_rhs_archive_glob,
     _resolve_rhs_source,
-    _resolve_solution_archive_path,
 )
 from neuralls.composition.generation._context_builder import DataGenerationContext
 from neuralls.composition.generation.dataset_builder import GeneratedDataset, build_dataset
 from neuralls.domain.generation.plan import GenerationPlan, StrategySpec
+from neuralls.domain.generation.sample_ids import SourcePath, source_path_text
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec
 from neuralls.shared.constants import DEFAULT_RANDOM_SEED
 from neuralls.shared.types import MatrixFormat, MatrixReplication, SparsityPattern
+
+
+def _archive_text(archive: SourcePath | None) -> str | None:
+    """The glob or file an archive strategy is handed as its option; None when unnamed."""
+    return None if archive is None else source_path_text(archive)
 
 
 def _execute_solution_archive(
@@ -47,7 +51,7 @@ def _execute_solution_archive(
     Raises:
         ValueError: If no solutions glob can be resolved.
     """
-    resolved_solutions_path = _resolve_solution_archive_path(strategy, context)
+    resolved_solutions_path = _archive_text(context.inputs.solution_archive)
     if resolved_solutions_path is None:
         raise ValueError(
             "Solution archive strategy requires either "
@@ -134,7 +138,7 @@ def _execute_synthetic_generation(
 
     if solution_archive_strategy is not None:
         counts["solution_archive"] = solution_archive_strategy.samples
-        solutions_glob = _resolve_solution_archive_path(solution_archive_strategy, context)
+        solutions_glob = _archive_text(context.inputs.solution_archive)
         if solutions_glob:
             strategy_overrides["solution_archive"] = {
                 "solutions_glob": solutions_glob,
@@ -144,7 +148,7 @@ def _execute_synthetic_generation(
 
     if rhs_archive_strategy is not None:
         counts["rhs_archive"] = rhs_archive_strategy.samples
-        rhs_archive_glob = _resolve_rhs_archive_glob(rhs_archive_strategy, context, generation_cfg)
+        rhs_archive_glob = _archive_text(context.inputs.rhs_archive)
         if rhs_archive_glob is None:
             raise ValueError(
                 "RHS archive strategy requires 'rhs_glob' within the strategy, "
@@ -209,7 +213,7 @@ def _execute_rhs_archive_only(
     Raises:
         ValueError: If no RHS glob can be resolved.
     """
-    rhs_glob = _resolve_rhs_archive_glob(strategy, context, generation_cfg)
+    rhs_glob = _archive_text(context.inputs.rhs_archive)
     if rhs_glob is None:
         raise ValueError(
             "RHS archive strategy requires either 'rhs_glob' in the strategy or 'source.rhs_path'."
