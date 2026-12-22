@@ -328,7 +328,7 @@ solve loop (Rust or torch) is not recorded yet, because torchalg does not report
 | setup device | `setup_events`: `setup_device` (`cpu` or `cuda`) |
 | solve device | `solve_attempts`: `solve_device` (`cpu` or `cuda`) |
 | solve | `solve_attempts`: `solve_s`, `samples_s`, `peak_memory_bytes` with `memory_status`, `repeat_status` |
-| offline fit | the `[fit]` table of `summary.toml`, read and written only by `platform/reporting/offline_cost_codec.py`; generation is charged by the report and not stored with the method |
+| offline fit | the `[fit]` table of `summary.toml`, read and written only by `platform/reporting/offline_cost_codec.py`; generation is charged by the report and not stored with the method, and the report lists each completed method's charged generation and whole offline cost in its `methods.toml` |
 | workload peak memory | `summary.toml` |
 
 The columns and their types are in `platform/README.md` (method artifacts); the types behind them

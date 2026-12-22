@@ -15,7 +15,7 @@ The platform package isolates external integrations and side-effecting helpers.
 - `process_threads.py`: `apply_threads(threads)` caps torch's intra-op pool and every BLAS/OpenMP pool (`threadpoolctl.threadpool_limits`) at `threads` and, on Linux and Windows, pins the process (psutil `cpu_affinity`) to the first `threads` CPUs it may already run on, returning `Pinned(cpus)`; fewer allowed CPUs than `threads` is `InsufficientCpusError(threads, available)`, raised before anything is applied. On another OS (macOS) it returns `Unpinned()`. `neuralls stage` calls it once at startup.
 - `installed_packages.py`: `installed_version(distribution)` and `installed_commit(distribution)` (the VCS commit in its `direct_url.json`), each None when there is none; the stage's runtime-version check and a compare method's runtime environment read installs only through them.
 - `storage/matrix_readers.py`: suffix-keyed registry `MATRIX_READERS` (`.npy`, `.txt`, `.npz`, `.mtx`, `.mtx.gz`) returning `SystemMatrix` via `read_matrix`; `to_dense` is the explicit densify helper. Unknown suffixes raise; `.npz` must hold a sparse matrix.
-- `tracking/`: MLflow run helpers, naming/query policy, client adapters and the runtime environment reader. Every tracking write goes through `run_writer.py`: `MlflowRunWriter` (the `RunWriter` Protocol's MLflow adapter) writes on a client bound to one store into a run named by id, and `open_run` creates a run and finishes it with the status it is given (`FINISHED` unless the run records a failure), as `FAILED` when its block raises. Every run it and the session-parent creator make carries `neuralls.project = neuralls` (`shared/constants.py::PROJECT_TAG`). The package never imports the top-level `mlflow` module, whose fluent API reads the process-wide active run and tracking URI and, with neither set, starts a run on `./mlflow.db`; `tests/architecture/test_io_boundary.py` enforces it. `runtime_environment.py` (`collect_runtime_environment`, `collect_machine_facts`) reads the execution environment every timing depends on. Compare and report open no tracking store; `neuralls publish` (`composition/publishing/`) is the only writer of comparison runs. It reads what it logs through `publish_store.py` (`MlflowPublishStore`: `experiment(name)` through `ensure_experiment`, and `published_session(experiment_id, digest)`, the newest FINISHED run tagged `neuralls.report_digest` with that digest; a failed publish's session does not count) and `method_run.py` (a method run's tags `phase = comparison_method`, `method_id`, `neuralls.result_digest`, `neuralls.result_path` and `workload_outcome`; a failed method's `failure.*` tags (`scope`, `phase`, `method`, `dataset`, `matrix_id`, `exception_type`); `method_params`: `method_id`, `method_config_digest`, every configured fact through `facts_codec.encode_method_parameters` and the `env.*` environment; `method_metrics`: the summary's counts, workload sums and peak memory, setup and solve failure counts and `iterations_total` from the event tables, and `fit_s` only for a measured fit; every file of the result directory goes under the `method_workload/` artifact directory). `scope_run_tree.py` (`ScopeRunTree` over `MlflowRunTree`) creates a report's nested scope runs, parents first, with `scope_params.py`'s identity params.
+- `tracking/`: MLflow run helpers, naming/query policy, client adapters and the runtime environment reader. Every tracking write goes through `run_writer.py`: `MlflowRunWriter` (the `RunWriter` Protocol's MLflow adapter) writes on a client bound to one store into a run named by id, and `open_run` creates a run and finishes it with the status it is given (`FINISHED` unless the run records a failure), as `FAILED` when its block raises. Every run it and the session-parent creator make carries `neuralls.project = neuralls` (`shared/constants.py::PROJECT_TAG`). The package never imports the top-level `mlflow` module, whose fluent API reads the process-wide active run and tracking URI and, with neither set, starts a run on `./mlflow.db`; `tests/architecture/test_io_boundary.py` enforces it. `runtime_environment.py` (`collect_runtime_environment`, `collect_machine_facts`) reads the execution environment every timing depends on. Compare and report open no tracking store; `neuralls publish` (`composition/publishing/`) is the only writer of comparison runs. It reads what it logs through `publish_store.py` (`MlflowPublishStore`: `experiment(name)` through `ensure_experiment_on` on its own client, and `published_session(experiment_id, digest)`, the newest FINISHED run tagged `neuralls.report_digest` with that digest; a failed publish's session does not count) and `method_run.py` (a method run's tags `phase = comparison_method`, `method_id`, `neuralls.result_digest`, `neuralls.result_path` and `workload_outcome`, a `WorkloadOutcome`: `completed`, `completed_with_failures` when a setup or a solve failed, or `failed`; a failed method's `failure.*` tags (`scope`, `phase`, `method`, `dataset`, `matrix_id`, `exception_type`); `completed_run_record(result, listed)` decodes a completed method's `CompletedRunRecord` before any write: the outcome, the params `method_id`, `method_config_digest`, every configured fact through `facts_codec.encode_method_parameters` and the `env.*` environment, and the metrics: the summary's counts and workload sums from `WorkloadTotals`, `success_rate` only when a system was planned, peak memory only when measured, setup and solve failure counts and `iterations_total` from the event tables, `fit_s` only for a measured fit and `generation_s` and `offline_s` only when the report's `methods.toml` lists them known; every file of the result directory goes under the `method_workload/` artifact directory). `runtime_environment.py::checkout_revision(directory)` is the `git describe` of the checkout holding `directory`, which the publish tags as `neuralls.lock_commit`. `scope_run_tree.py` (`ScopeRunTree` over `MlflowRunTree`) creates a report's nested scope runs, parents first, with `scope_params.py`'s identity params; `REPORT_LEVEL_KEY` is both the param and the tag naming a run's report level.
 - `reporting/`: plotting, figure planning, the report's files, versioned benchmark-event Parquet
   and summary artifacts, compare result directories, and inference output adapters. The report
   is written by concern: `report_sink.py` (`FileReportSink`, the `ReportSink` adapter over an
@@ -24,11 +24,15 @@ The platform package isolates external integrations and side-effecting helpers.
   its RHS type's directory under `systems/<system_key>/` and `system/<system_key>/` metric keys,
   `system_key` being its planned system id made MLflow-safe, since a system has no directory,
   and `methods.toml` and `run_names.toml` into the root; `read_methods_file` reads `methods.toml`
-  back as `ListedResult(method, path, digest)` or `ListedMissing`, `read_metrics_file` a scope's
-  `metrics.toml`), `run_names_file.py` (`RunNames`: the session's rendered title, each completed
-  method's rendered name and the name of every scope below the root with its dataset and recipe;
+  back as `ListedCompleted(method, path, digest, generation, offline)`, `ListedFailed(method,
+  path, digest)` or `ListedMissing`, `read_metrics_file` a scope's `metrics.toml`, numbers only,
+  never booleans), `run_names_file.py` (`RunNames`: the session's rendered title, each completed
+  or failed method's rendered name and the name of every scope below the root with its dataset and recipe;
   the report renders them because only it holds the case notation, and publishing reads them
-  back instead of the case config), `figure_records.py` (`FigureRecorder`: places each figure's
+  back instead of the case config with `read_run_names(path, methods)`, which requires a name
+  for each of `methods` and for every named scope's ancestors (`IncompleteRunNamesError(path,
+  methods, scopes)`) and text for every value (`MalformedRunNamesError(path, field)`)),
+  `figure_records.py` (`FigureRecorder`: places each figure's
   files in its directory, copying a figure drawn elsewhere, with its card and plotted table;
   per-directory stem collision rule (`DuplicateFigureNameError`); `write_index` checks every
   figure has its card and writes `splits.toml` and `figure_index.toml` into the root),
@@ -498,7 +502,8 @@ implies every other file. `FileWorkflowFailureSink` (a `WorkflowFailureSink`) wr
 mapping `method_config.toml` stores, so the reader recomputes it from the directory alone.
 New TOML files sort their keys. `stored_benchmark.read_result_directory` reads a path-only
 `ResultDirectory` back as the `MethodFailed` outcome or a `CompletedResult` (a `MethodResult`,
-its dataset presentations and its environment), raising `IncompleteResultError(directory)` when
+its `WorkloadTotals`, the summary's counts, `[online]` sums and peak memory decoded once, its
+dataset presentations and its environment), raising `IncompleteResultError(directory)` when
 it has no `outcome.toml` (its run never finished) and `ConfigDigestMismatchError` when
 `summary.toml`'s digest is not the recomputed one.
 
@@ -506,8 +511,9 @@ A report reads every method's result directory back through
 `reporting/stored_benchmark.py`: `read_result_directory` gives each `MethodFailed` outcome or
 `CompletedResult`. The report holds every method as one `ReadOutcome`: `ReadCompleted` (the
 result, its path relative to the checkout, its `shared/digest.py::content_digest` and the
-generation share the report charges it), `ReadFailed` (the `MethodFailed` outcome, path and
-digest) or `ResultMissing` (no result directory, only where it would lie).
+generation share the report charges it), `ReadFailed` (the `MethodFailed` outcome, path,
+digest and the `PreparedMethodPresentation` the report described it with, since a failed result
+stores none) or `ResultMissing` (no result directory, only where it would lie).
 `read_stored_benchmark` joins the completed ones into a `StoredBenchmark` of `StoredMethod`s (a
 `MethodResult` plus its `ResultSource`, the path, digest and revision, and its generation cost;
 `StoredMethod.offline` is its `OfflineStages`), their dataset presentations and their one
@@ -519,7 +525,12 @@ no completed method at all (`NoCompletedMethodError`). The report root's `method
 (`report_sink.py::methods_payload`) lists, per method, the `path` and `digest` of the result it
 read and its `outcome` (`completed` or `failed`, `reporting/method_outcome.py::OutcomeTable`),
 or for a method without one its path and the outcome `missing`, so a report names the exact
-results it was drawn from and the methods it lacks.
+results it was drawn from and the methods it lacks. A completed method also lists its charged
+`generation` and its whole `offline` cost (`OfflineStages.charged_generation()` and
+`combined()`), each a stage table of `offline_cost_codec.py` (`encode_stage`, `decode_stage`)
+whose `status` says whether it is known, unavailable (with a `reason` and no number) or not
+applicable, so publishing logs `generation_s` and `offline_s` without the dataset timings and
+an unknown cost is never a zero.
 The stored config keeps each dataset source in its TOML form, so a report-time
 `pod_color_key` colour key groups methods by their fit dataset.
 
@@ -648,8 +659,9 @@ through `mlflow.resolve_session_tracking`, which logs the store and its source, 
 for the sqlite fallback, and hands the store down as a value. dlkit reads only its job
 settings' `tracking.uri`, which training and evaluation patch from that store;
 `mlflow_environment` exports `MLFLOW_TRACKING_URI` for library code that opens MLflow without
-a URI. Every experiment is `neuralls/<case>/<config>` (`config/case_path.py::CaseConfigKey.experiment_name`).
-`ensure_experiment(name, store)` gives a new experiment `experiment_artifact_location(store, name)`:
+a URI. Every experiment is `neuralls/<case>/<config>` (`config/case_path.py::CaseConfigKey.experiment_name`; each key part is one named path segment: not empty, `.` or `..`, and without a separator or whitespace).
+`ensure_experiment(name, store)` (or `ensure_experiment_on(client, name, store)` through a client
+already bound to the store) gives a new experiment `experiment_artifact_location(store, name)`:
 a sqlite store's `artifact_root`, `artifacts` beside the database (`<output root>/mlruns/artifacts`
 for the fallback), the root dlkit's sqlite backend derives too, so an experiment keeps one
 artifact root whichever of the two creates it; every `http(s)` server is treated as
