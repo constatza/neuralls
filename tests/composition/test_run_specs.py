@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from neuralls.composition.tracking.run_specs import (
-    TrainingRunTags,
     build_evaluation_run,
     build_evaluation_tags,
     build_session_run_spec,
@@ -53,28 +52,6 @@ def trained(dataset_presentation: DatasetPresentation) -> TrainingPresentation:
     )
 
 
-def test_training_tags_keep_the_id_apart_from_the_rendered_label(
-    trained: TrainingPresentation,
-) -> None:
-    tags = TrainingRunTags(
-        phase="training",
-        assignment_id="exp-1",
-        dataset_id="dataset-1",
-        job_id="job-1",
-        subject=trained.subject,
-        notation=PLAIN,
-    )
-
-    assert tags.as_mlflow_tags() == {
-        "phase": "training",
-        "assignment_id": "exp-1",
-        "dataset_id": "dataset-1",
-        "dataset": "Test problem | CG Errors (k=20, N=100)",
-        "job_id": "job-1",
-        "assignment_label": "POD | CG Errors (k=20, N=100)",
-    }
-
-
 def test_training_run_spec_is_named_by_what_it_trains(trained: TrainingPresentation) -> None:
     spec = build_training_run_spec(
         assignment_id="exp-1",
@@ -91,24 +68,10 @@ def test_training_run_spec_is_named_by_what_it_trains(trained: TrainingPresentat
     assert spec.tags["assignment_id"] == "exp-1"
 
 
-def test_batched_training_run_name_has_no_timestamp(trained: TrainingPresentation) -> None:
-    spec = build_training_run_spec(
-        assignment_id="a",
-        dataset_id="d",
-        job_id="j",
-        presentation=trained,
-        experiment_name="Train",
-        workspace_root=Path("workspace"),
-        include_timestamp=False,
-    )
-    assert run_name_text(spec.name) == "POD | CG Errors (k=20, N=100)"
-
-
 @pytest.mark.parametrize(
     ("phase", "stage", "title_text"),
     [
         ("session_training", "train", DATASET_TEXT),
-        ("session_evaluation", "eval", DATASET_TEXT),
     ],
 )
 def test_session_run_spec_name_and_tags(

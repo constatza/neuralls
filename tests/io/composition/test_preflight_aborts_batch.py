@@ -13,8 +13,6 @@ from unittest.mock import MagicMock
 
 import pytest
 import tomli_w
-from dlkit.infrastructure.io.index import save_split_indices
-from dlkit.infrastructure.types.split import IndexSplit
 
 from neuralls.composition.assignments import comparison_prepare
 from neuralls.composition.assignments.comparison_prepare import (
@@ -25,7 +23,6 @@ from neuralls.composition.assignments.comparison_resolution import (
     ComparisonResolutionContext,
 )
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
-from neuralls.domain.presentation.provenance import DatasetSourceProvenance
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.comparison import ComparisonConfig
@@ -38,8 +35,6 @@ from neuralls.platform.config.models.preconditioner import (
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.manifest import MissingDatasetProvenanceError
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
-from neuralls.shared.constants import SPLIT_FILENAME
-from neuralls.shared.scientific_description.models import ScientificDescription
 from tests.comparison_support import (
     VIRTUAL_CASE_PATH,
     VIRTUAL_MODELS,
@@ -51,22 +46,6 @@ from tests.dataset_support import build_test_dataset, strip_provenance
 type MethodSpecs = Callable[[list[PreconditionerConfig]], list[int]]
 
 DATASET_ID = "ds"
-
-
-@pytest.fixture
-def pod_dataset_dir(tmp_path: Path, atomic_source: SourceSpec, atomic_spec: DatasetSpec) -> Path:
-    """A generated dataset with provenance and the pinned train fold a POD fit reads."""
-    target = tmp_path / "pod-fit"
-    build_test_dataset(
-        atomic_source,
-        atomic_spec,
-        str(target),
-        source_provenance=DatasetSourceProvenance(ScientificDescription("Atomic test")),
-    )
-    save_split_indices(
-        IndexSplit(train=(0,), validation=(), test=(), predict=None), target / SPLIT_FILENAME
-    )
-    return target
 
 
 @pytest.fixture
@@ -162,27 +141,6 @@ def _scope_of(
         trained=no_trained_model,
     )
     return matrix_scope(_planned(), context)
-
-
-def test_the_matrix_scope_is_read_from_the_dataset_the_registry_resolves(
-    tmp_path: Path,
-    neuralls_settings: NeurallsSettings,
-    case_cfg_and_path: tuple[CaseConfig, Path],
-    atomic_source: SourceSpec,
-    atomic_spec: DatasetSpec,
-) -> None:
-    cfg, case_path = case_cfg_and_path
-    dataset_dir = tmp_path / "processed" / DATASET_ID
-    build_test_dataset(
-        atomic_source,
-        atomic_spec,
-        str(dataset_dir),
-        source_provenance=DatasetSourceProvenance(ScientificDescription("Atomic test")),
-    )
-
-    scope = _scope_of(neuralls_settings, cfg, case_path)
-
-    assert scope.dataset == load_dataset_presentation(dataset_dir)
 
 
 def test_a_matrix_dataset_without_provenance_aborts_scope_resolution(

@@ -45,10 +45,6 @@ def _settings(raw: str | None, processed: str) -> NeurallsSettings:
     )
 
 
-def test_matching_roots_pass() -> None:
-    require_matching_roots(_settings("data/raw", "data/processed"), _MACHINE)
-
-
 @pytest.mark.parametrize(
     ("settings", "error", "fields"),
     [

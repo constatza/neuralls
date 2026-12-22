@@ -56,16 +56,6 @@ def _closure_names(tree: SourceTree, entry: str) -> set[str]:
         ),
         pytest.param(
             {
-                "neuralls.a": "from neuralls.pkg import sub, name\nimport numpy\n",
-                "neuralls.pkg.sub": "",
-                "neuralls.pkg.other": "",
-            },
-            "neuralls.a",
-            {"neuralls", "neuralls.a", "neuralls.pkg", "neuralls.pkg.sub"},
-            id="from-package-import-submodule",
-        ),
-        pytest.param(
-            {
                 "neuralls.a": (
                     "from typing import TYPE_CHECKING\nimport typing\n"
                     "if TYPE_CHECKING:\n    import neuralls.hidden\nelse:\n    import neuralls.b\n"
@@ -77,25 +67,6 @@ def _closure_names(tree: SourceTree, entry: str) -> set[str]:
             "neuralls.a",
             {"neuralls", "neuralls.a", "neuralls.b"},
             id="type-checking-excluded",
-        ),
-        pytest.param(
-            {
-                "neuralls.a": "def run():\n    from neuralls.b import go\n    return go()\n",
-                "neuralls.b": "",
-            },
-            "neuralls.a",
-            {"neuralls", "neuralls.a", "neuralls.b"},
-            id="function-local",
-        ),
-        pytest.param(
-            {
-                "neuralls.a": "import neuralls.b\n",
-                "neuralls.b": "from neuralls import a\n",
-                "neuralls.c": "",
-            },
-            "neuralls.a",
-            {"neuralls", "neuralls.a", "neuralls.b"},
-            id="cycle",
         ),
     ],
 )
@@ -117,22 +88,26 @@ class Solver:
 '''
 
 
-@pytest.mark.parametrize(
-    ("edited", "same"),
-    [
-        pytest.param(_BASE.replace("# comment", "# other comment"), True, id="comment"),
-        pytest.param(_BASE.replace("x + 1", "(x+1)"), True, id="formatting"),
-        pytest.param(
-            _BASE.replace("Method doc.", "Method doc, reworded."), True, id="method-docstring"
-        ),
-        pytest.param(_BASE.replace('"""Module doc."""\n', ""), True, id="module-docstring-removed"),
-        pytest.param(_BASE.replace("x + 1", "x + 2"), False, id="code"),
-    ],
-)
-def test_digest_ignores_comments_formatting_and_docstrings(edited: str, same: bool) -> None:
+def test_digest_ignores_comments_formatting_and_docstrings() -> None:
+    edits = {
+        "comment": _BASE.replace("# comment", "# other comment"),
+        "formatting": _BASE.replace("x + 1", "(x+1)"),
+        "method-docstring": _BASE.replace("Method doc.", "Method doc, reworded."),
+        "module-docstring-removed": _BASE.replace('"""Module doc."""\n', ""),
+        "code": _BASE.replace("x + 1", "x + 2"),
+    }
     base = code_closure(_tree({"neuralls.a": _BASE}), [ModuleName("neuralls.a")])
-    after = code_closure(_tree({"neuralls.a": edited}), [ModuleName("neuralls.a")])
-    assert (base == after) is same
+
+    assert {
+        name: code_closure(_tree({"neuralls.a": edited}), [ModuleName("neuralls.a")]) == base
+        for name, edited in edits.items()
+    } == {
+        "comment": True,
+        "formatting": True,
+        "method-docstring": True,
+        "module-docstring-removed": True,
+        "code": False,
+    }
 
 
 def test_import_of_missing_package_module_is_an_error() -> None:

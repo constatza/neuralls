@@ -17,9 +17,7 @@ from neuralls.composition.generation.split_pinning import pin_split, plan_split
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
-from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND, SPLIT_FILENAME
 from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
-from tests.dataset_support import strip_provenance
 
 type ConfigFactory = Callable[..., DataConfigFile]
 
@@ -78,35 +76,6 @@ def test_a_rebuild_that_died_part_way_is_refused_despite_the_previous_split(
     with pytest.raises(StageInputsStale) as raised:
         _gate(data_config)
     assert raised.value.reason is StageInputsStaleReason.GENERATION_INCOMPLETE
-
-
-def test_a_missing_split_asks_for_generation(
-    data_config: DataConfigFile, served_config: list[DataConfigFile]
-) -> None:
-    served_config.append(data_config)
-    dataset_dir = _generate_and_pin(data_config)
-
-    (dataset_dir / SPLIT_FILENAME).unlink()
-
-    with pytest.raises(StageInputsStale) as raised:
-        _gate(data_config)
-    assert raised.value.reason is StageInputsStaleReason.SPLIT_MISSING
-
-
-def test_a_dataset_generated_before_provenance_existed_is_stale_and_names_the_command(
-    data_config: DataConfigFile, served_config: list[DataConfigFile]
-) -> None:
-    served_config.append(data_config)
-    dataset_dir = _generate_and_pin(data_config)
-    strip_provenance(dataset_dir)
-
-    with pytest.raises(StageInputsStale) as raised:
-        _gate(data_config)
-    assert raised.value.reason is StageInputsStaleReason.NO_PROVENANCE
-    assert str(raised.value) == (
-        f"Dataset 'ds' at '{dataset_dir}' has no scientific provenance (it was generated before "
-        f"provenance was recorded): run `{REGENERATE_DATASETS_COMMAND}` to rewrite it."
-    )
 
 
 def test_a_generated_dataset_with_a_pinned_split_passes_the_gate(

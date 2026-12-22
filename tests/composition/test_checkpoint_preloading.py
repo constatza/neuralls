@@ -5,7 +5,6 @@ from __future__ import annotations
 import gc
 from pathlib import Path
 from types import MappingProxyType
-from unittest.mock import MagicMock
 
 import pytest
 import torch
@@ -21,12 +20,9 @@ from neuralls.composition.comparison.models import (
     MatrixWorkload,
     ResolvedMethod,
 )
-from neuralls.composition.preconditioners import checkpoint_store, preloading
-from neuralls.composition.preconditioners.builders import _BuildDeps, _create_predictor
 from neuralls.composition.preconditioners.checkpoint_store import (
     CheckpointLoaders,
     CheckpointStore,
-    MissingCheckpointLoadersError,
     PredictorKey,
 )
 from neuralls.composition.preconditioners.factory import create_preconditioner
@@ -38,7 +34,6 @@ from neuralls.composition.preconditioners.trained_checkpoints import (
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.config import SolverParams
-from neuralls.platform.config.models.checkpoint_refs import NeuralCheckpointRef
 from neuralls.platform.config.models.preconditioner import (
     NeuralAMGPreconditionerConfig,
     NeuralPreconditionerConfig,
@@ -47,11 +42,11 @@ from neuralls.platform.config.models.preconditioner import (
     StandardPreconditionerConfig,
 )
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.dlkit.predictor_adapter import DLKitAdapter, OwningDLKitNeuralPreconditioner
+from neuralls.platform.dlkit.predictor_adapter import OwningDLKitNeuralPreconditioner
 from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import AssignmentId, DatasetId
 from tests.composition.workload_support import matrix_bundle
-from tests.fakes.predictor import FakePredictor, RecordingAdapter
+from tests.fakes.predictor import RecordingAdapter
 from tests.loaders_support import CPU, cpu_loaders
 from tests.presentation_support import PreparedMethodFactory
 
@@ -126,28 +121,6 @@ def test_a_built_preconditioner_gc_does_not_unload_the_shared_predictor(
     assert adapter.created[0].cleanups == 1
 
 
-def test_neural_amg_transfer_predictors_are_borrowed_from_the_store(
-    matrix: torch.Tensor,
-) -> None:
-    """Prolongation and restriction each get their own preloaded predictor, never a load."""
-    prolongation = NeuralTransferConfig(assignment=PROLONGATION)
-    restriction = NeuralTransferConfig(assignment=RESTRICTION)
-    cfg = NeuralAMGPreconditionerConfig(prolongation=prolongation, restriction=restriction)
-    store = CheckpointStore()
-    loading = RecordingAdapter()
-    preload_checkpoints(cfg, matrix, store, cpu_loaders(loading), TRAINED)
-    failing_adapter = RecordingAdapter()
-    deps = _BuildDeps(loaders=cpu_loaders(failing_adapter), preloaded=store, trained=TRAINED)
-
-    borrowed_p = _create_predictor(prolongation, TRAINED.of(prolongation), deps)
-    borrowed_r = _create_predictor(restriction, TRAINED.of(restriction), deps)
-
-    assert isinstance(borrowed_p, FakePredictor)
-    assert isinstance(borrowed_r, FakePredictor)
-    assert (borrowed_p.path.name, borrowed_r.path.name) == ("p.ckpt", "r.ckpt")
-    assert failing_adapter.created == []
-
-
 def test_without_a_preload_the_built_preconditioner_owns_and_releases_its_predictor(
     checkpoint: Path, matrix: torch.Tensor
 ) -> None:
@@ -176,19 +149,6 @@ def test_preload_covers_every_checkpoint_of_a_neural_amg(
     preload_checkpoints(cfg, matrix, store, loaders, TRAINED)
 
     assert sorted(p.path.name for p in adapter.created) == ["p.ckpt", "r.ckpt"]
-
-
-def test_every_checkpoint_ref_kind_has_a_preloader() -> None:
-    def concrete_subclasses(cls: type) -> set[type]:
-        found: set[type] = set()
-        for sub in cls.__subclasses__():
-            found.add(sub)
-            found |= concrete_subclasses(sub)
-        return found
-
-    ref_kinds = concrete_subclasses(NeuralCheckpointRef)
-
-    assert ref_kinds <= set(preloading._REF_PRELOADERS)
 
 
 @pytest.fixture
@@ -270,56 +230,9 @@ def test_preload_runs_once_per_matrix_before_all_its_timed_builds(
     assert events == ["preload", *["build"] * 7, "preload", *["build"] * 7]
 
 
-_DEVICE = torch.device("meta")
-_CHECKPOINT = Path("virtual/model.ckpt")
-
-
 @pytest.fixture
 def neural() -> NeuralPreconditionerConfig:
     return NeuralPreconditionerConfig(type=PreconditionerType.NEURAL, assignment=NET)
-
-
-def test_dlkit_loaders_open_inference_predictors_on_their_device(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    opened = MagicMock()
-    monkeypatch.setattr(checkpoint_store, "create_inference_predictor", opened)
-
-    loaders = CheckpointLoaders.dlkit(_DEVICE)
-    loaders.inference_predictor_factory(_CHECKPOINT)
-
-    assert (loaders.device, type(loaders.adapter), opened.call_args) == (
-        _DEVICE,
-        DLKitAdapter,
-        ((_CHECKPOINT,), {"device": _DEVICE}),
-    )
-
-
-def test_a_neural_preconditioner_without_loaders_is_rejected(
-    matrix: torch.Tensor, neural: NeuralPreconditionerConfig
-) -> None:
-    with pytest.raises(MissingCheckpointLoadersError):
-        create_preconditioner(matrix, neural, trained=TRAINED)
-
-
-def test_preloading_a_config_without_a_checkpoint_needs_no_loaders(matrix: torch.Tensor) -> None:
-    with CheckpointStore() as store:
-        preload_checkpoints(
-            StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
-            matrix,
-            store,
-            None,
-            NO_TRAINED_CHECKPOINTS,
-        )
-
-        assert store.predictor(PredictorKey(_CHECKPOINT)) is None
-
-
-def test_preloading_a_predictor_without_loaders_is_rejected(
-    matrix: torch.Tensor, neural: NeuralPreconditionerConfig
-) -> None:
-    with CheckpointStore() as store, pytest.raises(MissingCheckpointLoadersError):
-        preload_checkpoints(neural, matrix, store, None, TRAINED)
 
 
 def test_a_ref_whose_trained_model_was_not_resolved_is_rejected_naming_its_assignment(

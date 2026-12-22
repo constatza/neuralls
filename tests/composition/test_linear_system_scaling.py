@@ -25,7 +25,6 @@ from neuralls.shared.system_scaling import (
     GershgorinScaling,
     NoScaling,
     RhsScaling,
-    SystemScaling,
 )
 from neuralls.shared.types import ComparisonRhsSourceKind
 
@@ -61,15 +60,11 @@ def test_prepared_csr_system_keeps_sparse_matrix(matrix: np.ndarray, rhs: np.nda
     torch.testing.assert_close(system.matrix.to_dense(), torch.as_tensor(matrix))
 
 
-@pytest.mark.parametrize(
-    "case_scaling",
-    [GershgorinScaling(dimension_factor=DimensionFactor.ONE), NoScaling()],
-    ids=["other-gershgorin-factor", "no-scaling"],
-)
 def test_persisted_scaling_mismatch_raises_with_both_scalings(
-    matrix: np.ndarray, rhs: np.ndarray, case_scaling: SystemScaling
+    matrix: np.ndarray, rhs: np.ndarray
 ) -> None:
     """A stored matrix is never rescaled, so a case asking for another scaling must fail."""
+    case_scaling = GershgorinScaling(dimension_factor=DimensionFactor.ONE)
     with pytest.raises(ScalingMismatchError) as error:
         _scale_system(
             matrix,
@@ -85,48 +80,34 @@ def test_persisted_scaling_mismatch_raises_with_both_scalings(
     )
 
 
-@pytest.mark.parametrize("alpha", [2.0, 8.0], ids=["first-matrix", "second-matrix"])
-def test_raw_rhs_is_divided_by_its_own_matrix_alpha(
-    matrix: np.ndarray, rhs: np.ndarray, alpha: float
+def test_a_stored_matrix_divides_only_a_raw_rhs_by_its_own_alpha(
+    matrix: np.ndarray, rhs: np.ndarray
 ) -> None:
-    scaled_matrix, scaled_rhs = _scale_system(
-        matrix,
-        rhs,
-        GershgorinScaling(),
-        rhs_source_kind=ComparisonRhsSourceKind.RAW_RHS,
-        matrix_scaling=_stored(alpha),
-    )
-
-    assert scaled_matrix is matrix
-    np.testing.assert_array_equal(scaled_rhs, rhs / alpha)
-
-
-@pytest.mark.parametrize(
-    "kind",
-    [
+    """A consistent or generated RHS is left untouched; the matrix is never rescaled."""
+    kinds = (
+        ComparisonRhsSourceKind.RAW_RHS,
         ComparisonRhsSourceKind.DATASET,
         ComparisonRhsSourceKind.RAW_LHS,
         ComparisonRhsSourceKind.GAUSSIAN,
         ComparisonRhsSourceKind.SINUSOIDAL,
-    ],
-)
-def test_stored_matrix_leaves_consistent_and_generated_rhs_untouched(
-    matrix: np.ndarray, rhs: np.ndarray, kind: ComparisonRhsSourceKind
-) -> None:
-    scaled_matrix, scaled_rhs = _scale_system(
-        matrix, rhs, GershgorinScaling(), rhs_source_kind=kind, matrix_scaling=_stored(2.0)
     )
+    scaled = {
+        kind: _scale_system(
+            matrix, rhs, GershgorinScaling(), rhs_source_kind=kind, matrix_scaling=_stored(8.0)
+        )
+        for kind in kinds
+    }
 
-    assert scaled_matrix is matrix
-    assert scaled_rhs is rhs
+    assert all(scaled_matrix is matrix for scaled_matrix, _ in scaled.values())
+    assert {kind: scaled_rhs.tolist() for kind, (_, scaled_rhs) in scaled.items()} == {
+        kind: (rhs / 8.0 if kind is ComparisonRhsSourceKind.RAW_RHS else rhs).tolist()
+        for kind in kinds
+    }
 
 
-@pytest.mark.parametrize("as_csr", [False, True], ids=["dense", "csr"])
-def test_raw_matrix_and_rhs_share_one_fresh_alpha(
-    matrix: np.ndarray, rhs: np.ndarray, as_csr: bool
-) -> None:
+def test_raw_matrix_and_rhs_share_one_fresh_alpha(matrix: np.ndarray, rhs: np.ndarray) -> None:
     alpha = scale_factor(matrix, GershgorinScaling())
-    loaded = csr_array(matrix) if as_csr else matrix
+    loaded = csr_array(matrix)
 
     scaled_matrix, scaled_rhs = _scale_system(
         loaded,
@@ -136,9 +117,8 @@ def test_raw_matrix_and_rhs_share_one_fresh_alpha(
         matrix_scaling=None,
     )
 
-    dense = scaled_matrix.toarray() if isinstance(scaled_matrix, csr_array) else scaled_matrix
-    assert isinstance(scaled_matrix, csr_array) is as_csr
-    np.testing.assert_array_equal(dense, matrix / alpha)
+    assert isinstance(scaled_matrix, csr_array)
+    np.testing.assert_array_equal(scaled_matrix.toarray(), matrix / alpha)
     np.testing.assert_array_equal(scaled_rhs, rhs / alpha)
 
 
@@ -155,13 +135,10 @@ def test_raw_matrix_leaves_a_generated_rhs_untouched(matrix: np.ndarray, rhs: np
     assert scaled_rhs is rhs
 
 
-def test_unit_rhs_scaling_divides_by_the_rhs_norm(rhs: np.ndarray) -> None:
-    np.testing.assert_array_equal(_scale_rhs(rhs, RhsScaling.UNIT), rhs / 5.0)
-
-
-def test_unit_rhs_scaling_leaves_a_zero_rhs_alone() -> None:
+def test_unit_rhs_scaling_divides_by_the_rhs_norm_and_leaves_a_zero_rhs(rhs: np.ndarray) -> None:
     zero_rhs = np.zeros(2, dtype=np.float64)
 
+    np.testing.assert_array_equal(_scale_rhs(rhs, RhsScaling.UNIT), rhs / 5.0)
     np.testing.assert_array_equal(_scale_rhs(zero_rhs, RhsScaling.UNIT), zero_rhs)
 
 

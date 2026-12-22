@@ -17,14 +17,7 @@ def matrix_sample_index() -> np.ndarray:
 def test_each_train_matrix_is_named_once_by_its_first_train_row(
     matrix_sample_index: np.ndarray,
 ) -> None:
-    assert train_matrix_rows(matrix_sample_index, (4, 2, 0, 1)) == {4: 1, 7: 0}
-
-
-def test_a_matrix_bound_only_to_held_out_rows_is_excluded(
-    matrix_sample_index: np.ndarray,
-) -> None:
-    assert train_matrix_rows(matrix_sample_index, (0, 2)) == {7: 0}
-
-
-def test_an_empty_train_fold_names_no_matrix(matrix_sample_index: np.ndarray) -> None:
-    assert train_matrix_rows(matrix_sample_index, ()) == {}
+    """A matrix bound only to held-out rows is excluded; an empty fold names none."""
+    assert [
+        train_matrix_rows(matrix_sample_index, train) for train in ((4, 2, 0, 1), (0, 2), ())
+    ] == [{4: 1, 7: 0}, {7: 0}, {}]

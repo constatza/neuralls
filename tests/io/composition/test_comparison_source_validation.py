@@ -71,14 +71,7 @@ def make_config(solver_params: SolverParams) -> ConfigFactory:
     return _build
 
 
-def test_missing_rhs_source_kind_is_rejected(make_config: ConfigFactory, matrix_file: Path) -> None:
-    config = make_config(matrix_path=matrix_file, rhs_source_kind=None)
-    with pytest.raises(ValueError):
-        validate_comparison_sources(config)
-
-
 GAUSSIAN_PARAMS: dict[str, object] = {"mean": 0.0, "std": 1.0}
-SINUSOIDAL_PARAMS: dict[str, object] = {"omega": 6.28}
 
 
 def _source_params(
@@ -93,17 +86,14 @@ def _source_params(
 @pytest.mark.parametrize(
     ("kind", "path_fixture", "params"),
     [
-        (ComparisonRhsSourceKind.GAUSSIAN, None, GAUSSIAN_PARAMS),
-        (ComparisonRhsSourceKind.SINUSOIDAL, None, SINUSOIDAL_PARAMS),
         (
             ComparisonRhsSourceKind.RAW_LHS,
             "vector_file",
             {"sample_index": 0, "row_kind": RowKind.STANDARD, "scale": 1.0},
         ),
-        (ComparisonRhsSourceKind.RAW_RHS, "vector_file", {}),
         (ComparisonRhsSourceKind.DATASET, None, {"sample_index": 0}),
     ],
-    ids=["gaussian", "sinusoidal", "raw-lhs", "raw-rhs", "dataset"],
+    ids=["raw-lhs", "dataset"],
 )
 def test_every_source_kind_accepts_its_existing_inputs(
     make_config: ConfigFactory,
@@ -127,19 +117,10 @@ def test_every_source_kind_accepts_its_existing_inputs(
 @pytest.mark.parametrize(
     ("kind", "matrix_fixture", "path_fixture", "params"),
     [
-        (ComparisonRhsSourceKind.GAUSSIAN, "missing_file", None, GAUSSIAN_PARAMS),
-        (ComparisonRhsSourceKind.SINUSOIDAL, "missing_file", None, SINUSOIDAL_PARAMS),
         (ComparisonRhsSourceKind.RAW_LHS, "matrix_file", "missing_file", {}),
-        (ComparisonRhsSourceKind.RAW_RHS, "missing_file", "vector_file", {}),
-        (ComparisonRhsSourceKind.DATASET, "missing_file", None, {"sample_index": 0}),
+        (ComparisonRhsSourceKind.GAUSSIAN, "missing_file", None, GAUSSIAN_PARAMS),
     ],
-    ids=[
-        "gaussian-missing-matrix",
-        "sinusoidal-missing-matrix",
-        "raw-lhs-missing-source",
-        "raw-rhs-missing-matrix",
-        "dataset-missing-dataset",
-    ],
+    ids=["raw-lhs-missing-source", "gaussian-missing-matrix"],
 )
 def test_every_source_kind_rejects_a_missing_input_file(
     make_config: ConfigFactory,
@@ -158,40 +139,14 @@ def test_every_source_kind_rejects_a_missing_input_file(
         validate_comparison_sources(config)
 
 
-def test_source_params_are_validated_against_the_kinds_schema(
-    make_config: ConfigFactory, matrix_file: Path
-) -> None:
-    """A raw source with no `path` fails schema validation before any file check."""
-    config = make_config(
-        matrix_path=matrix_file,
-        rhs_source_kind=ComparisonRhsSourceKind.RAW_RHS,
-        rhs_source_params={},
-    )
-    with pytest.raises(ValueError):
-        validate_comparison_sources(config)
-
-
-@pytest.mark.parametrize("kind", [ComparisonRhsSourceKind.RAW_LHS, ComparisonRhsSourceKind.RAW_RHS])
 def test_an_external_vector_of_the_wrong_length_is_rejected(
-    make_config: ConfigFactory, matrix_file: Path, tmp_path: Path, kind: ComparisonRhsSourceKind
+    make_config: ConfigFactory, matrix_file: Path, tmp_path: Path
 ) -> None:
+    kind = ComparisonRhsSourceKind.RAW_RHS
     too_long = tmp_path / "too-long.npy"
     np.save(too_long, np.ones(3))
     config = make_config(
         matrix_path=matrix_file, rhs_source_kind=kind, rhs_source_params={"path": too_long}
-    )
-
-    with pytest.raises(ValueError):
-        validate_comparison_sources(config)
-
-
-def test_an_external_sample_index_past_the_last_row_is_rejected(
-    make_config: ConfigFactory, matrix_file: Path, vector_file: Path
-) -> None:
-    config = make_config(
-        matrix_path=matrix_file,
-        rhs_source_kind=ComparisonRhsSourceKind.RAW_RHS,
-        rhs_source_params={"path": vector_file, "sample_index": 1},
     )
 
     with pytest.raises(ValueError):

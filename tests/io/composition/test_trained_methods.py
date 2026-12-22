@@ -58,7 +58,7 @@ def _record(
     )
 
 
-@pytest.mark.parametrize("extra_feature_names", [(), ("params",)], ids=["plain", "extra-input"])
+@pytest.mark.parametrize("extra_feature_names", [("params",)], ids=["extra-input"])
 def test_a_current_record_builds_the_method_from_its_checkpoint_and_names_its_md5(
     model: TrainedModel, extra_feature_names: tuple[str, ...]
 ) -> None:

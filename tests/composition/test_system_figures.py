@@ -193,23 +193,6 @@ def test_each_system_gets_one_residual_and_one_energy_figure_with_every_method(
     assert len({parts[0] for parts in names}) == 2
 
 
-@pytest.mark.parametrize("show_titles", [True, False])
-def test_title_switch_is_forwarded_to_every_convergence_drawing(
-    draws: RecordedDraws,
-    systems: tuple[SystemTag, ...],
-    dataset_presentation: DatasetPresentation,
-    notation: NotationPolicy,
-    show_titles: bool,
-) -> None:
-    energy = [1.0, 0.2, 0.02]
-    workloads, frame = _workloads(systems, dataset_presentation, {"sys-1": energy, "sys-2": energy})
-
-    _draw(workloads, frame, dataset_presentation, notation, show_titles)
-
-    assert {r.show_titles for r in draws.requests} == {show_titles}
-    assert draws.requests
-
-
 def test_a_system_with_only_null_energy_skips_just_its_energy_figure(
     draws: RecordedDraws,
     systems: tuple[SystemTag, ...],

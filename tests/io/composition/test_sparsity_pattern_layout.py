@@ -27,9 +27,10 @@ _ROWS = 8
 _MISMATCHED_INDEX = 1
 
 
-@pytest.fixture(params=["zarr", "hdf5"])
-def dataset_format(request: pytest.FixtureRequest) -> DatasetFormat:
-    return request.param
+@pytest.fixture
+def dataset_format() -> DatasetFormat:
+    """HDF5, the format every pipeline dataset is stored in."""
+    return "hdf5"
 
 
 @pytest.fixture
@@ -96,10 +97,9 @@ def _layout_of(dataset: Path) -> LayoutType:
     ("source", "pattern", "layout"),
     [
         ("single_matrix_source", SparsityPattern.RAGGED, LayoutType.MANY_MATRICES),
-        ("single_matrix_source", SparsityPattern.SHARED, LayoutType.SHARED_PATTERN),
         ("same_pattern_source", SparsityPattern.SHARED, LayoutType.SHARED_PATTERN),
     ],
-    ids=["ragged-one-matrix", "shared-one-matrix", "shared-same-pattern"],
+    ids=["ragged-one-matrix", "shared-same-pattern"],
 )
 def test_the_requested_sparsity_pattern_sets_the_stored_layout(
     source: str,

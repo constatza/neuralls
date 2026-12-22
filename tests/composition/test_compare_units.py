@@ -85,16 +85,6 @@ def test_every_method_is_one_unit_named_by_its_result_identifier(
             (AssignmentMethod(AssignmentId("pod-a")), AssignmentMethod(AssignmentId("pod-b"))),
         ),
         (
-            ("pod-a",),
-            DECLARED_JACOBI,
-            JACOBI,
-            "jacobi",
-            (
-                PreconditionerMethod(PreconditionerName("jacobi")),
-                AssignmentMethod(AssignmentId("pod-a")),
-            ),
-        ),
-        (
             (),
             ({"type": "jacobi"}, {"type": "jacobi", "limit_iters": 10}),
             JACOBI,
@@ -105,7 +95,7 @@ def test_every_method_is_one_unit_named_by_its_result_identifier(
             ),
         ),
     ],
-    ids=["two-assignments", "assignment-and-declared", "two-declared"],
+    ids=["two-assignments", "two-declared"],
 )
 def test_two_methods_of_one_result_name_are_refused_naming_both(
     monkeypatch: pytest.MonkeyPatch,

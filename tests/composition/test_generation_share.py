@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 from dlkit.infrastructure.types.split import IndexSplit
 
 from neuralls.composition.comparison.method_data_origin import (
@@ -85,40 +84,33 @@ def _trained(*dataset_dirs: Path) -> CheckpointBased:
 MEASURED = ResourceUsage(12.5, 1024)
 
 
-@pytest.mark.parametrize(
-    ("origin", "pinned", "timing", "expected"),
-    [
-        pytest.param(NoFitData(), None, MEASURED, NotApplicable(), id="nothing-fitted"),
-        pytest.param(INLINE_FIT, (180, 0, 20), MEASURED, _charged(0.9), id="train-test"),
-        pytest.param(INLINE_FIT, (160, 20, 20), MEASURED, _charged(0.8), id="train-val-test"),
-        pytest.param(INLINE_FIT, (200, 0, 0), MEASURED, _charged(1.0), id="all-train"),
-        pytest.param(INLINE_FIT, None, MEASURED, Unavailable(NO_PINNED_SPLIT), id="no-split"),
-        pytest.param(
-            INLINE_FIT, (0, 0, 200), MEASURED, Unavailable(NO_TRAIN_ROWS), id="empty-train"
-        ),
-        pytest.param(
-            _trained(FIT_DATASET),
-            (160, 20, 20),
-            MEASURED,
-            _charged(0.9, FitFolds.TRAIN_AND_VALIDATION),
-            id="trained-on-train-and-validation",
-        ),
-        pytest.param(
-            _trained(FIT_DATASET, Path("other-data")),
-            (160, 20, 20),
-            MEASURED,
-            Unavailable("its models were fit on 2 datasets or folds"),
-            id="trained-on-several-datasets",
-        ),
-    ],
+_CASES: tuple[tuple[MethodDataOrigin, tuple[int, int, int] | None, GenerationCost], ...] = (
+    (NoFitData(), None, NotApplicable()),
+    (INLINE_FIT, (180, 0, 20), _charged(0.9)),
+    (INLINE_FIT, (160, 20, 20), _charged(0.8)),
+    (INLINE_FIT, (200, 0, 0), _charged(1.0)),
+    (INLINE_FIT, None, Unavailable(NO_PINNED_SPLIT)),
+    (INLINE_FIT, (0, 0, 200), Unavailable(NO_TRAIN_ROWS)),
+    (
+        _trained(FIT_DATASET),
+        (160, 20, 20),
+        _charged(0.9, FitFolds.TRAIN_AND_VALIDATION),
+    ),
+    (
+        _trained(FIT_DATASET, Path("other-data")),
+        (160, 20, 20),
+        Unavailable("its models were fit on 2 datasets or folds"),
+    ),
 )
-def test_a_fitted_method_is_charged_the_train_share_of_its_fit_datasets_generation(
-    origin: MethodDataOrigin,
-    pinned: tuple[int, int, int] | None,
-    timing: ResourceUsage,
-    expected: GenerationCost,
-) -> None:
-    splits = InMemorySplitStore({} if pinned is None else {FIT_DATASET: _split(*pinned)})
-    timings = InMemoryGenerationTimingStore({DatasetId(FIT_DATASET.name): timing})
 
-    assert generation_share(origin, splits, timings) == expected
+
+def test_a_fitted_method_is_charged_the_train_share_of_its_fit_datasets_generation() -> None:
+    timings = InMemoryGenerationTimingStore({DatasetId(FIT_DATASET.name): MEASURED})
+
+    def share(origin: MethodDataOrigin, pinned: tuple[int, int, int] | None) -> GenerationCost:
+        splits = InMemorySplitStore({} if pinned is None else {FIT_DATASET: _split(*pinned)})
+        return generation_share(origin, splits, timings)
+
+    assert [share(origin, pinned) for origin, pinned, _ in _CASES] == [
+        expected for _, _, expected in _CASES
+    ]

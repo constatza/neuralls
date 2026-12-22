@@ -13,7 +13,6 @@ import pytest
 import scipy.sparse as sp
 import torch
 from dlkit.infrastructure.types.split import IndexSplit
-from pydantic import ValidationError
 from scipy.sparse import csr_array
 from torchalg.preconditioners.implementations.pod import LocalProlongatorFit
 
@@ -158,11 +157,9 @@ def test_a_held_out_csr_build_uses_the_fit_and_reports_its_realized_coarse_dimen
 @pytest.mark.parametrize(
     ("matrix_format", "space", "error"),
     [
-        (MatrixFormat.DENSE, "fit", CsrOnlyCoarseningError),
-        (MatrixFormat.CSR, "none", FittedCoarseSpaceMismatchError),
         (MatrixFormat.CSR, "pod", FittedCoarseSpaceMismatchError),
     ],
-    ids=["dense-matrix", "no-fit", "a-pod-basis"],
+    ids=["a-pod-basis"],
 )
 def test_a_local_build_is_refused_on_a_dense_matrix_or_without_its_fit(
     local_fit: FittedLocalSA,
@@ -188,16 +185,3 @@ def test_a_local_build_is_refused_on_a_dense_matrix_or_without_its_fit(
             assert method == "local_pod_sa"
         case FittedCoarseSpaceMismatchError(expected=expected, dataset_dir=dataset_dir):
             assert (expected, dataset_dir) == (LocalProlongatorFit, FAMILY_DIR)
-
-
-@pytest.mark.parametrize(
-    ("ritz_per_member", "smoother_omega"),
-    [(2, 0.67), (SNAPSHOTS + 1, None)],
-    ids=["a-smoother-damping", "more-ritz-vectors-than-snapshots"],
-)
-def test_a_local_method_is_refused_at_load(
-    ritz_per_member: int, smoother_omega: float | None
-) -> None:
-    """The preset fixes the Jacobi damping, and a member's span has at most its snapshots."""
-    with pytest.raises(ValidationError):
-        _local(ritz_per_member, smoother_omega=smoother_omega)

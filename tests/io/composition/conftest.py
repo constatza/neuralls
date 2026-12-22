@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Protocol
 
@@ -15,8 +15,6 @@ from tests import atomic_support
 from tests.dataset_support import build_test_dataset, strip_provenance
 
 NO_SCALING = NoScaling()
-
-type JobWriter = Callable[..., Path]
 
 
 class Hdf5DatasetBuilder(Protocol):
@@ -65,38 +63,6 @@ shuffle = true
 [data.module]
 name = "ArrayDataModule"
 """
-
-
-@pytest.fixture
-def write_job(tmp_path: Path) -> JobWriter:
-    """Write a train-job TOML plus the data-profile TOML it references."""
-
-    def _write(
-        *,
-        root: Path | None = None,
-        num_layers: int = 2,
-        batch_size: int = 256,
-        experiment_name: str | None = None,
-        comment: str = "",
-    ) -> Path:
-        base = root or tmp_path / "case"
-        (base / "jobs").mkdir(parents=True, exist_ok=True)
-        (base / "profiles").mkdir(parents=True, exist_ok=True)
-        (base / "profiles" / "data.toml").write_text(
-            _PROFILE.format(batch_size=batch_size), encoding="utf-8"
-        )
-        experiment = f'[experiment]\nname = "{experiment_name}"\n' if experiment_name else ""
-        job = base / "jobs" / "job.toml"
-        job.write_text(
-            comment
-            + _JOB.format(
-                profile="../profiles/data.toml", experiment=experiment, num_layers=num_layers
-            ),
-            encoding="utf-8",
-        )
-        return job
-
-    return _write
 
 
 @pytest.fixture

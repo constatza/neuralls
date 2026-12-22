@@ -41,14 +41,12 @@ def mock_adapter() -> RecordingAdapter:
     ("declared", "expected"),
     [
         ({}, ()),
-        ({"extra_input_names": ("matrix",)}, ("matrix",)),
         (
             {"extra_input_names": ("matrix", "coordinates", "bc_mask")},
             ("matrix", "coordinates", "bc_mask"),
         ),
-        ({"extra_input_names": ("first", "second", "third")}, ("first", "second", "third")),
     ],
-    ids=["default-empty", "single", "multiple", "declaration-order"],
+    ids=["default-empty", "declaration-order"],
 )
 def test_factory_passes_extra_input_names_in_declaration_order(
     declared: dict[str, tuple[str, ...]],

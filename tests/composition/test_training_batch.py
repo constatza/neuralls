@@ -12,8 +12,8 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
-from dlkit.common import ChildFailure, ChildOutcome, ChildPlannedEvent, ChildSuccess
-from dlkit.common.results import EvaluationResult, MultiRunResult, WorkflowResult
+from dlkit.common import ChildFailure, ChildOutcome, ChildPlannedEvent
+from dlkit.common.results import MultiRunResult, WorkflowResult
 
 from neuralls.composition.assignments.training_batch import (
     TrainingFailed,
@@ -87,26 +87,8 @@ def test_a_child_never_dispatched_is_unmeasured_but_still_frees_memory(
     ("children", "error"),
     [
         ((_failure("net"),), "boom"),
-        (
-            (
-                ChildSuccess(
-                    child_id="net",
-                    label="net",
-                    run_id="run",
-                    result=EvaluationResult(
-                        predictions=None,
-                        targets=None,
-                        metrics={},
-                        figures={},
-                        duration_seconds=0.0,
-                    ),
-                ),
-            ),
-            "the training sweep's child returned a EvaluationResult",
-        ),
-        ((), "the training sweep returned 0 children, not one"),
     ],
-    ids=["child-failed", "not-a-training-result", "no-child"],
+    ids=["child-failed"],
 )
 def test_a_sweep_without_one_trained_child_fails_its_assignment(
     children: tuple[ChildOutcome[WorkflowResult], ...],

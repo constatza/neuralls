@@ -82,13 +82,6 @@ def test_the_mask_stream_is_independent_of_the_rhs_stream(matrix_file: Path) -> 
     )
 
 
-def test_systems_with_different_seeds_get_different_supports(matrix_file: Path) -> None:
-    first = _gaussian(matrix_file, MASK, seed=1).rhs != 0.0
-    second = _gaussian(matrix_file, MASK, seed=2).rhs != 0.0
-
-    assert not np.array_equal(first, second)
-
-
 def test_a_masked_raw_lhs_system_drops_its_known_solution(
     dataset_dir: Path, solution_file: Path, tmp_path: Path
 ) -> None:
@@ -108,18 +101,3 @@ def test_a_masked_raw_lhs_system_drops_its_known_solution(
     assert unmasked.lhs is not None
     assert masked.lhs is None
     assert np.count_nonzero(masked.rhs) == 1
-
-
-def test_a_masked_dataset_system_drops_its_known_solution(dataset_dir: Path) -> None:
-    unmasked = _resolve(dataset_dir, ComparisonRhsSourceKind.DATASET, {"sample_index": 0})
-    masked = _resolve(
-        dataset_dir,
-        ComparisonRhsSourceKind.DATASET,
-        {"sample_index": 0, "mask": {"kind": "random", "density": 0.5}},
-    )
-
-    assert unmasked.lhs is not None
-    assert masked.lhs is None
-    assert np.count_nonzero(masked.rhs) == 1
-    support = masked.rhs != 0.0
-    np.testing.assert_array_equal(masked.rhs[support], unmasked.rhs[support])

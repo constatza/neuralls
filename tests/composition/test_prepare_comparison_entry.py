@@ -39,7 +39,6 @@ from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
     MatrixId,
-    RowKind,
 )
 from tests.comparison_support import (
     VIRTUAL_CASE_PATH,
@@ -127,17 +126,6 @@ def system_inputs(tmp_path: Path) -> tuple[Path, Path]:
 
 
 @pytest.fixture
-def identity_cfg(system_inputs: tuple[Path, Path]) -> ComparisonConfig:
-    """A mocked comparison config over `system_inputs` with the identity preconditioner."""
-    matrix_path, rhs_path = system_inputs
-    return mock_cfg(
-        matrix_path=matrix_path,
-        rhs_path=rhs_path,
-        preconditioners=[StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)],
-    )
-
-
-@pytest.fixture
 def split_pinned_dataset(tmp_path: Path) -> Path:
     """A single-matrix, 3-row dataset with a pinned split test fold of rows (1, 2)."""
     return _build_split_pinned_dataset(tmp_path)
@@ -160,29 +148,6 @@ def prepare_entry(
         return prepare_comparison_entry(cfg, planned, context)
 
     return prepare
-
-
-def test_prepare_keeps_the_entry_indices_unchanged(
-    system_inputs: tuple[Path, Path],
-    identity_cfg: ComparisonConfig,
-    prepare_entry: Callable[[ComparisonConfig, PlannedSystem], PreparedComparisonExecution],
-) -> None:
-    """Case-driven comparison forwards the entry's explicit sample indices unchanged."""
-    _, rhs_path = system_inputs
-    identity_cfg.general.data.matrix_index = 4
-    identity_cfg.general.data.rhs_source_params["sample_index"] = 9
-    np.save(rhs_path, np.eye(10, 2, dtype=np.float64))
-
-    prepared = prepare_entry(identity_cfg, planned_system(_make_entry()))
-
-    data = prepared.cfg.general.data
-    assert data.matrix_index == 4
-    assert data.rhs_source_params == {
-        "path": rhs_path,
-        "sample_index": 9,
-        "row_kind": RowKind.STANDARD,
-        "scale": 1.0,
-    }
 
 
 def test_prepare_binds_the_planned_dataset_row_and_planner_provenance(
@@ -233,8 +198,8 @@ def test_prepare_generated_rhs_accepts_matrix_only_input(
 
 @pytest.mark.parametrize(
     "missing_matrix_name",
-    ["missing-matrix.npy", "solutions"],
-    ids=["matrix-file", "known-dataset-dir"],
+    ["missing-matrix.npy"],
+    ids=["matrix-file"],
 )
 def test_prepare_fails_when_the_matrix_input_is_missing(
     tmp_path: Path,

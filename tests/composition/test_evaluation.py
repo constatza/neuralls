@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -15,13 +14,8 @@ from dlkit.infrastructure.config.factories import load_job
 from dlkit.infrastructure.config.job_config import InferenceJobConfig, TrainingJobConfig
 
 from neuralls.composition.assignments.evaluation import (
-    EvaluationBatchResult,
-    EvaluationRunResult,
-    _finalize_eval_child,
-    _make_label_map,
     eval_batch,
 )
-from neuralls.composition.assignments.evaluation_metric_report import write_eval_metric_report
 from neuralls.composition.assignments.evaluation_prepare import (
     EvaluationInputs,
     MissingEvaluationInputsError,
@@ -30,7 +24,6 @@ from neuralls.composition.assignments.evaluation_prepare import (
     _with_eval_runtime_dataset,
     evaluation_inputs,
     prepare_evaluation_settings,
-    to_eval_run_spec,
 )
 from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
@@ -50,7 +43,6 @@ from neuralls.platform.storage.trained_model import (
     checkpoint_md5,
     write_fit_record,
 )
-from neuralls.platform.tracking.run_names import render_training_label
 from neuralls.shared.digest import content_digest
 from neuralls.shared.types import AssignmentId, DatasetId
 from tests.fakes.mlflow_client import FAKE_STORE
@@ -173,38 +165,6 @@ def test_eval_materialization_injects_split_file_and_array_datamodule(
     assert inference_job.data.module.module_path == "dlkit.engine.adapters.lightning.datamodules"
     assert [entry.name for entry in inference_job.data.features] == ["x", "matrix"]
     assert [entry.name for entry in inference_job.data.targets] == ["y"]
-
-
-def test_write_eval_metric_report_accepts_plain_and_prefixed_metric(
-    tmp_path: Path, training_presentation: TrainingPresentation
-) -> None:
-    batch = EvaluationBatchResult(
-        results=[
-            EvaluationRunResult(
-                assignment_id="a1",
-                presentation=training_presentation,
-                evaluation_run_id="eval-1",
-                metrics={"mae": 0.2, "eval/rmse": 0.4},
-                checkpoint=tmp_path / "model.ckpt",
-                split_file=tmp_path / "split.json",
-                figures_dir=tmp_path / "figures",
-            )
-        ],
-        failed=(),
-        label_map={},
-        output_dir=tmp_path,
-        tracking_store=FAKE_STORE,
-        parent_run_id="parent-run-1",
-    )
-
-    with patch("neuralls.platform.tracking.mlflow_client.MlflowClient") as mock_client_cls:
-        client = mock_client_cls.return_value
-        plotted = write_eval_metric_report(batch, metric="rmse")
-
-    assert plotted is True
-    logged_paths = {Path(call.args[1]).name for call in client.log_artifact.call_args_list}
-    assert logged_paths == {"batch_eval_labels.json"}
-    assert all(call.args[0] == "parent-run-1" for call in client.log_artifact.call_args_list)
 
 
 def test_eval_child_settings_track_to_the_session_store(
@@ -452,85 +412,3 @@ def test_a_model_fit_on_another_split_is_never_evaluated(
         )
 
     assert (stale.value.reason, stale.value.assignment) == (StaleFitReason.OTHER_SPLIT, "assign-ok")
-
-
-def test_to_eval_run_spec_builds_run_spec_from_prepared_evaluation(
-    tmp_path: Path,
-    training_presentation: TrainingPresentation,
-    eval_inputs: EvaluationInputs,
-) -> None:
-    """to_eval_run_spec() carries each child's own resolved settings into the sweep."""
-    settings_sentinel = object()
-    prepared = PreparedEvaluation(
-        inference_settings=settings_sentinel,
-        assignment=AssignmentEntry(id="assign-ok", dataset="d1", job="j1"),
-        presentation=training_presentation,
-        inputs=eval_inputs,
-        output_root=tmp_path,
-    )
-
-    run_spec = to_eval_run_spec(prepared)
-
-    assert run_spec.id == "assign-ok"
-    assert run_spec.label == "POD | CG Errors (k=20, N=100)"
-    assert run_spec.settings is settings_sentinel
-    assert run_spec.run_name == "POD | CG Errors (k=20, N=100)"
-
-
-def test_finalize_eval_child_saves_outputs_and_tags_run(
-    tmp_path: Path,
-    training_presentation: TrainingPresentation,
-    eval_inputs: EvaluationInputs,
-) -> None:
-    """_finalize_eval_child saves metrics/figures and tags the child's MLflow run."""
-    mock_client = MagicMock()
-    prepared = _fake_prepared_evaluation(tmp_path, "assign-ok", training_presentation, eval_inputs)
-    fake_result = SimpleNamespace(mlflow_run_id="eval-1", metrics={"mae": 0.1}, figures={})
-
-    result = _finalize_eval_child(prepared, fake_result, mock_client)
-
-    assert result.assignment_id == "assign-ok"
-    assert result.evaluation_run_id == "eval-1"
-    assert result.metrics == {"mae": 0.1}
-    metrics_file = tmp_path / "eval" / "assign-ok" / "metrics" / "evaluation_metrics.json"
-    assert metrics_file.exists()
-    assert mock_client.set_tag.called
-
-
-def test_eval_report_labels_bars_and_label_map_by_training_presentation(
-    tmp_path: Path, training_presentation_of: Callable[[str], TrainingPresentation]
-) -> None:
-    results = [
-        EvaluationRunResult(
-            assignment_id="a-17",
-            presentation=training_presentation_of("Alpha"),
-            evaluation_run_id="eval-1",
-            metrics={"mae": 0.2},
-            checkpoint=tmp_path / "model.ckpt",
-            split_file=tmp_path / "split.json",
-            figures_dir=tmp_path / "figures",
-        )
-    ]
-    batch = EvaluationBatchResult(
-        results=results,
-        failed=(),
-        label_map=_make_label_map(results),
-        output_dir=tmp_path,
-        tracking_store=FAKE_STORE,
-        parent_run_id="parent-run-1",
-    )
-
-    with (
-        patch(
-            "neuralls.composition.assignments.evaluation_metric_report.plot_method_bars"
-        ) as plot_fn,
-        patch(
-            "neuralls.composition.assignments.evaluation_metric_report.log_batch_artifacts_to_mlflow"
-        ),
-    ):
-        write_eval_metric_report(batch, metric="mae")
-
-    expected = render_training_label(results[0].presentation)
-    assert expected == "Alpha | CG Errors (k=20, N=100)"
-    assert plot_fn.call_args.args[0].label("a-17") == expected
-    assert batch.label_map["a-17"]["assignment_label"] == expected

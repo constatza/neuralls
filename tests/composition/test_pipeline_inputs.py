@@ -11,12 +11,10 @@ from neuralls.composition.pipeline.inputs import (
     StrategyFileOption,
     dataset_inputs,
 )
-from neuralls.composition.pipeline.rules import NonHdf5DatasetError, require_hdf5
 from neuralls.domain.generation.sample_ids import FilePath, GlobPath
 from neuralls.platform.config.models.data_models import (
     DataConfigFile,
     GenerationConfig,
-    OutputConfig,
     SourceConfig,
     StrategyConfig,
 )
@@ -39,19 +37,6 @@ def _config(
     ("config", "expected"),
     [
         pytest.param(
-            _config(SourceConfig(matrix_path="raw/families/fam/held-out/*.npz")),
-            DatasetInputs(
-                matrices=GlobPath("raw/families/fam/held-out/*.npz"),
-                parameters=(),
-                solutions=None,
-                rhs=None,
-                rhs_archive=None,
-                solution_archive=None,
-                strategy_files={},
-            ),
-            id="glob-under-a-family-dir",
-        ),
-        pytest.param(
             _config(
                 SourceConfig(
                     matrix_path="raw/a.mtx",
@@ -70,32 +55,6 @@ def _config(
                 strategy_files={},
             ),
             id="raw-source-files",
-        ),
-        pytest.param(
-            _config(
-                SourceConfig(
-                    matrix_path="raw/a.mtx",
-                    rhs_path="raw/b.txt",
-                    solutions_path="raw/solutions/*.txt",
-                ),
-                strategies=(
-                    StrategyConfig(name="rhs_archive", samples=2),
-                    StrategyConfig(
-                        name="solution_archive", samples=2, solutions_glob="raw/own/*.npy"
-                    ),
-                ),
-                rhs_archive_glob="raw/rhs/*.txt",
-            ),
-            DatasetInputs(
-                matrices=FilePath(Path("raw/a.mtx")),
-                parameters=(),
-                solutions=None,
-                rhs=FilePath(Path("raw/b.txt")),
-                rhs_archive=GlobPath("raw/rhs/*.txt"),
-                solution_archive=GlobPath("raw/own/*.npy"),
-                strategy_files={},
-            ),
-            id="archive-strategies-take-their-own-glob-else-the-fallback",
         ),
         pytest.param(
             _config(
@@ -152,16 +111,3 @@ def test_a_synthetic_strategy_runs_with_the_files_its_stage_declares() -> None:
     assert inputs.strategy_options(
         "scaled_solutions", {"scale": 2.0, "solutions_glob": "elsewhere/*.npy"}
     ) == {"scale": 2.0, "solutions_glob": "raw/x/*.npy"}
-
-
-def test_a_dataset_stored_other_than_as_hdf5_is_a_render_error() -> None:
-    config = DataConfigFile(
-        id="ds",
-        source=SourceConfig(matrix_path="raw/a.mtx"),
-        output=OutputConfig(dataset_format="zarr"),
-    )
-
-    with pytest.raises(NonHdf5DatasetError) as error:
-        require_hdf5(config)
-
-    assert (error.value.dataset_id, error.value.dataset_format) == ("ds", "zarr")

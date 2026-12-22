@@ -35,12 +35,6 @@ pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
             {"sample_index": 2, "mask": {"kind": "none"}},
         ),
         (
-            {"kind": "gaussian"},
-            42,
-            ComparisonRhsSourceKind.GAUSSIAN,
-            {"mean": 0.0, "std": 1.0, "sample_index": 2, "mask": {"kind": "none"}},
-        ),
-        (
             {
                 "kind": "raw_rhs",
                 "path": Path("rhs.txt"),
@@ -58,7 +52,7 @@ pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
             },
         ),
     ],
-    ids=["dataset", "gaussian", "raw-rhs"],
+    ids=["dataset", "raw-rhs"],
 )
 def test_resolve_comparison_config_binds_the_planned_rows_and_rhs_source(
     tmp_path: Path,

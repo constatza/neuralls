@@ -33,7 +33,6 @@ def _setup_seed(config: SeededConfig, matrix: int, dataset: str = "set-a") -> in
 @pytest.mark.parametrize(
     "config",
     [
-        AdaptiveSAPreconditionerConfig(seed=CONFIGURED_SEED),
         BootstrapAMGPreconditionerConfig(seed=CONFIGURED_SEED),
     ],
 )

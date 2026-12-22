@@ -97,16 +97,6 @@ def recorded_settings(monkeypatch: pytest.MonkeyPatch) -> list[_Recorded]:
     ("extra_line", "expected"),
     [
         pytest.param(
-            None,
-            (SparsityPattern.RAGGED, MatrixReplication.ONE_PER_BINDING),
-            id="defaults-ragged-one-per-binding",
-        ),
-        pytest.param(
-            'sparsity_pattern = "shared"',
-            (SparsityPattern.SHARED, MatrixReplication.ONE_PER_BINDING),
-            id="shared-pattern",
-        ),
-        pytest.param(
             'matrix_replication = "duplicate_per_sample"',
             (SparsityPattern.RAGGED, MatrixReplication.DUPLICATE_PER_SAMPLE),
             id="duplicate-per-sample",

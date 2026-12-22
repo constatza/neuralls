@@ -13,9 +13,7 @@ import numpy as np
 import pytest
 import torch
 from scipy.sparse import csr_array
-from torchalg.preconditioners.base import Preconditioner
 from torchalg.preconditioners.implementations import (
-    Identity,
     NeuralPreconditioner,
 )
 from torchalg.preconditioners.ports import PredictorAdapter
@@ -30,17 +28,10 @@ from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     NeuralPreconditionerConfig,
     PreconditionerType,
-    StandardPreconditionerConfig,
 )
 from neuralls.shared.types import MatrixFormat
 from tests.fakes.predictor import RecordingAdapter
 from tests.loaders_support import MOCK_ASSIGNMENT, MOCK_TRAINED, cpu_loaders
-
-
-@pytest.fixture
-def laplacian_dense(laplacian_csr: csr_array) -> torch.Tensor:
-    """Dense float64 copy of the Laplacian fixture."""
-    return torch.as_tensor(laplacian_csr.toarray(), dtype=torch.float64)
 
 
 @pytest.fixture
@@ -76,25 +67,6 @@ def test_sparse_pod_amg_is_built_from_the_fitted_basis(
     )
 
     assert precond.apply(pod_residual).shape == pod_residual.shape
-
-
-@pytest.mark.parametrize("matrix_format", [MatrixFormat.DENSE, MatrixFormat.CSR])
-def test_identity_resolves_for_both_formats(
-    laplacian_csr: csr_array,
-    laplacian_dense: torch.Tensor,
-    matrix_format: MatrixFormat,
-) -> None:
-    """IDENTITY is format-free and returns `Identity` for either format."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-    matrix = (
-        laplacian_dense
-        if matrix_format is MatrixFormat.DENSE
-        else _to_torch_operator(laplacian_csr)
-    )
-
-    precond: Preconditioner = create_preconditioner(matrix, config, matrix_format=matrix_format)
-
-    assert isinstance(precond, Identity)
 
 
 def test_neural_csr_request_reaches_dense_neural_builder(

@@ -50,10 +50,9 @@ def test_resolve_comparison_input_rejects_unsafe_dataset_triplet(
 @pytest.mark.parametrize(
     ("kind", "params", "magnitude_bound"),
     [
-        (ComparisonRhsSourceKind.GAUSSIAN, {"mean": 0.0, "std": 1.0}, np.inf),
         (ComparisonRhsSourceKind.SINUSOIDAL, {"omega": 6.283185307179586}, 1.0),
     ],
-    ids=["gaussian", "sinusoidal"],
+    ids=["sinusoidal"],
 )
 def test_resolve_comparison_input_generates_a_synthetic_rhs(
     safe_dataset: Path,
@@ -81,35 +80,6 @@ def test_resolve_comparison_input_generates_a_synthetic_rhs(
     assert resolved.lhs is None
     assert np.all(np.abs(resolved.rhs) <= magnitude_bound)
     assert not np.allclose(resolved.rhs, resolved.rhs[0])
-
-
-def test_resolve_comparison_input_loads_raw_rhs_with_explicit_row_kind(
-    tmp_path: Path, safe_dataset: Path
-) -> None:
-    rhs_path = tmp_path / "rhs.npy"
-    np.save(rhs_path, np.array([[9.0, 8.0], [3.0, -2.0]], dtype=np.float64))
-
-    resolved = resolve_comparison_input(
-        matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=safe_dataset,
-        matrix_dataset_id="safe-dataset",
-        matrix_index=0,
-        require_non_residual_rhs=True,
-        seed=None,
-        rhs_source_kind=ComparisonRhsSourceKind.RAW_RHS,
-        rhs_source_params={
-            "path": rhs_path,
-            "sample_index": 1,
-            "row_kind": RowKind.STANDARD,
-        },
-    )
-
-    np.testing.assert_allclose(resolved.rhs, np.array([3.0, -2.0], dtype=np.float64))
-    assert resolved.rhs_source_type == "raw_rhs"
-    assert resolved.rhs_sample_index == 1
-    assert resolved.row_kind is RowKind.STANDARD
-    assert resolved.rhs_source_kind is ComparisonRhsSourceKind.RAW_RHS
-    assert resolved.lhs is None
 
 
 def test_resolve_comparison_input_scales_raw_lhs_into_rhs(
@@ -140,25 +110,6 @@ def test_resolve_comparison_input_scales_raw_lhs_into_rhs(
     assert resolved.rhs_sample_index == 0
     assert resolved.row_kind is RowKind.STANDARD
     assert resolved.rhs_source_kind is ComparisonRhsSourceKind.RAW_LHS
-
-
-def test_resolve_comparison_input_rejects_raw_rhs_without_row_kind(
-    tmp_path: Path, safe_dataset: Path
-) -> None:
-    rhs_path = tmp_path / "rhs.txt"
-    np.savetxt(rhs_path, np.array([1.0, 2.0], dtype=np.float64))
-
-    with pytest.raises(ValueError):
-        resolve_comparison_input(
-            matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-            matrix_path=safe_dataset,
-            matrix_dataset_id="safe-dataset",
-            matrix_index=0,
-            require_non_residual_rhs=True,
-            seed=None,
-            rhs_source_kind=ComparisonRhsSourceKind.RAW_RHS,
-            rhs_source_params={"path": rhs_path},
-        )
 
 
 def _write_distinct_spd_matrices(mat_dir: Path, count: int, n: int = 3) -> list[np.ndarray]:

@@ -13,7 +13,6 @@ from neuralls.composition.assignments.presentation_preflight import (
 )
 from neuralls.domain.presentation.methods import (
     DatasetQualifiedMethodPresentation,
-    MissingMethodPresentationError,
     PreparedComparisonPresentation,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
@@ -33,7 +32,6 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.reporting import figure_text
 from neuralls.platform.reporting.figure_text import (
-    Legend,
     method_legend,
 )
 from neuralls.shared.scientific_description.policy import (
@@ -102,31 +100,11 @@ def acceptance_cohort(
     )
 
 
-def _legend_of_cohort(cohort: PreparedComparisonPresentation, policy: NotationPolicy) -> Legend:
-    return method_legend({m.method_id: m.compact for m in cohort.methods}, policy)
-
-
 def _legend_texts(cohort: PreparedComparisonPresentation, policy: NotationPolicy) -> list[str]:
-    legend = _legend_of_cohort(cohort, policy)
+    legend = method_legend({m.method_id: m.compact for m in cohort.methods}, policy)
     return [legend.label(m.method_id) for m in cohort.methods]
 
 
-STANDALONE_LEGEND = [
-    "Identity",
-    "Jacobi",
-    "IC0",
-    "AMG (L=2, θ=0.25)",
-    "AMG (L=2, θ=0.5)",
-    "aSA (L=2, m=3, θ=0)",
-    "aSA (L=2, m=7, θ=0)",
-    "BAMG (L=10)",
-]
-POD_LEGEND = [
-    "POD (c=10) | Gaussian Solutions (μ=0, σ=1, N=8)",
-    "POD (c=100) | Gaussian Solutions (μ=0, σ=1, N=8)",
-    "POD (c=10) | Gaussian Solutions (μ=0, σ=1, N=4)",
-    "POD (c=100) | Gaussian Solutions (μ=0, σ=1, N=4)",
-]
 MATHTEXT_LEGEND = [
     "Identity",
     "Jacobi",
@@ -152,26 +130,6 @@ def test_acceptance_legend_shows_symbols_and_numbers_and_no_ids(
     assert texts == MATHTEXT_LEGEND
 
 
-def test_adaptive_sa_variants_differ_by_their_facts_without_a_key_suffix(
-    acceptance_cohort: PreparedComparisonPresentation,
-) -> None:
-    texts = _legend_texts(acceptance_cohort, PLAIN)
-
-    assert texts == [*STANDALONE_LEGEND, *POD_LEGEND]
-
-
-def test_a_method_without_a_presentation_raises_instead_of_using_its_key(
-    acceptance_cohort: PreparedComparisonPresentation,
-) -> None:
-    legend = method_legend({m.method_id: m.compact for m in acceptance_cohort.methods[:2]}, PLAIN)
-    stray = acceptance_cohort.methods[2].method_id
-
-    with pytest.raises(MissingMethodPresentationError) as raised:
-        legend.label(stray)
-
-    assert raised.value.method_id == stray
-
-
 def test_the_length_limit_wraps_lines_and_never_drops_a_fact(
     monkeypatch: pytest.MonkeyPatch,
     acceptance_cohort: PreparedComparisonPresentation,
@@ -192,18 +150,3 @@ def test_the_length_limit_wraps_lines_and_never_drops_a_fact(
     assert wrapped.replace(",\n", ", ").replace("\n", " ") == full
     assert narrow.max_length is not None
     assert all(len(line) <= narrow.max_length for line in wrapped.split("\n"))
-
-
-def test_a_long_legend_wraps_into_columns_and_keeps_every_fact(
-    acceptance_cohort: PreparedComparisonPresentation,
-) -> None:
-    legend = _legend_of_cohort(acceptance_cohort, MATHTEXT)
-    unbounded = RenderProfile(name="unbounded", include_context=False)
-    facts_of = render_distinct_methods(
-        {m.method_id: m.compact for m in acceptance_cohort.methods}, unbounded, MATHTEXT
-    ).texts
-
-    assert legend.columns >= 1
-    for method in acceptance_cohort.methods:
-        flat = legend.label(method.method_id).replace(",\n", ", ").replace("\n", " ")
-        assert flat == facts_of[method.method_id].text

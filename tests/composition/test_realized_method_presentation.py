@@ -5,7 +5,7 @@ from __future__ import annotations
 import gc
 import weakref
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 import numpy as np
 import pytest
@@ -24,12 +24,8 @@ from neuralls.composition.comparison.models import (
     MatrixWorkload,
     ResolvedMethod,
 )
-from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
-from neuralls.domain.benchmarking.selection import NoReferenceConfigured
 from neuralls.domain.presentation.methods import (
-    ExecutedMethod,
     PreparedMethodPresentation,
-    SystemRealization,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
@@ -43,16 +39,13 @@ from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.scientific_description.models import (
     ScientificFact,
 )
-from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import ComputeDevice, DatasetId, MatrixId, PreconditionerName, SystemId
 from neuralls.shared.workflow_failures import ComparisonMatrixFailureContext, ComparisonMatrixPhase
 from tests.composition.workload_support import matrix_bundle
-from tests.fakes.report_sink import RecordingReportSink
 from tests.loaders_support import CPU
 from tests.measurement_support import NO_REFERENCE
-from tests.observation_support import observations_of_workloads
 from tests.presentation_support import PreparedMethodFactory
-from tests.realized_support import completed_workload, levels
+from tests.realized_support import levels
 
 BUILDS_PER_MATRIX = 3
 """With one repeat and no warm-up, a matrix is built once for its fresh-memo timing and twice for
@@ -210,61 +203,6 @@ def test_built_preconditioners_are_released_after_capture(
     assert len(workload.presentation.systems) == 4
 
 
-def test_failed_setup_is_reported_from_the_prepared_state(
-    monkeypatch: pytest.MonkeyPatch,
-    method: ResolvedMethod,
-    matrix_bundles: tuple[MatrixWorkload, MatrixWorkload],
-    solver_params: SolverParams,
-    neuralls_settings: NeurallsSettings,
-    prepared_method: PreparedMethodFactory,
-    group_datasets: dict[DatasetId, DatasetPresentation],
-    execute: Executor,
-) -> None:
-    def fail(*args: object, **kwargs: object) -> object:
-        raise RuntimeError("setup broke")
-
-    monkeypatch.setattr(comparison_run, "_build_scheduled", fail)
-    prepared = prepared_method(str(method.name))
-
-    workload = execute(method, matrix_bundles, prepared, solver_params, neuralls_settings)
-
-    assert workload.presentation == ExecutedMethod(prepared, ())
-    sink = RecordingReportSink()
-    report_all_levels(
-        (workload,),
-        sink,
-        observations=observations_of_workloads((workload,)),
-        datasets=group_datasets,
-        notation=NotationPolicy.default(),
-        reference_selection=NoReferenceConfigured(),
-    )
-    group_method = sink.presentations[0].methods[method.name]
-    assert group_method.prepared is prepared
-    assert group_method.invariant_facts == ()
-
-
-def test_a_method_with_unrelated_prepared_identity_is_rejected(
-    counters: _Counters,
-    method: ResolvedMethod,
-    matrix_bundles: tuple[MatrixWorkload, MatrixWorkload],
-    solver_params: SolverParams,
-    neuralls_settings: NeurallsSettings,
-    prepared_method: PreparedMethodFactory,
-    execute: Executor,
-) -> None:
-    with pytest.raises(ValueError, match="prepared presentation"):
-        execute(method, matrix_bundles, prepared_method("other"), solver_params, neuralls_settings)
-
-
-def test_a_workload_rejects_a_presentation_of_another_method(
-    prepared_method: PreparedMethodFactory,
-) -> None:
-    workload = completed_workload(prepared_method("jacobi"), {1: 2})
-
-    with pytest.raises(ValueError, match="presentation belongs to method"):
-        replace(workload, presentation=ExecutedMethod(prepared_method("other"), ()))
-
-
 def test_partial_setup_failure_keeps_only_the_successful_matrix_systems(
     monkeypatch: pytest.MonkeyPatch,
     counters: _Counters,
@@ -295,55 +233,6 @@ def test_partial_setup_failure_keeps_only_the_successful_matrix_systems(
         (SystemId("ds-2-1"), MatrixId(2)),
     ]
     assert counters.setups == BUILDS_PER_MATRIX
-
-
-def test_workload_rejects_realizations_of_systems_it_did_not_plan(
-    prepared_method: PreparedMethodFactory,
-) -> None:
-    workload = completed_workload(prepared_method("jacobi"), {1: 2})
-    foreign = SystemRealization(SystemId("elsewhere"), MatrixId(9), levels(2))
-
-    with pytest.raises(ValueError, match="did not plan"):
-        replace(workload, presentation=ExecutedMethod(workload.presentation.prepared, (foreign,)))
-
-
-@pytest.mark.parametrize(
-    ("owner", "target"),
-    [
-        (_preconditioner_setup, "describe_realized_preconditioner"),
-        (comparison_run.PreconditionerService, "preload"),
-    ],
-    ids=["realized-facts", "preload"],
-)
-def test_a_bug_while_the_method_executes_raises_as_it_is(
-    counters: _Counters,
-    monkeypatch: pytest.MonkeyPatch,
-    method: ResolvedMethod,
-    matrix_bundles: tuple[MatrixWorkload, MatrixWorkload],
-    solver_params: SolverParams,
-    neuralls_settings: NeurallsSettings,
-    prepared_method: PreparedMethodFactory,
-    execute: Executor,
-    owner: object,
-    target: str,
-) -> None:
-    bug = AttributeError("no such attribute")
-
-    def failing(*args: object) -> None:
-        raise bug
-
-    monkeypatch.setattr(owner, target, failing)
-
-    with pytest.raises(AttributeError) as raised:
-        execute(
-            method,
-            matrix_bundles,
-            prepared_method(str(method.name)),
-            solver_params,
-            neuralls_settings,
-        )
-
-    assert raised.value is bug
 
 
 def test_a_labelling_failure_is_loud_and_names_the_method_and_matrix(

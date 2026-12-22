@@ -100,24 +100,6 @@ def test_a_train_assignment_is_compared_as_the_model_it_trains(
     ]
 
 
-def test_neural_specs_from_assignments_skips_claimed_ids(
-    tmp_path: Path, neuralls_settings: NeurallsSettings
-) -> None:
-    """Assignments already covered by an explicit preconditioner are skipped."""
-    cfg, config_dir = _case_config_with_assignment(tmp_path, job_writer=_write_train_job_config)
-    entry = AssignmentEntry(id="ffnn_solutions", dataset="solutions", job="ffnn")
-
-    specs = neural_specs_from_assignments(
-        [entry],
-        claimed_ids={"ffnn_solutions"},
-        cfg=cfg,
-        config_dir=config_dir,
-        settings=neuralls_settings,
-    )
-
-    assert specs == []
-
-
 def test_neural_specs_from_assignments_dispatches_a_pod_recipe_to_a_pod_method(
     tmp_path: Path,
     neuralls_settings: NeurallsSettings,

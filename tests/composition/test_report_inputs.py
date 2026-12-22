@@ -88,38 +88,47 @@ JACOBI_TYPO = PreconditionerName("jacobbi")
 JACOBI_FAILED = ReferenceFailed("RuntimeError", "setup diverged")
 
 
-@pytest.mark.parametrize(
-    ("setting", "stored", "failed", "expected"),
-    [
-        (NoReferenceConfigured(), (AMG, JACOBI), {}, NoReferenceConfigured()),
-        (ConfiguredReference(JACOBI), (AMG, JACOBI), {}, ConfiguredReference(JACOBI)),
-        (
-            ConfiguredReference(JACOBI),
-            (AMG,),
-            {JACOBI: JACOBI_FAILED},
-            ReferenceUnavailable(JACOBI, JACOBI_FAILED),
-        ),
-        (ConfiguredReference(JACOBI), (AMG,), {}, ReferenceUnavailable(JACOBI, ReferenceNotRun())),
+_REFERENCE_CASES: tuple[
+    tuple[
+        ReferenceSetting,
+        tuple[PreconditionerName, ...],
+        dict[PreconditionerName, ReferenceFailed],
+        ReferenceSelection,
     ],
-    ids=["none-configured", "compared", "result-failed", "no-result"],
+    ...,
+] = (
+    (NoReferenceConfigured(), (AMG, JACOBI), {}, NoReferenceConfigured()),
+    (ConfiguredReference(JACOBI), (AMG, JACOBI), {}, ConfiguredReference(JACOBI)),
+    (
+        ConfiguredReference(JACOBI),
+        (AMG,),
+        {JACOBI: JACOBI_FAILED},
+        ReferenceUnavailable(JACOBI, JACOBI_FAILED),
+    ),
+    (ConfiguredReference(JACOBI), (AMG,), {}, ReferenceUnavailable(JACOBI, ReferenceNotRun())),
 )
+
+
 def test_the_report_resolves_the_reference_on_each_system_from_the_method_results(
     stored_methods: tuple[StoredMethod, ...],
-    setting: ReferenceSetting,
-    stored: tuple[PreconditionerName, ...],
-    failed: dict[PreconditionerName, ReferenceFailed],
-    expected: ReferenceSelection,
 ) -> None:
     """A failed or missing result plans no system, so as a reference it is unavailable."""
-    benchmark = StoredBenchmark(
-        methods=tuple(method for method in stored_methods if method.name in stored),
-        datasets={},
-        machine=SESSION_MACHINE,
-    )
 
-    references = system_references(benchmark, (AMG, JACOBI), failed, setting)
+    def references(
+        setting: ReferenceSetting,
+        stored: tuple[PreconditionerName, ...],
+        failed: dict[PreconditionerName, ReferenceFailed],
+    ) -> dict[object, ReferenceSelection]:
+        benchmark = StoredBenchmark(
+            methods=tuple(method for method in stored_methods if method.name in stored),
+            datasets={},
+            machine=SESSION_MACHINE,
+        )
+        return dict(system_references(benchmark, (AMG, JACOBI), failed, setting))
 
-    assert references == {tag.system_id: expected for tag in PLANNED}
+    assert [
+        references(setting, stored, failed) for setting, stored, failed, _ in _REFERENCE_CASES
+    ] == [{tag.system_id: expected for tag in PLANNED} for _, _, _, expected in _REFERENCE_CASES]
 
 
 def test_a_reference_that_is_no_method_of_the_report_is_a_configuration_error(

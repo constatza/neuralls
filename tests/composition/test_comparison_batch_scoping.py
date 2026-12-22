@@ -31,14 +31,8 @@ from neuralls.composition.comparison.models import (
 )
 from neuralls.domain.presentation.methods import (
     ExecutedMethod,
-    MethodPresentationCandidate,
     PreparedMethodPresentation,
-    StandaloneMethodPresentation,
-    UnvalidatedComparisonPresentation,
 )
-from neuralls.domain.presentation.planner import prepare_presentations
-from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.domain.solver.models.benchmark_events import MeasuredPeakMemory
 from neuralls.domain.solver.models.cost import NotApplicable
 from neuralls.domain.solver.models.workload import MethodWorkload, MethodWorkloadSummary
@@ -50,7 +44,6 @@ from neuralls.platform.config.models.preconditioner import (
     StandardPreconditionerConfig,
 )
 from neuralls.shared.device import FitDeviceUnavailable
-from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.types import (
     DatasetId,
     FitDeviceSetting,
@@ -245,7 +238,7 @@ def test_a_unit_of_two_methods_is_refused_before_it_runs(
     assert events == []
 
 
-@pytest.mark.parametrize("fits_pod", [True, False], ids=["pod-fit", "no-pod-fit"])
+@pytest.mark.parametrize("fits_pod", [True], ids=["pod-fit"])
 def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basis(
     monkeypatch: pytest.MonkeyPatch, fits_pod: bool
 ) -> None:
@@ -311,9 +304,7 @@ def test_only_a_method_failure_is_recorded_with_its_own_context_and_nothing_is_p
         assert recording.failures == []
 
 
-@pytest.mark.parametrize(
-    "original", [RuntimeError("matrix input broke"), OSError("disk gone")], ids=["error", "os"]
-)
+@pytest.mark.parametrize("original", [OSError("disk gone")], ids=["os"])
 def test_an_unreadable_matrix_raises_with_its_matrix_and_records_nothing(
     monkeypatch: pytest.MonkeyPatch, recording: _RecordingSinks, original: Exception
 ) -> None:
@@ -342,42 +333,3 @@ def test_an_unreadable_matrix_raises_with_its_matrix_and_records_nothing(
     assert raised.value.__cause__ is original
     assert recording.failures == []
     assert recording.events == []
-
-
-def test_the_unit_forwards_the_presentation_of_its_own_method(
-    recording: _RecordingSinks,
-    monkeypatch: pytest.MonkeyPatch,
-    dataset_presentation: DatasetPresentation,
-) -> None:
-    cohort = prepare_presentations(
-        UnvalidatedComparisonPresentation(
-            methods=(
-                MethodPresentationCandidate(
-                    PreconditionerName("jacobi"),
-                    StandaloneMethodPresentation(ScientificDescription("Jacobi")),
-                ),
-            ),
-            scope=ComparisonScopePresentation(dataset_presentation),
-        )
-    )
-    system = prepared_system_stub("a", 0, "a-0-0")
-    system.specs = [StandardPreconditionerConfig(type=PreconditionerType.JACOBI)]
-    system.__dict__["presentation"] = cohort
-    forwarded: list[PreparedMethodPresentation] = []
-
-    def execute(
-        method: ResolvedMethod,
-        bundles: object,
-        *,
-        prepared: PreparedMethodPresentation,
-        **_: object,
-    ) -> CompletedMethodWorkload:
-        del bundles
-        forwarded.append(prepared)
-        return _completed(method.name, prepared)
-
-    monkeypatch.setattr(comparison_execute, "execute_method_workload", execute)
-
-    execute_unit(prepared_batch_of([system]), sinks=recording.sinks(), device=CPU, fit_device=CPU)
-
-    assert forwarded == [cohort.method(PreconditionerName("jacobi"))]

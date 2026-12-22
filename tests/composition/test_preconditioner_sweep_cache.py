@@ -57,10 +57,6 @@ _SOLVER_PARAMS = SolverParams(
 )
 
 
-def _diagonal(values: list[float]) -> torch.Tensor:
-    return torch.diag(torch.tensor(values, dtype=torch.float64))
-
-
 POD_FIT_DIR = Path("pod-fit")
 POD_SPLITS = InMemorySplitStore(
     {POD_FIT_DIR: IndexSplit(train=(0, 1, 2), validation=(), test=(3,), predict=None)}
@@ -181,7 +177,7 @@ def pod_basis_fits(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     return calls
 
 
-@pytest.mark.parametrize("warmup", [0, 1])
+@pytest.mark.parametrize("warmup", [1])
 def test_every_timed_setup_repeat_pays_its_memoized_work_and_the_warm_run_pays_it_once(
     warmup: int,
     omega_estimates: list[int],

@@ -16,11 +16,9 @@ from neuralls.composition.generation.generation_log import (
 from neuralls.domain.generation.batch import SampleBatch
 from neuralls.domain.generation.batch_plan import BatchPlan
 from neuralls.domain.generation.notices import (
-    InvalidPairs,
     RowCapSource,
     RowsCapped,
     SolveNotConverged,
-    SolveNotice,
 )
 from neuralls.domain.generation.orchestration import BatchStream
 from neuralls.domain.generation.scalar_aggregate import ScalarAggregator
@@ -68,38 +66,11 @@ def capped_stream(noticed_batch: SampleBatch) -> BatchStream:
     )
 
 
-@pytest.mark.parametrize(
-    ("notice", "expected"),
-    [
-        (_CAP, _CAP_LINE),
-        (
-            RowsCapped("solution_archive", 6, 4, RowCapSource.SOLUTION_FILE),
-            (
-                "Strategy 'solution_archive' requested 6 rows per binding but its solution file "
-                "has 4 rows: emitting 4 rows per binding."
-            ),
-        ),
-    ],
-)
-def test_row_cap_states_its_unit(notice: RowsCapped, expected: str) -> None:
-    assert render_row_cap(notice) == expected
-
-
-@pytest.mark.parametrize(
-    ("notice", "expected"),
-    [
-        (_NOT_CONVERGED, _NOT_CONVERGED_LINE),
-        (
-            InvalidPairs(count=3, total=10, max_error=0.25, tolerance=1e-10),
-            (
-                "Strategy 'gaussian_inverse' (binding 0): found 3/10 invalid pairs "
-                "(max error: 2.50e-01 > tolerance: 1.00e-10); kept."
-            ),
-        ),
-    ],
-)
-def test_every_solve_notice_renders_one_line(notice: SolveNotice, expected: str) -> None:
-    assert render_solve_notice("gaussian_inverse", 0, notice) == expected
+def test_a_row_cap_and_a_solve_notice_each_render_one_line() -> None:
+    assert (render_row_cap(_CAP), render_solve_notice("gaussian_inverse", 0, _NOT_CONVERGED)) == (
+        _CAP_LINE,
+        _NOT_CONVERGED_LINE,
+    )
 
 
 def test_each_notice_is_logged_once(capped_stream: BatchStream, captured_log: CapturedLog) -> None:

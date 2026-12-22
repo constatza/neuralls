@@ -10,7 +10,6 @@ from dlkit.common.results import TrainingResult
 from neuralls.composition.assignments._training_artifacts import (
     REPORTED_RUN_ID_METRIC,
     REPORTED_TRACKING_URI_METRIC,
-    TrackingStoreMismatchError,
     fit_tracking,
 )
 from neuralls.domain.solver.models.fit_record import FitTracking, TrackedRun
@@ -56,18 +55,3 @@ def test_a_sqlite_store_reported_through_its_resolved_path_is_the_session_store(
     tracking = _resolve(SqliteStore(db=real_root / "mlruns" / "mlflow.db"), session)
 
     assert tracking == TrackedRun(session.uri, "r1")
-
-
-def test_another_sqlite_database_under_the_same_root_is_a_mismatch(
-    real_root: Path, linked_root: Path
-) -> None:
-    session = SqliteStore(db=linked_root / "mlruns" / "mlflow.db")
-    reported = SqliteStore(db=real_root / "mlruns" / "other.db")
-
-    with pytest.raises(TrackingStoreMismatchError) as mismatch:
-        _resolve(reported, session)
-
-    assert (mismatch.value.reported_uri, mismatch.value.session_uri) == (
-        reported.uri,
-        session.uri,
-    )

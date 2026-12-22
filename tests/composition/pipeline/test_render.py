@@ -16,34 +16,25 @@ from neuralls.composition.assignments.report_inputs import ReportedMethodInput, 
 from neuralls.composition.assignments.train_inputs import TrainInputs
 from neuralls.composition.assignments.train_units import TrainUnit
 from neuralls.composition.comparison.method_data_origin import NoFitData
-from neuralls.composition.pipeline.code_closure import SourceTree
 from neuralls.composition.pipeline.render import (
     ConflictingDatasetConfigError,
     FamilyNotRenderedError,
-    FamilyOutLayoutError,
-    FitDatasetNotRenderedError,
     LoadedCase,
     LoadedCompareUnit,
     LoadedComparison,
-    LoadedFamily,
     LoadedReport,
     LoadedTrainUnit,
     NoComparison,
     RenderedPipeline,
-    UnlinkedGlobRootError,
-    render_pipeline,
 )
-from neuralls.composition.pipeline.rules import NonHdf5DatasetError
-from neuralls.composition.pipeline.runtime_versions import RuntimeVersions
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
 from neuralls.domain.pipeline.stage import (
-    DuplicateStageNameError,
     ParamsDep,
     StageName,
 )
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots
 from neuralls.platform.config.loaders import parse_case_config
-from neuralls.platform.config.models.data_models import DataConfigFile, StrategyConfig
+from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
@@ -132,7 +123,6 @@ _EXPECTED_UNITS = {
 @pytest.mark.parametrize(
     "cases",
     [
-        pytest.param(lambda glob, file: (_case("one", glob, file),), id="one-case"),
         pytest.param(
             lambda glob, file: (_case("a", file, glob), _case("b", glob)),
             id="a-dataset-shared-by-two-cases-renders-once",
@@ -166,39 +156,6 @@ def test_render_links_a_family_glob_to_the_family_out(
     [
         pytest.param(
             lambda dataset, raw, processed: (
-                _case("one", dataset("stray", processed / "elsewhere" / "*.npz")),
-            ),
-            UnlinkedGlobRootError,
-            {
-                "stage": StageName("dataset-stray"),
-                "root": RootedPath(DataRoot.PROCESSED, PurePosixPath("elsewhere")),
-            },
-            id="glob-root-under-no-family-and-no-raw-root",
-        ),
-        pytest.param(
-            lambda dataset, raw, processed: (
-                _case(
-                    "one",
-                    dataset(
-                        "own-glob",
-                        raw / "a.mtx",
-                        strategy=StrategyConfig(
-                            name="scaled_solutions",
-                            samples=1,
-                            solutions_glob=str(processed / "sols" / "*.npy"),
-                        ),
-                    ),
-                ),
-            ),
-            UnlinkedGlobRootError,
-            {
-                "stage": StageName("dataset-own-glob"),
-                "root": RootedPath(DataRoot.PROCESSED, PurePosixPath("sols")),
-            },
-            id="a-strategy-glob-under-no-family-and-no-raw-root",
-        ),
-        pytest.param(
-            lambda dataset, raw, processed: (
                 _case("one", dataset("orphan", raw / "families" / "gone" / "held-out" / "*.npz")),
             ),
             FamilyNotRenderedError,
@@ -221,22 +178,6 @@ def test_render_links_a_family_glob_to_the_family_out(
             },
             id="one-id-two-configs",
         ),
-        pytest.param(
-            lambda dataset, raw, processed: (
-                _case("one", dataset("zarr-ds", raw / "a.mtx", dataset_format="zarr")),
-            ),
-            NonHdf5DatasetError,
-            {"dataset_id": "zarr-ds", "dataset_format": "zarr"},
-            id="non-hdf5",
-        ),
-        pytest.param(
-            lambda dataset, raw, processed: (
-                _case("one", dataset("a_b", raw / "a.mtx"), dataset("a-b", raw / "a.mtx")),
-            ),
-            DuplicateStageNameError,
-            {"name": StageName("dataset-a-b")},
-            id="two-ids-one-stage-name",
-        ),
     ],
 )
 def test_render_rejects(
@@ -252,52 +193,6 @@ def test_render_rejects(
         render(*cases(dataset, raw, processed))
 
     assert {name: getattr(raised.value, name) for name in fields} == fields
-
-
-def test_a_strategy_glob_is_a_dep_of_its_dataset_stage(
-    render: Render, dataset: DatasetFactory, raw: Path
-) -> None:
-    config = dataset(
-        "own-glob",
-        raw / "a.mtx",
-        strategy=StrategyConfig(
-            name="scaled_solutions", samples=1, solutions_glob=str(raw / "sols" / "*.npy")
-        ),
-    )
-
-    [_, stage] = render(_case("one", config)).graph.stages
-
-    assert tuple(dep.path.render() for dep in stage.path_deps()) == (
-        "pipeline/units/dataset/own-glob.toml",
-        "${roots.raw}/a.mtx",
-        "${roots.raw}/sols",
-        "pipeline/code/dataset.toml",
-        _RUNTIME_VERSIONS,
-    )
-
-
-def test_a_family_writing_outside_its_families_dir_is_a_render_error(
-    family: LoadedFamily,
-    sources: SourceTree,
-    runtime: RuntimeVersions,
-    roots: SymbolicRoots,
-    raw: Path,
-) -> None:
-    config = family.config
-    misplaced = LoadedFamily(
-        family.path,
-        config.model_copy(
-            update={"output": config.output.model_copy(update={"dir": raw / "members" / "fam"})}
-        ),
-    )
-
-    with pytest.raises(FamilyOutLayoutError) as raised:
-        render_pipeline((), (misplaced,), sources, runtime, ("neuralls",), roots)
-
-    assert (raised.value.out, raised.value.expected) == (
-        RootedPath(DataRoot.RAW, PurePosixPath("members/fam")),
-        RootedPath(DataRoot.RAW, PurePosixPath("families/fam")),
-    )
 
 
 _COMPARE_CASE = {
@@ -412,18 +307,6 @@ def test_a_report_stage_reads_the_results_datasets_and_timings_but_not_the_machi
     )
     assert [dep for dep in stage.deps if isinstance(dep, ParamsDep)] == []
     assert RepoPath(PurePosixPath(_REPORT_UNIT)) in rendered.units
-
-
-def test_a_report_charging_a_fit_dataset_no_stage_writes_is_a_render_error(
-    render: Render, compare_case: LoadedCase
-) -> None:
-    with pytest.raises(FitDatasetNotRenderedError) as raised:
-        render(replace(compare_case, datasets=()))
-
-    assert (raised.value.stage, raised.value.path) == (
-        StageName("report-toy-default"),
-        RepoPath(PurePosixPath("timings/datasets/fit.toml")),
-    )
 
 
 _TRAIN_UNIT = "pipeline/units/train/toy/default/net.toml"

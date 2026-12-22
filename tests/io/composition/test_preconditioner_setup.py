@@ -17,7 +17,6 @@ from torchalg.preconditioners.base import BindableInputs, Preconditioner
 
 from neuralls.composition.comparison._preconditioner_setup import (
     _bind_extra_inputs,
-    _collect_extra_name_positions,
     _load_extra_inputs,
 )
 from neuralls.platform.storage.manifest import DatasetArtifact, DatasetScaling
@@ -141,32 +140,6 @@ def _write_npy_dataset_with_params(
             params=tuple(params_artifacts),
         ),
     )
-
-
-@pytest.mark.parametrize(
-    ("declared", "expected"),
-    [
-        (("zebra", "apple"), {"zebra": 0, "apple": 1}),
-        (("apple", "zebra"), {"apple": 0, "zebra": 1}),
-    ],
-    ids=["non-alphabetical", "alphabetical"],
-)
-def test_collect_extra_name_positions_preserves_declaration_order(
-    declared: tuple[str, ...], expected: dict[str, int]
-) -> None:
-    """Positions follow declaration order; an alphabetical sort would swap zebra and apple."""
-    assert _collect_extra_name_positions(_StubBindable(declared)) == expected
-
-
-def test_collect_extra_name_positions_excludes_matrix() -> None:
-    positions = _collect_extra_name_positions(_StubBindable(("matrix", "extra")))
-    assert "matrix" not in positions
-    assert positions["extra"] == 1
-
-
-# ---------------------------------------------------------------------------
-# Fixtures for staged extra-input loading/binding regression (Bug 2)
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture

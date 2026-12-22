@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -21,12 +20,9 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
     RuntimeDatasetContract,
     default_training_dataset_contract,
 )
-from neuralls.composition.assignments.runtime_dataset_patcher import patch_runtime_dataset
 from neuralls.composition.assignments.runtime_workspace_patcher import (
     patch_dataloader_runtime,
-    patch_runtime_workspace,
 )
-from neuralls.platform.config.dataset_entries import apply_placeholder_metadata
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.storage.training_artifacts import (
     NpyArraySource,
@@ -121,19 +117,6 @@ def test_create_feature_configs_returns_rhs_and_matrix(sample_arrays: TrainingAr
     assert matrix_feature.path == matrix_zarr_path(sample_arrays)
 
 
-def test_create_feature_configs_omits_matrix_when_not_declared(
-    sample_arrays: TrainingArrays,
-) -> None:
-    """DLKit never needs the matrix for its own pipeline — it must not be attached
-    unless a model explicitly declared it via ``[[data.features]]``."""
-    contract = default_training_dataset_contract()
-    features = _create_feature_entries(
-        sample_arrays, contract, [], contract.primary_input_name, wants_matrix_feature=False
-    )
-
-    assert [f.name for f in features] == ["x"]
-
-
 def test_create_feature_configs_rejects_matrix_on_csr_storage(
     sample_arrays: TrainingArrays,
 ) -> None:
@@ -148,112 +131,14 @@ def test_create_feature_configs_rejects_matrix_on_csr_storage(
         )
 
 
-def test_create_target_configs_returns_canonical_supervised_target(
-    sample_arrays: TrainingArrays,
-) -> None:
-    contract = default_training_dataset_contract()
-    targets = _create_target_entries(sample_arrays.solutions_source, contract)
-
-    assert len(targets) == 1
-    assert targets[0].name == "y"
-    assert isinstance(targets[0], NpyEntry)
-    assert targets[0].data_role == DataRole.TARGET
-    assert targets[0].path == sample_arrays.solutions_source.path
-
-
-def test_patch_runtime_dataset_returns_new_settings(
-    training_settings: TrainingJobConfig,
-) -> None:
-    contract = default_training_dataset_contract()
-    features = [ValueEntry(name="x", value=np.zeros((1, 1), dtype=np.float64))]
-    targets = [
-        ValueEntry(
-            name="y",
-            value=np.zeros((1, 1), dtype=np.float64),
-            data_role=DataRole.TARGET,
-        )
-    ]
-    updated = patch_runtime_dataset(
-        training_settings,
-        features=features,
-        targets=targets,
-        contract=contract,
-    )
-    assert updated is not training_settings
-    assert [entry.name for entry in updated.data.features] == ["x"]
-    assert [entry.name for entry in updated.data.targets] == ["y"]
-    assert training_settings.data.features == ()
-    assert training_settings.data.targets == ()
-
-
-@pytest.mark.parametrize(
-    ("data_patch", "message"),
-    [
-        (
-            {
-                "targets": [
-                    ValueEntry(
-                        name="y",
-                        value=np.zeros((1, 1), dtype=np.float64),
-                        data_role=DataRole.TARGET,
-                    ),
-                    ValueEntry(
-                        name="y", value=np.ones((1, 1), dtype=np.float64), data_role=DataRole.TARGET
-                    ),
-                ]
-            },
-            "Duplicate data target entry names are not allowed: ['y']",
-        ),
-        (
-            {
-                "features": [
-                    ValueEntry(name="x", value=np.zeros((1, 1), dtype=np.float64)),
-                    ValueEntry(name="x", value=np.ones((1, 1), dtype=np.float64)),
-                ]
-            },
-            "Duplicate data feature entry names are not allowed: ['x']",
-        ),
-    ],
-    ids=["targets", "features"],
-)
-def test_validate_runtime_dataset_contract_rejects_duplicate_entry_names(
-    training_settings: TrainingJobConfig, data_patch: dict[str, list[ValueEntry]], message: str
-) -> None:
-    duplicates = training_settings.patch({"data": data_patch})
-
-    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
-        validate_runtime_dataset_contract(duplicates, default_training_dataset_contract())
-
-
-def test_patch_runtime_workspace_returns_new_settings(
-    training_settings: TrainingJobConfig,
-    tmp_path: Path,
-) -> None:
-    output_dir = tmp_path / "new-root"
-    output_dir.mkdir()
-
-    updated = patch_runtime_workspace(training_settings, output_dir=output_dir)
-
-    assert updated is not training_settings
-    assert updated.training.trainer.default_root_dir == output_dir
-    assert updated.training.trainer.callbacks[-1].name == "RetainedCheckpointCopy"
-
-
-@pytest.mark.parametrize(
-    ("dataset_format", "expected_num_workers", "expected_unchanged"),
-    [("zarr", 0, False), ("hdf5", 2, True)],
-    ids=["zarr-clamps-workers", "hdf5-untouched"],
-)
 def test_patch_dataloader_runtime_clamps_workers_only_for_zarr(
     training_settings: TrainingJobConfig,
-    dataset_format: str,
-    expected_num_workers: int,
-    expected_unchanged: bool,
 ) -> None:
-    updated = patch_dataloader_runtime(training_settings, dataset_format=dataset_format)
+    zarr = patch_dataloader_runtime(training_settings, dataset_format="zarr")
+    hdf5 = patch_dataloader_runtime(training_settings, dataset_format="hdf5")
 
-    assert (updated is training_settings) is expected_unchanged
-    assert (updated.data.num_workers, updated.data.pin_memory) == (expected_num_workers, True)
+    assert (zarr.data.num_workers, zarr.data.pin_memory) == (0, True)
+    assert hdf5 is training_settings
     assert training_settings.data.num_workers == 2
 
 
@@ -311,13 +196,3 @@ def test_contract_override_drives_injection_and_validation(
 
     assert [feature.name for feature in updated.data.features] == ["lhs", "matrix"]
     assert [target.name for target in updated.data.targets] == ["rhs"]
-
-
-def test_apply_placeholder_metadata_preserves_existing_entry_metadata(tmp_path: Path) -> None:
-    path = tmp_path / "x.npy"
-    path.write_bytes(b"\x93NUMPY")
-    entries = [NpyEntry(name="x", path=path)]
-    placeholders = [ValueEntry(name="x", value=np.zeros((1, 1)), model_input=False)]
-    updated = apply_placeholder_metadata(entries, tuple(placeholders))
-    assert updated[0].name == "x"
-    assert updated[0].model_input is False

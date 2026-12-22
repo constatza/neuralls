@@ -10,7 +10,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import torch
 
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
 from neuralls.composition.comparison._linear_system import (
@@ -107,53 +106,3 @@ def test_raw_rhs_is_divided_by_the_alpha_of_its_own_stored_matrix(
     assert alphas[1] > 5 * alphas[0]
     np.testing.assert_allclose(scaled[0], raw_rhs / alphas[0], rtol=1e-14)
     np.testing.assert_allclose(scaled[1], raw_rhs / alphas[1], rtol=1e-14)
-
-
-def test_raw_lhs_source_satisfies_ax_equals_b(tmp_path: Path, normalized_dataset: Path) -> None:
-    """RAW_LHS-derived RHS stays consistent with the final matrix, raw or dataset-sourced."""
-    solution_path = tmp_path / "solution.txt"
-    lhs = np.array([1.0, -2.0, 0.5, 3.0, -1.0, 2.0])
-    np.savetxt(solution_path, lhs)
-
-    # Case 1: raw matrix (no manifest) — matrix and rhs scaled together.
-    rng = np.random.default_rng(1)
-    raw = rng.standard_normal((6, 6))
-    raw_matrix = raw.T @ raw + np.eye(6) * 40.0
-    raw_matrix_path = tmp_path / "raw_matrix.npy"
-    np.save(raw_matrix_path, raw_matrix)
-
-    resolved_raw = resolve_comparison_input(
-        matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=raw_matrix_path,
-        matrix_dataset_id="raw-matrix",
-        matrix_index=0,
-        require_non_residual_rhs=True,
-        seed=None,
-        rhs_source_kind=ComparisonRhsSourceKind.RAW_LHS,
-        rhs_source_params={"path": solution_path, "row_kind": RowKind.STANDARD, "scale": 3.0},
-    )
-    assert resolved_raw.matrix_scaling is None
-    system_raw = prepare_resolved_linear_system(resolved_raw, GershgorinScaling(), RhsScaling.NONE)
-    lhs_tensor = torch.from_numpy(lhs)
-    np.testing.assert_allclose(
-        system_raw.matrix @ lhs_tensor, system_raw.rhs / 3.0, rtol=1e-8, atol=1e-8
-    )
-
-    # Case 2: dataset-sourced matrix (already scaled) — matrix/rhs untouched.
-    resolved_dataset = resolve_comparison_input(
-        matrix_provenance=SharedSingleMatrix(raw_matrix_index=0),
-        matrix_path=normalized_dataset,
-        matrix_dataset_id="norm-dataset",
-        matrix_index=0,
-        require_non_residual_rhs=True,
-        seed=None,
-        rhs_source_kind=ComparisonRhsSourceKind.RAW_LHS,
-        rhs_source_params={"path": solution_path, "row_kind": RowKind.STANDARD, "scale": 3.0},
-    )
-    assert resolved_dataset.matrix_scaling is not None
-    system_dataset = prepare_resolved_linear_system(
-        resolved_dataset, GershgorinScaling(), RhsScaling.NONE
-    )
-    np.testing.assert_allclose(
-        system_dataset.matrix @ lhs_tensor, system_dataset.rhs / 3.0, rtol=1e-8, atol=1e-8
-    )

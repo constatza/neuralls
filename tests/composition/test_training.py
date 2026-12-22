@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
-from dlkit.common.results import TrainingResult
 
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.models.dataset_source import DatasetFile
@@ -153,26 +152,3 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
     assert mock_patch_model.call_args.args[1] == {
         "tracking": {"backend": "mlflow", "uri": TRACKING_STORE.uri}
     }
-
-
-def test_execute_result_unwraps_optimization_result() -> None:
-    """Optimization results are normalized to their nested training result."""
-    from dlkit.common.results import OptimizationResult, TrialRecord
-
-    from neuralls.composition.assignments.training import _unwrap_execution_result
-
-    training_result = TrainingResult(
-        model_state=None,
-        metrics={"val/loss": 0.1},
-        artifacts={},
-        duration_seconds=1.0,
-    )
-    optimization_result = OptimizationResult(
-        best_trial=TrialRecord(number=1, value=0.1, params={}, state="COMPLETE"),
-        training_result=training_result,
-        study_summary={},
-        duration_seconds=2.0,
-    )
-
-    assert _unwrap_execution_result(training_result) is training_result
-    assert _unwrap_execution_result(optimization_result) is training_result

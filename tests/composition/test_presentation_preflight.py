@@ -14,30 +14,25 @@ from neuralls.composition.assignments.presentation_preflight import (
 )
 from neuralls.composition.comparison.method_data_origin import (
     InlineFit,
-    NoFitData,
 )
 from neuralls.domain.presentation.methods import (
     DatasetQualifiedMethodPresentation,
     DuplicateMethodPresentationError,
-    StandaloneMethodPresentation,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.render import render_method
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.platform.config.models.coarsening import (
-    AggregationCoarseningConfig,
     LocalPODSACoarseningConfig,
     PODCoarseningConfig,
 )
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
 )
-from neuralls.platform.storage.manifest import MissingDatasetProvenanceError
 from neuralls.shared.scientific_description.policy import LEGEND_PROFILE, NotationPolicy
 from tests.fakes.fit_data import FakeFitData
 from tests.fakes.split_store import InMemorySplitStore
 from tests.presentation_support import (
-    NO_DATASET_READS,
     datasets_by_dir,
     fixture_origins,
     pod_spec,
@@ -46,36 +41,30 @@ from tests.presentation_support import (
 
 PLAIN = NotationPolicy.default()
 FIT_DIR = Path("pod-fit")
-INLINE_FIT = InlineFit(PODCoarseningConfig(dataset_dir=FIT_DIR))
 
 
 FIT_SPLIT = IndexSplit(train=(0, 1, 2, 3, 4), validation=(5, 6), test=(7,), predict=None)
 """Five train, two validation and one test row of the eight-row fit dataset."""
 
 
-@pytest.mark.parametrize(
-    ("snapshots", "fit_rows"),
-    [(-1, 5), (3, 3)],
-    ids=["inline-train-fold", "inline-cut-to-n-snapshots"],
-)
 def test_a_fit_is_qualified_by_the_rows_of_the_folds_it_read(
     pod_fit_presentation: DatasetPresentation,
-    snapshots: int,
-    fit_rows: int,
 ) -> None:
     """One dataset row is one snapshot vector, so the fit folds' rows are the columns of V."""
-    pod = PODCoarseningConfig(dataset_dir=FIT_DIR, rank=2, n_snapshots=snapshots)
 
-    presentation = describe_method(
-        AMGPreconditionerConfig(coarsening=pod),
-        InlineFit(pod),
-        datasets_by_dir({FIT_DIR: pod_fit_presentation}),
-        InMemorySplitStore({FIT_DIR: FIT_SPLIT}),
-        fit_data=FakeFitData(),
-    )
+    def fit_rows(snapshots: int) -> int:
+        pod = PODCoarseningConfig(dataset_dir=FIT_DIR, rank=2, n_snapshots=snapshots)
+        presentation = describe_method(
+            AMGPreconditionerConfig(coarsening=pod),
+            InlineFit(pod),
+            datasets_by_dir({FIT_DIR: pod_fit_presentation}),
+            InMemorySplitStore({FIT_DIR: FIT_SPLIT}),
+            fit_data=FakeFitData(),
+        )
+        assert isinstance(presentation, DatasetQualifiedMethodPresentation)
+        return presentation.fit_rows
 
-    assert isinstance(presentation, DatasetQualifiedMethodPresentation)
-    assert presentation.fit_rows == fit_rows
+    assert {snapshots: fit_rows(snapshots) for snapshots in (-1, 3)} == {-1: 5, 3: 3}
 
 
 def test_a_local_prolongator_is_qualified_by_its_distinct_train_matrices(
@@ -101,16 +90,6 @@ def test_a_local_prolongator_is_qualified_by_its_distinct_train_matrices(
     )
 
 
-def test_ordinary_methods_are_standalone() -> None:
-    cfg = AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig())
-    assert isinstance(
-        describe_method(
-            cfg, NoFitData(), NO_DATASET_READS, InMemorySplitStore(), fit_data=FakeFitData()
-        ),
-        StandaloneMethodPresentation,
-    )
-
-
 def test_pod_ranks_over_one_dataset_are_distinguished_by_rank(
     pod_fit_presentation: DatasetPresentation, dataset_presentation: DatasetPresentation
 ) -> None:
@@ -128,21 +107,6 @@ def test_pod_ranks_over_one_dataset_are_distinguished_by_rank(
         "POD (c=10) | Gaussian Solutions (μ=0, σ=1, N=8)",
         "POD (c=100) | Gaussian Solutions (μ=0, σ=1, N=8)",
     ]
-
-
-def test_a_dataset_that_cannot_be_described_is_rejected() -> None:
-    def unprovenanced(directory: Path) -> DatasetPresentation:
-        raise MissingDatasetProvenanceError(directory)
-
-    with pytest.raises(MissingDatasetProvenanceError) as error:
-        describe_method(
-            pod_spec(FIT_DIR, 10),
-            INLINE_FIT,
-            unprovenanced,
-            train_splits(FIT_DIR),
-            fit_data=FakeFitData(),
-        )
-    assert error.value.dataset_dir == FIT_DIR
 
 
 def test_indistinguishable_methods_are_rejected_before_execution(

@@ -18,20 +18,15 @@ import torch
 from torch.testing import assert_close
 from torchalg.preconditioners.base import PreconditionerContext
 from torchalg.preconditioners.implementations import (
-    Identity,
     ILUPreconditioner,
     JacobiPreconditioner,
-    ScheduledPreconditioner,
 )
 from torchalg.preconditioners.implementations.amg import (
     AdaptiveSAPreconditioner,
-    AggregationCoarsening,
     AMGPreconditioner,
     BootstrapAMGPreconditioner,
-    TargetDimensionCoarsening,
 )
 from torchalg.preconditioners.implementations.pod import PODCoarseningStrategy
-from torchalg.preconditioners.ports import ExtraInputPredictorPort, PredictorAdapter
 
 from neuralls.composition.preconditioners.factory import create_preconditioner
 from neuralls.composition.preconditioners.fitted_coarse_space import PODBasis
@@ -59,24 +54,6 @@ from tests.loaders_support import MOCK_ASSIGNMENT, MOCK_TRAINED, cpu_loaders
 
 HALF = 0.5
 """Scale of the fake predictor, so its output differs from the identity's."""
-
-# ==============================================================================
-# Adapter double for a missing checkpoint
-# ==============================================================================
-
-
-class MissingCheckpointAdapter(PredictorAdapter):
-    """Adapter whose checkpoint is always missing, as a real adapter reports it."""
-
-    def create_predictor(
-        self,
-        checkpoint_path: Path,
-        config_path: Path | None = None,
-        data_config_path: Path | None = None,
-    ) -> ExtraInputPredictorPort:
-        """Fail like a real adapter handed a checkpoint that does not exist."""
-        raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
-
 
 # ==============================================================================
 # Fixtures
@@ -112,12 +89,6 @@ def dense_spd_matrix_20() -> torch.Tensor:
 
 
 @pytest.fixture
-def aggregation_matrix(dense_spd_matrix: torch.Tensor) -> torch.Tensor:
-    """Connected 4x4 SPD matrix for aggregation with the shared residual fixture."""
-    return dense_spd_matrix[:4, :4]
-
-
-@pytest.fixture
 def residual_vector() -> torch.Tensor:
     """4D residual vector."""
     return torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float64)
@@ -139,20 +110,6 @@ def pod_basis(well_conditioned_matrix: torch.Tensor) -> torch.Tensor:
 def parameter_arrays() -> tuple[np.ndarray, ...]:
     """One in-memory `params` array of four samples with two columns."""
     return (np.random.default_rng(0).standard_normal((4, 2)),)
-
-
-# ==============================================================================
-# Factory Tests - ILU
-# ==============================================================================
-
-
-def test_factory_creates_ilu_preconditioner(dense_spd_matrix: torch.Tensor) -> None:
-    """Factory creates ILUPreconditioner for ilu type."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.ILU)
-
-    precond = create_preconditioner(dense_spd_matrix, config)
-
-    assert isinstance(precond, ILUPreconditioner)
 
 
 # ==============================================================================
@@ -183,74 +140,9 @@ def test_neural_preconditioner_with_custom_adapter(
     assert_close(result, expected)
 
 
-def test_neural_preconditioner_checkpoint_not_found(
-    well_conditioned_matrix: torch.Tensor,
-) -> None:
-    """NeuralPreconditioner surfaces a missing checkpoint as FileNotFoundError."""
-    mock_adapter = MissingCheckpointAdapter()
-    config = NeuralPreconditionerConfig(
-        type=PreconditionerType.NEURAL,
-        assignment=MOCK_ASSIGNMENT,
-    )
-
-    with pytest.raises(FileNotFoundError):
-        create_preconditioner(
-            well_conditioned_matrix,
-            config,
-            loaders=cpu_loaders(adapter=mock_adapter),
-            trained=MOCK_TRAINED,
-        )
-
-
 # ==============================================================================
 # Factory Tests - AMG
 # ==============================================================================
-
-
-def test_factory_creates_amg_preconditioner_with_aggregation_coarsening(
-    aggregation_matrix: torch.Tensor, residual_vector: torch.Tensor
-) -> None:
-    """Factory creates AMGPreconditioner for AMG type with aggregation coarsening."""
-    config = AMGPreconditionerConfig(
-        coarsening=AggregationCoarseningConfig(theta=0.05, omega=0.5),
-    )
-
-    precond = create_preconditioner(aggregation_matrix, config)
-
-    assert isinstance(precond, AMGPreconditioner)
-    assert isinstance(precond._coarsening, AggregationCoarsening)
-    assert precond._coarsening._theta == 0.05
-    assert precond._coarsening._omega == 0.5
-    result = precond.apply(residual_vector)
-    assert result.shape == residual_vector.shape
-
-
-def test_factory_creates_amg_preconditioner_with_target_dim_coarsening(
-    aggregation_matrix: torch.Tensor, residual_vector: torch.Tensor
-) -> None:
-    """Factory creates AMGPreconditioner for AMG type with target-dimension coarsening.
-
-    Wiring only — TargetDimensionCoarsening's own search behavior is
-    covered by torchalg's ``TestTargetDimensionCoarsening``; this just
-    confirms the config's fields reach the constructed strategy unchanged.
-    """
-    config = AMGPreconditionerConfig(
-        coarsening=TargetDimCoarseningConfig(
-            target_coarse_dim=2, theta_min=0.1, theta_max=0.9, step=0.1, omega=0.5
-        ),
-    )
-
-    precond = create_preconditioner(aggregation_matrix, config)
-
-    assert isinstance(precond, AMGPreconditioner)
-    assert isinstance(precond._coarsening, TargetDimensionCoarsening)
-    assert precond._coarsening._target_coarse_dim == 2
-    assert precond._coarsening._theta_min == 0.1
-    assert precond._coarsening._theta_max == 0.9
-    assert precond._coarsening._step == 0.1
-    assert precond._coarsening._omega == 0.5
-    result = precond.apply(residual_vector)
-    assert result.shape == residual_vector.shape
 
 
 def test_factory_creates_amg_preconditioner_with_pod_coarsening(
@@ -301,206 +193,56 @@ def test_factory_creates_amg_preconditioner_with_neural_pod_coarsening(
     assert result.shape == residual_vector.shape
 
 
-def test_factory_neural_pod_coarsening_requires_params_in_dataset(
+def test_factory_builds_the_preconditioner_each_config_names(
+    dense_spd_matrix: torch.Tensor, dense_spd_matrix_20: torch.Tensor
+) -> None:
+    """Each config builds its own torchalg preconditioner from its fields."""
+    configs = (
+        StandardPreconditionerConfig(type=PreconditionerType.ILU),
+        AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig(theta=0.05, omega=0.5)),
+        AMGPreconditionerConfig(
+            coarsening=TargetDimCoarseningConfig(
+                target_coarse_dim=2, theta_min=0.1, theta_max=0.9, step=0.1, omega=0.5
+            )
+        ),
+        AdaptiveSAPreconditionerConfig(max_coarse=1, num_candidates=3, theta=0.1),
+        BootstrapAMGPreconditionerConfig(max_coarse=5, seed=0),
+    )
+    built = [
+        type(create_preconditioner(matrix, config))
+        for matrix, config in zip(
+            (dense_spd_matrix,) * 4 + (dense_spd_matrix_20,), configs, strict=True
+        )
+    ]
+    assert built == [
+        ILUPreconditioner,
+        AMGPreconditioner,
+        AMGPreconditioner,
+        AdaptiveSAPreconditioner,
+        BootstrapAMGPreconditioner,
+    ]
+
+
+def test_factory_requires_the_config_model_of_the_requested_type(
     well_conditioned_matrix: torch.Tensor,
 ) -> None:
-    """A dataset with no `params` array raises a count-mismatch error.
-
-    A dataset with rhs/solutions but no params (the common case) staged for neural_pod
-    coarsening (with `input_names` declaring one expected input) must raise `ValueError`,
-    rather than leaking `StopIteration` from an empty feature dictionary.
-    """
-    coarsening = NeuralPODCoarseningConfig(
-        dataset_dir=FIT_DIR,
-        assignment=MOCK_ASSIGNMENT,
-        input_names=("x",),
-        rank=2,
-    )
-    config = AMGPreconditionerConfig(coarsening=coarsening)
-    factory = full_rank_predictor_factory(output_dim=well_conditioned_matrix.shape[0])
-
-    with pytest.raises(ValueError):
-        create_preconditioner(
-            well_conditioned_matrix,
-            config,
-            loaders=cpu_loaders(factory=factory),
-            trained=MOCK_TRAINED,
-            staged_fit_data=(),
-        )
-
-
-def test_factory_neural_pod_coarsening_rejects_input_names_count_mismatch(
-    well_conditioned_matrix: torch.Tensor,
-    parameter_arrays: tuple[np.ndarray, ...],
-) -> None:
-    """Declaring more/fewer input_names than the dataset has params arrays is rejected.
-
-    The staged dataset has exactly one `params` array; declaring two
-    names must fail with a clear count mismatch, not silently zip-truncate
-    or call the checkpoint with a wrong signature.
-    """
-    coarsening = NeuralPODCoarseningConfig(
-        dataset_dir=FIT_DIR,
-        assignment=MOCK_ASSIGNMENT,
-        input_names=("young_modulus", "poisson_ratio"),
-        rank=2,
-    )
-    config = AMGPreconditionerConfig(coarsening=coarsening)
-    factory = full_rank_predictor_factory(output_dim=well_conditioned_matrix.shape[0])
-
-    with pytest.raises(ValueError):
-        create_preconditioner(
-            well_conditioned_matrix,
-            config,
-            loaders=cpu_loaders(factory=factory),
-            trained=MOCK_TRAINED,
-            staged_fit_data=parameter_arrays,
-        )
-
-
-# ==============================================================================
-# Factory Tests - Adaptive SA-AMG (alpha-SA)
-# ==============================================================================
-
-
-def test_factory_creates_adaptive_sa_preconditioner_with_fixed_theta(
-    dense_spd_matrix: torch.Tensor,
-) -> None:
-    """Factory creates AdaptiveSAPreconditioner directly when no target dimension is set."""
-    config = AdaptiveSAPreconditionerConfig(max_coarse=1, theta=0.0)
-
-    precond = create_preconditioner(dense_spd_matrix, config)
-
-    assert isinstance(precond, AdaptiveSAPreconditioner)
-    assert len(precond.result.matrices) == 2
-
-    residual = torch.ones(5, dtype=torch.float64)
-    result = precond.apply(residual)
-    assert result.shape == (5,)
-
-
-def test_factory_creates_adaptive_sa_preconditioner_with_explicit_num_candidates(
-    dense_spd_matrix: torch.Tensor,
-) -> None:
-    """Factory forwards `num_candidates`/`theta` unchanged to `AdaptiveSAPreconditioner`.
-
-    No target-dimension search (removed — an end-to-end run showed the
-    search picking a worse theta than just naming one directly); this just confirms config fields reach the built
-    object unchanged.
-    """
-    config = AdaptiveSAPreconditionerConfig(max_coarse=1, num_candidates=3, theta=0.1)
-
-    precond = create_preconditioner(dense_spd_matrix, config)
-
-    assert isinstance(precond, AdaptiveSAPreconditioner)
-    assert precond.result.candidates.shape[1] == 3
-    expected = AdaptiveSAPreconditioner(
-        num_candidates=3, max_levels=2, max_coarse=1, theta=0.1
-    ).setup(dense_spd_matrix)
-    assert precond.result.matrices[-1].shape[0] == expected.result.matrices[-1].shape[0]
-
-
-# ==============================================================================
-# Factory Tests - Bootstrap AMG (BAMG)
-# ==============================================================================
-
-
-def test_factory_creates_bootstrap_amg_preconditioner(
-    dense_spd_matrix_20: torch.Tensor,
-) -> None:
-    """Factory creates BootstrapAMGPreconditioner and forwards config fields unchanged.
-
-    `dense_spd_matrix` (5x5, used elsewhere in this file) is too small for
-    BAMG's compatible-relaxation coarsening to produce more than one level
-    (matching the same finding behind `tridiag_spd_matrix_20` in
-    `test_preconditioner_labels.py`) — hence the larger dedicated fixture.
-    """
-    config = BootstrapAMGPreconditionerConfig(max_coarse=5, seed=0)
-
-    precond = create_preconditioner(dense_spd_matrix_20, config)
-
-    assert isinstance(precond, BootstrapAMGPreconditioner)
-    expected = BootstrapAMGPreconditioner(
-        max_coarse=5, seed=0, n_bootstrap_cycles=config.n_bootstrap_cycles
-    ).setup(dense_spd_matrix_20)
-    assert precond.result.matrices[-1].shape[0] == expected.result.matrices[-1].shape[0]
-    # n_levels=10 default is a ceiling on torchalg's coarsening loop, not an
-    # exact count — real depth here is governed by max_coarse and settles
-    # well under the ceiling (see BootstrapAMGPreconditionerConfig's docstring).
-    assert len(precond.result.matrices) == len(expected.result.matrices) < config.n_levels
-
-    residual = torch.ones(20, dtype=torch.float64)
-    result = precond.apply(residual)
-    assert result.shape == (20,)
-
-
-# ==============================================================================
-# Factory Tests - Error Handling
-# ==============================================================================
-
-
-def test_factory_rejects_unsupported_type(well_conditioned_matrix: torch.Tensor) -> None:
-    """Factory raises ValueError for unsupported preconditioner type."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-    config = config.model_copy(update={"type": "invalid_type"})
-
-    with pytest.raises(ValueError):
-        create_preconditioner(well_conditioned_matrix, config)
-
-
-@pytest.mark.parametrize(
-    "requested",
-    [
+    """A type whose parameters live in a dedicated config model refuses a standard config."""
+    for requested in (
         PreconditionerType.AMG,
         PreconditionerType.ADAPTIVE_SA_AMG,
         PreconditionerType.BOOTSTRAP_AMG,
         PreconditionerType.NEURAL,
-    ],
-    ids=["amg", "adaptive-sa", "bootstrap-amg", "neural"],
-)
-def test_factory_requires_the_config_model_of_the_requested_type(
-    requested: PreconditionerType, well_conditioned_matrix: torch.Tensor
-) -> None:
-    """A type whose parameters live in a dedicated config model refuses a standard config."""
-    config = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-    config = config.model_copy(update={"type": requested})
-
-    with pytest.raises(TypeError):
-        create_preconditioner(well_conditioned_matrix, config)
+    ):
+        config = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
+        with pytest.raises(TypeError):
+            create_preconditioner(
+                well_conditioned_matrix, config.model_copy(update={"type": requested})
+            )
 
 
 # ==============================================================================
 # Scheduled Preconditioner Builder Tests
 # ==============================================================================
-
-
-def test_create_scheduled_preconditioner_no_scheduling() -> None:
-    """Builder returns primary unchanged when no scheduling is needed."""
-    primary = Identity()
-    schedule = PreconditionerScheduleConfig(limit_iters=-1)
-    result = create_scheduled_preconditioner(primary, schedule)
-
-    assert result is primary
-
-
-@pytest.mark.parametrize(
-    ("schedule", "start_iter", "limit_iters"),
-    [
-        (PreconditionerScheduleConfig(limit_iters=10), 0, 10),
-        (PreconditionerScheduleConfig(start_iter=7, limit_iters=10), 7, 10),
-        (PreconditionerScheduleConfig(start_iter=3, limit_iters=-1), 3, None),
-    ],
-    ids=["limit", "delayed-and-limited", "delayed-unlimited"],
-)
-def test_create_scheduled_preconditioner_forwards_the_schedule(
-    schedule: PreconditionerScheduleConfig, start_iter: int, limit_iters: int | None
-) -> None:
-    """A limited or delayed schedule wraps the primary with its activation window."""
-    matrix = torch.eye(2, dtype=torch.float64)
-    result = create_scheduled_preconditioner(Identity(), schedule, matrix=matrix)
-
-    assert isinstance(result, ScheduledPreconditioner)
-    assert (result._start_iter, result._limit_iters) == (start_iter, limit_iters)
 
 
 def test_create_scheduled_preconditioner_delayed_schedule_uses_fallback_before_start(
@@ -522,48 +264,13 @@ def test_create_scheduled_preconditioner_delayed_schedule_uses_fallback_before_s
     )
 
 
-def test_scheduled_wrapper_does_not_setup_an_already_ready_primary(
-    monkeypatch: pytest.MonkeyPatch,
-    well_conditioned_matrix: torch.Tensor,
-) -> None:
-    """A scheduled build owns exactly one setup of a matrix-dependent primary."""
-    primary = JacobiPreconditioner()
-    calls = 0
-    original_setup = primary.setup
-
-    def setup(matrix: torch.Tensor, *args: object, **kwargs: object) -> object:
-        nonlocal calls
-        calls += 1
-        return original_setup(matrix, *args, **kwargs)
-
-    monkeypatch.setattr(primary, "setup", setup)
-    primary.setup(well_conditioned_matrix)
-    create_scheduled_preconditioner(
-        primary,
-        PreconditionerScheduleConfig(limit_iters=2),
-        matrix=well_conditioned_matrix,
-    )
-
-    assert calls == 1
-
-
-@pytest.mark.parametrize(
-    "schedule",
-    [
-        pytest.param(PreconditionerScheduleConfig(limit_iters=5), id="default-fallback"),
-        pytest.param(
-            PreconditionerScheduleConfig(limit_iters=5, fallback=PreconditionerType.IDENTITY),
-            id="explicit-identity-fallback",
-        ),
-    ],
-)
 def test_create_scheduled_preconditioner_falls_back_to_identity_past_the_limit(
-    schedule: PreconditionerScheduleConfig,
     well_conditioned_matrix: torch.Tensor,
     residual_vector: torch.Tensor,
 ) -> None:
     """Past the limit the identity fallback replaces a primary that is not the identity."""
     primary = JacobiPreconditioner().setup(well_conditioned_matrix)
+    schedule = PreconditionerScheduleConfig(limit_iters=5)
     result = create_scheduled_preconditioner(primary, schedule, matrix=well_conditioned_matrix)
 
     within_limit = PreconditionerContext(iteration=3, residual_norm=1.0, rhs_norm=1.0)

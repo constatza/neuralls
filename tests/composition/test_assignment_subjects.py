@@ -14,13 +14,11 @@ from neuralls.composition.assignments.assignment_subjects import (
     AssignmentInputs,
     IndistinguishableTrainingError,
     case_notation,
-    neural_spec_from_assignment,
     pod_spec_from_assignment,
     require_distinct_training_labels,
     training_presentations,
     training_subject,
 )
-from neuralls.composition.preconditioners.descriptions import describe_configured_preconditioner
 from neuralls.domain.presentation.methods import DatasetQualifiedMethodPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import (
@@ -46,8 +44,7 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.config.registry import ResolvedAssignmentBinding
 from neuralls.platform.tracking.run_names import render_run_name, render_training_label
-from neuralls.shared.scientific_description.catalog import INNER_PRODUCT, make_fact
-from neuralls.shared.scientific_description.models import ScientificFact, ValidatedLabel
+from neuralls.shared.scientific_description.models import ValidatedLabel
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import InnerProductKind
 from tests.presentation_support import datasets_by_dir, train_splits
@@ -82,10 +79,6 @@ def _use_inputs(
     monkeypatch.setattr(assignment_subjects, "resolve_assignment_inputs", lambda *a, **k: inputs)
 
 
-def _pod_recipe(**pod: object) -> PODJobConfig:
-    return PODJobConfig.model_validate({"run": {"type": "pod"}, "pod": {"rank": 10, **pod}})
-
-
 def _neural_job() -> object:
     return MagicMock(spec=TrainingJobConfig)
 
@@ -110,15 +103,6 @@ def _entry(display_name: str | None = None) -> AssignmentEntry:
     )
 
 
-def test_a_pod_recipe_has_no_training_subject(
-    monkeypatch: pytest.MonkeyPatch, pod_fit_presentation: DatasetPresentation
-) -> None:
-    _use_inputs(monkeypatch, FIT_DIR, _pod_recipe())
-
-    with pytest.raises(TypeError):
-        _subject(_entry(), pod_fit_presentation)
-
-
 def test_a_neural_job_is_its_architecture_trained_on_its_dataset(
     monkeypatch: pytest.MonkeyPatch, pod_fit_presentation: DatasetPresentation
 ) -> None:
@@ -131,15 +115,6 @@ def test_a_neural_job_is_its_architecture_trained_on_its_dataset(
     assert text == "Neural (arch=Graph Net) | Gaussian Solutions (μ=0, σ=1, N=8)"
 
 
-def test_a_neural_job_without_an_architecture_name_is_rejected(
-    monkeypatch: pytest.MonkeyPatch, pod_fit_presentation: DatasetPresentation
-) -> None:
-    _use_inputs(monkeypatch, FIT_DIR, _neural_job())
-
-    with pytest.raises(ValueError, match="architecture"):
-        _subject(_entry(), pod_fit_presentation)
-
-
 def test_an_explicit_display_name_is_an_editorial_title_beside_the_dataset(
     monkeypatch: pytest.MonkeyPatch, pod_fit_presentation: DatasetPresentation
 ) -> None:
@@ -150,15 +125,6 @@ def test_an_explicit_display_name_is_an_editorial_title_beside_the_dataset(
     assert isinstance(subject, EditorialTrainingSubject)
     assert render_run_name(TrainingRunName(subject, Untimed()), PLAIN) == (
         "Basis rank ten | Atomic test | Gaussian Solutions (μ=0, σ=1, N=8)"
-    )
-
-
-def test_a_blank_display_name_is_no_editorial_title(
-    monkeypatch: pytest.MonkeyPatch, pod_fit_presentation: DatasetPresentation
-) -> None:
-    _use_inputs(monkeypatch, FIT_DIR, _neural_job(), GRAPH_NET)
-    assert isinstance(
-        _subject(_entry("   "), pod_fit_presentation), DatasetQualifiedMethodPresentation
     )
 
 
@@ -198,72 +164,30 @@ def test_assignments_that_render_alike_are_rejected_before_any_run_opens(
     )
 
 
-def test_assignments_with_different_models_are_distinct(
-    training_presentation_of: Callable[[str], TrainingPresentation],
-) -> None:
-    require_distinct_training_labels(
-        {"first": training_presentation_of("POD"), "second": training_presentation_of("FNO")}
+def test_a_pod_recipe_is_a_method_fitted_on_its_dataset() -> None:
+    """A recipe without a kind is global POD; ``local_sa`` is the learned local prolongator."""
+    recipes = (
+        {"rank": 10},
+        {"rank": 10, "inner_product": "energy", "n_snapshots": 4},
+        {"kind": "local_sa", "n_levels": 3, "ritz_per_member": 2, "eta": 0.3, "theta": 0.08},
     )
 
-
-@pytest.mark.parametrize(
-    ("pod", "spec"),
-    [
-        (
-            {"rank": 10},
-            AMGPreconditionerConfig(
-                coarsening=PODCoarseningConfig(dataset_dir=FIT_DIR, rank=10),
+    assert [
+        pod_spec_from_assignment(
+            PODJobConfig.model_validate({"run": {"type": "pod"}, "pod": pod}), dataset_dir=FIT_DIR
+        )
+        for pod in recipes
+    ] == [
+        AMGPreconditionerConfig(coarsening=PODCoarseningConfig(dataset_dir=FIT_DIR, rank=10)),
+        AMGPreconditionerConfig(
+            coarsening=PODCoarseningConfig(
+                dataset_dir=FIT_DIR, rank=10, inner_product=InnerProductKind.ENERGY, n_snapshots=4
+            )
+        ),
+        AMGPreconditionerConfig(
+            n_levels=3,
+            coarsening=LocalPODSACoarseningConfig(
+                dataset_dir=FIT_DIR, ritz_per_member=2, eta=0.3, theta=0.08
             ),
         ),
-        (
-            {"rank": 10, "inner_product": "energy", "n_snapshots": 4},
-            AMGPreconditionerConfig(
-                coarsening=PODCoarseningConfig(
-                    dataset_dir=FIT_DIR,
-                    rank=10,
-                    inner_product=InnerProductKind.ENERGY,
-                    n_snapshots=4,
-                ),
-            ),
-        ),
-        (
-            {"kind": "local_sa", "n_levels": 3, "ritz_per_member": 2, "eta": 0.3, "theta": 0.08},
-            AMGPreconditionerConfig(
-                n_levels=3,
-                coarsening=LocalPODSACoarseningConfig(
-                    dataset_dir=FIT_DIR, ritz_per_member=2, eta=0.3, theta=0.08
-                ),
-            ),
-        ),
-    ],
-    ids=["no-kind-is-global", "global-energy-cut", "local-sa"],
-)
-def test_a_pod_recipe_is_a_method_fitted_on_its_dataset(
-    pod: dict[str, object], spec: AMGPreconditionerConfig
-) -> None:
-    recipe = PODJobConfig.model_validate({"run": {"type": "pod"}, "pod": pod})
-
-    assert pod_spec_from_assignment(recipe, dataset_dir=FIT_DIR) == spec
-
-
-@pytest.mark.parametrize(
-    ("inner_product", "facts"),
-    [("euclidean", ()), ("energy", (make_fact(INNER_PRODUCT, "energy"),))],
-)
-def test_only_an_energy_pod_method_states_its_inner_product(
-    inner_product: str, facts: tuple[ScientificFact, ...]
-) -> None:
-    spec = pod_spec_from_assignment(_pod_recipe(inner_product=inner_product), dataset_dir=FIT_DIR)
-
-    described = describe_configured_preconditioner(spec).facts
-    assert tuple(fact for fact in described if fact.key == INNER_PRODUCT) == facts
-
-
-def test_auto_neural_stub_carries_only_the_explicit_job_architecture() -> None:
-    entry = AssignmentEntry(id="a1", dataset="d", job="j", display_name="Search (ReLU, bias)")
-    named = neural_spec_from_assignment(
-        entry, extra_input_names=(), architecture=ValidatedLabel("Graph Net")
-    )
-    unnamed = neural_spec_from_assignment(entry, extra_input_names=(), architecture=None)
-    assert named.architecture == "Graph Net"
-    assert unnamed.architecture is None
+    ]

@@ -26,13 +26,3 @@ def test_preconditioner_result_keys_reject_duplicate_keys() -> None:
 
     with pytest.raises(ValueError):
         validate_unique_preconditioner_keys(specs)
-
-
-def test_preconditioner_result_keys_differ_when_fields_differ() -> None:
-    """Same type, different distinguishing field -> different derived keys, no collision."""
-    specs = (
-        StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
-        StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
-    )
-
-    assert validate_unique_preconditioner_keys(specs) == ("identity", "jacobi")

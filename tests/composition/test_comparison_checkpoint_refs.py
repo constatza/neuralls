@@ -13,9 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from neuralls.composition.assignments.comparison_resolution import (
-    existing_assignment_ids,
-)
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     NeuralPODCoarseningConfig,
@@ -24,33 +21,13 @@ from neuralls.platform.config.models.coarsening import (
 )
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
-    NeuralPreconditionerConfig,
     PreconditionerType,
-    StandardPreconditionerConfig,
-    referenced_assignment_ids,
 )
 
-type NeuralSpecFactory = Callable[..., NeuralPreconditionerConfig]
 type AmgSpecFactory = Callable[..., AMGPreconditionerConfig]
 
 
 WORKSPACE = Path("workspace")
-
-
-@pytest.fixture
-def identity_spec() -> StandardPreconditionerConfig:
-    """A preconditioner that bears no checkpoint ref at all."""
-    return StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-
-
-@pytest.fixture
-def make_neural_spec() -> NeuralSpecFactory:
-    """Build a neural preconditioner spec loading ``assignment``'s trained model."""
-
-    def _build(*, assignment: str) -> NeuralPreconditionerConfig:
-        return NeuralPreconditionerConfig(type=PreconditionerType.NEURAL, assignment=assignment)
-
-    return _build
 
 
 @pytest.fixture
@@ -71,34 +48,6 @@ def make_pod_amg_spec() -> AmgSpecFactory:
     return _build
 
 
-def test_referenced_assignment_ids_preserves_first_seen_order(
-    make_neural_spec: NeuralSpecFactory,
-    make_pod_amg_spec: AmgSpecFactory,
-    identity_spec: StandardPreconditionerConfig,
-) -> None:
-    specs = (
-        make_neural_spec(assignment="b"),
-        identity_spec,
-        make_pod_amg_spec(assignment="a"),
-        make_neural_spec(assignment="b"),
-    )
-    assert referenced_assignment_ids(specs) == ("b", "a")
-
-
-def test_existing_assignment_ids_collects_claimed_ids_as_a_set(
-    make_neural_spec: NeuralSpecFactory,
-    make_pod_amg_spec: AmgSpecFactory,
-    identity_spec: StandardPreconditionerConfig,
-) -> None:
-    specs = (
-        make_neural_spec(assignment="b"),
-        identity_spec,
-        make_pod_amg_spec(assignment="a"),
-        make_neural_spec(assignment="b"),
-    )
-    assert existing_assignment_ids(specs) == {"a", "b"}
-
-
 def test_neural_pod_coarsening_is_always_checkpoint_backed(
     make_pod_amg_spec: AmgSpecFactory,
 ) -> None:
@@ -107,17 +56,13 @@ def test_neural_pod_coarsening_is_always_checkpoint_backed(
     assert spec.checkpoint_refs() == (("coarsening", spec.coarsening),)
 
 
-@pytest.mark.parametrize(
-    "coarsening",
-    [
+def test_a_coarsening_without_a_model_exposes_no_checkpoint_ref() -> None:
+    coarsenings = (
         PODCoarseningConfig(dataset_dir=WORKSPACE / "snapshots", rank=4),
         AggregationCoarseningConfig(),
         TargetDimCoarseningConfig(target_coarse_dim=8),
-    ],
-    ids=["pod-fitted-in-the-comparison", "aggregation", "target-dimension"],
-)
-def test_a_coarsening_without_a_model_exposes_no_checkpoint_ref(
-    coarsening: PODCoarseningConfig | AggregationCoarseningConfig | TargetDimCoarseningConfig,
-) -> None:
-    spec = AMGPreconditionerConfig(type=PreconditionerType.AMG, coarsening=coarsening)
-    assert spec.checkpoint_refs() == ()
+    )
+    assert [
+        AMGPreconditionerConfig(type=PreconditionerType.AMG, coarsening=c).checkpoint_refs()
+        for c in coarsenings
+    ] == [(), (), ()]

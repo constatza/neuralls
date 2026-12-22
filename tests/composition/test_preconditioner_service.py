@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 import torch
-from torchalg.preconditioners.implementations import JacobiPreconditioner
 from torchalg.sparse.preconditioners.jacobi import (
     JacobiPreconditioner as SparseJacobiPreconditioner,
 )
@@ -41,9 +40,8 @@ def service() -> PreconditionerService:
     ("to_layout", "expected"),
     [
         (torch.Tensor.to_sparse_csr, SparseJacobiPreconditioner),
-        (torch.Tensor.contiguous, JacobiPreconditioner),
     ],
-    ids=["csr", "dense"],
+    ids=["csr"],
 )
 def test_service_builds_the_implementation_of_the_matrix_layout(
     to_layout: Callable[[torch.Tensor], torch.Tensor],

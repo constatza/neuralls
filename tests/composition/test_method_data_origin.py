@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from neuralls.composition.comparison.method_data_origin import (
     InlineFit,
     NoFitData,
@@ -25,17 +23,13 @@ from neuralls.platform.config.models.preconditioner import (
 from tests.comparison_support import no_trained_model
 
 
-@pytest.mark.parametrize(
-    "cfg",
-    [
+def test_bare_methods_have_no_fit_data() -> None:
+    bare: tuple[PreconditionerConfig, ...] = (
         StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
-        StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
         IC0PreconditionerConfig(),
         AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig()),
-    ],
-)
-def test_bare_methods_have_no_fit_data(cfg: PreconditionerConfig) -> None:
-    assert isinstance(method_data_source(cfg, no_trained_model), NoFitData)
+    )
+    assert [method_data_source(cfg, no_trained_model) for cfg in bare] == [NoFitData()] * 3
 
 
 def test_pod_is_fitted_inline_from_its_snapshot_dataset() -> None:

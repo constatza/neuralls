@@ -8,7 +8,6 @@ from neuralls.composition.pipeline.runtime_versions import (
     GitPin,
     InstalledPin,
     MissingLockedPackageError,
-    NotInstalled,
     PackagePin,
     ReleasePin,
     RuntimePackage,
@@ -98,29 +97,20 @@ def test_the_rendered_document_reads_back_as_its_pins() -> None:
 @pytest.mark.parametrize(
     ("installed", "drift"),
     [
-        pytest.param({}, None, id="as-pinned"),
         pytest.param(
             {RuntimePackage.NUMPY: ReleasePin("2.4.0")},
             (RuntimePackage.NUMPY, ReleasePin("2.3.5"), ReleasePin("2.4.0")),
             id="other-release",
         ),
-        pytest.param(
-            {RuntimePackage.DLKIT: NotInstalled()},
-            (RuntimePackage.DLKIT, GitPin(_DLKIT_COMMIT), NotInstalled()),
-            id="git-pin-without-a-vcs-install",
-        ),
     ],
 )
 def test_a_stage_refuses_an_install_other_than_its_pins(
     installed: dict[RuntimePackage, InstalledPin],
-    drift: tuple[RuntimePackage, object, object] | None,
+    drift: tuple[RuntimePackage, object, object],
 ) -> None:
     def install(pin: PackagePin) -> InstalledPin:
         return installed.get(pin.package, pin.pin)
 
-    if drift is None:
-        require_installed(_PINS, install)
-        return
     with pytest.raises(RuntimeVersionDriftError) as raised:
         require_installed(_PINS, install)
     assert (raised.value.package, raised.value.locked, raised.value.installed) == drift

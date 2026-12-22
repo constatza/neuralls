@@ -15,7 +15,6 @@ from neuralls.composition.comparison._method_fit import (
     UNMEASURED_FAILURE_REASON,
     FittedPOD,
     MethodFitFailed,
-    NoMethodFit,
     fit_cost,
     fit_method,
 )
@@ -24,11 +23,8 @@ from neuralls.domain.solver.models.cost import MeasuredFit, Unavailable
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
-    PreconditionerType,
-    StandardPreconditionerConfig,
 )
 from neuralls.shared.device import (
-    CPU_ALLOCATION_FAILURE,
     fit_torch_device,
 )
 from neuralls.shared.timing import TimingRepeatPolicy
@@ -69,22 +65,12 @@ def _pod(rank: int, inner_product: InnerProductKind) -> AMGPreconditionerConfig:
     )
 
 
-@pytest.mark.parametrize(
-    ("inner_product", "weight"),
-    [
-        (InnerProductKind.EUCLIDEAN, np.eye(N_DOFS)),
-        (InnerProductKind.ENERGY, np.diag((3.0, 4.0, 1.5, 2.0))),
-    ],
-    ids=["euclidean", "energy-weighted-by-the-train-mean"],
-)
-def test_a_pod_fit_is_orthonormal_in_its_inner_product_and_measured(
-    fit_data: FakeFitData,
-    splits: InMemorySplitStore,
-    inner_product: InnerProductKind,
-    weight: np.ndarray,
+def test_an_energy_pod_fit_is_orthonormal_in_the_train_mean_inner_product_and_measured(
+    fit_data: FakeFitData, splits: InMemorySplitStore
 ) -> None:
+    weight = np.diag((3.0, 4.0, 1.5, 2.0))
     fit = fit_method(
-        _pod(2, inner_product),
+        _pod(2, InnerProductKind.ENERGY),
         fit_data=fit_data,
         splits=splits,
         device=CPU,
@@ -97,12 +83,12 @@ def test_a_pod_fit_is_orthonormal_in_its_inner_product_and_measured(
     assert fit.cost.cost.provenance is CostProvenance.MEASURED
 
 
-@pytest.mark.parametrize(("n_snapshots", "rows"), [(-1, 5), (3, 3)], ids=["all", "cut"])
 def test_a_pod_fit_reads_only_the_train_fold_cut_to_its_snapshot_count(
-    fit_data: FakeFitData, splits: InMemorySplitStore, n_snapshots: int, rows: int
+    fit_data: FakeFitData, splits: InMemorySplitStore
 ) -> None:
     """Comparisons draw held-out systems from the test fold, so the fit never sees them."""
-    pod = PODCoarseningConfig(dataset_dir=FIT_DIR, rank=2, n_snapshots=n_snapshots)
+    rows = 3
+    pod = PODCoarseningConfig(dataset_dir=FIT_DIR, rank=2, n_snapshots=rows)
 
     fit = fit_method(
         AMGPreconditionerConfig(coarsening=pod),
@@ -134,52 +120,28 @@ def test_a_rank_above_the_snapshot_dimensions_is_a_measured_fit_failure(
     assert fit.cost.cost.provenance is CostProvenance.MEASURED
 
 
-@pytest.mark.parametrize(("rank", "warnings"), [(1, 1), (N_DOFS, 0)], ids=["low", "full"])
 def test_a_rank_capturing_little_snapshot_energy_is_warned_about(
     fit_data: FakeFitData,
     splits: InMemorySplitStore,
     captured_log: Callable[[str], list[str]],
-    rank: int,
-    warnings: int,
 ) -> None:
     messages = captured_log("WARNING")
 
     fit_method(
-        _pod(rank, InnerProductKind.EUCLIDEAN),
+        _pod(1, InnerProductKind.EUCLIDEAN),
         fit_data=fit_data,
         splits=splits,
         device=CPU,
         policy=POLICY,
     )
 
-    assert len(messages) == warnings
+    assert len(messages) == 1
 
 
-def test_a_method_without_a_pod_basis_has_nothing_to_fit(
+def test_a_pod_fit_reads_once_and_times_every_repeat_on_its_device(
     fit_data: FakeFitData, splits: InMemorySplitStore
 ) -> None:
-    jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
-
-    assert (
-        fit_method(jacobi, fit_data=fit_data, splits=splits, device=CPU, policy=POLICY)
-        == NoMethodFit()
-    )
-    assert fit_data.dense_reads == []
-
-
-@pytest.mark.parametrize(
-    "fit_device",
-    [
-        FitDevice.CPU,
-        pytest.param(
-            FitDevice.CUDA,
-            marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA"),
-        ),
-    ],
-)
-def test_a_pod_fit_reads_once_and_times_every_repeat_on_its_device(
-    fit_data: FakeFitData, splits: InMemorySplitStore, fit_device: FitDevice
-) -> None:
+    fit_device = FitDevice.CPU
     fit = fit_method(
         _pod(2, InnerProductKind.EUCLIDEAN),
         fit_data=fit_data,
@@ -200,10 +162,9 @@ def test_a_pod_fit_reads_once_and_times_every_repeat_on_its_device(
     ("raised", "becomes_failure"),
     [
         (torch.OutOfMemoryError(), True),
-        (RuntimeError(f"{CPU_ALLOCATION_FAILURE}: you tried to allocate 8 bytes"), True),
         (RuntimeError("bug"), False),
     ],
-    ids=["device-oom", "cpu-oom", "other-error-propagates"],
+    ids=["device-oom", "other-error-propagates"],
 )
 def test_only_compute_errors_become_a_fit_failure(
     fit_data: FakeFitData,

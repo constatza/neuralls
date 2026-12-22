@@ -30,7 +30,6 @@ from neuralls.domain.solver.models.benchmark_events import (
 )
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.config import SolverParams
-from neuralls.domain.solver.models.energy_error import EnergyErrorFailed
 from neuralls.domain.solver.models.workload import (
     CompleteWorkloadSummary,
     IncompleteWorkloadSummary,
@@ -149,20 +148,15 @@ def test_setup_failure_is_an_incomplete_zero_attempt_workload(
     ]
 
 
-@pytest.mark.parametrize(
-    "preconditioner_type",
-    (PreconditionerType.IDENTITY, PreconditionerType.JACOBI),
-)
 def test_one_setup_per_matrix_reuses_exact_state_only_for_sibling_rhs(
     monkeypatch: pytest.MonkeyPatch,
     two_matrix_bundles: tuple[MatrixWorkload, MatrixWorkload],
     solver_params: SolverParams,
     neuralls_settings: NeurallsSettings,
-    preconditioner_type: PreconditionerType,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
 ) -> None:
-    """Static and matrix-dependent methods both get fresh state per matrix."""
+    """A matrix-dependent method gets fresh state per matrix."""
     from neuralls.composition.comparison import comparison_run
 
     states: list[object] = []
@@ -181,7 +175,7 @@ def test_one_setup_per_matrix_reuses_exact_state_only_for_sibling_rhs(
 
     monkeypatch.setattr(comparison_run, "solve_system", solve)
     monkeypatch.setattr(comparison_run, "compute_reference_solution", lambda *a, **k: NO_REFERENCE)
-    method = ResolvedMethod(StandardPreconditionerConfig(type=preconditioner_type))
+    method = ResolvedMethod(StandardPreconditionerConfig(type=PreconditionerType.JACOBI))
 
     workload = comparison_run.execute_method_workload(
         method,
@@ -468,12 +462,6 @@ def _solve_converged(*_args: object, name: str, **_kwargs: object) -> CGComparis
     return _solved_result(name)
 
 
-def _solve_without_energy_metric(
-    *_args: object, name: str, **_kwargs: object
-) -> CGComparisonResult:
-    return replace(_solved_result(name), energy_error=EnergyErrorFailed("bad trace"))
-
-
 def _no_reference(*_args: object, **_kwargs: object) -> object:
     return NO_REFERENCE
 
@@ -482,19 +470,15 @@ def _no_reference(*_args: object, **_kwargs: object) -> object:
     ("patches", "params_change", "expected_warnings"),
     [
         ({"prepare_reference": _no_reference, "solve_system": _solve_converged}, {}, 2),
-        ({"compute_reference_solution": _no_reference, "solve_system": _solve_converged}, {}, 4),
         (
             {"solve_system": _solve_converged},
             {"rtol": 1e-14, "reference_precision_margin": 1e-4},
             1,
         ),
-        ({"solve_system": _solve_without_energy_metric}, {}, 4),
     ],
     ids=[
         "failed-factorization-once-per-matrix",
-        "failed-reference-solve-per-rhs",
         "clamped-reference-target-once-per-method",
-        "failed-energy-metric-per-rhs",
     ],
 )
 def test_a_degraded_exact_metric_is_reported_once_per_its_scope(

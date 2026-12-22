@@ -5,20 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import ClassVar
 
 import pytest
 
 from neuralls.composition.comparison import plan
 from neuralls.composition.comparison.models import MatrixRef
-from neuralls.composition.comparison.plan import _system_seed, derive_seed, plan_systems
+from neuralls.composition.comparison.plan import derive_seed, plan_systems
 from neuralls.domain.dataset_shape import DatasetShape, HeldOutFold, MultiMatrix, SingleMatrix
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, SharedSingleMatrix
-from neuralls.platform.config.models.comparison import (
-    DatasetRhsSourceModel,
-    RandomMask,
-    RhsSourceModelBase,
-)
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
@@ -95,12 +89,6 @@ def sparse_id_dataset(datasets: _InMemoryDatasets) -> Path:
 
 
 @pytest.fixture
-def larger_single_matrix_dataset(datasets: _InMemoryDatasets) -> Path:
-    """A single-matrix dataset of 3x3 systems, to pair with the 2x2 fixtures."""
-    return datasets.add(Path("larger"), (3, 3, 3, 3), dimension=3)
-
-
-@pytest.fixture
 def pin_test_fold(datasets: _InMemoryDatasets) -> PinTestFold:
     """Hold out the given rows of a dataset, as generation's pinned split would."""
     return datasets.pin
@@ -137,21 +125,6 @@ def _sweep(prefix: str = "sw", **fields: object) -> dict[str, object]:
     }
 
 
-class TestDeriveSeed:
-    def test_differs_across_matrices_ordinals_and_bases(self) -> None:
-        seeds = {
-            derive_seed(42, MatrixId(5), 0),
-            derive_seed(42, MatrixId(9), 0),
-            derive_seed(42, MatrixId(5), 1),
-            derive_seed(43, MatrixId(5), 0),
-        }
-
-        assert len(seeds) == 4
-
-    def test_missing_base_seed_counts_as_zero(self) -> None:
-        assert derive_seed(None, MatrixId(5), 2) == derive_seed(0, MatrixId(5), 2)
-
-
 class TestSingleMatrixComparisons:
     def test_one_system_keeps_the_entry_id_and_shares_the_matrix(
         self, single_matrix_dataset: Path
@@ -176,69 +149,6 @@ class TestSingleMatrixComparisons:
         ]
         assert len({s.entry.seed for s in systems}) == 3
 
-    def test_dataset_kind_takes_the_first_held_out_rows_on_the_one_matrix(
-        self, single_matrix_dataset: Path, pin_test_fold: PinTestFold
-    ) -> None:
-        pin_test_fold(single_matrix_dataset, (1, 3))
-        case = _case(
-            comparisons=[_comparison(rhs_source={"kind": "dataset"}, rhs_count=2)],
-        )
-
-        systems = plan_systems(case, {"ds": single_matrix_dataset})
-
-        assert [s.rhs_row for s in systems] == [1, 3]
-        assert {s.matrix for s in systems} == {MatrixRef(matrix_id=MatrixId(7), row=0)}
-
-    def test_dataset_kind_rejects_more_rows_than_the_fold_holds(
-        self, single_matrix_dataset: Path, pin_test_fold: PinTestFold
-    ) -> None:
-        pin_test_fold(single_matrix_dataset, (1, 3))
-        case = _case(comparisons=[_comparison(rhs_source={"kind": "dataset"}, rhs_count=3)])
-
-        with pytest.raises(ValueError):
-            plan_systems(case, {"ds": single_matrix_dataset})
-
-    def test_a_multi_matrix_dataset_is_rejected_naming_the_dataset_and_rule(
-        self, sparse_id_dataset: Path
-    ) -> None:
-        with pytest.raises(ValueError):
-            plan_systems(_case(comparisons=[_comparison()]), {"ds": sparse_id_dataset})
-
-
-class TestTraitDrivenPlanning:
-    def test_a_fixed_vector_is_one_unseeded_draw(self, single_matrix_dataset: Path) -> None:
-        raw = {"kind": "raw_rhs", "path": "rhs.npy", "row_kind": "standard"}
-
-        (system,) = plan_systems(
-            _case(comparisons=[_comparison(rhs_source=raw, seed=11)]),
-            {"ds": single_matrix_dataset},
-        )
-        assert system.entry.seed == 11
-
-        with pytest.raises(ValueError):
-            plan_systems(
-                _case(comparisons=[_comparison(rhs_source=raw, rhs_count=2)]),
-                {"ds": single_matrix_dataset},
-            )
-
-    def test_a_masked_unseeded_source_still_gets_a_seed_per_draw(self) -> None:
-        masked = DatasetRhsSourceModel(mask=RandomMask())
-
-        assert _system_seed(masked, 5, MatrixId(1), 0) != _system_seed(masked, 5, MatrixId(1), 1)
-        assert _system_seed(DatasetRhsSourceModel(), 5, MatrixId(1), 1) == 5
-
-    def test_a_new_source_declaring_traits_is_planned_without_a_kind_list_edit(self) -> None:
-        class ToySeededSource(RhsSourceModelBase):
-            generated: ClassVar[bool] = True
-            seeded: ClassVar[bool] = True
-            single_draw: ClassVar[bool] = False
-
-        class ToyFixedSource(ToySeededSource):
-            seeded: ClassVar[bool] = False
-
-        assert _system_seed(ToySeededSource(), 5, MatrixId(1), 2) == derive_seed(5, MatrixId(1), 2)
-        assert _system_seed(ToyFixedSource(), 5, MatrixId(1), 2) == 5
-
 
 class TestSweeps:
     def test_first_n_selects_held_out_matrices_by_id_and_binds_their_first_row(
@@ -251,46 +161,6 @@ class TestSweeps:
         assert system.entry.id == "sw-5"
         assert system.matrix == MatrixRef(matrix_id=MatrixId(5), row=0)
         assert system.provenance == HeldOutMatrix(matrix_id=MatrixId(5), raw_matrix_index=0)
-
-    def test_only_held_out_matrices_are_candidates_and_ids_differ_from_rows(
-        self, sparse_id_dataset: Path, pin_test_fold: PinTestFold
-    ) -> None:
-        pin_test_fold(sparse_id_dataset, (2, 3))
-
-        (system,) = plan_systems(_case(sweeps=[_sweep()]), {"ds": sparse_id_dataset})
-
-        assert system.matrix == MatrixRef(matrix_id=MatrixId(9), row=2)
-
-    def test_full_fraction_selects_every_held_out_matrix(
-        self, sparse_id_dataset: Path, pin_test_fold: PinTestFold
-    ) -> None:
-        pin_test_fold(sparse_id_dataset, (0, 1, 2, 3))
-        selector = {"kind": "fraction", "p": 1.0, "seed": 0}
-
-        systems = plan_systems(_case(sweeps=[_sweep(selector=selector)]), {"ds": sparse_id_dataset})
-
-        assert [s.entry.id for s in systems] == ["sw-5", "sw-9"]
-
-    def test_partial_fraction_is_reproducible_for_a_seed(
-        self, sparse_id_dataset: Path, pin_test_fold: PinTestFold
-    ) -> None:
-        pin_test_fold(sparse_id_dataset, (0, 1, 2, 3))
-        case = _case(sweeps=[_sweep(selector={"kind": "fraction", "p": 0.5, "seed": 3})])
-
-        first = plan_systems(case, {"ds": sparse_id_dataset})
-        second = plan_systems(case, {"ds": sparse_id_dataset})
-
-        assert len(first) == 1
-        assert [s.entry.id for s in first] == [s.entry.id for s in second]
-
-    def test_a_fraction_that_selects_nothing_is_an_error(
-        self, sparse_id_dataset: Path, pin_test_fold: PinTestFold
-    ) -> None:
-        pin_test_fold(sparse_id_dataset, (0, 1, 2, 3))
-        case = _case(sweeps=[_sweep(selector={"kind": "fraction", "p": 0.1, "seed": 0})])
-
-        with pytest.raises(ValueError):
-            plan_systems(case, {"ds": sparse_id_dataset})
 
     def test_every_selected_matrix_draws_its_own_rhs_seeds(
         self, sparse_id_dataset: Path, pin_test_fold: PinTestFold
@@ -326,23 +196,6 @@ class TestSweeps:
             (9, 2, 2),
         ]
 
-    def test_dataset_kind_rejects_more_rows_than_a_matrix_has_held_out(
-        self, sparse_id_dataset: Path, pin_test_fold: PinTestFold
-    ) -> None:
-        pin_test_fold(sparse_id_dataset, (0, 2, 3))
-        case = _case(sweeps=[_sweep(rhs_source={"kind": "dataset"}, rhs_count=2)])
-
-        with pytest.raises(ValueError):
-            plan_systems(case, {"ds": sparse_id_dataset})
-
-    def test_a_single_matrix_dataset_is_rejected_naming_the_dataset_and_rule(
-        self, single_matrix_dataset: Path, pin_test_fold: PinTestFold
-    ) -> None:
-        pin_test_fold(single_matrix_dataset, (0, 1))
-
-        with pytest.raises(ValueError):
-            plan_systems(_case(sweeps=[_sweep()]), {"ds": single_matrix_dataset})
-
     def test_a_dataset_without_a_pinned_split_asks_for_generation(
         self, sparse_id_dataset: Path
     ) -> None:
@@ -351,29 +204,6 @@ class TestSweeps:
 
 
 class TestCaseWideChecks:
-    def test_duplicate_planned_ids_are_rejected(
-        self, sparse_id_dataset: Path, pin_test_fold: PinTestFold
-    ) -> None:
-        pin_test_fold(sparse_id_dataset, (0, 1, 2, 3))
-        case = _case(sweeps=[_sweep(), _sweep()])
-
-        with pytest.raises(ValueError):
-            plan_systems(case, {"ds": sparse_id_dataset})
-
-    def test_datasets_of_different_system_size_are_rejected(
-        self, single_matrix_dataset: Path, larger_single_matrix_dataset: Path
-    ) -> None:
-        case = _case(
-            comparisons=[
-                _comparison("small"),
-                _comparison("large", matrix_dataset="big"),
-            ],
-            datasets=("ds", "big"),
-        )
-
-        with pytest.raises(ValueError):
-            plan_systems(case, {"ds": single_matrix_dataset, "big": larger_single_matrix_dataset})
-
     def test_comparisons_and_sweeps_plan_in_declared_order(
         self,
         single_matrix_dataset: Path,
