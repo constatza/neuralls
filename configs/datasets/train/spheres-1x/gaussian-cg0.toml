@@ -6,7 +6,6 @@ matrix_path = "${NEURALLS_RAW_DIR}/matrices/spheres-1x.txt"
 
 [generation]
 scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
-shuffle = true
 seed = 42
 
 # "0-CG": the `stop` field on the residuals/trace strategies has a hard

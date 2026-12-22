@@ -9,7 +9,6 @@ matrix_path = "${NEURALLS_RAW_DIR}/families/ani-32k/construction/*.npz"
 
 [generation]
 scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
-shuffle = true
 seed = 42
 
 # 64 probes per construction member over the 8 members.

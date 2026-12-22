@@ -8,7 +8,6 @@ matrix_path = "${NEURALLS_RAW_DIR}/families/elasticity-64k/held-out/*.npz"
 
 [generation]
 scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
-shuffle = false
 seed = 42
 
 # samples equals the number of held-out members (5), so the even allocation across

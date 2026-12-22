@@ -7,7 +7,6 @@ matrix_path = "${NEURALLS_RAW_DIR}/matrices/spheres-1000x.txt"
 
 [generation]
 scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
-shuffle = true
 seed = 42
 
 # POD-JP twin of the CG depth grid k in {10, 20, 50, 100} (gaussian-cg10/cg50 tracked files plus

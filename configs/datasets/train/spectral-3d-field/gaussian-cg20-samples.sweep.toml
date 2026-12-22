@@ -7,7 +7,6 @@ matrix_path = "${NEURALLS_RAW_DIR}/SpectralData/spectral-3d-field/*/K_ff.mtx"
 
 [generation]
 scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
-shuffle = true
 seed = 42
 
 # Each trajectory keeps one row, its last CG iterate's residual/error pair.

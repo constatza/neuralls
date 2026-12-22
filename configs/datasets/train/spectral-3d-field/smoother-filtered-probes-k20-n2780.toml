@@ -6,7 +6,6 @@ matrix_path = "${NEURALLS_RAW_DIR}/SpectralData/spectral-3d-field/*/K_ff.mtx"
 
 [generation]
 scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
-shuffle = true
 seed = 42
 
 # Each probe keeps one row, its final, fully-damped sweep. See domain/generation/README.md's "Jacobi-Filtered Probes"

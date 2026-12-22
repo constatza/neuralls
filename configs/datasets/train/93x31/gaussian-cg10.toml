@@ -6,7 +6,6 @@ matrix_path = "${NEURALLS_RAW_DIR}/SpectralData/93x31-displacements/stiffness/su
 
 [generation]
 scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
-shuffle = true
 seed = 42
 
 [[generation.strategy]]

@@ -13,7 +13,6 @@ exclude_indices = [85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99]
 
 [generation]
 scaling = { kind = "gershgorin", dimension_factor = "sqrt_n" }
-shuffle = true
 seed = 42
 
 # "0-CG": the true 0-CG case, x ~ N(mu, sigma) with
