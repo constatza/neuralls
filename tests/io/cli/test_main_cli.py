@@ -10,9 +10,7 @@ from typer.core import TyperGroup as Group
 from typer.main import get_command
 from typer.testing import CliRunner
 
-from neuralls.application.models import AssignmentSucceeded
 from neuralls.cli.main import app
-from neuralls.composition.assignments.case_pipeline import NotCompared
 from neuralls.composition.assignments.comparison_batch import (
     ComparedMethod,
     MethodCompleted,
@@ -21,7 +19,6 @@ from neuralls.composition.assignments.comparison_batch import (
 from neuralls.composition.generation.multi_generation import GenerationResult
 from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.dataset_source import DatasetFile
@@ -52,7 +49,6 @@ def test_root_help_lists_only_public_commands() -> None:
         "pipeline",
         "publish",
         "report",
-        "run",
         "stage",
         "train",
     ]
@@ -296,57 +292,6 @@ def test_eval_invokes_batch_workflow(
         tracking=MLFLOW_TRACKING,
     )
     mock_write_metric_report.assert_called_once_with(batch, metric="mae")
-
-
-@patch("neuralls.cli.run.run_case_pipeline")
-@patch("neuralls.cli.run.load_case_settings")
-def test_run_invokes_batch_workflow(
-    mock_load_settings: MagicMock,
-    mock_run_case_pipeline: MagicMock,
-    tmp_path: Path,
-    training_presentation: TrainingPresentation,
-) -> None:
-    config = tmp_path / "case.toml"
-    config.write_text("", encoding="utf-8")
-    settings = MagicMock()
-    mock_load_settings.return_value = settings
-    mock_run_case_pipeline.return_value = (
-        [
-            AssignmentSucceeded(
-                assignment_id="exp-1", presentation=training_presentation, mlflow_run_id="run-1"
-            )
-        ],
-        NotCompared(),
-    )
-
-    result = runner.invoke(app, ["run", str(config)])
-
-    assert result.exit_code == 0
-    mock_load_settings.assert_called_once_with(None, profile=None)
-    mock_run_case_pipeline.assert_called_once()
-    call_kwargs = mock_run_case_pipeline.call_args.kwargs
-    assert call_kwargs["case_config_path"] == CaseConfigPath.resolve(config)
-    assert call_kwargs["settings"] == settings
-    assert call_kwargs["force_train"] is False
-    assert call_kwargs["tracking"] is MLFLOW_TRACKING
-
-
-@patch("neuralls.cli.run.run_case_pipeline")
-@patch("neuralls.cli.run.load_case_settings")
-def test_run_force_train_reaches_the_pipeline(
-    mock_load_settings: MagicMock,
-    mock_run_case_pipeline: MagicMock,
-    tmp_path: Path,
-) -> None:
-    config = tmp_path / "case.toml"
-    config.write_text("", encoding="utf-8")
-    mock_load_settings.return_value = MagicMock()
-    mock_run_case_pipeline.return_value = ([], NotCompared())
-
-    result = runner.invoke(app, ["run", str(config), "--force-train"])
-
-    assert result.exit_code == 0
-    assert mock_run_case_pipeline.call_args.kwargs["force_train"] is True
 
 
 @pytest.mark.parametrize(

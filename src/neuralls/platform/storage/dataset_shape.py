@@ -40,7 +40,7 @@ def load_held_out_fold(dataset_dir: Path) -> HeldOutFold:
         raise StageInputsStale(
             StageInputsStaleReason.SPLIT_MISSING,
             f"Dataset '{dataset_dir}' has no pinned split ({SPLIT_FILENAME}): "
-            "run `neuralls generate` (or `neuralls run`) first.",
+            "run `neuralls generate` first.",
         )
     bindings = load_matrix_sample_index(dataset_dir)
     rows_by_matrix: defaultdict[MatrixId, list[int]] = defaultdict(list)

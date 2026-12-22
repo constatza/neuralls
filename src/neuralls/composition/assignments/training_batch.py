@@ -5,8 +5,8 @@ This module provides the main orchestration functions for running assignments
 - `run_assignment()`: Reuse-check one assignment's already-generated dataset
   and either report a cache-hit success or prepare it for the sweep.
 - `run_assignment_sweep()`: Run every assignment from one case config as a
-  single dlkit multirun sweep — the one training-stage implementation shared
-  by both the `neuralls train` and `neuralls run` CLI commands.
+  single dlkit multirun sweep — the training-stage implementation behind the
+  `neuralls train` CLI command.
 
 Architecture:
     1. Data generation is a separate, earlier stage (`generation.multi_generation
@@ -16,10 +16,8 @@ Architecture:
     3. Solver comparison (separate) - run_comparison_batch()
 
 Note:
-    This orchestrator does NOT handle dataset generation or solver comparisons.
-    Use `composition.assignments.case_pipeline.run_case_pipeline()`, which
-    composes `generate_batch()`, this sweep, and `run_comparison_batch()` as
-    three independent stages.
+    This orchestrator does NOT handle dataset generation or solver comparisons:
+    the rendered DVC pipeline orders the dataset, compare and report stages.
 """
 
 from __future__ import annotations
@@ -412,16 +410,6 @@ def run_assignment_sweep(
         (success or failure, in the same order as the case config's
         `[[assignments]]`), plus the sweep's MLflow session parent run
         identity for aggregate reporting (`training_metric_report.write_metric_report`).
-
-    Note:
-        For dataset generation and solver comparison, use
-        `composition.assignments.case_pipeline.run_case_pipeline()`, which
-        composes `generate_batch()`, this sweep, and `run_comparison_batch()`:
-        >>> from neuralls.composition.assignments.case_pipeline import run_case_pipeline
-        >>> from neuralls.composition.generation.default_services import generation_timings_for
-        >>> run_case_pipeline(
-        ...     case_config_path, settings, timings=generation_timings_for(case_config_path.path)
-        ... )
 
     Example:
         >>> sweep = run_assignment_sweep(

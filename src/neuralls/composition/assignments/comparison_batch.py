@@ -53,7 +53,6 @@ __all__ = [
     "result_directory",
     "run_compare_unit",
     "run_comparison_batch",
-    "run_loaded_comparison_batch",
 ]
 """`MethodCompleted` and `MethodFailed` are what a compared method's outcome is."""
 
@@ -150,22 +149,9 @@ def run_comparison_batch(
 ) -> tuple[ComparedMethod, ...]:
     """Load the case config from disk and run its compare units, one after another.
 
-    The disk edge of `run_loaded_comparison_batch`.
-    """
-    master_cfg, _ = load_validated_case_config(case_config_path.path, settings)
-    return run_loaded_comparison_batch(master_cfg, case_config_path, settings)
-
-
-def run_loaded_comparison_batch(
-    master_cfg: CaseConfig,
-    case_config_path: CaseConfigPath,
-    settings: NeurallsSettings,
-) -> tuple[ComparedMethod, ...]:
-    """Run every compare unit of an already-loaded case config, in method order.
-
     Each method writes ``results/<case>/<config>/<method>`` of the checkout holding the case
-    config. A case with a method that loads a trained checkpoint, or with two methods of one
-    name, is refused before any method runs.
+    config, in method order. A case with a method that loads a trained checkpoint, or with two
+    methods of one name, is refused before any method runs.
 
     Raises:
         NoComparisonsError: The case plans no system.
@@ -173,6 +159,7 @@ def run_loaded_comparison_batch(
         CheckpointMethodError: A method loads a trained checkpoint.
         DuplicateMethodNameError: Two methods share a result identifier.
     """
+    master_cfg, _ = load_validated_case_config(case_config_path.path, settings)
     if not master_cfg.comparisons and not master_cfg.comparison_sweeps:
         raise NoComparisonsError
     checkout = find_checkout_root(case_config_path.path)

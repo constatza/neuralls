@@ -200,17 +200,6 @@ def run_report_unit(
 def run_case_report(case_config_path: CaseConfigPath, settings: NeurallsSettings) -> Path:
     """Load a case config from disk and write its report; return the report directory.
 
-    The disk edge of `run_loaded_case_report`.
-    """
-    case, _ = load_validated_case_config(case_config_path.path, settings)
-    return run_loaded_case_report(case, case_config_path, settings)
-
-
-def run_loaded_case_report(
-    case: CaseConfig, case_config_path: CaseConfigPath, settings: NeurallsSettings
-) -> Path:
-    """Write the report of an already-loaded case config; return the report directory.
-
     The case is narrowed to its report unit in memory, so the report reads exactly what the
     ``report-*`` stage of the rendered pipeline reads.
 
@@ -219,6 +208,7 @@ def run_loaded_case_report(
         CheckoutNotFoundError: The case config is in no git checkout.
         Every error of `run_report_unit`.
     """
+    case, _ = load_validated_case_config(case_config_path.path, settings)
     if not case.comparisons and not case.comparison_sweeps:
         raise NoComparisonsError
     path = case_config_path.path

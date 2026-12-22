@@ -37,6 +37,6 @@ class FsSplitStore:
             raise StageInputsStale(
                 StageInputsStaleReason.SPLIT_MISSING,
                 f"Dataset '{dataset_dir}' has no pinned split ({SPLIT_FILENAME}): "
-                "run `neuralls generate` (or `neuralls run`) first.",
+                "run `neuralls generate` first.",
             )
         return split_path

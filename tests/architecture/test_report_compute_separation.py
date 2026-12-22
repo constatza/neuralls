@@ -32,8 +32,7 @@ def test_compute_modules_never_import_postprocessing() -> None:
         path.relative_to(PACKAGE).as_posix()
         for path in PACKAGE.rglob("*.py")
         if postprocessing_dir not in path.parents
-        and path not in {REPORT_ENTRY, PACKAGE / "composition" / "assignments" / "case_pipeline.py"}
-        and path != PACKAGE / "cli" / "report.py"
+        and path not in {REPORT_ENTRY, PACKAGE / "cli" / "report.py"}
         and any(module.startswith(POSTPROCESSING) for module, _ in _imported(path))
     ]
     assert offenders == []

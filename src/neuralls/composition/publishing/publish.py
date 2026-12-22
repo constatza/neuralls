@@ -87,7 +87,7 @@ from neuralls.platform.tracking.mlflow import resolve_session_tracking
 from neuralls.platform.tracking.publish_store import REPORT_DIGEST_TAG, MlflowPublishStore
 from neuralls.platform.tracking.run_names import render_session_run_name
 from neuralls.platform.tracking.run_writer import MlflowRunWriter, RunWriter, open_run
-from neuralls.platform.tracking.runtime_environment import checkout_revision
+from neuralls.platform.tracking.runtime_environment import checkout_commit
 from neuralls.platform.tracking.scope_params import REPORT_LEVEL_KEY, scope_params
 from neuralls.platform.tracking.scope_run_tree import MlflowRunTree, ScopeRunTree
 from neuralls.shared.digest import Digest, content_digest
@@ -381,7 +381,8 @@ def publish_report(
         store: The experiments and earlier publishes.
         writer: Where the runs are written.
         started: When the publish started.
-        lock_commit: The checkout's commit, tagged on the session.
+        lock_commit: The checkout's plain commit (no dirty mark: it names the commit whose
+            ``dvc.lock`` records the results), tagged on the session.
 
     Raises:
         NotAReportDirectoryError: ``directory`` is not ``reports/<case>/<config>``.
@@ -420,7 +421,7 @@ def publish_report_directory(directory: Path, settings: NeurallsSettings) -> Pub
         MlflowPublishStore(store, client),
         MlflowRunWriter(client),
         datetime.now(),
-        checkout_revision(checkout.path),
+        checkout_commit(checkout.path),
     )
 
 

@@ -15,6 +15,7 @@ from pathlib import Path
 import torch
 
 from neuralls.domain.pipeline.machine import MachineFact, MachineFacts, UnreportedMachineFactError
+from neuralls.domain.pipeline.revision import checkout_revision_of
 from neuralls.platform.installed_packages import installed_commit, installed_version
 from neuralls.shared.runtime_environment import (
     MachineEnvironment,
@@ -67,23 +68,11 @@ def _torchalg_version() -> str | Unreported:
     return installed_version(TORCHALG_DISTRIBUTION) or Unreported.UNKNOWN
 
 
-def checkout_revision(directory: Path) -> str | Unreported:
-    """The commit (`<sha>[-dirty]`) of the checkout containing `directory`, if there is one.
-
-    `--exclude=*` ignores every tag, so the result is always a commit hash and never a tag name.
-    """
+def _git_output(directory: Path, *args: str) -> str | Unreported:
+    """What ``git -C directory <args>`` prints, or `Unreported` when git cannot run or fails."""
     try:
         done = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(directory),
-                "describe",
-                "--always",
-                "--dirty",
-                "--abbrev=40",
-                "--exclude=*",
-            ],
+            ["git", "-C", str(directory), *args],
             capture_output=True,
             encoding="utf-8",
             check=False,
@@ -93,7 +82,30 @@ def checkout_revision(directory: Path) -> str | Unreported:
         return Unreported.UNKNOWN
     if done.returncode != 0:
         return Unreported.UNKNOWN
-    return done.stdout.strip() or Unreported.UNKNOWN
+    return done.stdout
+
+
+def checkout_commit(directory: Path) -> str | Unreported:
+    """The commit (``git rev-parse HEAD``) of the checkout containing ``directory``, if any."""
+    match _git_output(directory, "rev-parse", "HEAD"):
+        case Unreported() as unreported:
+            return unreported
+        case str() as printed:
+            return printed.strip() or Unreported.UNKNOWN
+
+
+def checkout_revision(directory: Path) -> str | Unreported:
+    """The commit of the checkout containing ``directory``, ``-dirty`` after a code change.
+
+    Which changes count is `checkout_revision_of`'s rule: the run branch's lock and stage outs
+    never mark a revision dirty.
+    """
+    # `Unreported` is a `str` enum, so it is matched before the plain-text case.
+    match checkout_commit(directory), _git_output(directory, "status", "--porcelain"):
+        case (Unreported(), _) | (_, Unreported()):
+            return Unreported.UNKNOWN
+        case str() as head, str() as porcelain:
+            return checkout_revision_of(head, porcelain.splitlines())
 
 
 def _torchalg_revision() -> str | Unreported:

@@ -162,8 +162,8 @@ def require_matching_roots(settings: NeurallsSettings, machine_vars: MachineVars
         raise MachineRootsMismatchError(mismatches)
 
 
-def enter_stage_machine(checkout: CheckoutRoot, settings: NeurallsSettings) -> StageMachine:
-    """Check the profile's roots against the machine vars file, then apply its thread count.
+def checked_machine_vars(checkout: CheckoutRoot, settings: NeurallsSettings) -> MachineVars:
+    """The checkout's machine vars, once the profile's roots are checked against them.
 
     Raises:
         MachineVarsMissingError: The checkout has no machine vars file.
@@ -173,4 +173,14 @@ def enter_stage_machine(checkout: CheckoutRoot, settings: NeurallsSettings) -> S
     """
     machine_vars = read_machine_vars(_vars_path(checkout))
     require_matching_roots(settings, machine_vars)
+    return machine_vars
+
+
+def enter_stage_machine(checkout: CheckoutRoot, settings: NeurallsSettings) -> StageMachine:
+    """Check the profile's roots against the machine vars file, then apply its thread count.
+
+    Raises:
+        Every error of `checked_machine_vars`.
+    """
+    machine_vars = checked_machine_vars(checkout, settings)
     return StageMachine(machine_vars.machine, apply_threads(machine_vars.machine.threads))
