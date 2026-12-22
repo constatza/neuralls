@@ -68,8 +68,9 @@ METHOD_FAILURES = (RealizedFactCaptureError,)
 """Errors that are the method's own result, each carrying where it failed (``context``).
 
 A setup, a solve or a fit that fails is already an event of the workload, not an error. What
-remains is the built preconditioner refusing to report its realized facts. An unreadable input
-or a bug is never here: it raises, and a rerun runs the method again."""
+remains is a compute failure (`is_compute_failure`) while the built preconditioner reports its
+realized facts. An unreadable input or a bug is never here: it raises, and a rerun runs the
+method again."""
 
 
 class MethodExecutionFailed(Exception):

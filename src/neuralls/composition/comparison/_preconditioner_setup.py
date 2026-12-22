@@ -47,6 +47,7 @@ from neuralls.platform.storage.training_artifacts import (
     load_array_source_sample,
     load_training_arrays,
 )
+from neuralls.shared.device import is_compute_failure
 from neuralls.shared.types import DatasetId, MatrixFormat, MatrixId, PreconditionerName
 from neuralls.shared.workflow_failures import ComparisonMatrixFailureContext, ComparisonMatrixPhase
 
@@ -184,10 +185,16 @@ def capture_system_realizations(
 def _realized_facts(
     preconditioner: Preconditioner, method: PreconditionerName, bundle: MatrixWorkload
 ) -> Facts:
-    """The realized facts of ``preconditioner``, or a failure naming the method and matrix."""
+    """The realized facts of ``preconditioner``, or a failure naming the method and matrix.
+
+    Only a compute failure (`is_compute_failure`) is the method's; any other error is a bug and
+    raises as it is, so no outcome records it.
+    """
     try:
         return describe_realized_preconditioner(preconditioner)
     except Exception as exc:
+        if not is_compute_failure(exc):
+            raise
         raise RealizedFactCaptureError(
             ComparisonMatrixFailureContext(
                 phase=ComparisonMatrixPhase.REALIZED_FACT_CAPTURE,

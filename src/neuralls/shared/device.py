@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import assert_never
 
+import numpy as np
 import torch
 from loguru import logger
 
@@ -429,6 +430,23 @@ def is_out_of_memory(error: BaseException) -> bool:
             return True
         case _:
             return False
+
+
+COMPUTE_FAILURES = (ValueError, np.linalg.LinAlgError, torch.linalg.LinAlgError)
+"""Errors a method's numerics raise on inputs they cannot handle, a result of the method.
+
+torchalg refuses a setup it cannot build with `ValueError` (IC(0)'s `IC0Breakdown` included: a
+non-positive pivot), and a factorization that fails raises numpy's (scipy's is the same class)
+or torch's `LinAlgError`. Running out of memory is one too (`is_out_of_memory`). Any other
+error, an `AttributeError` or a `TypeError` say, is a bug and must stop the run."""
+
+
+def is_compute_failure(error: BaseException) -> bool:
+    """Whether ``error`` is the method's own compute failure rather than a bug.
+
+    A `COMPUTE_FAILURES` error or a failed allocation (`is_out_of_memory`).
+    """
+    return isinstance(error, COMPUTE_FAILURES) or is_out_of_memory(error)
 
 
 def fit_torch_device(setting: FitDeviceSetting) -> torch.device:

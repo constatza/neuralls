@@ -60,6 +60,7 @@ from neuralls.platform.sparse_io.torch_convert import to_torch_csr
 from neuralls.shared.device import (
     FailedTimedRuns,
     TimedRuns,
+    is_compute_failure,
     is_out_of_memory,
     release_device_memory,
     repeat_timed_outcome,
@@ -69,11 +70,6 @@ from neuralls.shared.types import CostProvenance, FitDevice, InnerProductKind
 
 MIN_CAPTURED_ENERGY = 0.95
 """Share of the snapshot energy below which a fitted basis is warned about: the rank is too small."""
-
-FIT_FAILURES = (ValueError, torch.linalg.LinAlgError)
-"""Compute errors that become the method's setup failure: a rank the snapshots cannot reach, a
-weight that is not positive definite, more Ritz vectors per member than its snapshots span.
-Running out of memory does too (`is_out_of_memory`). Anything else is a bug and stops."""
 
 UNMEASURED_FAILURE_REASON = "the fit inputs did not fit in memory on the fit device"
 """Why a fit that failed copying its inputs, before any timed run, has no measured cost."""
@@ -216,7 +212,10 @@ def _timed[T](
         case FailedTimedRuns(
             error=error, seconds=seconds, samples_seconds=samples, peak_memory_bytes=peak
         ):
-            if not (isinstance(error, FIT_FAILURES) or is_out_of_memory(error)):
+            # A compute failure (`is_compute_failure`): a rank the snapshots cannot reach, a
+            # weight that is not positive definite, more Ritz vectors per member than its
+            # snapshots span, or no memory left. Anything else is a bug and stops.
+            if not is_compute_failure(error):
                 raise error
             # The traceback's frames hold the fit inputs on the device; dropping it lets them
             # go with this frame.

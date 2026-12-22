@@ -90,6 +90,7 @@ from neuralls.shared.device import (
     TimedRuns,
     Unchecked,
     WorkloadMemoryObserver,
+    is_compute_failure,
     release_device_memory,
     repeat_timed_outcome,
 )
@@ -429,7 +430,11 @@ def _execute_on_device(
     event_id = _setup_event_id(run, bundle)
     try:
         run.service.preload(matrix, method.config)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
+        # A compute failure while loading (a model that does not fit on the device) is the
+        # method's setup failure; a missing checkpoint or any other error is an input or a bug.
+        if not is_compute_failure(exc):
+            raise
         return _setup_failed(
             run, bundle, event_id, error=exc, dataset_text=dataset_text, timing=_SetupTiming()
         )

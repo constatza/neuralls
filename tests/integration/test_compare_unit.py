@@ -262,7 +262,7 @@ def _fail_realized_facts(monkeypatch: pytest.MonkeyPatch, *methods: str) -> None
             failing.setattr(
                 _preconditioner_setup,
                 "describe_realized_preconditioner",
-                _raise(RuntimeError("no facts")),
+                _raise(ValueError("no facts")),
             )
             return original(preconditioner, method, bundle)
 
@@ -310,7 +310,7 @@ def test_a_method_failing_while_it_executes_is_its_failed_outcome_at_its_matrix(
                         dataset=DatasetId("solutions"),
                         matrix_id=MatrixId(5),
                     ),
-                    RuntimeError("no facts"),
+                    ValueError("no facts"),
                 )
             ),
         )

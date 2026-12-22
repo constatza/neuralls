@@ -307,6 +307,45 @@ def test_workload_rejects_realizations_of_systems_it_did_not_plan(
         replace(workload, presentation=ExecutedMethod(workload.presentation.prepared, (foreign,)))
 
 
+@pytest.mark.parametrize(
+    ("owner", "target"),
+    [
+        (_preconditioner_setup, "describe_realized_preconditioner"),
+        (comparison_run.PreconditionerService, "preload"),
+    ],
+    ids=["realized-facts", "preload"],
+)
+def test_a_bug_while_the_method_executes_raises_as_it_is(
+    counters: _Counters,
+    monkeypatch: pytest.MonkeyPatch,
+    method: ResolvedMethod,
+    matrix_bundles: tuple[MatrixWorkload, MatrixWorkload],
+    solver_params: SolverParams,
+    neuralls_settings: NeurallsSettings,
+    prepared_method: PreparedMethodFactory,
+    execute: Executor,
+    owner: object,
+    target: str,
+) -> None:
+    bug = AttributeError("no such attribute")
+
+    def failing(*args: object) -> None:
+        raise bug
+
+    monkeypatch.setattr(owner, target, failing)
+
+    with pytest.raises(AttributeError) as raised:
+        execute(
+            method,
+            matrix_bundles,
+            prepared_method(str(method.name)),
+            solver_params,
+            neuralls_settings,
+        )
+
+    assert raised.value is bug
+
+
 def test_a_labelling_failure_is_loud_and_names_the_method_and_matrix(
     counters: _Counters,
     monkeypatch: pytest.MonkeyPatch,
@@ -317,7 +356,7 @@ def test_a_labelling_failure_is_loud_and_names_the_method_and_matrix(
     prepared_method: PreparedMethodFactory,
     execute: Executor,
 ) -> None:
-    boom = RuntimeError("cannot read hierarchy")
+    boom = torch.linalg.LinAlgError("cannot read hierarchy")
 
     def failing(precond: Preconditioner) -> tuple[ScientificFact, ...]:
         raise boom
