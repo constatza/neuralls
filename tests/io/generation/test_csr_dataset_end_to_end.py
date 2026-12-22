@@ -50,7 +50,6 @@ def test_csr_generation_stores_the_source_matrix_and_consistent_systems(
             mixture=MixtureSpec(
                 counts={"gaussian_forward": _SAMPLES},
                 seed=_SEED,
-                shuffle=False,
             ),
             scaling=NoScaling(),
         ),
@@ -80,7 +79,6 @@ def test_dense_and_csr_builds_generate_the_same_rows(sparse_spd_mtx: Path, tmp_p
         mixture=MixtureSpec(
             counts={"gaussian_forward": _SAMPLES},
             seed=_SEED,
-            shuffle=False,
         ),
         scaling=NoScaling(),
     )

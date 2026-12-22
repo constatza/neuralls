@@ -34,7 +34,7 @@ def dataset_format(request: pytest.FixtureRequest) -> DatasetFormat:
 @pytest.fixture
 def spec() -> DatasetSpec:
     return DatasetSpec(
-        mixture=MixtureSpec(counts={"gaussian_forward": _ROWS}, seed=_SEED, shuffle=False),
+        mixture=MixtureSpec(counts={"gaussian_forward": _ROWS}, seed=_SEED),
         scaling=GershgorinScaling(),
         write_batch_size=_BATCH_ROWS,
     )

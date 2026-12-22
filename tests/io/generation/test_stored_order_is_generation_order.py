@@ -21,7 +21,6 @@ from neuralls.platform.storage.dataset_readers import (
     load_matrix_sample_index,
     load_row_kind_codes,
 )
-from neuralls.platform.storage.datasets import load_dense_training_arrays
 from neuralls.shared.system_scaling import GershgorinScaling
 
 _SEED = 1234
@@ -56,7 +55,6 @@ def _build(
     matrix_dir: Path,
     out_dir: Path,
     solver_overrides: dict[str, Any],
-    **mixture_kwargs: Any,
 ) -> Path:
     build_test_dataset(
         SourceSpec(matrix_path=str(matrix_dir / "A_*.txt")),
@@ -66,7 +64,6 @@ def _build(
                 seed=_SEED,
                 strategy_overrides=_STRATEGY_OVERRIDES,
                 solver_overrides=solver_overrides,
-                **mixture_kwargs,
             ),
             scaling=GershgorinScaling(),
         ),
@@ -77,32 +74,8 @@ def _build(
 
 
 @pytest.fixture
-def unshuffled_dataset(
-    two_matrix_dir: Path, tmp_path: Path, solver_overrides: dict[str, Any]
-) -> Path:
-    return _build(two_matrix_dir, tmp_path / "unshuffled", solver_overrides, shuffle=False)
-
-
-@pytest.fixture
 def default_dataset(two_matrix_dir: Path, tmp_path: Path, solver_overrides: dict[str, Any]) -> Path:
     return _build(two_matrix_dir, tmp_path / "default", solver_overrides)
-
-
-def test_default_stored_order_matches_unshuffled_reference(
-    unshuffled_dataset: Path, default_dataset: Path
-) -> None:
-    ref_rhs, ref_sol = load_dense_training_arrays(unshuffled_dataset)
-    rhs, sol = load_dense_training_arrays(default_dataset)
-
-    np.testing.assert_array_equal(rhs, ref_rhs)
-    np.testing.assert_array_equal(sol, ref_sol)
-    np.testing.assert_array_equal(
-        load_row_kind_codes(default_dataset), load_row_kind_codes(unshuffled_dataset)
-    )
-    np.testing.assert_array_equal(
-        load_matrix_sample_index(default_dataset),
-        load_matrix_sample_index(unshuffled_dataset),
-    )
 
 
 def test_bindings_are_stored_in_binding_order(default_dataset: Path) -> None:
@@ -111,9 +84,7 @@ def test_bindings_are_stored_in_binding_order(default_dataset: Path) -> None:
     assert set(np.unique(matrix_index).tolist()) == set(range(_MATRIX_COUNT))
 
 
-def test_strategy_order_is_preserved_within_each_binding(
-    unshuffled_dataset: Path, default_dataset: Path
-) -> None:
+def test_strategy_order_is_preserved_within_each_binding(default_dataset: Path) -> None:
     row_kinds = load_row_kind_codes(default_dataset)
     matrix_index = load_matrix_sample_index(default_dataset)
     for binding in range(_MATRIX_COUNT):

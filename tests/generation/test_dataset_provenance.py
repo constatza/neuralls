@@ -50,7 +50,6 @@ def streamed_config() -> DataConfigFile:
         generation=GenerationConfig(
             scaling=NoScaling(),
             seed=7,
-            shuffle=False,
             strategy=[StrategyConfig(name="neutral_ones", samples=1)],
         ),
         output=OutputConfig(data_dir=DATA_DIR),
@@ -64,9 +63,8 @@ def test_context_threads_source_and_generation_fields(streamed_config: DataConfi
     assert (
         context.dataset_dir,
         context.seed,
-        context.shuffle,
         context.replacement,
-    ) == (DATA_DIR / "ds", 7, False, False)
+    ) == (DATA_DIR / "ds", 7, False)
     assert context.source_spec(rhs_path="unopened/rhs/*.npy") == SourceSpec(
         matrix_path="unopened/*.mtx",
         rhs_path="unopened/rhs/*.npy",

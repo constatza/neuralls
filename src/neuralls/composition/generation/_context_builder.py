@@ -5,15 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from loguru import logger
-
 from neuralls.composition.pipeline.inputs import DatasetInputs, dataset_inputs
 from neuralls.domain.generation.plan import GenerationPlan
 from neuralls.domain.generation.sample_ids import source_path_text
 from neuralls.domain.generation.source_streams import EnumerateBy
 from neuralls.domain.generation.specs import SourceSpec
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
-from neuralls.platform.config.models.data_models import DataConfigFile, GenerationConfig
+from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.shared.constants import DEFAULT_WRITE_BATCH_SIZE
 from neuralls.shared.scientific_description.models import ScientificDescription, ValidatedLabel
 from neuralls.shared.system_scaling import SystemScaling
@@ -34,7 +32,6 @@ class DataGenerationContext:
         dataset_dir: Target directory for the generated dataset.
         scaling: How each matrix sample (and its archived RHS) is scaled.
         seed: Random seed for reproducibility.
-        shuffle: Ignored by storage; stored order is always generation order.
         replacement: Must be False; generation rejects ``True`` (see ``GenerationConfig``).
         dataset_format: Storage format family for persisted dataset artifacts.
         write_batch_size: Rows generated and written per batch.
@@ -50,7 +47,6 @@ class DataGenerationContext:
     dataset_dir: Path
     scaling: SystemScaling
     seed: int
-    shuffle: bool
     replacement: bool
     source_provenance: DatasetSourceProvenance
     dataset_format: DatasetFormat = "hdf5"
@@ -107,7 +103,6 @@ def _build_context(
 
     inputs = dataset_inputs(config)
     plan = config.generation.plan()
-    _warn_if_shuffle_requested(config.generation)
     source_provenance = _source_provenance(config)
 
     return DataGenerationContext(
@@ -119,7 +114,6 @@ def _build_context(
         dataset_dir=dataset_dir,
         scaling=config.generation.scaling,
         seed=config.generation.seed,
-        shuffle=config.generation.shuffle,
         replacement=config.generation.replacement,
         dataset_format=config.output.dataset_format,
         write_batch_size=config.generation.write_batch_size,
@@ -142,16 +136,3 @@ def _source_provenance(config: DataConfigFile) -> DatasetSourceProvenance:
     return DatasetSourceProvenance(
         ScientificDescription(base_name=ValidatedLabel(config.source.problem).text)
     )
-
-
-def _warn_if_shuffle_requested(generation: GenerationConfig) -> None:
-    """Warn once when a config sets ``shuffle = true`` explicitly.
-
-    The default is not warned about: only a key present in the TOML is a request
-    the user expects to take effect, and it no longer does.
-    """
-    if "shuffle" in generation.model_fields_set and generation.shuffle:
-        logger.warning(
-            "generation.shuffle = true has no effect: stored order is now generation "
-            "order, and dlkit shuffles the training loader every epoch."
-        )

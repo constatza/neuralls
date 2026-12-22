@@ -1,6 +1,6 @@
-"""Batched generation must emit the pre-shuffle row order of the accumulation path.
+"""Batched generation must emit the row order of the accumulation path.
 
-The golden values were captured with ``shuffle=False``, three SPD matrices and
+The golden values were captured with three SPD matrices and
 gaussian_forward + cg_errors (one row per probe, its state after ``stop`` CG steps):
 exact digests of the integer row kinds and matrix indices, and the norm of every float
 row, compared within a tolerance that BLAS rounding differences stay under. Batch size only changes how the rows
@@ -88,7 +88,6 @@ def generation_order_spec(solver_overrides: dict[str, Any]) -> DatasetSpec:
         mixture=MixtureSpec(
             counts={"gaussian_forward": 6, "cg_errors": 6},
             seed=1234,
-            shuffle=False,
             # Unscaled rows: the golden values predate the l2 snapshot-scaling default.
             strategy_overrides={"cg_errors": {"stop": 3, "snapshot_scaling": {"kind": "none"}}},
             solver_overrides=solver_overrides,

@@ -5,19 +5,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-import numpy as np
-
-from neuralls.composition.generation._archive_resolution import (
-    NoRhs,
-    _merge_rhs_archive_options,
-    _resolve_rhs_source,
-)
+from neuralls.composition.generation._archive_resolution import _merge_rhs_archive_options
 from neuralls.composition.generation._context_builder import DataGenerationContext
 from neuralls.composition.generation.dataset_builder import GeneratedDataset, build_dataset
 from neuralls.domain.generation.plan import GenerationPlan, StrategySpec
 from neuralls.domain.generation.sample_ids import SourcePath, source_path_text
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec
-from neuralls.shared.constants import DEFAULT_RANDOM_SEED
+from neuralls.shared.constants import DEFAULT_RANDOM_SEED, DEFAULT_SHUFFLE
 from neuralls.shared.types import MatrixFormat, MatrixReplication, SparsityPattern
 
 
@@ -40,7 +34,7 @@ def _execute_solution_archive(
     Args:
         context: Generation context with paths and options.
         strategy: StrategySpec for the solution_archive strategy.
-        generation_cfg: GenerationConfig providing shuffle/seed defaults.
+        generation_cfg: GenerationConfig providing the seed default.
         matrix_format: Storage format of the system matrices.
         sparsity_pattern: Layout of the stored CSR samples (`[output].sparsity_pattern`).
         matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
@@ -59,7 +53,7 @@ def _execute_solution_archive(
             "'source.solutions_path'."
         )
 
-    shuffle_value = strategy.options.get("shuffle", generation_cfg.shuffle)
+    shuffle_value = strategy.options.get("shuffle", DEFAULT_SHUFFLE)
     seed_value = strategy.options.get("seed", generation_cfg.seed)
 
     return build_dataset(
@@ -67,7 +61,6 @@ def _execute_solution_archive(
         DatasetSpec(
             mixture=MixtureSpec(
                 counts={"solution_archive": strategy.samples},
-                shuffle=bool(shuffle_value),
                 seed=int(seed_value) if seed_value is not None else DEFAULT_RANDOM_SEED,
                 strategy_overrides={
                     "solution_archive": {
@@ -96,7 +89,6 @@ def _execute_synthetic_generation(
     rhs_archive_strategy: StrategySpec | None,
     solution_archive_strategy: StrategySpec | None,
     generation_cfg: Any,
-    matrix: np.ndarray | None,
     *,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
@@ -111,7 +103,6 @@ def _execute_synthetic_generation(
         rhs_archive_strategy: Optional RHS archive StrategySpec.
         solution_archive_strategy: Optional solution archive StrategySpec.
         generation_cfg: GenerationConfig providing global options.
-        matrix: Optional loaded system matrix (required for provide_rhs derivation).
         matrix_format: Storage format of the system matrices.
         sparsity_pattern: Layout of the stored CSR samples (`[output].sparsity_pattern`).
         matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
@@ -126,7 +117,6 @@ def _execute_synthetic_generation(
     if seed_value is None:
         seed_value = DEFAULT_RANDOM_SEED
     seed = int(seed_value)
-    shuffle_value = generation_cfg.shuffle
 
     counts: dict[str, int] = {}
     strategy_overrides: dict[str, dict[str, Any]] = {}
@@ -142,7 +132,7 @@ def _execute_synthetic_generation(
         if solutions_glob:
             strategy_overrides["solution_archive"] = {
                 "solutions_glob": solutions_glob,
-                "shuffle": solution_archive_strategy.options.get("shuffle", generation_cfg.shuffle),
+                "shuffle": solution_archive_strategy.options.get("shuffle", DEFAULT_SHUFFLE),
                 "seed": solution_archive_strategy.options.get("seed", seed_value),
             }
 
@@ -157,21 +147,13 @@ def _execute_synthetic_generation(
         rhs_archive_opts = _merge_rhs_archive_options(rhs_archive_strategy, generation_cfg)
         strategy_overrides["rhs_archive"] = {"rhs_glob": rhs_archive_glob, **rhs_archive_opts}
 
-    rhs_source_path = _resolve_rhs_source(
-        context=context,
-        solution_archive_options=solution_archive_strategy.options
-        if solution_archive_strategy
-        else None,
-        provide_rhs_option=NoRhs(),
-        matrix=matrix,
-    )
+    rhs = context.inputs.rhs
 
     return build_dataset(
-        context.source_spec(rhs_path=rhs_source_path),
+        context.source_spec(rhs_path=None if rhs is None else source_path_text(rhs)),
         DatasetSpec(
             mixture=MixtureSpec(
                 counts=counts,
-                shuffle=bool(shuffle_value),
                 seed=seed,
                 strategy_overrides=strategy_overrides,
             ),
@@ -247,7 +229,6 @@ def _execute_plan(
     context: DataGenerationContext,
     generation_cfg: Any,
     plan: GenerationPlan,
-    matrix: np.ndarray | None,
     *,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
@@ -259,7 +240,6 @@ def _execute_plan(
         context: Generation context with paths and options.
         generation_cfg: GenerationConfig providing global options.
         plan: Resolved generation plan (synthetic + archive strategies).
-        matrix: Optional loaded system matrix.
         matrix_format: Storage format of the system matrices.
         sparsity_pattern: Layout of the stored CSR samples (`[output].sparsity_pattern`).
         matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
@@ -295,7 +275,6 @@ def _execute_plan(
             rhs_archive_strategy=rhs_archive_strategy,
             solution_archive_strategy=solution_archive_strategy,
             generation_cfg=generation_cfg,
-            matrix=matrix,
             matrix_format=matrix_format,
             sparsity_pattern=sparsity_pattern,
             matrix_replication=matrix_replication,

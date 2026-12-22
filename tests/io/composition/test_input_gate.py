@@ -6,7 +6,6 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import numpy as np
 import pytest
 
 from neuralls.composition.comparison import config_assembler, input_gate
@@ -42,8 +41,7 @@ def _gate(config: DataConfigFile) -> None:
 
 
 def _generate_and_pin(config: DataConfigFile) -> Path:
-    matrix = np.loadtxt(config.source.matrix_path)
-    dataset_dir = process_config(config, matrix).directory
+    dataset_dir = process_config(config).directory
     split = plan_split(load_matrix_sample_index(dataset_dir), config.split)
     pin_split(dataset_dir, split, config.split, FS_SPLIT_STORE)
     return dataset_dir

@@ -467,7 +467,7 @@ def test_corrupt_manifest_in_target_directory_is_not_overwritten(tmp_path: Path)
         build_test_dataset(
             SourceSpec(matrix_path=str(tmp_path / "missing.npy")),
             DatasetSpec(
-                mixture=MixtureSpec(counts={"gaussian_forward": 1}, seed=0, shuffle=False),
+                mixture=MixtureSpec(counts={"gaussian_forward": 1}, seed=0),
                 scaling=NoScaling(),
             ),
             str(dataset_dir),

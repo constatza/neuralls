@@ -128,7 +128,6 @@ def open_binding_stream(
             mixture=MixtureSpec(
                 counts=counts,
                 seed=BINDING_SEED,
-                shuffle=False,
                 strategy_overrides=overrides,
             ),
         )

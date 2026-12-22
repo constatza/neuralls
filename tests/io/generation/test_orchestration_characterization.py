@@ -115,7 +115,6 @@ def multi_matrix_mixture_dataset(
             mixture=MixtureSpec(
                 counts={"gaussian_forward": 6, "cg_errors": 6},
                 seed=1234,
-                shuffle=False,
                 strategy_overrides={"cg_errors": {"stop": 3}},
                 solver_overrides=solver_overrides,
             ),
@@ -162,7 +161,6 @@ def multi_matrix_archive_dataset(
             mixture=MixtureSpec(
                 counts={"solution_archive": -1},
                 seed=99,
-                shuffle=False,
                 strategy_overrides={
                     "solution_archive": {
                         "solutions_glob": str(solution_archive_dir / "x_*.txt"),
@@ -220,7 +218,6 @@ def single_matrix_parameter_stream_dataset(
             mixture=MixtureSpec(
                 counts={"gaussian_forward": 4},
                 seed=7,
-                shuffle=True,
             ),
             scaling=GershgorinScaling(),
         ),
@@ -237,9 +234,7 @@ def test_single_matrix_parameter_stream_dataset(
 
     Each stored RHS row is the stored matrix times its solution row (exact oracle).
     Solutions are raw draws with no closed-form oracle, so the pinned values guard the
-    seed derivation: any change to how the binding seed is derived changes them. The
-    fixture passes shuffle=True, which no longer permutes rows: rows are stored in
-    generation order.
+    seed derivation: any change to how the binding seed is derived changes them.
     """
     rhs, solutions = load_dense_training_arrays(single_matrix_parameter_stream_dataset)
     matrix = load_matrix_dense_sample(single_matrix_parameter_stream_dataset, 0)
@@ -301,7 +296,6 @@ rhs_path = "{(rhs_archive_dir / "b_*.txt").as_posix()}"
 
 [generation]
 scaling = {{ kind = "none" }}
-shuffle = false
 
 [[generation.strategy]]
 name = "rhs_archive"
@@ -345,7 +339,6 @@ solutions_path = "{(solutions_dir / "x_*.txt").as_posix()}"
 
 [generation]
 scaling = {{ kind = "none" }}
-shuffle = false
 
 [[generation.strategy]]
 name = "solution_archive"
@@ -399,7 +392,6 @@ problem = "Test problem"
 
 [generation]
 scaling = {{ kind = "none" }}
-shuffle = false
 
 [[generation.strategy]]
 name = "normal"

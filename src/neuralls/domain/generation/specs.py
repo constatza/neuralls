@@ -61,9 +61,6 @@ class MixtureSpec:
         mix: Strategy proportions, used together with ``total``.
         total: Total sample count, required when ``mix`` is given.
         seed: Random seed for reproducibility.
-        shuffle: Accepted for config compatibility only. It has no effect on the
-            stored order, which is always generation order; dlkit shuffles the
-            training loader every epoch.
         strategy_overrides: Per-strategy configuration overrides (for example
             ``krylov_iters``, ``cg_iters`` or ``solutions_glob``).
         solver_overrides: Optional per-strategy tracing solver overrides.
@@ -73,7 +70,6 @@ class MixtureSpec:
     mix: Mapping[str, float] | None = None
     total: int | None = None
     seed: int = 42
-    shuffle: bool = True
     strategy_overrides: Mapping[str, Mapping[str, Any]] | None = None
     solver_overrides: Mapping[str, FinalIterateSolverCallable] | None = None
 

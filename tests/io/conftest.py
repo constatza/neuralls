@@ -62,7 +62,6 @@ def make_data_config(spd_matrix_file: Path, tmp_path: Path) -> Callable[..., Dat
             ),
             generation=GenerationConfig(
                 scaling=NoScaling(),
-                shuffle=False,
                 seed=seed,
                 strategy=[StrategyConfig(name="neutral_ones", samples=1)],
             ),

@@ -129,7 +129,6 @@ def test_generate_fails_for_dataset_config_without_single_subcommand(
                 f'matrix_path = "{(tmp_path / "matrix.txt").as_posix()}"',
                 "",
                 "[generation]",
-                "shuffle = true",
                 "",
                 "[output]",
                 f'data_dir = "{(tmp_path / "processed").as_posix()}"',

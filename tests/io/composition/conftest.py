@@ -20,7 +20,7 @@ type JobWriter = Callable[..., Path]
 
 
 class Hdf5DatasetBuilder(Protocol):
-    """Build an unshuffled hdf5 dataset over one matrix file or matrices keyed by matrix id."""
+    """Build an hdf5 dataset over one matrix file or matrices keyed by matrix id."""
 
     def __call__(
         self,
@@ -134,7 +134,7 @@ def build_hdf5_dataset(tmp_path: Path) -> Hdf5DatasetBuilder:
         build_test_dataset(
             SourceSpec(matrix_path=str(matrix_path)),
             DatasetSpec(
-                mixture=MixtureSpec(counts=dict(counts), seed=seed, shuffle=False),
+                mixture=MixtureSpec(counts=dict(counts), seed=seed),
                 scaling=scaling,
             ),
             str(dataset_dir),

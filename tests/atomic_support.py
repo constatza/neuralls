@@ -42,7 +42,6 @@ def atomic_spec() -> DatasetSpec:
         mixture=MixtureSpec(
             counts={"gaussian_forward": 8},
             seed=_ATOMIC_SEED,
-            shuffle=False,
         ),
         scaling=GershgorinScaling(),
         write_batch_size=_ATOMIC_BATCH_ROWS,

@@ -86,12 +86,11 @@ def verify_dataset_consistency(dataset_dir: Path) -> tuple[bool, float]:
 
 
 @pytest.mark.parametrize(
-    ("counts", "shuffle", "archive_options", "scaling"),
+    ("counts", "archive_options", "scaling"),
     [
-        ({"solution_archive": 5}, False, {"shuffle": False}, NoScaling()),
+        ({"solution_archive": 5}, {"shuffle": False}, NoScaling()),
         (
             {"solution_archive": 50, "eigenvector_forward": 30, "eigenvector_inverse": 20},
-            True,
             {"shuffle": True, "seed": 42},
             GershgorinScaling(),
         ),
@@ -100,7 +99,6 @@ def verify_dataset_consistency(dataset_dir: Path) -> tuple[bool, float]:
 )
 def test_dataset_rows_solve_the_stored_scaled_system(
     counts: dict[str, int],
-    shuffle: bool,
     archive_options: dict[str, object],
     scaling: SystemScaling,
     tmp_path: Path,
@@ -114,7 +112,6 @@ def test_dataset_rows_solve_the_stored_scaled_system(
             mixture=MixtureSpec(
                 counts=counts,
                 seed=42,
-                shuffle=shuffle,
                 strategy_overrides={
                     "solution_archive": {"solutions_glob": solutions_glob, **archive_options}
                 },

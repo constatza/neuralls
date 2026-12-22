@@ -48,7 +48,7 @@ def build_with(temp_matrix_file: Path, tmp_path: Path) -> Callable[[SystemScalin
         build_test_dataset(
             SourceSpec(matrix_path=str(temp_matrix_file)),
             DatasetSpec(
-                mixture=MixtureSpec(counts={"neutral_ones": 1}, seed=42, shuffle=False),
+                mixture=MixtureSpec(counts={"neutral_ones": 1}, seed=42),
                 scaling=scaling,
             ),
             str(output_dir),

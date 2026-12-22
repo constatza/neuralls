@@ -82,7 +82,7 @@ def test_build_dataset_stores_each_source_matrix_once(
     build_test_dataset(
         make_source(tmp_path),
         DatasetSpec(
-            mixture=MixtureSpec(counts={"neutral_ones": count}, seed=42, shuffle=False),
+            mixture=MixtureSpec(counts={"neutral_ones": count}, seed=42),
             scaling=NoScaling(),
         ),
         str(out_dir),
@@ -100,7 +100,7 @@ def test_build_dataset_stores_each_source_matrix_once(
     ("mixture", "expected_row_kinds"),
     [
         (
-            MixtureSpec(counts={"neutral_ones": 3}, seed=42, shuffle=False),
+            MixtureSpec(counts={"neutral_ones": 3}, seed=42),
             (RowKind.STANDARD, RowKind.STANDARD, RowKind.STANDARD),
         ),
         (
@@ -109,7 +109,6 @@ def test_build_dataset_stores_each_source_matrix_once(
             MixtureSpec(
                 counts={"cg_errors": 2},
                 seed=7,
-                shuffle=False,
                 strategy_overrides={"cg_errors": {"stop": 2, "snapshot_scaling": {"kind": "none"}}},
             ),
             (RowKind.CG_INTERNAL, RowKind.CG_INTERNAL),
@@ -190,7 +189,6 @@ def test_build_dataset_exclude_indices_keeps_matrix_and_parameters_streams_consi
             mixture=MixtureSpec(
                 counts={"gaussian_forward": 3},
                 seed=0,
-                shuffle=False,
             ),
             scaling=NoScaling(),
         ),
@@ -231,7 +229,6 @@ def test_build_dataset_include_indices_builds_holdout_dataset(
             mixture=MixtureSpec(
                 counts={"solution_archive": 2},
                 seed=0,
-                shuffle=False,
                 strategy_overrides={
                     "solution_archive": {
                         "solutions_glob": str(sol_dir / "sol_*.txt"),

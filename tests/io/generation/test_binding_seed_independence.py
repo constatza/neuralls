@@ -36,7 +36,7 @@ def identical_matrix_dir(tmp_path: Path) -> Path:
 def _build(matrix_dir: Path, out_dir: Path, counts: dict[str, int]) -> Path:
     build_test_dataset(
         SourceSpec(matrix_path=str(matrix_dir / "A_*.txt")),
-        DatasetSpec(mixture=MixtureSpec(counts=counts, seed=_MIXTURE_SEED, shuffle=False)),
+        DatasetSpec(mixture=MixtureSpec(counts=counts, seed=_MIXTURE_SEED)),
         str(out_dir),
         dataset_format="hdf5",
     )

@@ -46,7 +46,6 @@ def multi_matrix_spec() -> DatasetSpec:
         mixture=MixtureSpec(
             counts={"gaussian_forward": 6, "cg_errors": 6},
             seed=1234,
-            shuffle=False,
             strategy_overrides={"cg_errors": {"stop": 3}},
         ),
         scaling=GershgorinScaling(),

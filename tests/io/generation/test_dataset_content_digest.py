@@ -9,7 +9,6 @@ import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 from neuralls.composition.generation.processing import process_config
@@ -21,7 +20,7 @@ from neuralls.shared.types import DatasetFormat
 
 
 def _generate(config: DataConfigFile) -> Path:
-    return process_config(config, np.loadtxt(config.source.matrix_path)).directory
+    return process_config(config).directory
 
 
 def test_copied_dataset_has_the_same_content_digest(

@@ -93,7 +93,6 @@ def dataset_spec() -> DatasetSpec:
         mixture=MixtureSpec(
             counts={"neutral_ones": 1},
             seed=42,
-            shuffle=False,
             strategy_overrides={"neutral_ones": {"samples": 1}},
         ),
         scaling=NoScaling(),

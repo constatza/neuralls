@@ -209,7 +209,7 @@ def _build_split_pinned_dataset(root: Path) -> Path:
     build_test_dataset(
         SourceSpec(matrix_path=str(matrix_path)),
         DatasetSpec(
-            mixture=MixtureSpec(counts={"neutral_ones": 3}, seed=42, shuffle=False),
+            mixture=MixtureSpec(counts={"neutral_ones": 3}, seed=42),
             scaling=NoScaling(),
         ),
         str(dataset_dir),

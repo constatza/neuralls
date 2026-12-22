@@ -331,7 +331,6 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
             mixture=MixtureSpec(
                 counts={"neutral_ones": 1},
                 seed=42,
-                shuffle=False,
             ),
             scaling=NoScaling(),
         ),

@@ -30,7 +30,6 @@ def test_resolve_dataset_identity_uses_explicit_id() -> None:
             "source": {},
             "generation": {},
             "output": {"data_dir": "tests/fixtures/data/processed/solutions"},
-            "test": {},
         }
     )
     identity = resolve_dataset_identity(data_cfg=data_cfg)

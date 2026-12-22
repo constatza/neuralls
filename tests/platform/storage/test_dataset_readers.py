@@ -39,7 +39,6 @@ def _build_dataset(root: Path) -> Path:
             mixture=MixtureSpec(
                 counts={"neutral_ones": 3},
                 seed=42,
-                shuffle=False,
             ),
             scaling=NoScaling(),
         ),

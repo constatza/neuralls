@@ -43,7 +43,7 @@ def streamed_hdf5_dir(tmp_path: Path, matrix_file: Path) -> Path:
     build_test_dataset(
         SourceSpec(matrix_path=str(matrix_file)),
         DatasetSpec(
-            mixture=MixtureSpec(counts={"gaussian_forward": _SAMPLE_COUNT}, seed=0, shuffle=False),
+            mixture=MixtureSpec(counts={"gaussian_forward": _SAMPLE_COUNT}, seed=0),
             scaling=NoScaling(),
         ),
         str(dataset_dir),
@@ -122,7 +122,7 @@ def test_streamed_parameter_arrays_are_stored_under_indexed_keys(
     build_test_dataset(
         SourceSpec(matrix_path=str(matrix_file), parameters_paths=(str(params_file),)),
         DatasetSpec(
-            mixture=MixtureSpec(counts={"gaussian_forward": 3}, seed=0, shuffle=False),
+            mixture=MixtureSpec(counts={"gaussian_forward": 3}, seed=0),
             scaling=NoScaling(),
         ),
         str(dataset_dir),

@@ -87,7 +87,6 @@ def _trace_mixture(strategy: str) -> MixtureSpec:
     return MixtureSpec(
         counts={strategy: 8},
         seed=SEED,
-        shuffle=False,
         strategy_overrides={strategy: {"stop": FIT_SWEEPS}},
     )
 

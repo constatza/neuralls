@@ -60,7 +60,6 @@ def test_directory_per_sample_glob_builds_two_distinct_csr_matrices(
             mixture=MixtureSpec(
                 counts={"gaussian_forward": 2},
                 seed=_SEED,
-                shuffle=False,
             ),
             scaling=NoScaling(),
         ),

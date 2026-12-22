@@ -20,7 +20,6 @@ from neuralls.platform.config.context import (
     expand_config_path,
 )
 from neuralls.platform.config.models.data_models import (
-    DataTestConfig,
     SourceConfig,
     StrategyConfig,
 )
@@ -287,13 +286,10 @@ _RAW_GLOB = "${NEURALLS_RAW_DIR}/b_*.txt"
             _RAW_GLOB,
             id="strategy rhs glob",
         ),
-        pytest.param(
-            DataTestConfig, {"rhs_path": _RAW_GLOB}, "rhs_path", _RAW_GLOB, id="test data rhs path"
-        ),
     ],
 )
 def test_a_model_built_without_a_context_keeps_its_paths(
-    model: type[SourceConfig | StrategyConfig | DataTestConfig],
+    model: type[SourceConfig | StrategyConfig],
     payload: dict[str, str],
     field: str,
     expected: str,

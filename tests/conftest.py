@@ -404,7 +404,7 @@ def _build_diag_matrix_dataset(
     build_test_dataset(
         SourceSpec(matrix_path=str(raw / "*" / "K_ff.mtx")),
         DatasetSpec(
-            mixture=MixtureSpec(counts={"neutral_ones": rows}, seed=42, shuffle=False),
+            mixture=MixtureSpec(counts={"neutral_ones": rows}, seed=42),
             scaling=NoScaling(),
         ),
         str(dataset_dir),

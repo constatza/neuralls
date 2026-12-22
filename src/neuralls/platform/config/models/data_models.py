@@ -58,14 +58,6 @@ class SourceConfig(BaseModel):
         default=None,
         description="Source data type",
     )
-    case_path: str | None = Field(
-        default=None,
-        description="Path to case directory",
-    )
-    matrix_file: str | None = Field(
-        default=None,
-        description="Matrix filename (relative to case_path)",
-    )
     matrix_path: str | None = Field(
         default=None,
         description=(
@@ -90,10 +82,6 @@ class SourceConfig(BaseModel):
             "Path to RHS vector files, or a glob pattern (same multi-segment/recursive "
             "support as matrix_path)."
         ),
-    )
-    rhs_pattern: str | None = Field(
-        default=None,
-        description="Glob pattern for RHS files",
     )
     solutions_path: str | None = Field(
         default=None,
@@ -185,25 +173,7 @@ class SourceConfig(BaseModel):
             )
         return self
 
-    @field_validator("case_path", mode="before")
-    @classmethod
-    def _expand_plain_paths(cls, v: str | None, info: ValidationInfo) -> str | None:
-        """Expand plain path placeholders and resolve to absolute paths.
-
-        Args:
-            v: Raw string value from config field.
-            info: Pydantic validation info carrying context.
-
-        Returns:
-            Anchored path string, or None if v is None.
-        """
-        if v is None or info.context is None:
-            return v
-        return expand_config_path(v, ConfigContext.from_pydantic_context(info.context))
-
-    @field_validator(
-        "rhs_path", "solutions_path", "rhs_pattern", "matrix_path", "solution_path", mode="before"
-    )
+    @field_validator("rhs_path", "solutions_path", "matrix_path", "solution_path", mode="before")
     @classmethod
     def _expand_glob_paths(cls, v: str | None, info: ValidationInfo) -> str | None:
         """Expand glob path placeholders, preserving wildcard characters.
@@ -316,13 +286,6 @@ class GenerationConfig(BaseModel):
         default_factory=GershgorinScaling,
         description="How each matrix and its archived RHS are scaled before generation.",
     )
-    shuffle: bool = Field(
-        default=True,
-        description=(
-            "Deprecated, no effect. Stored order is always generation order because "
-            "dlkit shuffles the training loader every epoch. Setting true logs a warning."
-        ),
-    )
     seed: int = Field(
         default=42,
         description="Random seed for reproducibility",
@@ -333,11 +296,6 @@ class GenerationConfig(BaseModel):
             "Must be false. Multi-matrix generation overloads each matrix uniformly and "
             "archive strategies never reuse files, so replacement = true is rejected."
         ),
-    )
-    num_samples: int | None = Field(
-        default=None,
-        description="Total number of samples (legacy, use strategy.samples)",
-        ge=1,
     )
     rhs_archive_glob: str | None = Field(
         default=None,
@@ -489,40 +447,6 @@ class OutputConfig(BaseModel):
         return expand_config_path(v, ConfigContext.from_pydantic_context(info.context))
 
 
-class DataTestConfig(BaseModel):
-    """Validates [test] section from data config.
-
-    Optional section specifying test data locations.
-    """
-
-    solutions_path: str | None = Field(
-        default=None,
-        description="Path or glob pattern for test solution vectors",
-    )
-    rhs_path: str | None = Field(
-        default=None,
-        description="Path or glob pattern for test RHS vectors",
-    )
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    @field_validator("solutions_path", "rhs_path", mode="before")
-    @classmethod
-    def _expand_glob_paths(cls, v: str | None, info: ValidationInfo) -> str | None:
-        """Expand glob path placeholders, preserving wildcard characters.
-
-        Args:
-            v: Raw glob expression from config field.
-            info: Pydantic validation info carrying context.
-
-        Returns:
-            Glob expression with prefix resolved to absolute path, or None if v is None.
-        """
-        if v is None or info.context is None:
-            return v
-        return expand_config_glob(v, ConfigContext.from_pydantic_context(info.context))
-
-
 class SplitConfig(BaseModel):
     """Validates [split] section: the dataset's pinned train/validation/test partition.
 
@@ -568,10 +492,6 @@ class DataConfigFile(BaseModel):
     output: OutputConfig = Field(
         default_factory=OutputConfig,
         description="Output paths configuration",
-    )
-    test: DataTestConfig = Field(
-        default_factory=DataTestConfig,
-        description="Test data configuration",
     )
     split: SplitConfig = Field(
         default_factory=SplitConfig,

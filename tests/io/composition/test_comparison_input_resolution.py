@@ -195,7 +195,6 @@ def test_resolve_comparison_input_matrix_index_selects_distinct_matrix_with_one_
             mixture=MixtureSpec(
                 counts={"gaussian_forward": 3},
                 seed=0,
-                shuffle=False,
             ),
             scaling=NoScaling(),
         ),

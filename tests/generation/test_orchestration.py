@@ -123,7 +123,6 @@ def test_mixed_strategy_row_kind_codes_concatenated_correctly(
         MixtureSpec(
             counts={"gaussian_forward": 3, "cg_errors": 4},
             seed=0,
-            shuffle=False,
             strategy_overrides={"cg_errors": {"stop": 2}},
             solver_overrides=solver_overrides,
         ),
@@ -155,7 +154,6 @@ def test_archive_split_mix_uses_solution_archive_skip(
         MixtureSpec(
             counts={"residuals": 3, "solution_archive": 2},
             seed=0,
-            shuffle=False,
             strategy_overrides={
                 "residuals": {
                     "stop": 2,
