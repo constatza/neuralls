@@ -72,7 +72,7 @@ def open_resolved_array(artifact: ResolvedDatasetArtifact) -> Generator[RowSlice
 
 
 def iter_csr_samples(artifact: ResolvedDatasetArtifact) -> Iterator[csr_array]:
-    """Every CSR sample of a matrix artifact, in order, through one opened container.
+    """Every CSR sample of a matrix artifact, in order, each read by its index.
 
     Raises:
         ValueError: If the artifact is not stored as CSR.
@@ -81,7 +81,8 @@ def iter_csr_samples(artifact: ResolvedDatasetArtifact) -> Iterator[csr_array]:
         raise ValueError(f"Matrix artifact at {artifact.path} is not stored as CSR")
     reader, _ = backend_for(artifact.format)
     location = SparseLocation(path=artifact.path, key=artifact.key)
-    return (to_scipy(sample) for sample in reader.iter_samples(location))
+    count = reader.summary(location).sample_count
+    return (to_scipy(reader.read_sample(location, index)) for index in range(count))
 
 
 def _artifact_roles(artifacts: DatasetArtifacts) -> dict[str, ResolvedDatasetArtifact]:

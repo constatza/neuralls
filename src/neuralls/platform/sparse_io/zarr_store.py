@@ -8,7 +8,7 @@ the group directory is the location.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -89,13 +89,6 @@ class ZarrSparseReader:
         if not 0 <= sample_index < sample_count:
             raise IndexError(f"sample_index {sample_index} out of range for {sample_count} samples")
         return _read_open_sample(group, shape_table, sample_index)
-
-    def iter_samples(self, location: SparseLocation) -> Iterator[CsrComponents]:
-        """Read every sample in order through one opened group, one sample at a time."""
-        group = zarr.open_group(str(location.path), mode="r")
-        shape_table = _int_array(_member(group, SHAPE_ARRAY))
-        for sample_index in range(int(shape_table.shape[0])):
-            yield _read_open_sample(group, shape_table, sample_index)
 
 
 def _read_open_sample(

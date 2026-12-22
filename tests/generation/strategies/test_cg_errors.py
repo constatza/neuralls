@@ -9,8 +9,9 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from neuralls.domain.generation import run_generation
+import neuralls.domain.generation.strategies  # noqa: F401  (registers every strategy)
 from neuralls.domain.generation.interfaces import FinalIterateSolverCallable
+from neuralls.domain.generation.runner import run_generation
 from neuralls.domain.generation.strategy_configs import (
     CgErrorsConfig,
     JacobiProbesConfig,

@@ -45,6 +45,7 @@ from neuralls.composition.comparison.models import (
 from neuralls.composition.pipeline.report_stage import run_report_unit_file
 from neuralls.composition.publishing import publish as publish_module
 from neuralls.composition.publishing.publish import (
+    LOCK_ARTIFACT_FILE,
     LOCK_COMMIT_TAG,
     AlreadyPublished,
     IncompleteReportError,
@@ -56,7 +57,9 @@ from neuralls.composition.publishing.publish import (
     publish_report,
     publish_report_directory,
 )
-from neuralls.domain.pipeline.revision import LockAt
+from neuralls.domain.pipeline.lock import CheckoutLock, DvcLock, LockedFile, LockedStage, NoLockFile
+from neuralls.domain.pipeline.revision import LockAt, LockCommit, NoTrackedLock
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, MatrixProvenance
 from neuralls.domain.solver.models.report_scope import AllMatrixSets
 from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
@@ -94,7 +97,7 @@ from neuralls.platform.reporting.run_names_file import (
 )
 from neuralls.platform.reporting.split_records import SPLITS_FILE
 from neuralls.platform.tracking.method_run import METHOD_ARTIFACT_DIR
-from neuralls.platform.tracking.run_writer import PARENT_RUN_TAG
+from neuralls.platform.tracking.run_writer import GIT_COMMIT_TAG, PARENT_RUN_TAG
 from neuralls.platform.tracking.scope_params import scope_params
 from neuralls.shared.constants import PROJECT_TAG
 from neuralls.shared.digest import Digest, content_digest
@@ -524,6 +527,12 @@ STARTED = datetime(2026, 12, 22, 9, 30, 0)
 LOCK_COMMIT = "0123456789abcdef0123456789abcdef01234567"
 """The commit whose dvc.lock every recorded publish of these tests is tagged with."""
 
+AT_LOCK_COMMIT = LockAt(LOCK_COMMIT)
+"""Git's view of the checkout's lock in a recorded publish, unless a test gives another."""
+
+NO_LOCK_FILE = NoLockFile()
+"""The checkout's lock in a recorded publish, unless a test gives one."""
+
 
 def _no_failure(_monkeypatch: pytest.MonkeyPatch) -> None:
     """Inject nothing: every method completes."""
@@ -557,11 +566,14 @@ def report_dir(
 
 
 def _publish_recorded(
-    report: Path, checkout: Path, writer: RecordingRunWriter, store: RecordingPublishStore
+    report: Path,
+    checkout: Path,
+    writer: RecordingRunWriter,
+    store: RecordingPublishStore,
+    lock_commit: LockCommit = AT_LOCK_COMMIT,
+    lock: CheckoutLock = NO_LOCK_FILE,
 ) -> PublishOutcome:
-    return publish_report(
-        report, CheckoutRoot(checkout), store, writer, STARTED, LockAt(LOCK_COMMIT)
-    )
+    return publish_report(report, CheckoutRoot(checkout), store, writer, STARTED, lock_commit, lock)
 
 
 @pytest.mark.parametrize(
@@ -607,6 +619,74 @@ def test_a_report_is_published_once_with_one_run_per_method_result(
         "identity": (names.methods[METHODS[0]], *identity),
         "jacobi": (names.methods[METHODS[1]], "FINISHED", "completed"),
     }
+
+
+def _locked_stage(stage: str) -> LockedStage:
+    return LockedStage(
+        (LockedFile(f"pipeline/units/{stage}.toml", f"{stage}-unit"),),
+        (LockedFile(f"out/{stage}", f"{stage}-out.dir"),),
+    )
+
+
+CASE_STAGES = ("compare-cases-sweep-identity", "compare-cases-sweep-jacobi", "report-cases-sweep")
+"""The stages the published case ran in, as `ReportTarget` names them."""
+
+LOCK = DvcLock(
+    {
+        StageName(stage): _locked_stage(stage)
+        for stage in (*CASE_STAGES, "compare-cases-other-jacobi", "report-cases-other")
+    }
+)
+"""A checkout's lock holding the published case's stages and another case's."""
+
+
+@pytest.mark.parametrize(
+    ("lock_commit", "lock", "git_commit", "documents"),
+    [
+        (
+            LockAt(LOCK_COMMIT),
+            LOCK,
+            {GIT_COMMIT_TAG: LOCK_COMMIT},
+            {
+                LOCK_ARTIFACT_FILE: {
+                    "stages": {
+                        stage: {
+                            "deps": [
+                                {"path": f"pipeline/units/{stage}.toml", "md5": f"{stage}-unit"}
+                            ],
+                            "outs": [{"path": f"out/{stage}", "md5": f"{stage}-out.dir"}],
+                        }
+                        for stage in CASE_STAGES
+                    }
+                }
+            },
+        ),
+        (NoTrackedLock(), NoLockFile(), {}, {}),
+    ],
+    ids=["locked-at-a-commit", "no-lock"],
+)
+@pytest.mark.usefixtures("no_tracking_store")
+@pytest.mark.figure_placeholders
+def test_a_session_carries_its_case_lock_entries_and_lock_commit(
+    checkout: Path,
+    report_dir: Path,
+    lock_commit: LockCommit,
+    lock: CheckoutLock,
+    git_commit: dict[str, str],
+    documents: dict[str, object],
+) -> None:
+    """Only the case's compare and report stages are logged; the git commit is the lock's."""
+    writer = RecordingRunWriter()
+
+    _publish_recorded(
+        report_dir, checkout, writer, RecordingPublishStore(writer), lock_commit, lock
+    )
+
+    session = writer.runs["run-1"]
+    assert (
+        {tag: value for tag, value in session.tags.items() if tag == GIT_COMMIT_TAG},
+        session.dicts,
+    ) == (git_commit, documents)
 
 
 @dataclass(slots=True)

@@ -62,12 +62,10 @@ class RegistryEntry(BaseModel):
     Attributes:
         id: Stable lookup id used by the case config registry.
         path: Relative or absolute config path.
-        display_name: Optional human-facing label.
     """
 
     id: str = Field(..., min_length=1)
     path: Path
-    display_name: str | None = None
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -94,29 +92,26 @@ class DatasetEntry(BaseModel):
 
     The TOML names the source with ``path = ...`` or ``sweep = ..., value = ...``; the case
     loader parses those keys into ``source`` and fills ``id`` from the dataset config the
-    source names, so the model holds only ``id``, ``source`` and ``display_name``.
+    source names, so the model holds only ``id`` and ``source``.
 
     Attributes:
         id: The ``id`` the dataset config declares; the case's lookup key for the dataset.
         source: The dataset config file, or the sweep spec member.
-        display_name: Optional human-facing label.
     """
 
     id: str = Field(..., min_length=1)
     source: DatasetSourceField
-    display_name: str | None = None
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class JobEntry(RegistryEntry):
-    """A job registry entry; ``display_name`` is its training title, ``architecture`` its model name.
+    """A job registry entry; ``architecture`` is its model name.
 
     Attributes:
         architecture: Short plain name of the network this job trains (e.g. ``"Graph Net"``),
-            shown in comparison labels. Separate from ``display_name`` because a training
-            title ("... Optuna Search (ReLU)") is long and free text, while a label must be
-            a short controlled name. Required only when the job feeds a neural comparison.
+            shown in comparison labels; a free-text training title belongs to the
+            assignment's ``display_name``. Required only when the job feeds a neural comparison.
     """
 
     architecture: str | None = None

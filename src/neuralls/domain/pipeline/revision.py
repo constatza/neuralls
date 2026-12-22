@@ -21,6 +21,9 @@ CODE_PATHS: Final = frozenset(
 )
 """Top-level checkout entries whose change marks a revision dirty."""
 
+DVC_LOCK_FILENAME: Final = "dvc.lock"
+"""The lock file, at the checkout root, that records every stage's deps and outs."""
+
 _PORCELAIN_STATUS_WIDTH: Final = 3
 """``git status --porcelain`` lines start with two status letters and a space."""
 _RENAME_ARROW: Final = " -> "

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 from pydantic import ValidationError
 
+import neuralls.domain.generation.strategies  # noqa: F401  (registers every strategy)
 from neuralls.shared.enum_codecs import encode_row_kind_array
 from neuralls.shared.types import GenerationStrategyKind, SystemMatrix
 

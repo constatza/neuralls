@@ -60,6 +60,8 @@ class _Key(StrEnum):
     RUN_ID = "run_id"
 
 
+_TRACKED_RUN_KEYS: Final = frozenset({_Key.URI, _Key.RUN_ID})
+"""The keys of ``[tracking]``, and no other."""
 _MD5: Final = "md5"
 _PARTIAL_SUFFIX: Final = ".partial"
 
@@ -326,8 +328,8 @@ def decode_fit_record(path: Path, document: dict[str, object]) -> FitRecord:
 
 def _decode_tracking(path: Path, tracking: dict[str, object]) -> FitTracking:
     match tracking:
-        case {_Key.TRACKING: {_Key.URI: str() as uri, _Key.RUN_ID: str() as run_id}} if (
-            len(tracking) == 1
+        case {_Key.TRACKING: {_Key.URI: str() as uri, _Key.RUN_ID: str() as run_id} as tracked} if (
+            len(tracking) == 1 and tracked.keys() == _TRACKED_RUN_KEYS
         ):
             return TrackedRun(uri, run_id)
         case {_Key.UNTRACKED: dict() as untracked} if len(tracking) == 1 and not untracked:

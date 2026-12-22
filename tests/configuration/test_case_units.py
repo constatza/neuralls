@@ -23,14 +23,13 @@ JACOBI = {"type": "jacobi"}
 NEURAL = {"type": "neural", "assignment": "neural-train", "architecture": "Graph Net"}
 """A declared preconditioner whose checkpoint ref claims the ``neural-train`` assignment."""
 
-DATASETS = {name: {"path": f"datasets/{name}.toml"} for name in ("test", "family", "unrelated")} | {
-    "train": {"path": "datasets/train.toml", "display_name": "Training set"}
+DATASETS = {
+    name: {"path": f"datasets/{name}.toml"} for name in ("test", "family", "unrelated", "train")
 }
 JOBS = {
     "net": {
         "id": "net",
         "path": "jobs/net.toml",
-        "display_name": "Graph Net Search",
         "architecture": "Graph Net",
     },
     "pod": {"id": "pod", "path": "jobs/pod.toml"},

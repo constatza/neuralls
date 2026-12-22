@@ -9,8 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from neuralls.domain.generation import run_generation
+import neuralls.domain.generation.strategies  # noqa: F401  (registers every strategy)
 from neuralls.domain.generation.interfaces import SolvedRows
+from neuralls.domain.generation.runner import run_generation
 from tests.fakes.archive_source import InMemoryArchiveSource
 from tests.generation_support import solved_rows
 

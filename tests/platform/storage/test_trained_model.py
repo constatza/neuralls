@@ -97,6 +97,23 @@ _VALID = encode_fit_record(_record(Untracked()))
             tomli_w.dumps({**_VALID, "untracked": {"uri": "http://tracking.test:5000"}}),
             InvalidFitRecordReason.NO_SINGLE_TRACKING,
         ),
+        (
+            tomli_w.dumps(
+                {
+                    key: value
+                    for key, value in {
+                        **_VALID,
+                        "tracking": {
+                            "uri": "http://tracking.test:5000",
+                            "run_id": "r1",
+                            "experiment": "e1",
+                        },
+                    }.items()
+                    if key != "untracked"
+                }
+            ),
+            InvalidFitRecordReason.NO_SINGLE_TRACKING,
+        ),
     ],
     ids=lambda value: value.value if isinstance(value, InvalidFitRecordReason) else "",
 )

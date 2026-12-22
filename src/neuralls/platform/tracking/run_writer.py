@@ -30,6 +30,10 @@ PARENT_RUN_TAG = "mlflow.parentRunId"
 RUN_DESCRIPTION_TAG = "mlflow.note.content"
 """The reserved tag MLflow shows as a run's description."""
 
+GIT_COMMIT_TAG = "mlflow.source.git.commit"
+"""The reserved tag MLflow shows as a run's source commit; a tag a run is created with wins
+over the one ``resolve_tags`` reads from the running process's checkout."""
+
 type RunStatus = Literal["FINISHED", "FAILED"]
 """How a run ends: its block completed, or raised."""
 

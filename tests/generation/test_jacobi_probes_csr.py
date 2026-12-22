@@ -13,7 +13,8 @@ import numpy as np
 import pytest
 from scipy.sparse import csr_array
 
-from neuralls.domain.generation import run_generation
+import neuralls.domain.generation.strategies  # noqa: F401  (registers every strategy)
+from neuralls.domain.generation.runner import run_generation
 from tests.generation_support import residual_trace_rows
 
 SPD_DIM = 12

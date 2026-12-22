@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from scipy.linalg import eigh
 
-from neuralls.domain.generation import run_generation
+import neuralls.domain.generation.strategies  # noqa: F401  (registers every strategy)
 from neuralls.domain.generation.helpers import (
     _generate_eigenvector_combinations,
 )
@@ -18,6 +18,7 @@ from neuralls.domain.generation.interfaces import (
     ResidualTraceRows,
     SolvedRows,
 )
+from neuralls.domain.generation.runner import run_generation
 from tests.fakes.archive_source import InMemoryArchiveSource
 
 ARCHIVE_SOURCE = InMemoryArchiveSource()

@@ -22,7 +22,6 @@ def dataset_entry_gaussian() -> dict[str, object]:
     return {
         "id": "gaussian-cg0-45x15",
         "source": DatasetFile(Path("fake/gaussian.toml")),
-        "display_name": "Gaussian CG-1 45x15",
     }
 
 
@@ -32,7 +31,6 @@ def job_entry_ffnn() -> dict[str, object]:
     return {
         "id": "ffnn-standard",
         "path": Path("fake/ffnn.toml"),
-        "display_name": "FFNN Standard",
     }
 
 

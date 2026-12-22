@@ -77,9 +77,8 @@ def narrow_to_assignment(case: CaseConfig, assignment: AssignmentId) -> CaseConf
     Kept: the assignment (its ``display_name`` titles the training runs), its job (path and
     ``architecture``, which names an untitled assignment's runs), its dataset (source) and the
     notation the run names are rendered with. Dropped: the systems (``comparisons``,
-    ``comparison_sweeps``) and the job's and dataset's ``display_name``, which training never
-    reads; the compare and report settings are at their defaults, so retuning a solve or
-    restyling a report never retrains.
+    ``comparison_sweeps``); the compare and report settings are at their defaults, so
+    retuning a solve or restyling a report never retrains.
 
     Raises:
         UnknownAssignmentError: ``assignment`` is none of ``case.assignments``.
@@ -90,14 +89,8 @@ def narrow_to_assignment(case: CaseConfig, assignment: AssignmentId) -> CaseConf
             assignment, tuple(AssignmentId(entry.id) for entry in case.assignments)
         )
     return _validated_case(
-        datasets=[
-            entry.model_copy(update={"display_name": None})
-            for entry in _datasets_named(case.datasets, assignments, set())
-        ],
-        jobs=[
-            entry.model_copy(update={"display_name": None})
-            for entry in _jobs_named(case.jobs, assignments)
-        ],
+        datasets=_datasets_named(case.datasets, assignments, set()),
+        jobs=_jobs_named(case.jobs, assignments),
         comparisons=(),
         comparison_sweeps=(),
         assignments=assignments,

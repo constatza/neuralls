@@ -16,7 +16,7 @@ bit-identical to the input arrays, and carry no creation or modification time
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
@@ -103,14 +103,6 @@ class Hdf5SparseReader:
                     f"sample_index {sample_index} out of range for {sample_count} samples"
                 )
             return _read_open_sample(group, shapes, sample_index)
-
-    def iter_samples(self, location: SparseLocation) -> Iterator[CsrComponents]:
-        """Read every sample in order through one open file, one sample at a time."""
-        with h5py.File(location.path, "r") as file:
-            group = file[_group_key(location)]
-            shapes = group[SHAPE_ARRAY][()]
-            for sample_index in range(int(shapes.shape[0])):
-                yield _read_open_sample(group, shapes, sample_index)
 
 
 def _read_open_sample(

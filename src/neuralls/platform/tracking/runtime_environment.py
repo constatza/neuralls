@@ -16,7 +16,12 @@ import torch
 from loguru import logger
 
 from neuralls.domain.pipeline.machine import MachineFact, MachineFacts, UnreportedMachineFactError
-from neuralls.domain.pipeline.revision import LockCommit, checkout_revision_of, lock_commit_of
+from neuralls.domain.pipeline.revision import (
+    DVC_LOCK_FILENAME,
+    LockCommit,
+    checkout_revision_of,
+    lock_commit_of,
+)
 from neuralls.platform.installed_packages import installed_commit, installed_version
 from neuralls.shared.runtime_environment import (
     CheckoutRevision,
@@ -42,9 +47,6 @@ PACKAGE_DIRECTORY = Path(__file__).resolve().parent
 
 GIT_TIMEOUT_SECONDS = 10
 """Upper bound on each git call that reads the checkout revision."""
-
-DVC_LOCK_FILENAME = "dvc.lock"
-"""The lock file, at the checkout root, that records every stage's deps and outs."""
 
 _UNTRACKED_FILES = "--untracked-files=normal"
 

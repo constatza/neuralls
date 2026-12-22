@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+import neuralls.domain.generation.strategies  # noqa: F401  (registers every strategy)
 from neuralls.domain.generation.descriptions import describe_strategy
 from neuralls.domain.generation.plan import canonicalize_strategy_kind
 from neuralls.domain.generation.runner import registered_config_type
