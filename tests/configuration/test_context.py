@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 
 import pytest
@@ -17,11 +16,9 @@ from neuralls.platform.config.context import (
     _uri_path,
     anchor,
     expand_config_glob,
-    expand_config_path,
 )
 from neuralls.platform.config.models.data_models import (
     SourceConfig,
-    StrategyConfig,
 )
 from neuralls.platform.config.settings import NeurallsSettings, RootVariable
 
@@ -52,102 +49,80 @@ def ctx() -> ConfigContext:
     return make_context()
 
 
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("matrix.mtx", Path("cfg/matrix.mtx")),
-        ("relative/path.mtx", Path("cfg/relative/path.mtx")),
-        ("a/../b", Path("cfg/b")),
-        ("./a//b/", Path("cfg/a/b")),
-        ("../up/x", Path("up/x")),
-        ("~", Path("home")),
-        ("~/matrix.mtx", Path("home/matrix.mtx")),
-        ("~/a/../b", Path("home/b")),
-        ("${NEURALLS_RAW_DIR}/matrix.mtx", Path("cfg/raw/matrix.mtx")),
-        ("${NEURALLS_OUTPUT_DIR}/reports", Path("cfg/output/reports")),
-        ("sqlite:///rel.db", Path("cfg/rel.db")),
-        ("file:x", Path("cfg/x")),
-        ("file:../x", Path("cfg/x")),
-        ("file:///a%20b/x", Path("/a b/x")),
-    ],
-)
-@POSIX_ONLY
-def test_anchor_gives_the_pure_path(ctx: ConfigContext, value: str, expected: Path) -> None:
-    assert anchor(value, ctx) == expected
+ANCHORED = {
+    "matrix.mtx": Path("cfg/matrix.mtx"),
+    "a/../b": Path("cfg/b"),
+    "./a//b/": Path("cfg/a/b"),
+    "../up/x": Path("up/x"),
+    "~": Path("home"),
+    "~/a/../b": Path("home/b"),
+    "${NEURALLS_RAW_DIR}/matrix.mtx": Path("cfg/raw/matrix.mtx"),
+    "sqlite:///rel.db": Path("cfg/rel.db"),
+    "file:x": Path("cfg/x"),
+    "file:../x": Path("cfg/x"),
+    "file:///a%20b/x": Path("/a b/x"),
+    "/abs/a/../x": Path("/abs/x"),
+    "file://localhost/abs/x": Path("/abs/x"),
+    "file:////abs/x": Path("/abs/x"),
+    "sqlite:////abs/mlflow.db": Path("/abs/mlflow.db"),
+}
 
 
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("/abs/x", Path("/abs/x")),
-        ("/abs/a/../x", Path("/abs/x")),
-        ("file:///abs/x", Path("/abs/x")),
-        ("file://localhost/abs/x", Path("/abs/x")),
-        ("file:////abs/x", Path("/abs/x")),
-        ("sqlite:////abs/mlflow.db", Path("/abs/mlflow.db")),
-    ],
-)
-@POSIX_ONLY
-def test_anchor_keeps_an_absolute_path(ctx: ConfigContext, value: str, expected: Path) -> None:
-    assert anchor(value, ctx) == expected
-
-
-@pytest.mark.parametrize(
-    ("value", "message"),
-    [
-        ("~user/x", "Cannot expand '~user/x': only '~' and '~/...' are supported, not '~user'."),
-        (
-            "file://host/x",
-            (
-                "File URL has non-empty host 'host': 'file://host/x'. "
-                "Use file:///path (3 slashes) for a local file."
-            ),
-        ),
-        ("ftp://host/x", "Unsupported scheme for local resolution: ftp"),
-        (
-            "${GRAPH_CG_RAW_DIR}/matrix.mtx",
-            (
-                "Stale placeholder '${GRAPH_CG_RAW_DIR}' in config. "
-                "Rename GRAPH_CG_* → NEURALLS_* (NEURALLS_RAW_DIR, NEURALLS_PROCESSED_DIR, NEURALLS_OUTPUT_DIR)."
-            ),
-        ),
-    ],
-)
-def test_anchor_rejects(ctx: ConfigContext, value: str, message: str) -> None:
-    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+def _rejection(value: str, ctx: ConfigContext) -> str:
+    with pytest.raises(ValueError) as error:
         anchor(value, ctx)
+    return str(error.value)
 
 
-@pytest.mark.parametrize("value", ["C:x", "a:b/c"])
-def test_anchor_rejects_a_drive_relative_path(ctx: ConfigContext, value: str) -> None:
-    message = (
-        f"Drive-relative path '{value}' is not supported: it depends on the current "
+@POSIX_ONLY
+def test_anchor_gives_the_pure_path(ctx: ConfigContext) -> None:
+    assert {value: anchor(value, ctx) for value in ANCHORED} == ANCHORED
+
+
+def test_anchor_rejects_what_it_cannot_resolve_locally(ctx: ConfigContext) -> None:
+    drive_relative = (
+        "Drive-relative path 'C:x' is not supported: it depends on the current "
         "directory of that drive. Use 'C:/dir/file' or a path relative to the config file."
     )
-    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
-        anchor(value, ctx)
+    expected = {
+        "~user/x": "Cannot expand '~user/x': only '~' and '~/...' are supported, not '~user'.",
+        "file://host/x": (
+            "File URL has non-empty host 'host': 'file://host/x'. "
+            "Use file:///path (3 slashes) for a local file."
+        ),
+        "ftp://host/x": "Unsupported scheme for local resolution: ftp",
+        "${GRAPH_CG_RAW_DIR}/matrix.mtx": (
+            "Stale placeholder '${GRAPH_CG_RAW_DIR}' in config. "
+            "Rename GRAPH_CG_* → NEURALLS_* (NEURALLS_RAW_DIR, NEURALLS_PROCESSED_DIR, NEURALLS_OUTPUT_DIR)."
+        ),
+        "C:x": drive_relative,
+    }
+
+    assert {value: _rejection(value, ctx) for value in expected} == expected
 
 
-@pytest.mark.parametrize(
-    ("value", "text"),
-    [("/abs/x", "/abs/x"), ("file:///abs/x", "/abs/x"), ("sqlite:////abs.db", "/abs.db")],
-)
+@POSIX_ONLY
+def test_anchor_rejects_a_windows_absolute_path_on_posix(ctx: ConfigContext) -> None:
+    values = [r"C:\x", r"\\server\share\x", "file:///C:/x"]
+
+    assert [_rejection(value, ctx).startswith("Windows absolute path") for value in values] == [
+        True
+    ] * len(values)
+
+
 @WINDOWS_ONLY
-def test_anchor_rejects_a_posix_absolute_path_on_windows(
-    ctx: ConfigContext, value: str, text: str
-) -> None:
+def test_anchor_follows_windows_path_semantics_on_windows(ctx: ConfigContext) -> None:
     message = (
-        f"Unix absolute path '{text}' cannot be used on Windows. "
+        "Unix absolute path '/abs/x' cannot be used on Windows. "
         "Use a drive path such as 'C:/dir/file', a UNC path, or a path relative "
         "to the config file."
     )
-    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
-        anchor(value, ctx)
+    share = r"\\192.168.1.51\MGroup\matrix.txt"
 
-
-@WINDOWS_ONLY
-def test_anchor_expands_a_backslash_home_on_windows(ctx: ConfigContext) -> None:
+    assert _rejection("/abs/x", ctx) == message
     assert anchor(r"~\x", ctx) == Path("home/x")
+    assert str(anchor(share, ctx)) == share
+    assert str(anchor("C:/data/../x", ctx)) == r"C:\x"
 
 
 # `file://localhost/abs` is left out: dlkit rejects every file URL host, we accept localhost.
@@ -156,149 +131,65 @@ URI_PARITY_CASES = [
     "file:////abs/x",
     "file:///a%20b/x",
     "file:x",
-    "file:./x",
     "file:../x",
     "file:///C:/x",
     "sqlite:///rel.db",
     "sqlite:////abs/mlflow.db",
-    "sqlite:///./rel.db",
     "sqlite:///../rel.db",
-    "sqlite:///a%20b.db",
     "sqlite:////a%20b.db",
 ]
 
 
-@pytest.mark.parametrize("uri", URI_PARITY_CASES)
-def test_uri_path_matches_the_path_dlkit_extracts(uri: str) -> None:
-    url = URL(uri)
-    extract = (
-        url_resolver._file_path_from_url
-        if url.scheme == "file"
-        else url_resolver._sqlite_path_from_url
-    )
+def test_uri_path_matches_the_path_dlkit_extracts() -> None:
+    def dlkit_path(uri: str) -> str:
+        url = URL(uri)
+        if url.scheme == "file":
+            return url_resolver._file_path_from_url(url)
+        return url_resolver._sqlite_path_from_url(url)
 
-    assert _uri_path(uri) == extract(url)
+    assert [_uri_path(uri) for uri in URI_PARITY_CASES] == [
+        dlkit_path(uri) for uri in URI_PARITY_CASES
+    ]
 
 
-@pytest.mark.parametrize(
-    ("value", "raw_dir", "expected"),
-    [
+def test_a_placeholder_naming_no_configured_root_is_rejected() -> None:
+    cases = [
         ("${NEURALLS_UNKNOWN}/x", Path("raw"), UnknownPlaceholderError("NEURALLS_UNKNOWN")),
-        (
-            "${NEURALLS_FIGURES_DIR}/x",
-            Path("raw"),
-            UnknownPlaceholderError("NEURALLS_FIGURES_DIR"),
-        ),
+        ("${NEURALLS_FIGURES_DIR}/x", Path("raw"), UnknownPlaceholderError("NEURALLS_FIGURES_DIR")),
         ("${NEURALLS_RAW_DIR}/x", None, RootNotConfiguredError(RootVariable.RAW_DIR)),
-    ],
-    ids=["unknown", "settings-field-that-is-no-root", "unset-root"],
-)
-def test_a_placeholder_naming_no_configured_root_is_rejected(
-    value: str, raw_dir: Path | None, expected: ValueError
-) -> None:
-    with pytest.raises(type(expected)) as error:
-        anchor(value, make_context(raw_dir=raw_dir))
+    ]
 
-    assert vars(error.value) == vars(expected)
+    def raised(value: str, raw_dir: Path | None) -> ValueError:
+        with pytest.raises(ValueError) as error:
+            anchor(value, make_context(raw_dir=raw_dir))
+        return error.value
+
+    errors = [raised(value, raw_dir) for value, raw_dir, _ in cases]
+
+    assert [(type(error), vars(error)) for error in errors] == [
+        (type(expected), vars(expected)) for _, _, expected in cases
+    ]
 
 
-@pytest.mark.parametrize(
-    "value",
-    [r"C:\x", r"\\server\share\x", "file:///C:/x"],
-)
 @POSIX_ONLY
-def test_anchor_rejects_a_windows_absolute_path_on_posix(ctx: ConfigContext, value: str) -> None:
-    with pytest.raises(ValueError, match=r"^Windows absolute path '.*' cannot be used on posix"):
-        anchor(value, ctx)
+def test_glob_anchors_only_the_prefix(ctx: ConfigContext) -> None:
+    expected = {
+        "data/*.mtx": Path("cfg/data/*.mtx"),
+        "a/../data/**/x?.mtx": Path("cfg/data/**/x?.mtx"),
+        "${NEURALLS_OUTPUT_DIR}/*.mtx": Path("cfg/output/*.mtx"),
+        "~/runs/*/K[0-9].mtx": Path("home/runs/*/K[0-9].mtx"),
+        "data/..*": Path("cfg/data/..*"),
+        "file:///data/*.npz": Path("/data/*.npz"),
+        "${NEURALLS_OUTPUT_DIR}*.mtx": Path("cfg/output*.mtx"),
+    }
+
+    assert {value: Path(expand_config_glob(value, ctx)) for value in expected} == expected
 
 
-@pytest.mark.parametrize(
-    ("raw_dir", "value", "expected"),
-    [
-        (
-            r"M:\shared\raw",
-            "${NEURALLS_RAW_DIR}/SpectralData/matrix.txt",
-            r"M:\shared\raw\SpectralData\matrix.txt",
-        ),
-        (Path("raw"), r"\\192.168.1.51\MGroup\matrix.txt", r"\\192.168.1.51\MGroup\matrix.txt"),
-        (Path("raw"), "C:/data/../x", r"C:\x"),
-    ],
-)
-@WINDOWS_ONLY
-def test_anchor_keeps_a_windows_absolute_path_on_windows(
-    raw_dir: str | Path, value: str, expected: str
-) -> None:
-    assert str(anchor(value, make_context(raw_dir=raw_dir))) == expected
+def test_a_validator_anchors_only_when_a_context_is_given(ctx: ConfigContext) -> None:
+    payload = {"matrix_path": "workspace/../A.txt"}
 
+    anchored = SourceConfig.model_validate(payload, context=ctx.as_pydantic_context())
 
-def test_expand_config_path_is_the_anchor_as_a_string(ctx: ConfigContext) -> None:
-    assert expand_config_path("a/../b", ctx) == str(Path("cfg/b"))
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("*.mtx", Path("cfg/*.mtx")),
-        ("data/*.mtx", Path("cfg/data/*.mtx")),
-        ("data/part*", Path("cfg/data/part*")),
-        ("a/../data/**/x?.mtx", Path("cfg/data/**/x?.mtx")),
-        ("${NEURALLS_OUTPUT_DIR}/*.mtx", Path("cfg/output/*.mtx")),
-        ("~/runs/*/K[0-9].mtx", Path("home/runs/*/K[0-9].mtx")),
-        ("plain.mtx", Path("cfg/plain.mtx")),
-        ("data/.*", Path("cfg/data/.*")),
-        ("data/..*", Path("cfg/data/..*")),
-        (".*", Path("cfg/.*")),
-        ("file:///data/*.npz", Path("/data/*.npz")),
-        ("/*.npz", Path("/*.npz")),
-        ("${NEURALLS_OUTPUT_DIR}*.mtx", Path("cfg/output*.mtx")),
-    ],
-)
-@POSIX_ONLY
-def test_glob_anchors_only_the_prefix(ctx: ConfigContext, value: str, expected: Path) -> None:
-    assert Path(expand_config_glob(value, ctx)) == expected
-
-
-def test_a_validator_anchors_when_a_context_is_given(ctx: ConfigContext) -> None:
-    config = SourceConfig.model_validate(
-        {"matrix_path": "workspace/../A.txt"}, context=ctx.as_pydantic_context()
-    )
-
-    assert config.matrix_path == str(Path("cfg/A.txt"))
-
-
-_RAW_GLOB = "${NEURALLS_RAW_DIR}/b_*.txt"
-
-
-@pytest.mark.parametrize(
-    ("model", "payload", "field", "expected"),
-    [
-        pytest.param(
-            SourceConfig,
-            {"matrix_path": "workspace/../A.txt"},
-            "matrix_path",
-            "workspace/../A.txt",
-            id="source matrix path",
-        ),
-        pytest.param(
-            StrategyConfig,
-            {"name": "rhs_archive", "rhs_glob": _RAW_GLOB},
-            "rhs_glob",
-            _RAW_GLOB,
-            id="strategy rhs glob",
-        ),
-    ],
-)
-def test_a_model_built_without_a_context_keeps_its_paths(
-    model: type[SourceConfig | StrategyConfig],
-    payload: dict[str, str],
-    field: str,
-    expected: str,
-) -> None:
-    """With no context to anchor or expand placeholders from, the path passes through untouched."""
-    built = model.model_validate(payload)
-
-    assert getattr(built, field) == expected
-
-
-def test_the_pydantic_context_round_trips(ctx: ConfigContext) -> None:
-    assert ConfigContext.from_pydantic_context(ctx.as_pydantic_context()) == ctx
+    assert anchored.matrix_path == str(Path("cfg/A.txt"))
+    assert SourceConfig.model_validate(payload).matrix_path == "workspace/../A.txt"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import pytest
@@ -30,28 +31,33 @@ def valid_raw() -> RawConfig:
     }
 
 
-def test_valid_config_parses(valid_raw: RawConfig) -> None:
-    FamilyConfigFile.model_validate(valid_raw)
+INVALID = [
+    ("members", "construction_seeds", []),
+    ("members", "construction_seeds", [0, 0]),
+    ("members", "held_out_seeds", [1]),
+    ("members", "held_out_seeds", [-1]),
+    ("family", "modulus_log10", [3.0, 2.0]),
+    ("family", "poisson_ratio", 0.5),
+    ("family", "radius_frac", 0.0),
+    ("family", "side", 1),
+    ("family", "kind", "unknown"),
+]
+"""One field set away from the valid config: a seed list, a family bound or the kind."""
 
 
-@pytest.mark.parametrize(
-    ("table", "field", "value"),
-    [
-        ("members", "construction_seeds", []),
-        ("members", "construction_seeds", [0, 0]),
-        ("members", "held_out_seeds", [1]),
-        ("members", "held_out_seeds", [-1]),
-        ("family", "modulus_log10", [3.0, 2.0]),
-        ("family", "poisson_ratio", 0.5),
-        ("family", "radius_frac", 0.0),
-        ("family", "side", 1),
-        ("family", "kind", "unknown"),
-    ],
-)
-def test_invalid_field_is_rejected(
-    valid_raw: RawConfig, table: str, field: str, value: object
-) -> None:
-    valid_raw[table][field] = value
+def _accepted(raw: RawConfig) -> bool:
+    try:
+        FamilyConfigFile.model_validate(raw)
+    except ValidationError:
+        return False
+    return True
 
-    with pytest.raises(ValidationError):
-        FamilyConfigFile.model_validate(valid_raw)
+
+def test_only_a_valid_config_parses(valid_raw: RawConfig) -> None:
+    def with_field(table: str, field: str, value: object) -> RawConfig:
+        raw = copy.deepcopy(valid_raw)
+        raw[table][field] = value
+        return raw
+
+    assert _accepted(valid_raw)
+    assert [case for case in INVALID if _accepted(with_field(*case))] == []

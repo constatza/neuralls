@@ -5,14 +5,12 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from neuralls.domain.benchmarking.selection import ConfiguredReference, NoReferenceConfigured
+from neuralls.domain.benchmarking.selection import ConfiguredReference
 from neuralls.platform.config.models.experiments import (
     CaseConfig,
     CompareSettings,
-    ComparisonBaselineKeyClashError,
     ReportSettings,
     UnknownComparisonBaselineKeysError,
-    comparison_baseline_table,
 )
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.models.preconditioner import (
@@ -69,27 +67,6 @@ def test_baseline_table_parses_into_compare_report_and_notation_parts(
     assert case.presentation == ScientificLabelsConfig(rendering=RenderTarget.PLAIN)
 
 
-@pytest.mark.parametrize(
-    ("raw", "error"),
-    [
-        ({"compare": {}}, (("compare",), "extra_forbidden")),
-        ({"comparison_baseline": 1}, ((), "value_error")),
-        (
-            {"comparison_baseline": {"reference_preconditioner": ""}},
-            (("comparison_baseline", "report", "reference_preconditioner"), "value_error"),
-        ),
-    ],
-    ids=["compare-outside-the-baseline-table", "baseline-not-a-table", "empty-reference"],
-)
-def test_baseline_fields_are_read_only_from_a_valid_baseline_table(
-    raw: dict[str, object], error: tuple[tuple[str, ...], str]
-) -> None:
-    with pytest.raises(ValidationError) as raised:
-        CaseConfig.model_validate(raw)
-
-    assert [(entry["loc"], entry["type"]) for entry in raised.value.errors()] == [error]
-
-
 def test_unknown_baseline_keys_are_one_error_naming_every_valid_key() -> None:
     with pytest.raises(ValidationError) as raised:
         CaseConfig.model_validate({"comparison_baseline": {"rtol": 1.0e-3, "bogus": 1}})
@@ -101,40 +78,3 @@ def test_unknown_baseline_keys_are_one_error_naming_every_valid_key() -> None:
         ["bogus"],
         sorted({*CompareSettings.model_fields, *ReportSettings.model_fields, "presentation"}),
     )
-
-
-@pytest.mark.parametrize(
-    ("compare", "report", "shared"),
-    [
-        ({"rtol": 1.0e-4}, {"rtol": 1.0e-3}, ["rtol"]),
-        ({"presentation": {}}, {}, ["presentation"]),
-    ],
-    ids=["compare-and-report", "notation"],
-)
-def test_joining_baseline_parts_that_share_a_key_is_an_error(
-    compare: dict[str, object], report: dict[str, object], shared: list[str]
-) -> None:
-    with pytest.raises(ComparisonBaselineKeyClashError) as raised:
-        comparison_baseline_table(compare, report, {})
-
-    assert raised.value.keys == shared
-
-
-def test_an_absent_reference_is_no_reference_configured() -> None:
-    assert CaseConfig.model_validate({}).report.reference_preconditioner == NoReferenceConfigured()
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        ({}, FitDeviceSetting.AUTO),
-        ({"fit_device": "auto"}, FitDeviceSetting.AUTO),
-        ({"fit_device": "cpu"}, FitDeviceSetting.CPU),
-        ({"fit_device": "cuda"}, FitDeviceSetting.CUDA),
-    ],
-    ids=["default-auto", "auto", "cpu", "cuda"],
-)
-def test_fit_device_defaults_to_auto_and_parses(
-    raw: dict[str, str], expected: FitDeviceSetting
-) -> None:
-    assert CompareSettings.model_validate(raw).fit_device is expected

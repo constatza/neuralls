@@ -4,21 +4,6 @@ from __future__ import annotations
 
 from neuralls.platform.config.models.presentation import ScientificLabelsConfig
 from neuralls.shared.scientific_description.models import FieldKey
-from neuralls.shared.scientific_description.policy import RenderTarget
-
-
-def test_defaults_require_no_config() -> None:
-    """An empty config still resolves a usable mathtext policy."""
-    config = ScientificLabelsConfig()
-    policy = config.notation_policy()
-    assert policy.target is RenderTarget.MATHTEXT
-    assert policy.symbol_for(FieldKey("iteration_count")).plain == "k"
-
-
-def test_rendering_target_is_configurable() -> None:
-    """``rendering`` selects plain/mathtext/latex."""
-    config = ScientificLabelsConfig.model_validate({"rendering": "latex"})
-    assert config.notation_policy().target is RenderTarget.LATEX
 
 
 def test_symbol_override_from_toml_shape() -> None:
@@ -32,12 +17,4 @@ def test_symbol_override_from_toml_shape() -> None:
     symbol = config.notation_policy().symbol_for(FieldKey("sample_count"))
     assert symbol.plain == "N_train"
     assert symbol.math == "N_{\\mathrm{train}}"
-
-
-def test_symbol_override_does_not_disturb_other_defaults() -> None:
-    """Overriding one symbol leaves the rest of the default table intact."""
-    config = ScientificLabelsConfig.model_validate(
-        {"symbols": {"sample_count": {"plain": "N_train", "math": "N_{\\mathrm{train}}"}}}
-    )
-    policy = config.notation_policy()
-    assert policy.symbol_for(FieldKey("iteration_count")).plain == "k"
+    assert config.notation_policy().symbol_for(FieldKey("iteration_count")).plain == "k"

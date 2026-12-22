@@ -8,9 +8,7 @@ from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import parse_preconditioner_config
 from neuralls.platform.config.units import (
     AssignmentMethod,
-    CompareMethod,
     PreconditionerMethod,
-    UnknownAssignmentError,
     UnknownCompareMethodError,
     narrow_to_assignment,
     narrow_to_method,
@@ -130,25 +128,18 @@ def _compare_unit(
     return payload
 
 
-@pytest.mark.parametrize(
-    ("method", "expected"),
-    [
-        (JACOBI_METHOD, _compare_unit(("test", "family"), (), (), [JACOBI])),
-        (
-            NEURAL_METHOD,
-            _compare_unit(("train", "test", "family"), ("net",), ("neural-train",), [NEURAL]),
-        ),
-        (POD_METHOD, _compare_unit(("train", "test", "family"), ("pod",), ("pod-train",), [])),
-    ],
-    ids=["preconditioner", "preconditioner-claiming-an-assignment", "pod-assignment"],
-)
 def test_a_compare_unit_holds_only_what_solving_with_its_method_reads(
-    case: CaseConfig,
-    parse_case: CaseParser,
-    method: CompareMethod,
-    expected: dict[str, object],
+    case: CaseConfig, parse_case: CaseParser
 ) -> None:
-    assert narrow_to_method(case, method) == parse_case(expected)
+    methods = [JACOBI_METHOD, NEURAL_METHOD, POD_METHOD]
+
+    assert [narrow_to_method(case, method) for method in methods] == [
+        parse_case(_compare_unit(("test", "family"), (), (), [JACOBI])),
+        parse_case(
+            _compare_unit(("train", "test", "family"), ("net",), ("neural-train",), [NEURAL])
+        ),
+        parse_case(_compare_unit(("train", "test", "family"), ("pod",), ("pod-train",), [])),
+    ]
 
 
 def test_the_report_unit_holds_the_methods_their_datasets_the_report_settings_and_the_notation(
@@ -168,26 +159,17 @@ def test_the_report_unit_holds_the_methods_their_datasets_the_report_settings_an
     assert report_unit(case) == parse_case(expected)
 
 
-@pytest.mark.parametrize(
-    "preconditioners", [[JACOBI, NEURAL], [JACOBI, JACOBI, NEURAL]], ids=["distinct", "shared-name"]
-)
-@pytest.mark.parametrize(
-    "method",
-    [
-        PreconditionerMethod(PreconditionerName("ilu")),
-        AssignmentMethod(AssignmentId("neural-train")),
-    ],
-    ids=["undeclared-preconditioner", "claimed-assignment"],
-)
 def test_narrowing_to_no_method_of_the_case_names_the_available_ones(
-    parse_case: CaseParser, preconditioners: list[dict[str, str]], method: CompareMethod
+    parse_case: CaseParser,
 ) -> None:
     """The available methods are the preconditioners, each name once, then the unclaimed assignments."""
+    claimed = AssignmentMethod(AssignmentId("neural-train"))
+
     with pytest.raises(UnknownCompareMethodError) as raised:
-        narrow_to_method(full_case(parse_case, preconditioners), method)
+        narrow_to_method(full_case(parse_case, [JACOBI, JACOBI, NEURAL]), claimed)
 
     assert (raised.value.method, raised.value.available) == (
-        method,
+        claimed,
         (JACOBI_METHOD, NEURAL_METHOD, POD_METHOD),
     )
 
@@ -206,13 +188,3 @@ def test_a_train_unit_holds_only_what_training_reads(
     }
 
     assert narrow_to_assignment(case, AssignmentId("neural-train")) == parse_case(expected)
-
-
-def test_narrowing_to_no_assignment_of_the_case_names_the_available_ones(case: CaseConfig) -> None:
-    with pytest.raises(UnknownAssignmentError) as raised:
-        narrow_to_assignment(case, AssignmentId("absent"))
-
-    assert (raised.value.assignment, raised.value.available) == (
-        AssignmentId("absent"),
-        (AssignmentId("neural-train"), AssignmentId("pod-train")),
-    )

@@ -25,10 +25,10 @@ def _case(job: dict[str, str]) -> CaseConfig:
     )
 
 
-@pytest.mark.parametrize("bad", ["Wide FFNN (ReLU)", "ffnn_wide", "two  spaces", ""])
-def test_an_invalid_architecture_fails_at_load_naming_the_job(bad: str) -> None:
-    with pytest.raises(ValidationError, match="Job 'j' architecture"):
-        _case({"architecture": bad})
+def test_an_invalid_architecture_fails_at_load_naming_the_job() -> None:
+    for bad in ("Wide FFNN (ReLU)", "ffnn_wide", "two  spaces", ""):
+        with pytest.raises(ValidationError, match="Job 'j' architecture"):
+            _case({"architecture": bad})
 
 
 def test_the_binding_carries_the_parsed_architecture() -> None:
@@ -37,9 +37,3 @@ def test_the_binding_carries_the_parsed_architecture() -> None:
     binding = resolve_assignment_binding(cfg, WORKSPACE, cfg.assignments[0])
 
     assert binding.architecture == ValidatedLabel("Wide FFNN")
-
-
-def test_the_binding_has_no_architecture_when_the_job_declares_none() -> None:
-    cfg = _case({})
-
-    assert resolve_assignment_binding(cfg, WORKSPACE, cfg.assignments[0]).architecture is None

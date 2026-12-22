@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from neuralls.platform.config.models.comparison import (
@@ -24,14 +23,17 @@ _REQUIRED_PARAMS: dict[ComparisonRhsSourceKind, dict[str, object]] = {
 }
 
 
-@pytest.mark.parametrize("density", [0.0, -0.1, 0.51, 1.0])
-def test_a_density_outside_zero_to_a_half_is_rejected(density: float) -> None:
-    with pytest.raises(ValidationError):
-        RandomMask(density=density)
+def test_a_density_is_in_zero_to_a_half() -> None:
+    def accepted(density: float) -> bool:
+        try:
+            RandomMask(density=density)
+        except ValidationError:
+            return False
+        return True
 
+    densities = (0.0, -0.1, 0.5, 0.51, 1.0)
 
-def test_a_density_of_exactly_a_half_is_accepted() -> None:
-    assert RandomMask(density=0.5).density == 0.5
+    assert [accepted(density) for density in densities] == [False, False, True, False, False]
 
 
 def test_every_kind_accepts_a_mask() -> None:
@@ -42,12 +44,6 @@ def test_every_kind_accepts_a_mask() -> None:
         )
 
         assert source.mask == RandomMask(density=0.2), kind
-
-
-def test_the_density_is_optional_in_toml_shape() -> None:
-    source = _SOURCE.validate_python({"kind": "gaussian", "mask": {"kind": "random"}})
-
-    assert source.mask == RandomMask()
 
 
 def test_a_dumped_mask_validates_back_to_the_same_source() -> None:

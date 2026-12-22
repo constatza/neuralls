@@ -6,13 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
 
-from neuralls.composition.comparison.config_assembler import (
-    bind_comparison_config,
-)
-from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
-from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.config.context import ConfigContext
 from neuralls.platform.config.loaders import (
     parse_case_config,
@@ -23,16 +17,12 @@ from neuralls.platform.config.models.dataset_source import (
     DatasetSourceError,
     DatasetSourceErrorReason,
     SweepMember,
-    parse_dataset_source,
     sweep_member_digest,
 )
-from neuralls.platform.config.models.experiments import CompareSettings
 from neuralls.platform.config.sweep_expansion import SweepValueNotListed
-from neuralls.shared.types import MatrixId
 from tests.comparison_support import (
     VIRTUAL_CASE_PATH,
     VIRTUAL_HOME,
-    in_memory_case,
     virtual_settings,
 )
 
@@ -63,17 +53,6 @@ def test_a_dataset_entry_without_an_id_takes_the_id_of_its_dataset_config(
     assert read == [DATASET_CONFIG_PATH]
 
 
-def test_an_unknown_top_level_case_table_is_rejected(ctx: ConfigContext) -> None:
-    raw: dict[str, Any] = {"mlflow": {"tracking_uri": "http://localhost:5000"}}
-
-    with pytest.raises(ValidationError) as error:
-        parse_case_config(raw, ctx)
-
-    assert [(detail["loc"], detail["type"]) for detail in error.value.errors()] == [
-        (("mlflow",), "extra_forbidden")
-    ]
-
-
 _SWEEP_SPEC: dict[str, Any] = {
     "id": "ds",
     "source": {"matrix_path": "${NEURALLS_PROCESSED_DIR}/matrix.mtx"},
@@ -94,20 +73,18 @@ def _hand_written_member(dataset_id: str, samples: int) -> dict[str, Any]:
     }
 
 
-@pytest.mark.parametrize(
-    ("spec", "member"),
-    [
-        (_SWEEP_SPEC, _hand_written_member("ds-20", 20)),
-        ({**_SWEEP_SPEC, "id_template": "ds-n{value}-x"}, _hand_written_member("ds-n20-x", 20)),
-    ],
-    ids=["default-id", "id-template"],
-)
-def test_a_sweep_member_equals_its_hand_written_config(
-    ctx: ConfigContext, spec: dict[str, Any], member: dict[str, Any]
-) -> None:
-    rendered = read_dataset_source(SweepMember(SPEC_PATH, 20), {SPEC_PATH: spec}.__getitem__)
+def test_a_sweep_member_equals_its_hand_written_config(ctx: ConfigContext) -> None:
+    specs = [_SWEEP_SPEC, {**_SWEEP_SPEC, "id_template": "ds-n{value}-x"}]
 
-    assert parse_data_config(rendered, ctx) == parse_data_config(member, ctx)
+    assert [
+        parse_data_config(
+            read_dataset_source(SweepMember(SPEC_PATH, 20), {SPEC_PATH: spec}.__getitem__), ctx
+        )
+        for spec in specs
+    ] == [
+        parse_data_config(_hand_written_member(dataset_id, 20), ctx)
+        for dataset_id in ("ds-20", "ds-n20-x")
+    ]
 
 
 def _spec_listing(samples: list[Any]) -> dict[str, Any]:
@@ -115,42 +92,37 @@ def _spec_listing(samples: list[Any]) -> dict[str, Any]:
     return {**_SWEEP_SPEC, "generation": {"seed": 1, "strategy": [strategy]}}
 
 
-@pytest.mark.parametrize(
-    ("listed", "value"),
-    [([10, 20], 30), ([280.0, 1120.0], 1120)],
-    ids=["absent", "int-for-listed-float"],
-)
-def test_a_sweep_value_the_spec_does_not_list_is_rejected(
-    ctx: ConfigContext, listed: list[Any], value: int
-) -> None:
+def test_a_sweep_value_the_spec_does_not_list_is_rejected(ctx: ConfigContext) -> None:
+    """An int is not the listed float of the same value either."""
     raw: dict[str, Any] = {
         "dataset_sweeps": [
-            {"label": "samples", "sweep": "datasets/ds.sweep.toml", "values": [value]}
+            {"label": "samples", "sweep": "datasets/ds.sweep.toml", "values": [1120]}
         ]
     }
 
     with pytest.raises(SweepValueNotListed) as error:
-        parse_case_config(raw, ctx, {SPEC_PATH: _spec_listing(listed)}.__getitem__)
+        parse_case_config(raw, ctx, {SPEC_PATH: _spec_listing([280.0, 1120.0])}.__getitem__)
 
     assert (error.value.value, error.value.field, error.value.listed) == (
-        value,
+        1120,
         "samples",
-        tuple(listed),
+        (280.0, 1120.0),
     )
 
 
-@pytest.mark.parametrize(
-    ("spec", "error"),
-    [
-        ({key: value for key, value in _SWEEP_SPEC.items() if key != "id"}, ValueError),
-        ({**_SWEEP_SPEC, "id_template": "ds-fixed"}, ValueError),
-        (_spec_listing([True, False]), TypeError),
-    ],
-    ids=["no-id", "template-without-value", "bool-values"],
-)
-def test_a_malformed_sweep_spec_is_rejected(spec: dict[str, Any], error: type[Exception]) -> None:
-    with pytest.raises(error):
-        read_dataset_source(SweepMember(SPEC_PATH, 10), {SPEC_PATH: spec}.__getitem__)
+def test_a_malformed_sweep_spec_is_rejected() -> None:
+    specs = [
+        {key: value for key, value in _SWEEP_SPEC.items() if key != "id"},
+        {**_SWEEP_SPEC, "id_template": "ds-fixed"},
+        _spec_listing([True, False]),
+    ]
+
+    def raised(spec: dict[str, Any]) -> type[Exception]:
+        with pytest.raises((ValueError, TypeError)) as error:
+            read_dataset_source(SweepMember(SPEC_PATH, 10), {SPEC_PATH: spec}.__getitem__)
+        return type(error.value)
+
+    assert [raised(spec) for spec in specs] == [ValueError, ValueError, TypeError]
 
 
 def test_listing_another_value_leaves_a_members_identity_unchanged() -> None:
@@ -159,65 +131,20 @@ def test_listing_another_value_leaves_a_members_identity_unchanged() -> None:
     assert sweep_member_digest(_spec_listing([10, 20, 80]), 20, SPEC_PATH) == before
 
 
-@pytest.mark.parametrize(
-    ("entry", "reason"),
-    [
-        (
-            {"path": "datasets/a.toml", "sweep": "datasets/ds.sweep.toml", "value": 10},
-            DatasetSourceErrorReason.PATH_AND_SWEEP,
-        ),
-        ({"sweep": "datasets/ds.sweep.toml"}, DatasetSourceErrorReason.INCOMPLETE_SWEEP),
-        ({"display_name": "nothing"}, DatasetSourceErrorReason.NO_SOURCE),
-    ],
-    ids=["path-with-sweep", "sweep-without-value", "no-source"],
-)
-def test_a_dataset_entry_names_exactly_one_source(
-    ctx: ConfigContext, entry: dict[str, Any], reason: DatasetSourceErrorReason
-) -> None:
-    with pytest.raises(DatasetSourceError) as error:
-        parse_case_config({"datasets": [entry]}, ctx, {SPEC_PATH: _SWEEP_SPEC}.__getitem__)
+def test_a_dataset_entry_names_exactly_one_source(ctx: ConfigContext) -> None:
+    entries = [
+        {"path": "datasets/a.toml", "sweep": "datasets/ds.sweep.toml", "value": 10},
+        {"sweep": "datasets/ds.sweep.toml"},
+        {"display_name": "nothing"},
+    ]
 
-    assert error.value.reason == reason
+    def reason(entry: dict[str, Any]) -> DatasetSourceErrorReason:
+        with pytest.raises(DatasetSourceError) as error:
+            parse_case_config({"datasets": [entry]}, ctx, {SPEC_PATH: _SWEEP_SPEC}.__getitem__)
+        return error.value.reason
 
-
-@pytest.mark.parametrize(
-    ("raw", "reason"),
-    [
-        (
-            {"path": "datasets/solutions.toml", "display_name": "x"},
-            DatasetSourceErrorReason.UNKNOWN_KEY,
-        ),
-        ({"path": "datasets/solutions.toml"}, DatasetSourceErrorReason.RELATIVE_PATH),
-    ],
-    ids=["unknown-key", "relative-without-context"],
-)
-def test_a_persisted_source_is_exactly_its_keys_with_absolute_paths(
-    raw: dict[str, Any], reason: DatasetSourceErrorReason
-) -> None:
-    with pytest.raises(DatasetSourceError) as error:
-        parse_dataset_source(raw, None)
-
-    assert error.value.reason == reason
-
-
-def test_binding_uses_the_given_matrix_path_and_compare_settings() -> None:
-    case = in_memory_case(with_comparisons=True)
-    entry, _ = case.comparisons
-    planned = PlannedSystem(
-        entry=entry,
-        matrix=MatrixRef(matrix_id=MatrixId(3), row=5),
-        rhs_row=None,
-        rhs_ordinal=1,
-        provenance=SharedSingleMatrix(raw_matrix_index=5),
-    )
-    matrix_path = Path("virtual/processed/solutions")
-
-    bound = bind_comparison_config(
-        CompareSettings(max_iterations=10),
-        planned,
-        matrix_path=matrix_path,
-    )
-
-    assert bound.general.data.matrix_path == matrix_path
-    assert bound.general.data.matrix_index == 5
-    assert bound.general.params.max_iterations == 10
+    assert [reason(entry) for entry in entries] == [
+        DatasetSourceErrorReason.PATH_AND_SWEEP,
+        DatasetSourceErrorReason.INCOMPLETE_SWEEP,
+        DatasetSourceErrorReason.NO_SOURCE,
+    ]

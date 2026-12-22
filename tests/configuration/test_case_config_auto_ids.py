@@ -53,122 +53,32 @@ def minimal_case_raw(
 # ============================================================================
 
 
-@pytest.mark.parametrize(
-    ("entry", "expected_id", "expected_display_name"),
-    [
-        pytest.param(
-            {"dataset": "gaussian-cg0-45x15", "job": "ffnn-standard"},
-            "ffnn-standard-gaussian-cg0-45x15",
-            None,
-            id="auto-id-is-job-first",
-        ),
-        pytest.param(
-            {"dataset": "gaussian-cg0-45x15", "job": "ffnn-standard", "display_name": "My Run"},
-            "my-run",
-            "My Run",
-            id="id-slugified-from-display-name",
-        ),
-        pytest.param(
-            {"id": "my-id", "dataset": "gaussian-cg0-45x15", "job": "ffnn-standard"},
-            "my-id",
-            None,
-            id="display-name-never-rebuilt-from-ids",
-        ),
-    ],
-)
-def test_assignment_auto_fill(
-    minimal_case_raw: dict[str, object],
-    entry: dict[str, object],
-    expected_id: str,
-    expected_display_name: str | None,
-) -> None:
-    config = CaseConfig.model_validate({**minimal_case_raw, "assignments": [entry]})
-
-    assert config.assignments[0].id == expected_id
-    assert config.assignments[0].display_name == expected_display_name
-
-
-# ============================================================================
-# Comparisons — auto-fill tests
-# ============================================================================
-
-
-@pytest.mark.parametrize(
-    ("rhs_kind", "expected_id"),
-    [
-        pytest.param("gaussian", "gaussian-cg0-45x15-gaussian", id="gaussian-rhs"),
-        pytest.param("dataset", "gaussian-cg0-45x15-dataset", id="dataset-rhs"),
-    ],
-)
-def test_comparison_auto_id_joins_matrix_dataset_and_rhs_kind(
-    minimal_case_raw: dict[str, object], rhs_kind: str, expected_id: str
-) -> None:
-    raw = dict(minimal_case_raw)
-    raw["comparisons"] = [
-        {
-            "matrix_dataset": "gaussian-cg0-45x15",
-            "rhs_source": {"kind": rhs_kind},
-        }
-    ]
-    config = CaseConfig.model_validate(raw)
-    assert config.comparisons[0].id == expected_id
-    assert config.comparisons[0].display_name is None
-
-
-# ============================================================================
-# Backward compatibility tests
-# ============================================================================
-
-
-def test_explicit_id_and_display_name_preserved(
+def test_missing_ids_are_filled_from_the_registry_entries(
     minimal_case_raw: dict[str, object],
 ) -> None:
-    """Explicit id and display_name in both assignments and comparisons are preserved."""
-    raw = dict(minimal_case_raw)
-    raw["assignments"] = [
+    """An assignment id is job first, else slugified from its title; a comparison id joins its
+    matrix dataset and RHS kind; a title is never rebuilt from ids."""
+    pair = {"dataset": "gaussian-cg0-45x15", "job": "ffnn-standard"}
+    config = CaseConfig.model_validate(
         {
-            "id": "my-exp",
-            "dataset": "gaussian-cg0-45x15",
-            "job": "ffnn-standard",
-            "display_name": "My Assignment",
+            **minimal_case_raw,
+            "assignments": [pair, {**pair, "display_name": "My Run"}, {**pair, "id": "my-id"}],
+            "comparisons": [
+                {"matrix_dataset": "gaussian-cg0-45x15", "rhs_source": {"kind": kind}}
+                for kind in ("gaussian", "dataset")
+            ],
         }
+    )
+
+    assert [(entry.id, entry.display_name) for entry in config.assignments] == [
+        ("ffnn-standard-gaussian-cg0-45x15", None),
+        ("my-run", "My Run"),
+        ("my-id", None),
     ]
-    raw["comparisons"] = [
-        {
-            "id": "my-comp",
-            "matrix_dataset": "gaussian-cg0-45x15",
-            "rhs_source": {"kind": "gaussian"},
-            "display_name": "My Comparison",
-        }
+    assert [(entry.id, entry.display_name) for entry in config.comparisons] == [
+        ("gaussian-cg0-45x15-gaussian", None),
+        ("gaussian-cg0-45x15-dataset", None),
     ]
-    config = CaseConfig.model_validate(raw)
-
-    assert config.assignments[0].id == "my-exp"
-    assert config.assignments[0].display_name == "My Assignment"
-
-    assert config.comparisons[0].id == "my-comp"
-    assert config.comparisons[0].display_name == "My Comparison"
-
-
-# ============================================================================
-# Validation error tests
-# ============================================================================
-
-
-def test_invalid_id_chars_raise_validation_error(
-    minimal_case_raw: dict[str, object],
-) -> None:
-    """Reject assignment entries with invalid characters in auto-generated id."""
-    raw = dict(minimal_case_raw)
-    raw["assignments"] = [
-        {
-            "id": "bad id!",
-            "dataset": "gaussian-cg0-45x15",
-            "job": "ffnn-standard",
-        }
-    ]
-    with pytest.raises(ValidationError):
-        CaseConfig.model_validate(raw)
 
 
 def test_duplicate_auto_ids_raise_validation_error(

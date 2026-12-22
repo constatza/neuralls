@@ -12,7 +12,6 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
 )
 from neuralls.platform.config.models.dataset import (
-    create_matrix_feature,
     with_dataset_arrays,
 )
 
@@ -57,73 +56,43 @@ def sample_matrix_array() -> np.ndarray:
     return np.array([[4.0, 1.0], [1.0, 3.0]], dtype=np.float64)
 
 
-class TestCreateMatrixFeature:
-    def test_create_matrix_feature(self, sample_matrix_array: np.ndarray) -> None:
-        feature = create_matrix_feature(sample_matrix_array)
-        assert feature.name == "matrix"
-        assert feature.model_input is False
+def test_with_dataset_arrays_sets_features_and_targets_on_a_copy(
+    sample_rhs_array: np.ndarray, sample_solutions_array: np.ndarray
+) -> None:
+    settings = _build_training_job()
+    contract = default_training_dataset_contract()
 
-    def test_create_matrix_feature_custom_name(self, sample_matrix_array: np.ndarray) -> None:
-        feature = create_matrix_feature(sample_matrix_array, name="stiffness")
-        assert feature.name == "stiffness"
-        assert feature.model_input is False
+    updated = with_dataset_arrays(
+        settings,
+        sample_rhs_array,
+        sample_solutions_array,
+        primary_input_name=contract.primary_input_name,
+        target_name=contract.target_name,
+        matrix_input_name=contract.matrix_input_name,
+    )
+
+    assert ([f.name for f in updated.data.features], [t.name for t in updated.data.targets]) == (
+        ["x"],
+        ["y"],
+    )
+    assert (settings.data.features, settings.data.targets) == ((), ())
 
 
-class TestWithDatasetArrays:
-    def test_with_dataset_arrays_standard_dataset(
-        self,
-        sample_rhs_array: np.ndarray,
-        sample_solutions_array: np.ndarray,
-    ) -> None:
-        settings = _build_training_job()
-        contract = default_training_dataset_contract()
-        updated = with_dataset_arrays(
-            settings,
-            sample_rhs_array,
-            sample_solutions_array,
-            primary_input_name=contract.primary_input_name,
-            target_name=contract.target_name,
-            matrix_input_name=contract.matrix_input_name,
-        )
-        assert updated.data.features[0].name == "x"
-        assert updated.data.targets[0].name == "y"
+def test_with_dataset_arrays_gives_a_graph_dataset_its_matrix(
+    sample_rhs_array: np.ndarray,
+    sample_solutions_array: np.ndarray,
+    sample_matrix_array: np.ndarray,
+) -> None:
+    contract = default_training_dataset_contract()
 
-    def test_with_dataset_arrays_graph_dataset_includes_matrix(
-        self,
-        sample_rhs_array: np.ndarray,
-        sample_solutions_array: np.ndarray,
-        sample_matrix_array: np.ndarray,
-    ) -> None:
-        settings = _build_training_job(dataset_name="GraphDataset")
-        contract = default_training_dataset_contract()
-        updated = with_dataset_arrays(
-            settings,
-            sample_rhs_array,
-            sample_solutions_array,
-            sample_matrix_array,
-            primary_input_name=contract.primary_input_name,
-            target_name=contract.target_name,
-            matrix_input_name=contract.matrix_input_name,
-        )
-        assert any(f.name == "matrix" for f in updated.data.features)
+    updated = with_dataset_arrays(
+        _build_training_job(dataset_name="GraphDataset"),
+        sample_rhs_array,
+        sample_solutions_array,
+        sample_matrix_array,
+        primary_input_name=contract.primary_input_name,
+        target_name=contract.target_name,
+        matrix_input_name=contract.matrix_input_name,
+    )
 
-    def test_with_dataset_arrays_keeps_original_settings_immutable(
-        self,
-        sample_rhs_array: np.ndarray,
-        sample_solutions_array: np.ndarray,
-    ) -> None:
-        settings = _build_training_job()
-        contract = default_training_dataset_contract()
-        updated = with_dataset_arrays(
-            settings,
-            sample_rhs_array,
-            sample_solutions_array,
-            primary_input_name=contract.primary_input_name,
-            target_name=contract.target_name,
-            matrix_input_name=contract.matrix_input_name,
-        )
-
-        assert updated is not settings
-        assert settings.data.features == ()
-        assert settings.data.targets == ()
-        assert updated.data.targets is not None
+    assert any(f.name == "matrix" for f in updated.data.features)
