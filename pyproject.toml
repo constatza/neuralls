@@ -120,7 +120,7 @@ error-on-warning = true
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
-addopts = ["-m", "not benchmark and not integration", "-n", "auto", "--dist", "loadfile"]
+addopts = ["-m", "not benchmark and not integration", "-n", "2", "--dist", "loadfile"]
 filterwarnings = ["ignore:Sparse CSR tensor support is in beta state:UserWarning"]
 markers = [
     "benchmark: numerical algorithm benchmarks and exactness tests",
