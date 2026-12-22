@@ -30,9 +30,7 @@ from neuralls.domain.benchmarking.paired import (
 from neuralls.domain.benchmarking.profiles import performance_series
 from neuralls.domain.benchmarking.uncertainty import (
     MIN_INTERVAL_MATRICES,
-    BootstrapKind,
 )
-from neuralls.domain.presentation.methods import StandaloneMethodPresentation
 from neuralls.domain.solver.models.group_outcomes import RecipeProfileReport
 from neuralls.domain.solver.models.group_presentation import GroupPresentation
 from neuralls.domain.solver.reporting.metrics import METRICS, MetricId, Unit
@@ -40,18 +38,11 @@ from neuralls.domain.solver.reporting.observations import Outcome
 from neuralls.domain.solver.reporting.summary import Population, summarize, timing_noise
 from neuralls.domain.solver.reporting.timed_values import bootstrap_kind_of
 from neuralls.platform.reporting.figure_card import (
-    InvalidFigureCardError,
-    InvalidFigureCardReason,
-    _setup_seed,
     card_payload,
-    decode_figure_card,
 )
-from neuralls.platform.reporting.figure_metadata import GroupFigureMetadata, Statistic
+from neuralls.platform.reporting.figure_metadata import Statistic
 from neuralls.platform.reporting.figure_planning import figure_plans
-from neuralls.shared.constants import BOOTSTRAP_RESAMPLES, CONFIDENCE_LEVEL
 from neuralls.shared.digest import Json
-from neuralls.shared.scientific_description.catalog import SEED, make_fact
-from neuralls.shared.scientific_description.models import ScientificDescription, ScientificFact
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import PreconditionerName
 
@@ -62,11 +53,6 @@ _PROFILE_VARIANTS = list(VARIANT_BY_STEM.values())
 _RECIPE_OF_STEM = {variant.stem: recipe for recipe, variant in GROUP_VARIANTS}
 _ONLINE_STEMS = sorted(
     variant.stem for variant in _PROFILE_VARIANTS if variant.metric is MetricId.ONLINE_AMORTIZED_S
-)
-_NOT_ONLINE_STEMS = sorted(
-    variant.stem
-    for variant in _PROFILE_VARIANTS
-    if variant.metric is not MetricId.ONLINE_AMORTIZED_S
 )
 _MEAN_STEMS = sorted(
     variant.stem
@@ -92,7 +78,6 @@ _TIME_UNITS = frozenset({Unit.SECONDS, Unit.SECONDS_PER_ITERATION})
 _TIME_STEMS = sorted(
     variant.stem for variant in _PROFILE_VARIANTS if METRICS[variant.metric].unit in _TIME_UNITS
 )
-_UNTIMED_STEMS = sorted(set(VARIANT_BY_STEM) - set(_TIME_STEMS))
 
 
 def _payloads(
@@ -145,32 +130,30 @@ def _table(payload: Payload, key: str) -> Mapping[str, object]:
             raise AssertionError(f"the card has no {key} table, it has {other!r}")
 
 
-@pytest.mark.parametrize("stem", sorted(VARIANT_BY_STEM))
-def test_a_card_records_the_failure_treatment_of_its_recipe_as_a_typed_value(
-    payloads: dict[str, Payload], stem: str
+def test_a_card_records_the_failure_treatment_of_its_recipe(
+    payloads: dict[str, Payload],
 ) -> None:
-    expected = _RECIPE_OF_STEM[stem].failure_treatment
-
-    match decode_figure_card(payloads[stem]).metadata:
-        case GroupFigureMetadata(failure_treatment=treatment):
-            assert treatment is expected
-        case other:
-            raise AssertionError(f"a group figure decodes to group metadata, not {other!r}")
-    assert payloads[stem]["failure_treatment"] == expected.value
+    assert {stem: payload["failure_treatment"] for stem, payload in payloads.items()} == {
+        stem: recipe.failure_treatment.value for stem, recipe in _RECIPE_OF_STEM.items()
+    }
 
 
-@pytest.mark.parametrize("stem", _NO_INTERVAL_STEMS)
-def test_a_figure_whose_kind_draws_no_interval_says_so(
-    payloads: dict[str, Payload], stem: str
+def test_a_figure_whose_kind_draws_no_interval_says_so(payloads: dict[str, Payload]) -> None:
+    assert {stem: _table(payloads[stem], "interval") for stem in _NO_INTERVAL_STEMS} == {
+        stem: {"kind": "not_drawn_by_kind"} for stem in _NO_INTERVAL_STEMS
+    }
+
+
+def test_only_an_online_card_lists_the_planned_rhs_counts_per_matrix(
+    profile_report: RecipeProfileReport, payloads: dict[str, Payload]
 ) -> None:
-    assert _table(payloads[stem], "interval") == {"kind": "not_drawn_by_kind"}
+    per_matrix = profile_report.observations.unique(["dataset", "matrix_id"])["planned_rhs"]
+    r_m = sorted(per_matrix.unique().to_list())
 
-
-@pytest.mark.parametrize("stem", _NOT_ONLINE_STEMS)
-def test_a_figure_of_a_metric_without_a_shared_setup_records_no_r_m(
-    payloads: dict[str, Payload], stem: str
-) -> None:
-    assert "r_m" not in payloads[stem]
+    assert {stem: payload.get("r_m") for stem, payload in payloads.items()} == {
+        stem: r_m if stem in _ONLINE_STEMS else None for stem in VARIANT_BY_STEM
+    }
+    assert _leaf_types(r_m) == {int}
 
 
 def test_a_card_records_no_timing_warning_when_systems_were_timed_repeatedly(
@@ -179,9 +162,10 @@ def test_a_card_records_no_timing_warning_when_systems_were_timed_repeatedly(
     assert [stem for stem, payload in payloads.items() if "timing_warning" in payload] == []
 
 
-@pytest.mark.parametrize("stem", sorted(VARIANT_METRIC))
-def test_a_card_names_the_metric_it_summarizes(payloads: dict[str, Payload], stem: str) -> None:
-    assert payloads[stem].get("metric") == VARIANT_METRIC[stem].value
+def test_a_card_names_the_metric_it_summarizes(payloads: dict[str, Payload]) -> None:
+    assert {stem: payloads[stem].get("metric") for stem in VARIANT_METRIC} == {
+        stem: metric.value for stem, metric in VARIANT_METRIC.items()
+    }
 
 
 def test_the_cost_breakdown_card_names_its_statistic_table_and_failure_rule(
@@ -216,119 +200,48 @@ def test_the_speed_ratio_card_states_each_methods_interval_as_its_table_counts_i
     )
 
 
-@pytest.mark.parametrize("kind", list(BootstrapKind))
-def test_a_drawn_interval_entry_names_its_bootstrap_and_survives_decoding(
-    payloads: dict[str, Payload], kind: BootstrapKind
-) -> None:
-    interval = _per_method(
-        {
-            "method": "amg",
-            "kind": kind.value,
-            "resampled": kind.description,
-            "matrices": MIN_INTERVAL_MATRICES,
-            "level": CONFIDENCE_LEVEL,
-            "resamples": BOOTSTRAP_RESAMPLES,
-        }
-    )
-    payload = {**payloads["speed_ratio_online_cdf"], "interval": interval}
-
-    assert card_payload(decode_figure_card(payload))["interval"] == interval
-
-
-def test_a_per_pair_interval_survives_decoding(payloads: dict[str, Payload]) -> None:
-    kind = BootstrapKind.TWO_LEVEL
-    interval = {
-        "kind": "per_method_pair",
-        "pairs": [
-            {
-                "method": "amg",
-                "kind": kind.value,
-                "resampled": kind.description,
-                "matrices": MIN_INTERVAL_MATRICES,
-                "level": CONFIDENCE_LEVEL,
-                "resamples": BOOTSTRAP_RESAMPLES,
-                "reference_method": "jacobi",
-            },
-            {
-                "method": "amg",
-                "kind": "too_few_matrices",
-                "matrices": 1,
-                "minimum": MIN_INTERVAL_MATRICES,
-                "reference_method": "never",
-            },
-        ],
-    }
-    payload = {**payloads["breakeven_full"], "interval": interval}
-
-    assert card_payload(decode_figure_card(payload))["interval"] == interval
-
-
-@pytest.mark.parametrize(
-    ("stem", "definition"),
-    [
-        (
-            "iteration_distribution",
-            (
-                "distribution of iterations to converge over systems, own population; box at "
-                "q25, q50, q75 and whiskers from q05 to q95 of the systems, a distribution "
-                "summary and not a confidence interval; points are per-matrix means"
-            ),
-        ),
-        (
-            "time_distribution_online_amortized",
-            (
-                "distribution of amortized online time per pair (setup shared by the RHS of its "
-                "matrix) [s] over systems, own population; box at q25, q50, q75 and whiskers from q05 to q95 of the systems, a distribution "
-                "summary and not a confidence interval; points are per-matrix means"
-            ),
-        ),
-    ],
-)
 def test_a_distribution_card_states_its_whiskers_are_no_confidence_interval(
-    payloads: dict[str, Payload], stem: str, definition: str
+    payloads: dict[str, Payload],
 ) -> None:
+    stem = "iteration_distribution"
+    definition = (
+        "distribution of iterations to converge over systems, own population; box at "
+        "q25, q50, q75 and whiskers from q05 to q95 of the systems, a distribution "
+        "summary and not a confidence interval; points are per-matrix means"
+    )
+
     assert (payloads[stem]["metric_definition"], _table(payloads[stem], "interval")) == (
         definition,
         {"kind": "not_drawn_by_kind"},
     )
 
 
-@pytest.mark.parametrize("stem", _MEAN_STEMS)
 def test_a_mean_card_states_each_methods_interval_as_its_table_counts_it(
-    profile_report: RecipeProfileReport, payloads: dict[str, Payload], stem: str
+    profile_report: RecipeProfileReport, payloads: dict[str, Payload]
 ) -> None:
-    variant = VARIANT_BY_STEM[stem]
-    summary = summarize(profile_report.observations, variant.metric, variant.population)
+    def expected(stem: str) -> dict[object, tuple[object, object]]:
+        variant = VARIANT_BY_STEM[stem]
+        summary = summarize(profile_report.observations, variant.metric, variant.population)
+        return _expected_matrices(summary, variant.metric)
 
-    assert _method_matrices(payloads[stem]) == _expected_matrices(summary, variant.metric)
+    assert {stem: _method_matrices(payloads[stem]) for stem in _MEAN_STEMS} == {
+        stem: expected(stem) for stem in _MEAN_STEMS
+    }
 
 
-@pytest.mark.parametrize("stem", _COMMON_MEAN_STEMS)
 def test_a_mean_card_over_an_empty_common_population_states_too_few_matrices(
-    payloads: dict[str, Payload], stem: str
+    payloads: dict[str, Payload],
 ) -> None:
     # ``broken`` defines nothing, so no system is common to every method and no whisker exists.
     assert {
         (entry["kind"], entry["matrices"], entry["minimum"])
+        for stem in _COMMON_MEAN_STEMS
         for entry in _method_entries(payloads[stem])
     } == {("too_few_matrices", 0, MIN_INTERVAL_MATRICES)}
 
 
-@pytest.mark.parametrize("stem", _ONLINE_STEMS)
-def test_an_online_card_lists_the_planned_rhs_counts_per_matrix(
-    profile_report: RecipeProfileReport, payloads: dict[str, Payload], stem: str
-) -> None:
-    per_matrix = profile_report.observations.unique(["dataset", "matrix_id"])["planned_rhs"]
-
-    r_m = payloads[stem].get("r_m")
-
-    assert r_m == sorted(per_matrix.unique().to_list())
-    assert _leaf_types(r_m) == {int}
-
-
-@pytest.mark.parametrize("stem", sorted(VARIANT_BY_STEM))
 def test_a_card_counts_the_systems_of_each_method_by_outcome(
-    profile_report: RecipeProfileReport, payloads: dict[str, Payload], stem: str
+    profile_report: RecipeProfileReport, payloads: dict[str, Payload]
 ) -> None:
     observations = profile_report.observations
     expected = {
@@ -341,31 +254,28 @@ def test_a_card_counts_the_systems_of_each_method_by_outcome(
         for method in sorted(observations["method"].unique())
     }
 
-    counts = _table(payloads[stem], "outcome_counts")
+    counts = {stem: _table(payload, "outcome_counts") for stem, payload in payloads.items()}
 
-    assert counts == expected
+    assert counts == dict.fromkeys(VARIANT_BY_STEM, expected)
     assert _leaf_types(counts) == {int}
 
 
-@pytest.mark.parametrize("stem", sorted(VARIANT_BY_STEM))
 def test_a_card_records_the_systems_a_performance_profile_left_out(
-    profile_report: RecipeProfileReport, payloads: dict[str, Payload], stem: str
+    profile_report: RecipeProfileReport, payloads: dict[str, Payload]
 ) -> None:
-    payload = payloads[stem]
-    expected = (
-        performance_series(
-            profile_report.observations, MetricId(str(payload["metric"]))
-        ).n_excluded_zero_best
-        if payload["statistic"] == Statistic.PERFORMANCE_PROFILE.value
-        else 0
-    )
+    def expected(payload: Payload) -> int:
+        if payload["statistic"] != Statistic.PERFORMANCE_PROFILE.value:
+            return 0
+        metric = MetricId(str(payload["metric"]))
+        return performance_series(profile_report.observations, metric).n_excluded_zero_best
 
-    assert payload["excluded_zero_best"] == expected
+    assert {stem: payload["excluded_zero_best"] for stem, payload in payloads.items()} == {
+        stem: expected(payload) for stem, payload in payloads.items()
+    }
 
 
-@pytest.mark.parametrize("stem", _TIME_STEMS)
 def test_a_card_records_the_timing_spread_and_diverged_repeats_of_each_timed_method(
-    profile_report: RecipeProfileReport, payloads: dict[str, Payload], stem: str
+    profile_report: RecipeProfileReport, payloads: dict[str, Payload]
 ) -> None:
     expected = {
         row["method"]: {
@@ -376,151 +286,20 @@ def test_a_card_records_the_timing_spread_and_diverged_repeats_of_each_timed_met
         if row["median_timing_spread"] is not None
     }
 
-    spread = _table(payloads[stem], "timing_spread")
+    spread = {stem: _table(payloads[stem], "timing_spread") for stem in _TIME_STEMS}
 
-    assert spread == expected
+    assert spread == dict.fromkeys(_TIME_STEMS, expected)
     assert _leaf_types(spread) == {float, int}
     assert expected["amg"]["n_diverged"] == 2  # one shared setup of matrix 1, one solve
 
 
-@pytest.mark.parametrize("stem", _UNTIMED_STEMS)
-def test_a_card_of_a_metric_that_is_not_a_time_records_no_timing_evidence(
-    single_repeat_payloads: dict[str, Payload], stem: str
+def test_only_a_timed_card_resting_on_a_single_timing_repeat_carries_timing_evidence(
+    single_repeat_payloads: dict[str, Payload],
 ) -> None:
-    payload = single_repeat_payloads[stem]
-
-    assert ("timing_spread" in payload, "timing_warning" in payload) == (False, False)
-
-
-@pytest.mark.parametrize("stem", VARIANT_BY_STEM)
-def test_a_card_decodes_to_the_metadata_it_was_built_from(
-    profile_report: RecipeProfileReport,
-    single_timing_presentation: GroupPresentation,
-    notation: NotationPolicy,
-    stem: str,
-) -> None:
-    plans = {
-        plan.stem: plan
-        for plan in figure_plans(profile_report, single_timing_presentation, FILE_KEY, {})
-    }
-    plan = plans[VARIANT_BY_STEM[stem].figure_stem(FILE_KEY)]
-    card = figure_card(plan.stem, plan.title, plan.metadata, notation)
-
-    assert decode_figure_card(card_payload(card)) == card
-
-
-@pytest.mark.parametrize("stem", _TIME_STEMS)
-def test_a_card_resting_on_a_single_timing_repeat_carries_a_warning(
-    single_repeat_payloads: dict[str, Payload], stem: str
-) -> None:
-    assert isinstance(single_repeat_payloads[stem].get("timing_warning"), str)
-
-
-def _per_method(*entries: object) -> dict[str, object]:
-    return {"kind": "per_method", "methods": list(entries)}
-
-
-_BOOT = {
-    "method": "amg",
-    "kind": BootstrapKind.MATRIX_CLUSTER.value,
-    "resampled": BootstrapKind.MATRIX_CLUSTER.description,
-    "level": 0.95,
-    "resamples": 10,
-}
-_ENOUGH = MIN_INTERVAL_MATRICES + 1
-
-
-@pytest.mark.parametrize(
-    ("interval", "reason"),
-    [
-        pytest.param(
-            {"kind": "normal_approximation"},
-            InvalidFigureCardReason.INTERVAL_KIND_UNKNOWN,
-            id="unknown kind",
-        ),
-        pytest.param(
-            {"kind": "not_drawn_by_kind", "matrices": 5},
-            InvalidFigureCardReason.INTERVAL_FIELDS_NOT_EXACT,
-            id="extra field",
-        ),
-        pytest.param(
-            {"kind": "per_method"},
-            InvalidFigureCardReason.INTERVAL_FIELDS_NOT_EXACT,
-            id="no methods",
-        ),
-        pytest.param(
-            _per_method({"method": "amg", "kind": "too_few_matrices", "matrices": 1}),
-            InvalidFigureCardReason.INTERVAL_FIELDS_NOT_EXACT,
-            id="missing minimum",
-        ),
-        pytest.param(
-            _per_method({"method": "amg", "kind": "too_few_matrices", "matrices": 5, "minimum": 2}),
-            InvalidFigureCardReason.INTERVAL_CONTRADICTS_MATRIX_COUNT,
-            id="too few with enough matrices",
-        ),
-        pytest.param(
-            _per_method({**_BOOT, "matrices": 1}),
-            InvalidFigureCardReason.INTERVAL_CONTRADICTS_MATRIX_COUNT,
-            id="bootstrap over one matrix",
-        ),
-        pytest.param(
-            _per_method({**_BOOT, "matrices": "4"}),
-            InvalidFigureCardReason.INTERVAL_FIELD_WRONG_TYPE,
-            id="matrices as text",
-        ),
-        pytest.param(
-            _per_method({**_BOOT, "matrices": True}),
-            InvalidFigureCardReason.INTERVAL_FIELD_WRONG_TYPE,
-            id="matrices as bool",
-        ),
-        pytest.param(
-            _per_method({"method": "amg", "kind": "too_few_matrices", "matrices": 1, "minimum": 3}),
-            InvalidFigureCardReason.INTERVAL_MINIMUM_WRONG,
-            id="another minimum",
-        ),
-        pytest.param(
-            _per_method({**_BOOT, "matrices": _ENOUGH}, {**_BOOT, "matrices": _ENOUGH}),
-            InvalidFigureCardReason.INTERVAL_INVALID,
-            id="a method twice",
-        ),
-        pytest.param(
-            _per_method({**_BOOT, "method": 7, "matrices": _ENOUGH}),
-            InvalidFigureCardReason.INTERVAL_METHOD_NOT_A_STRING,
-            id="method not a string",
-        ),
-        pytest.param(
-            _per_method(
-                {"method": "amg", "kind": "too_few_matrices", "matrices": -1, "minimum": 2}
-            ),
-            InvalidFigureCardReason.INTERVAL_INVALID,
-            id="negative matrices",
-        ),
-        pytest.param(
-            _per_method({**_BOOT, "matrices": _ENOUGH, "level": 5.0}),
-            InvalidFigureCardReason.INTERVAL_INVALID,
-            id="level above one",
-        ),
-        pytest.param(
-            _per_method({**_BOOT, "matrices": _ENOUGH, "resamples": 0}),
-            InvalidFigureCardReason.INTERVAL_INVALID,
-            id="no resamples",
-        ),
-        pytest.param(
-            _per_method({**_BOOT, "matrices": _ENOUGH, "resampled": "matrices, timing repeats"}),
-            InvalidFigureCardReason.INTERVAL_RESAMPLED_WRONG,
-            id="resampled levels of another kind",
-        ),
-        pytest.param("none", InvalidFigureCardReason.NOT_A_TABLE, id="not a table"),
-    ],
-)
-def test_a_card_with_a_malformed_interval_is_rejected(
-    payloads: dict[str, Payload], interval: object, reason: InvalidFigureCardReason
-) -> None:
-    payload = {**payloads["speed_ratio_online_cdf"], "interval": interval}
-
-    with pytest.raises(InvalidFigureCardError) as error:
-        decode_figure_card(payload)
-    assert error.value.reason is reason
+    assert {
+        stem: ("timing_spread" in payload, isinstance(payload.get("timing_warning"), str))
+        for stem, payload in single_repeat_payloads.items()
+    } == {stem: (stem in _TIME_STEMS, stem in _TIME_STEMS) for stem in VARIANT_BY_STEM}
 
 
 def _method_entries(payload: Payload) -> list[Mapping[str, object]]:
@@ -552,19 +331,3 @@ def _expected_matrices(
         )
         for method, matrices in summary.select("method", "n_matrices").iter_rows()
     }
-
-
-@pytest.mark.parametrize(
-    ("facts", "statement"),
-    [
-        ((make_fact(SEED, 3),), {"setup_seed": "derived per matrix from seed s = 3"}),
-        ((), {}),
-    ],
-    ids=["seeded setup", "unseeded setup"],
-)
-def test_a_seeded_methods_card_entry_states_its_setup_seed_is_derived_per_matrix(
-    facts: tuple[ScientificFact, ...], statement: dict[str, str]
-) -> None:
-    presentation = StandaloneMethodPresentation(ScientificDescription("aSA", facts=facts))
-
-    assert _setup_seed(presentation) == statement

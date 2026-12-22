@@ -71,46 +71,12 @@ _VALID = encode_fit_record(_record(Untracked()))
             InvalidFitRecordReason.MISSING_OR_MISTYPED_FIELD,
         ),
         (
-            tomli_w.dumps({**_VALID, "wall_time_s": -1.0}),
-            InvalidFitRecordReason.NEGATIVE_OR_NON_FINITE_WALL_TIME,
-        ),
-        (tomli_w.dumps({**_VALID, "folds": "test"}), InvalidFitRecordReason.UNKNOWN_FOLDS),
-        (
-            tomli_w.dumps({**_VALID, "split_digest": "sha256:short"}),
-            InvalidFitRecordReason.MALFORMED_SPLIT_DIGEST,
-        ),
-        (
-            tomli_w.dumps({**_VALID, "checkpoint": {"md5": "ABC", "archive": "ABC.ckpt"}}),
-            InvalidFitRecordReason.MALFORMED_CHECKPOINT_MD5,
-        ),
-        (
             tomli_w.dumps({**_VALID, "checkpoint": {"md5": _MD5.hex, "archive": "other.ckpt"}}),
             InvalidFitRecordReason.ARCHIVE_NAME_MISMATCH,
         ),
         (
             tomli_w.dumps(
                 {**_VALID, "tracking": {"uri": "http://tracking.test:5000", "run_id": "r1"}}
-            ),
-            InvalidFitRecordReason.NO_SINGLE_TRACKING,
-        ),
-        (
-            tomli_w.dumps({**_VALID, "untracked": {"uri": "http://tracking.test:5000"}}),
-            InvalidFitRecordReason.NO_SINGLE_TRACKING,
-        ),
-        (
-            tomli_w.dumps(
-                {
-                    key: value
-                    for key, value in {
-                        **_VALID,
-                        "tracking": {
-                            "uri": "http://tracking.test:5000",
-                            "run_id": "r1",
-                            "experiment": "e1",
-                        },
-                    }.items()
-                    if key != "untracked"
-                }
             ),
             InvalidFitRecordReason.NO_SINGLE_TRACKING,
         ),

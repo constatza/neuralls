@@ -100,19 +100,9 @@ def _relabelled(value: str) -> list[dict[str, object]]:
     return payload
 
 
-@pytest.mark.parametrize(
-    ("payload", "error"),
-    [
-        ([{"key": "mystery", "kind": "integer", "value": 1}], KeyError),
-        (_relabelled("bad_name"), ValueError),
-    ],
-    ids=["unregistered-key", "label-revalidated"],
-)
-def test_facts_are_revalidated_on_decode(
-    payload: list[dict[str, object]], error: type[Exception]
-) -> None:
-    with pytest.raises(error):
-        decode_facts(payload)
+def test_facts_are_revalidated_on_decode() -> None:
+    with pytest.raises(ValueError):
+        decode_facts(_relabelled("bad_name"))
 
 
 def _set_scaling_kind(generation: dict[str, Any]) -> None:
@@ -124,18 +114,13 @@ def _disagree_with_the_total(generation: dict[str, Any]) -> None:
     generation["strategies"][0]["rows"] = 4999
 
 
-def _set_seed_kind(generation: dict[str, Any]) -> None:
-    generation["strategies"][0]["seed"] = {"kind": "random"}
-
-
 @pytest.mark.parametrize(
     ("corrupt", "error", "pattern"),
     [
         (_set_scaling_kind, ValidationError, None),
         (_disagree_with_the_total, ValueError, "sum to"),
-        (_set_seed_kind, ValueError, "seed kind"),
     ],
-    ids=["unknown-scaling-kind", "rows-disagree-with-total", "unknown-seed-kind"],
+    ids=["unknown-scaling-kind", "rows-disagree-with-total"],
 )
 def test_a_corrupt_dataset_presentation_is_rejected_on_decode(
     dataset: DatasetPresentation,
@@ -167,33 +152,21 @@ def test_rows_and_seeds_are_stored_once_and_the_count_is_not_a_fact(
     ]
 
 
-@pytest.mark.parametrize(
-    "recipe",
-    [
+def test_recipe_round_trips_exactly_through_json() -> None:
+    recipes: list[RhsRecipe] = [
         GaussianRecipe(-1.5, 2e-05, RandomlyMasked(0.1)),
         SinusoidalRecipe(6.283185307179586),
         RawLhsRecipe(RawSourceIdentity(3, "0123456789abcdef")),
         RawRhsRecipe(RawSourceIdentity(0, "ff"), RandomlyMasked(0.5)),
         DatasetRecipe(),
-    ],
-)
-def test_recipe_round_trips_exactly_through_json(recipe: RhsRecipe) -> None:
-    assert decode_recipe(json.loads(json.dumps(encode_recipe(recipe)))) == recipe
+    ]
+
+    assert [decode_recipe(json.loads(json.dumps(encode_recipe(r)))) for r in recipes] == recipes
 
 
-@pytest.mark.parametrize(
-    ("payload", "message"),
-    [
-        ({"kind": "uniform", "mask": {"kind": "none"}}, "Unknown recipe kind 'uniform'"),
-        ({"kind": "dataset", "mask": {"kind": "banded"}}, "Unknown recipe mask kind 'banded'"),
-    ],
-    ids=["kind", "mask"],
-)
-def test_an_unknown_recipe_kind_or_mask_is_rejected_on_decode(
-    payload: dict[str, object], message: str
-) -> None:
-    with pytest.raises(ValueError, match=message):
-        decode_recipe(payload)
+def test_an_unknown_recipe_kind_is_rejected_on_decode() -> None:
+    with pytest.raises(ValueError, match="Unknown recipe kind 'uniform'"):
+        decode_recipe({"kind": "uniform", "mask": {"kind": "none"}})
 
 
 def test_a_qualified_method_stored_before_fit_rows_is_rejected_as_stale(

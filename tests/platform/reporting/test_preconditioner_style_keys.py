@@ -37,31 +37,21 @@ JACOBI = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
 """A non-AMG preconditioner config — no coarsening/dataset concept at all."""
 
 
-@pytest.mark.parametrize(
-    ("config", "expected"),
-    [
-        (
-            AMGPreconditionerConfig(
-                coarsening=PODCoarseningConfig(dataset_dir=POD_DATASET_DIR, rank=8)
-            ),
-            str(POD_DATASET_DIR),
-        ),
-        (
-            AMGPreconditionerConfig(
-                coarsening=NeuralPODCoarseningConfig(
-                    dataset_dir=POD_DATASET_DIR, input_names=("params",), assignment="pod"
-                )
-            ),
-            str(POD_DATASET_DIR),
-        ),
-        (JACOBI, None),
-    ],
-    ids=["pod", "neural-pod", "non-pod-falls-back-to-family"],
-)
-def test_a_pod_color_key_is_its_fit_dataset_and_other_configs_have_none(
-    config: PreconditionerConfig, expected: str | None
-) -> None:
-    assert pod_color_key(config) == expected
+def test_a_pod_color_key_is_its_fit_dataset_and_other_configs_have_none() -> None:
+    pod = AMGPreconditionerConfig(
+        coarsening=PODCoarseningConfig(dataset_dir=POD_DATASET_DIR, rank=8)
+    )
+    neural_pod = AMGPreconditionerConfig(
+        coarsening=NeuralPODCoarseningConfig(
+            dataset_dir=POD_DATASET_DIR, input_names=("params",), assignment="pod"
+        )
+    )
+
+    assert [pod_color_key(config) for config in (pod, neural_pod, JACOBI)] == [
+        str(POD_DATASET_DIR),
+        str(POD_DATASET_DIR),
+        None,
+    ]
 
 
 @pytest.fixture

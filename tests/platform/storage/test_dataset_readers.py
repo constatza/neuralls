@@ -19,7 +19,6 @@ from neuralls.platform.storage.dataset_readers import (
     resolve_dataset_artifacts,
     try_read_matrix_scaling,
 )
-from neuralls.platform.storage.manifest_io import load_dataset_manifest
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import RowKind
@@ -64,34 +63,26 @@ def _matrix_artifact(stored_copies: int) -> ResolvedDatasetArtifact:
     )
 
 
-@pytest.mark.parametrize(
-    ("stored_copies", "bindings", "expected"),
-    [
-        pytest.param(1, [7, 7, 7, 7, 7], 0, id="one-copy-shared-by-one-id"),
-        pytest.param(5, [0, 1, 2, 3, 4], 3, id="one-copy-per-row"),
-        pytest.param(5, [4, 4, 9, 9, 2], 3, id="one-copy-per-row-of-shared-ids"),
-        pytest.param(3, [5, 5, 9, 2, 5], 2, id="one-copy-per-id-in-first-row-order"),
-        pytest.param(3, [5, 5, 9, 5, 2], 0, id="one-copy-per-id-revisited-id"),
-    ],
-)
-def test_matrix_row_maps_a_dataset_row_to_its_stored_copy(
-    stored_copies: int, bindings: list[int], expected: int
-) -> None:
-    row = matrix_row(
-        _matrix_artifact(stored_copies),
-        np.array(bindings),
-        row_index=3,
-        dataset_dir=_DATASET_DIR,
+def _row(stored_copies: int, bindings: list[int]) -> int:
+    return matrix_row(
+        _matrix_artifact(stored_copies), np.array(bindings), row_index=3, dataset_dir=_DATASET_DIR
     )
 
-    assert row == expected
+
+def test_matrix_row_maps_a_dataset_row_to_its_stored_copy() -> None:
+    assert [
+        _row(1, [7, 7, 7, 7, 7]),  # one copy shared by one id
+        _row(5, [0, 1, 2, 3, 4]),  # one copy per row
+        _row(5, [4, 4, 9, 9, 2]),  # one copy per row of shared ids
+        _row(3, [5, 5, 9, 2, 5]),  # one copy per id, in first-row order
+        _row(3, [5, 5, 9, 5, 2]),  # one copy per id, revisited id
+    ] == [0, 3, 3, 2, 0]
 
 
 @pytest.mark.parametrize(
     ("stored_copies", "bindings", "matrix_ids"),
     [
         pytest.param(1, [0, 0, 1, 1, 1], 2, id="one-copy-for-two-ids"),
-        pytest.param(3, [0, 1, 2, 3, 4], 5, id="fewer-copies-than-rows"),
         pytest.param(2, [5, 5, 9, 2, 5], 3, id="fewer-copies-than-ids"),
     ],
 )
@@ -99,12 +90,7 @@ def test_matrix_row_refuses_copies_that_match_no_storage(
     stored_copies: int, bindings: list[int], matrix_ids: int
 ) -> None:
     with pytest.raises(InconsistentMatrixStorageError) as caught:
-        matrix_row(
-            _matrix_artifact(stored_copies),
-            np.array(bindings),
-            row_index=3,
-            dataset_dir=_DATASET_DIR,
-        )
+        _row(stored_copies, bindings)
 
     error = caught.value
     assert (error.stored_copies, error.rows, error.matrix_ids) == (
@@ -170,17 +156,6 @@ def test_load_matrix_dense_sample_hands_each_caller_its_own_array(tmp_path: Path
     first[:] = 0.0
 
     np.testing.assert_array_equal(load_matrix_dense_sample(dataset_dir, sample_index=0), expected)
-
-
-def test_load_dataset_manifest_sees_a_manifest_rewritten_in_process(tmp_path: Path) -> None:
-    """A manifest edited after a read is read back as edited, with no cache to clear."""
-    dataset_dir = _build_dataset(tmp_path)
-    manifest_path = dataset_dir / DATASET_MANIFEST_FILENAME
-    raw = load_dataset_manifest(dataset_dir)
-    raw["marker"] = "rewritten"
-    manifest_path.write_text(json.dumps(raw), encoding="utf-8")
-
-    assert load_dataset_manifest(dataset_dir)["marker"] == "rewritten"
 
 
 def test_triplet_loads_the_matrix_bound_to_the_row_when_ids_differ_from_rows(

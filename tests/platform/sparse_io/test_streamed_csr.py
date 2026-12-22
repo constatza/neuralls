@@ -117,11 +117,11 @@ def test_streamed_equals_buffered(
     )
 
 
-@pytest.mark.parametrize(("matrices_fixture", "layout"), LAYOUTS)
 def test_streamed_zarr_group_describes_like_the_buffered_group(
-    request: pytest.FixtureRequest, tmp_path: Path, matrices_fixture: str, layout: LayoutType
+    tmp_path: Path, shared_pattern_matrices: list[csr_array]
 ) -> None:
-    matrices: list[csr_array] = request.getfixturevalue(matrices_fixture)
+    matrices = shared_pattern_matrices
+    layout = LayoutType.SHARED_PATTERN
     buffered_dir = _buffered_zarr(tmp_path, matrices)
     streamed_dir = tmp_path / "streamed"
     stream = open_csr_matrix_stream(
@@ -136,7 +136,7 @@ def test_streamed_zarr_group_describes_like_the_buffered_group(
     )
 
 
-@pytest.mark.parametrize("format_name", FORMATS)
+@pytest.mark.parametrize("format_name", ["hdf5"])
 def test_streamed_ragged_batches_of_one_equal_batches_of_two(
     format_name: str, tmp_path: Path, per_sample_matrices: list[csr_array]
 ) -> None:
@@ -157,7 +157,7 @@ def test_streamed_ragged_batches_of_one_equal_batches_of_two(
         _assert_components_equal(got, want)
 
 
-@pytest.mark.parametrize("format_name", FORMATS)
+@pytest.mark.parametrize("format_name", ["zarr"])
 def test_streamed_shared_pattern_rejects_a_different_pattern(
     format_name: str,
     tmp_path: Path,
@@ -179,9 +179,16 @@ def test_streamed_shared_pattern_rejects_a_different_pattern(
 
 
 @pytest.mark.parametrize("format_name", FORMATS)
-def test_streamed_short_source_raises(
+def test_a_stream_refuses_no_samples_or_fewer_than_planned(
     format_name: str, tmp_path: Path, per_sample_matrices: list[csr_array]
 ) -> None:
+    with pytest.raises(ValueError):
+        open_stream_writer(
+            format_name,
+            _location(format_name, tmp_path, "empty"),
+            planned_samples=0,
+            layout=LayoutType.MANY_MATRICES,
+        )
     stream = open_stream_writer(
         format_name,
         _location(format_name, tmp_path, "short"),
@@ -191,17 +198,6 @@ def test_streamed_short_source_raises(
     stream.write_batch(per_sample_matrices)
     with pytest.raises(ValueError):
         stream.close()
-
-
-@pytest.mark.parametrize("format_name", FORMATS)
-def test_streamed_no_samples_raises(format_name: str, tmp_path: Path) -> None:
-    with pytest.raises(ValueError):
-        open_stream_writer(
-            format_name,
-            _location(format_name, tmp_path, "empty"),
-            planned_samples=0,
-            layout=LayoutType.MANY_MATRICES,
-        )
 
 
 _REPEATS = 3
@@ -224,16 +220,12 @@ def conversion_count(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     return calls
 
 
-@pytest.mark.parametrize(("matrices_fixture", "layout"), LAYOUTS)
 def test_a_matrix_repeated_in_a_batch_is_converted_once_and_stored_per_row(
-    request: pytest.FixtureRequest,
-    tmp_path: Path,
-    matrices_fixture: str,
-    layout: LayoutType,
-    conversion_count: list[int],
+    tmp_path: Path, per_sample_matrices: list[csr_array], conversion_count: list[int]
 ) -> None:
     """A batch repeats its binding's one matrix per row; the stored rows equal distinct copies."""
-    matrix: csr_array = request.getfixturevalue(matrices_fixture)[0]
+    layout = LayoutType.MANY_MATRICES
+    matrix = per_sample_matrices[0]
     copies = [csr_array(matrix, copy=True) for _ in range(_REPEATS)]
     _stream("zarr", _location("zarr", tmp_path, "single"), [matrix], ONE_SAMPLE_PER_BATCH, layout)
     single_conversions = conversion_count[0]

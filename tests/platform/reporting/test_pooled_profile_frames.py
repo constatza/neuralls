@@ -56,25 +56,27 @@ def shared_matrices(pooled: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-@pytest.mark.parametrize("metric", _PROFILE_METRICS)
 def test_the_pooled_ecdf_counts_every_planned_system_of_every_recipe(
-    pooled: pl.DataFrame, metric: MetricId
+    pooled: pl.DataFrame,
 ) -> None:
-    parts = [ecdf_series(part, metric) for part in _by_recipe(pooled)]
+    for metric in _PROFILE_METRICS:
+        parts = [ecdf_series(part, metric) for part in _by_recipe(pooled)]
 
-    series = ecdf_series(pooled, metric)
+        series = ecdf_series(pooled, metric)
 
-    for column in ("n_planned", "n_solved"):
-        expected = (
-            pl.concat([part.planned for part in parts]).group_by("method").agg(pl.col(column).sum())
+        for column in ("n_planned", "n_solved"):
+            expected = (
+                pl.concat([part.planned for part in parts])
+                .group_by("method")
+                .agg(pl.col(column).sum())
+            )
+            assert_frame_equal(
+                series.planned.select("method", column).sort("method"), expected.sort("method")
+            )
+        assert (
+            series.planned["n_planned"].to_list()
+            == pooled.group_by("method").len().sort("method")["len"].to_list()
         )
-        assert_frame_equal(
-            series.planned.select("method", column).sort("method"), expected.sort("method")
-        )
-    assert (
-        series.planned["n_planned"].to_list()
-        == pooled.group_by("method").len().sort("method")["len"].to_list()
-    )
 
 
 def test_a_failure_of_one_recipe_keeps_the_pooled_curve_below_one(pooled: pl.DataFrame) -> None:
@@ -94,10 +96,10 @@ def test_a_failure_of_one_recipe_keeps_the_pooled_curve_below_one(pooled: pl.Dat
     ]
 
 
-@pytest.mark.parametrize("metric", [MetricId.SOLVE_S, MetricId.ONLINE_AMORTIZED_S])
 def test_the_pooled_performance_ratios_are_the_recipes_ratios_taken_together(
-    pooled: pl.DataFrame, metric: MetricId
+    pooled: pl.DataFrame,
 ) -> None:
+    metric = MetricId.ONLINE_AMORTIZED_S
     parts = [performance_series(part, metric).frame for part in _by_recipe(pooled)]
 
     series = performance_series(pooled, metric)

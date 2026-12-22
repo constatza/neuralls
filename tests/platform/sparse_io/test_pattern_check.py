@@ -69,26 +69,32 @@ def new_values_same_pattern(base_pattern: csr_array) -> csr_array:
     )
 
 
-@pytest.mark.parametrize(
-    ("other", "matches"),
-    [
-        ("unsorted_same_pattern", True),
-        ("duplicated_same_pattern", True),
-        ("new_values_same_pattern", True),
-        ("explicit_zero_pattern", False),
-        ("other_shape_pattern", False),
-    ],
-    ids=["unsorted-indices", "duplicate-entries", "data-only", "explicit-zero", "other-shape"],
-)
 def test_patterns_match_after_canonicalisation_whatever_the_stored_values(
-    request: pytest.FixtureRequest, base_pattern: csr_array, other: str, matches: bool
+    base_pattern: csr_array,
+    unsorted_same_pattern: csr_array,
+    duplicated_same_pattern: csr_array,
+    new_values_same_pattern: csr_array,
+    explicit_zero_pattern: csr_array,
+    other_shape_pattern: csr_array,
 ) -> None:
-    other_pattern: csr_array = request.getfixturevalue(other)
+    others = {
+        "unsorted-indices": unsorted_same_pattern,
+        "duplicate-entries": duplicated_same_pattern,
+        "data-only": new_values_same_pattern,
+        "explicit-zero": explicit_zero_pattern,
+        "other-shape": other_shape_pattern,
+    }
 
-    assert (
-        csr_pattern_matches(canonicalise_csr(base_pattern), canonicalise_csr(other_pattern))
-        is matches
-    )
+    assert {
+        name: csr_pattern_matches(canonicalise_csr(base_pattern), canonicalise_csr(other))
+        for name, other in others.items()
+    } == {
+        "unsorted-indices": True,
+        "duplicate-entries": True,
+        "data-only": True,
+        "explicit-zero": False,
+        "other-shape": False,
+    }
 
 
 def test_canonicalisation_sums_duplicates_into_the_stored_value(

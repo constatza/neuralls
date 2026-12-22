@@ -54,7 +54,7 @@ def source(request: pytest.FixtureRequest, tmp_path: Path) -> ArchiveSource:
     return build(tmp_path)
 
 
-def test_exists_and_is_file_tell_files_from_directories(source: ArchiveSource, tmp_path: Path):
+def test_a_source_answers_every_archive_query(source: ArchiveSource, tmp_path: Path) -> None:
     assert (
         source.exists(tmp_path / "vec.npy"),
         source.is_file(tmp_path / "vec.npy"),
@@ -62,31 +62,24 @@ def test_exists_and_is_file_tell_files_from_directories(source: ArchiveSource, t
         source.is_file(tmp_path / "sub"),
         source.exists(tmp_path / "missing.npy"),
     ) == (True, True, True, False, False)
-
-
-@pytest.mark.parametrize(
-    ("pattern", "expected"),
-    [("*.npy", ["cube.npy", "stack.npy", "vec.npy"]), ("**/*.txt", ["sub/nested.txt", "vec.txt"])],
-)
-def test_glob_returns_sorted_matches(
-    source: ArchiveSource, tmp_path: Path, pattern: str, expected: list[str]
-):
-    assert source.glob(tmp_path, pattern) == [tmp_path / name for name in expected]
-
-
-@pytest.mark.parametrize(("name", "rows"), [("vec.npy", 1), ("stack.npy", 4), ("vec.txt", 1)])
-def test_row_count_follows_the_format(source: ArchiveSource, tmp_path: Path, name: str, rows: int):
-    assert source.row_count(tmp_path / name) == rows
-
-
-@pytest.mark.parametrize("name", ["cube.npy", "data.csv"])
-def test_row_count_rejects_unsupported_files(source: ArchiveSource, tmp_path: Path, name: str):
-    with pytest.raises(ValueError):
-        source.row_count(tmp_path / name)
-
-
-def test_load_vector_returns_the_stored_values(source: ArchiveSource, tmp_path: Path):
+    assert {pattern: source.glob(tmp_path, pattern) for pattern in ("*.npy", "**/*.txt")} == {
+        "*.npy": [tmp_path / name for name in ("cube.npy", "stack.npy", "vec.npy")],
+        "**/*.txt": [tmp_path / name for name in ("sub/nested.txt", "vec.txt")],
+    }
+    assert {
+        name: source.row_count(tmp_path / name) for name in ("vec.npy", "stack.npy", "vec.txt")
+    } == {
+        "vec.npy": 1,
+        "stack.npy": 4,
+        "vec.txt": 1,
+    }
     np.testing.assert_array_equal(source.load_vector(tmp_path / "vec.txt"), _VECTOR)
+
+
+def test_row_count_rejects_unsupported_files(source: ArchiveSource, tmp_path: Path) -> None:
+    for name in ("cube.npy", "data.csv"):
+        with pytest.raises(ValueError):
+            source.row_count(tmp_path / name)
 
 
 @pytest.fixture

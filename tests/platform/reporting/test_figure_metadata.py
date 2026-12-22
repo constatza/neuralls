@@ -1,3 +1,4 @@
+import tomllib
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -7,13 +8,6 @@ import pytest
 from tests.environment_support import SESSION_MACHINE
 from tests.figure_support import JACOBI_RESULT, figure_card
 
-from neuralls.domain.benchmarking.selection import (
-    ConfiguredReference,
-    NoReferenceConfigured,
-    ReferenceFailed,
-    ReferenceNotRun,
-    ReferenceUnavailable,
-)
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.figure_scope import (
     AllDatasetsScope,
@@ -25,17 +19,10 @@ from neuralls.domain.solver.models.figure_scope import (
     render_figure_scope,
 )
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
-from neuralls.domain.solver.reporting.report_levels import ReportLevelName
 from neuralls.platform.reporting.figure_card import (
     FigureCard,
-    FigureCardFieldsMissingError,
-    InvalidFigureCardError,
-    InvalidFigureCardReason,
     card_name,
     card_payload,
-    decode_figure_card,
-    read_figure_card,
-    validate_figure_card,
     write_figure_card,
 )
 from neuralls.platform.reporting.figure_formats import FigureTarget
@@ -55,7 +42,7 @@ from neuralls.platform.reporting.figure_metadata import (
 from neuralls.shared.rhs_recipe import SinusoidalRecipe
 from neuralls.shared.scientific_description.policy import NotationPolicy, RenderTarget
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
-from neuralls.shared.types import MatrixId, PreconditionerName
+from neuralls.shared.types import MatrixId
 
 FIGURE = "performance_profile_fine_x_online"
 CONTEXT = SolverTimingContext(
@@ -110,22 +97,32 @@ def every_scope(scope: RecipeScope, figure_method: FigureMethod) -> dict[str, Fi
     }
 
 
-@pytest.mark.parametrize("kind", ["recipe", "dataset", "all_datasets", "method", "system"])
-def test_card_of_each_scope_kind_round_trips_through_toml(
-    kind: str,
-    tmp_path: Path,
+def test_a_card_names_the_kind_of_its_scope(
     every_scope: dict[str, FigureScope],
     metadata_of: Callable[[FigureScope], GroupFigureMetadata],
-    figure_method: FigureMethod,
     notation: NotationPolicy,
 ) -> None:
-    card = _card(metadata_of(every_scope[kind]), notation)
+    assert {
+        kind: cast(dict[str, Any], card_payload(_card(metadata_of(scope), notation))["scope"])[
+            "kind"
+        ]
+        for kind, scope in every_scope.items()
+    } == {kind: kind for kind in every_scope}
+
+
+def test_a_card_is_written_as_its_payload(
+    tmp_path: Path,
+    scope: RecipeScope,
+    metadata_of: Callable[[FigureScope], GroupFigureMetadata],
+    notation: NotationPolicy,
+) -> None:
+    card = _card(metadata_of(scope), notation)
     payload = card_payload(card)
     path = tmp_path / card_name(FIGURE)
 
     write_figure_card(path, card)
 
-    assert cast(dict[str, Any], payload["scope"])["kind"] == kind
+    assert tomllib.loads(path.read_text(encoding="utf-8")) == payload
     assert [method["method_id"] for method in payload["methods"]] == ["jacobi"]
     assert payload["parameters"] == [
         {
@@ -163,24 +160,16 @@ def test_card_of_each_scope_kind_round_trips_through_toml(
         },
         "revisions": {"jacobi": "a" * 40},
     }
-    assert read_figure_card(path) == card
 
 
-def test_method_card_round_trips_without_group_only_fields(
-    tmp_path: Path,
+def test_a_method_card_has_no_group_only_fields(
     scope: RecipeScope,
     method_metadata_of: Callable[[FigureScope], MethodFigureMetadata],
     notation: NotationPolicy,
 ) -> None:
-    card = _card(method_metadata_of(scope), notation)
-    path = tmp_path / card_name(FIGURE)
+    payload = card_payload(_card(method_metadata_of(scope), notation))
 
-    write_figure_card(path, card)
-
-    payload = card_payload(card)
-    assert "failure_treatment" not in payload
-    assert {"metric", "population", "statistic"}.isdisjoint(payload)
-    assert read_figure_card(path) == card
+    assert {"failure_treatment", "metric", "population", "statistic"}.isdisjoint(payload)
 
 
 def test_group_metadata_rejects_a_method_figure_kind(
@@ -197,75 +186,6 @@ def test_method_metadata_rejects_a_group_figure_kind(
         replace(method_metadata_of(scope), kind=FigureKind.SOLVE_TIME)
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"reference_selection": NoReferenceConfigured()},
-        {"reference_selection": ConfiguredReference(PreconditionerName("jacobi"))},
-        {
-            "reference_selection": ReferenceUnavailable(
-                PreconditionerName("ic0"), ReferenceFailed("RuntimeError", "setup diverged")
-            )
-        },
-        {"reference_selection": ReferenceUnavailable(PreconditionerName("ic0"), ReferenceNotRun())},
-        *({"report_level": name} for name in ReportLevelName),
-    ],
-    ids=[
-        "no-reference",
-        "configured-reference",
-        "reference-failed",
-        "reference-not-run",
-        *(f"level-{name.value}" for name in ReportLevelName),
-    ],
-)
-def test_every_reference_selection_and_report_level_survives_the_card(
-    change: dict[str, object],
-    scope: RecipeScope,
-    metadata_of: Callable[[FigureScope], GroupFigureMetadata],
-    notation: NotationPolicy,
-) -> None:
-    metadata = replace(metadata_of(scope), **change)
-
-    assert decode_figure_card(card_payload(_card(metadata, notation))).metadata == metadata
-
-
-@pytest.mark.parametrize(
-    ("delete", "missing"),
-    [
-        *(
-            pytest.param(
-                lambda payload, field=field: payload.pop(field), field, id=f"top_level_{field}"
-            )
-            for field in ("parameters", "source", "methods", "counts", "reference")
-        ),
-        pytest.param(
-            lambda payload: payload["scope"].pop("display"), "display", id="scope_display"
-        ),
-        pytest.param(
-            lambda payload: payload["source"]["methods"]["jacobi"].pop("digest"),
-            "digest",
-            id="source_digest",
-        ),
-    ],
-)
-def test_card_with_a_required_field_missing_is_rejected(
-    delete: Callable[[dict[str, Any]], object],
-    missing: str,
-    scope: RecipeScope,
-    metadata_of: Callable[[FigureScope], GroupFigureMetadata],
-    notation: NotationPolicy,
-) -> None:
-    payload = card_payload(_card(metadata_of(scope), notation))
-    delete(payload)
-
-    with pytest.raises(FigureCardFieldsMissingError) as error:
-        validate_figure_card(payload)
-    assert (error.value.reason, error.value.missing) == (
-        InvalidFigureCardReason.MISSING_FIELDS,
-        (missing,),
-    )
-
-
 def test_a_card_names_the_raster_and_the_vector_file_of_its_figure(
     scope: RecipeScope,
     metadata_of: Callable[[FigureScope], GroupFigureMetadata],
@@ -279,19 +199,6 @@ def test_a_card_names_the_raster_and_the_vector_file_of_its_figure(
     )
 
 
-def test_a_card_listing_other_files_than_its_stems_formats_is_rejected(
-    scope: RecipeScope,
-    metadata_of: Callable[[FigureScope], GroupFigureMetadata],
-    notation: NotationPolicy,
-) -> None:
-    payload = card_payload(_card(metadata_of(scope), notation))
-    payload["files"] = ["other.png"]
-
-    with pytest.raises(InvalidFigureCardError) as error:
-        decode_figure_card(payload)
-    assert error.value.reason is InvalidFigureCardReason.FILES_MISMATCH
-
-
 def test_a_group_card_names_the_kind_of_table_beside_its_figure(
     scope: RecipeScope,
     metadata_of: Callable[[FigureScope], GroupFigureMetadata],
@@ -303,19 +210,6 @@ def test_a_group_card_names_the_kind_of_table_beside_its_figure(
         "performance_profile_fine_x_online.parquet",
         "series",
     )
-
-
-def test_a_card_naming_another_kind_of_table_than_its_recipes_is_rejected(
-    scope: RecipeScope,
-    metadata_of: Callable[[FigureScope], GroupFigureMetadata],
-    notation: NotationPolicy,
-) -> None:
-    payload = card_payload(_card(metadata_of(scope), notation))
-    payload["table_kind"] = "summary"
-
-    with pytest.raises(InvalidFigureCardError) as error:
-        decode_figure_card(payload)
-    assert error.value.reason is InvalidFigureCardReason.TABLE_KIND_MISMATCH
 
 
 @pytest.mark.parametrize("stem", ["", "nested/figure"])

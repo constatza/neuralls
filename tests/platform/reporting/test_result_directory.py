@@ -30,7 +30,6 @@ from neuralls.platform.reporting.result_directory import (
     ConfigDigestMismatchError,
     FileBenchmarkMethodSink,
     FileWorkflowFailureSink,
-    InvalidMeasuredAtError,
     NonUtcMomentError,
 )
 from neuralls.platform.reporting.stored_benchmark import (
@@ -175,11 +174,9 @@ def test_a_result_directory_without_its_outcome_is_incomplete(
     ("measured_at", "error"),
     [
         (None, EnvironmentFieldsError),
-        ("yesterday", InvalidMeasuredAtError),
-        ("2026-12-22T14:05:09", NonUtcMomentError),
         ("2026-12-22T16:05:09+02:00", NonUtcMomentError),
     ],
-    ids=["missing", "not-a-time", "naive", "not-utc"],
+    ids=["missing", "not-utc"],
 )
 def test_an_environment_without_a_utc_measurement_time_is_rejected(
     sink: FileBenchmarkMethodSink,

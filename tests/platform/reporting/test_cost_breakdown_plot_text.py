@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from neuralls.platform.reporting.cost_breakdown_plot import (
     CostSegment,
     cost_bar_label,
@@ -29,29 +27,25 @@ def test_the_bar_stacks_offline_stages_before_online_ones() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("generation", "training", "expected"),
-    [
-        ("known", "unavailable", "full cost unknown: offline fit unavailable"),
-        ("unavailable", "known", "full cost unknown: generation unavailable"),
-        (
-            "unavailable",
-            "unavailable",
-            "full cost unknown: generation and offline fit unavailable",
-        ),
-    ],
-)
-def test_a_full_cost_with_an_unavailable_stage_names_the_stages_and_states_no_number(
-    generation: str, training: str, expected: str
-) -> None:
-    row = {
-        "generation_status": generation,
-        "fit_status": training,
-        "full_s": None,
-        "full_status": "offline_unavailable",
-    }
+def test_a_full_cost_with_an_unavailable_stage_names_the_stages_and_states_no_number() -> None:
+    def label(generation: str, fit: str) -> str:
+        row = {
+            "generation_status": generation,
+            "fit_status": fit,
+            "full_s": None,
+            "full_status": "offline_unavailable",
+        }
+        return cost_bar_label(row)
 
-    assert cost_bar_label(row) == expected
+    assert [
+        label("known", "unavailable"),
+        label("unavailable", "known"),
+        label("unavailable", "unavailable"),
+    ] == [
+        "full cost unknown: offline fit unavailable",
+        "full cost unknown: generation unavailable",
+        "full cost unknown: generation and offline fit unavailable",
+    ]
 
 
 UNKNOWN_FULL_COST = {
@@ -61,17 +55,18 @@ UNKNOWN_FULL_COST = {
 }
 
 
-@pytest.mark.parametrize(
-    ("row", "expected"),
-    [
-        ({"fit_origin": "job"}, "102.5 s\nfit job"),
-        ({"fit_origin": "inline"}, "102.5 s\nfit in comparison, measured"),
-        ({"fit_origin": "none"}, "102.5 s"),
-        (UNKNOWN_FULL_COST, "full cost unknown: offline fit unavailable\nfit job"),
-    ],
-    ids=["job-fit", "inline-fit", "no-fit", "unknown-full-cost-keeps-its-note-first"],
-)
-def test_the_text_above_a_bar_adds_the_fit_origin_to_the_full_cost(
-    row: dict[str, object], expected: str
-) -> None:
-    assert cost_bar_text({**COMPLETE_ROW, **row}) == expected
+def test_the_text_above_a_bar_adds_the_fit_origin_to_the_full_cost() -> None:
+    rows = (
+        {"fit_origin": "job"},
+        {"fit_origin": "inline"},
+        {"fit_origin": "none"},
+        UNKNOWN_FULL_COST,
+    )
+
+    assert [cost_bar_text({**COMPLETE_ROW, **row}) for row in rows] == [
+        "102.5 s\nfit job",
+        "102.5 s\nfit in comparison, measured",
+        "102.5 s",
+        # an unknown full cost keeps its note first
+        "full cost unknown: offline fit unavailable\nfit job",
+    ]

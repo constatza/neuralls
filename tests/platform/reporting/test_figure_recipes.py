@@ -28,23 +28,14 @@ from neuralls.platform.reporting.figure_recipes import (
 from neuralls.platform.reporting.method_figures import METHOD_PLOTS
 
 
-def test_every_figure_kind_has_one_recipe() -> None:
-    assert set(FIGURE_RECIPES) == set(FigureKind)
-    assert all(recipe.kind is kind for kind, recipe in FIGURE_RECIPES.items())
+def test_every_figure_kind_has_one_recipe_of_a_group_or_a_history_figure() -> None:
+    group = {k for k, recipe in FIGURE_RECIPES.items() if isinstance(recipe, GroupFigureRecipe)}
+    history = {k for k, recipe in FIGURE_RECIPES.items() if isinstance(recipe, HistoryFigureRecipe)}
 
-
-def test_group_kinds_are_the_kinds_with_a_group_recipe() -> None:
-    drawn_from_a_group = {
-        kind for kind, recipe in FIGURE_RECIPES.items() if isinstance(recipe, GroupFigureRecipe)
+    assert {kind: recipe.kind for kind, recipe in FIGURE_RECIPES.items()} == {
+        kind: kind for kind in FigureKind
     }
-    assert drawn_from_a_group == GROUP_FIGURE_KINDS
-
-
-def test_method_plots_are_exactly_the_kinds_with_a_history_recipe() -> None:
-    histories = {
-        kind for kind, recipe in FIGURE_RECIPES.items() if isinstance(recipe, HistoryFigureRecipe)
-    }
-    assert set(METHOD_PLOTS) == histories
+    assert (group, history) == (GROUP_FIGURE_KINDS, set(METHOD_PLOTS))
 
 
 def test_the_cost_breakdown_is_one_figure_of_offline_plus_online_totals() -> None:
@@ -65,28 +56,11 @@ def test_the_cost_breakdown_is_one_figure_of_offline_plus_online_totals() -> Non
     assert recipe.failure_treatment is FailureTreatment.NONE
 
 
-@pytest.mark.parametrize(
-    ("kind", "metric", "population"),
-    [
-        (FigureKind.SPEED_RATIO, MetricId.ITERATIONS, Population.OWN),
-        (FigureKind.ITERATION_MEANS, MetricId.ITERATIONS, Population.COMMON),
-    ],
-    ids=["metric_the_kind_lacks", "population_the_kind_lacks"],
-)
-def test_variant_lookup_rejects_a_variant_the_kind_lacks(
-    kind: FigureKind, metric: MetricId, population: Population
-) -> None:
+def test_variant_lookup_rejects_a_variant_the_kind_lacks() -> None:
     with pytest.raises(UnknownFigureVariantError):
-        group_recipe(kind).variant(metric, population)
-
-
-def test_a_variant_is_found_by_the_metric_it_summarizes() -> None:
-    recipe = group_recipe(FigureKind.ECDF_TIME)
-
-    assert [
-        recipe.variant(metric, Population.OWN).stem
-        for metric in (MetricId.SOLVE_S, MetricId.ONLINE_AMORTIZED_S)
-    ] == ["ecdf_solve", "ecdf_online_amortized"]
+        group_recipe(FigureKind.SPEED_RATIO).variant(MetricId.ITERATIONS, Population.OWN)
+    with pytest.raises(UnknownFigureVariantError):
+        group_recipe(FigureKind.ITERATION_MEANS).variant(MetricId.ITERATIONS, Population.COMMON)
 
 
 def test_time_mean_variants_are_found_by_metric_and_population() -> None:
@@ -114,22 +88,8 @@ def test_a_recipe_rejects_two_variants_of_one_metric_and_population() -> None:
         replace(recipe, variants=(variant, replace(variant, stem="other")))
 
 
-def test_a_recipe_accepts_variants_of_one_metric_over_two_populations() -> None:
-    recipe = group_recipe(FigureKind.ITERATION_MEANS)
-    (variant,) = recipe.variants
-
-    widened = replace(
-        recipe, variants=(variant, replace(variant, stem="other", population=Population.COMMON))
-    )
-
-    assert widened.variant(MetricId.ITERATIONS, Population.COMMON).stem == "other"
-
-
-def test_a_group_kind_has_no_history_variant() -> None:
+def test_a_group_kind_has_no_history_variant_and_a_history_kind_no_group_recipe() -> None:
     with pytest.raises(NotAHistoryKindError):
         history_variant(FigureKind.ECDF_ITERATIONS)
-
-
-def test_a_history_kind_has_no_group_recipe() -> None:
     with pytest.raises(NotAGroupKindError):
         group_recipe(FigureKind.RESIDUAL_HISTORY)

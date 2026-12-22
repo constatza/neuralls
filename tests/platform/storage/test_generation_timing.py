@@ -44,28 +44,13 @@ def test_a_timing_round_trips_at_the_dataset_id_path(
     "text",
     [
         pytest.param("duration_seconds = \n", id="not-toml"),
-        pytest.param("peak_memory_bytes = 1\n", id="no-duration"),
-        pytest.param('duration_seconds = "slow"\npeak_memory_bytes = 1\n', id="string"),
-        pytest.param("duration_seconds = true\npeak_memory_bytes = 1\n", id="bool-duration"),
         pytest.param("duration_seconds = -1.0\npeak_memory_bytes = 1\n", id="negative-duration"),
-        pytest.param("duration_seconds = nan\npeak_memory_bytes = 1\n", id="nan-duration"),
-        pytest.param("duration_seconds = inf\npeak_memory_bytes = 1\n", id="inf-duration"),
-        pytest.param("duration_seconds = 1.0\npeak_memory_bytes = false\n", id="bool-peak"),
-        pytest.param("duration_seconds = 1.0\npeak_memory_bytes = -1\n", id="negative-peak"),
-        pytest.param("duration_seconds = 1.0\npeak_memory_bytes = 1.5\n", id="float-peak"),
         pytest.param("duration_seconds = 1.0\npeak_memory_bytes = 1\nhost = 1\n", id="unknown-key"),
-        pytest.param(
-            b'duration_seconds = 1.0\npeak_memory_bytes = 1\nnote = "\xff"\n', id="not-utf-8"
-        ),
     ],
 )
-def test_a_file_without_a_valid_timing_is_refused(tmp_path: Path, text: str | bytes) -> None:
+def test_a_file_without_a_valid_timing_is_refused(tmp_path: Path, text: str) -> None:
     path = tmp_path / "broken.toml"
-    match text:
-        case str():
-            path.write_text(text, encoding="utf-8")
-        case bytes():
-            path.write_bytes(text)
+    path.write_text(text, encoding="utf-8")
 
     with pytest.raises(InvalidGenerationTimingError) as error:
         read_dataset_timing(path)

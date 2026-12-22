@@ -6,6 +6,7 @@ import tomllib
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 import polars as pl
 import pytest
@@ -21,7 +22,6 @@ from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.domain.solver.models.benchmark_events import SystemTag, UnknownPeakMemory
 from neuralls.domain.solver.models.cost import NotApplicable, Unavailable
 from neuralls.domain.solver.models.figure_scope import (
-    MethodScope,
     RecipeScope,
     SystemScope,
 )
@@ -56,7 +56,7 @@ from neuralls.platform.config.models.preconditioner import (
     parse_preconditioner_config,
 )
 from neuralls.platform.reporting import group_plots, report_sink
-from neuralls.platform.reporting.figure_card import FigureCard, card_name, decode_figure_card
+from neuralls.platform.reporting.figure_card import card_name
 from neuralls.platform.reporting.figure_formats import FigureTarget, figure_files
 from neuralls.platform.reporting.figure_index import (
     FIGURE_INDEX_FILE,
@@ -69,7 +69,6 @@ from neuralls.platform.reporting.figure_metadata import (
     FigureSource,
     MethodAggregationRule,
     MethodFigureMetadata,
-    SiblingTable,
     StagedFigure,
     TableKind,
     TimingPolicy,
@@ -298,9 +297,10 @@ def _names(directory: Path, suffix: str) -> set[str]:
     return {path.name for path in directory.iterdir() if path.suffix == suffix}
 
 
-def _cards(directory: Path) -> dict[str, FigureCard]:
+def _cards(directory: Path) -> dict[str, dict[str, Any]]:
+    """Each written card's TOML payload, by file name."""
     return {
-        name: decode_figure_card(tomllib.loads((directory / name).read_text(encoding="utf-8")))
+        name: tomllib.loads((directory / name).read_text(encoding="utf-8"))
         for name in _names(directory, ".toml")
         if name != METRICS_FILE
     }
@@ -387,11 +387,9 @@ def test_mixture_sink_draws_only_the_pooled_scale_free_figures(
     assert not (_scope_path(root, MatrixSet(DATASET)) / METRICS_FILE).exists()
 
 
-@pytest.mark.parametrize("show_titles", [True, False])
 def test_method_figures_are_drawn_with_the_configured_title_switch(
     sink_for: Callable[..., FileReportSink],
     monkeypatch: pytest.MonkeyPatch,
-    show_titles: bool,
 ) -> None:
     flags: list[bool] = []
     monkeypatch.setattr(
@@ -400,12 +398,9 @@ def test_method_figures_are_drawn_with_the_configured_title_switch(
         lambda target, *_, show_titles: flags.append(show_titles) or _touch(target),
     )
 
-    sink_for(figure_style=FigureStyleConfig(show_titles=show_titles)).register_method_figures(
-        datasets={}
-    )
+    sink_for(figure_style=FigureStyleConfig(show_titles=True)).register_method_figures(datasets={})
 
-    assert flags
-    assert set(flags) == {show_titles}
+    assert set(flags) == {True}
 
 
 def test_method_figures_are_written_with_cards_citing_their_method_result(
@@ -423,28 +418,21 @@ def test_method_figures_are_written_with_cards_citing_their_method_result(
     figures = _names(directory, ".png")
     assert _names(directory, ".toml") == {name.replace(".png", ".toml") for name in figures}
     card = _cards(directory)["residual_history_Method_Method_jacobi.toml"]
-    metadata = card.metadata
-    assert card.stem == "residual_history_Method_Method_jacobi"
-    assert card.environment == SESSION_MACHINE
-    assert metadata.scope == MethodScope(jacobi.presentation.prepared.detailed)
-    assert metadata.dataset_ids == (DATASET,)
-    assert metadata.recipes == (GAUSSIAN,)
-    assert metadata.solver_contexts == (UNSCALED_CONTEXT,)
-    assert [(m.method_id, m.config_digest) for m in metadata.methods] == [
+    assert (card["stem"], card["scope"]["kind"], card["counts"]["dataset_ids"]) == (
+        "residual_history_Method_Method_jacobi",
+        "method",
+        [DATASET],
+    )
+    assert [(m["method_id"], m["config_digest"]) for m in card["methods"]] == [
         (jacobi.name, jacobi.config_digest)
     ]
-    assert [
-        (source.method, source.result, source.artifact_paths) for source in metadata.sources
-    ] == [
-        (
-            jacobi.name,
-            jacobi.source,
-            (
-                "convergence.parquet",
-                "solve_attempts.parquet",
-            ),
-        )
-    ]
+    assert card["source"]["methods"] == {
+        jacobi.name: {
+            "path": jacobi.source.path.as_posix(),
+            "digest": jacobi.source.digest,
+            "artifact_paths": ["convergence.parquet", "solve_attempts.parquet"],
+        }
+    }
 
 
 def test_sink_writes_explicit_counts_and_ratio_metrics(
@@ -574,13 +562,18 @@ def test_group_figures_carry_cards_with_methods_parameters_and_sources(
     directory = _scope_path(root, scope_of_label(group.label)) / GROUP_REPORT_DIR
     card = _cards(directory)[f"workload_solve_bars_{_GROUP_FILE_STEM}.toml"]
 
-    assert card.metadata.report_level is ReportLevelName.MATRIX_SET_RHS_TYPE
-    assert [method.method_id for method in card.metadata.methods] == list(METHOD_NAMES)
-    assert [(source.method, source.result) for source in card.metadata.sources] == [
-        (method.name, method.source) for method in stored_methods
-    ]
-    assert card.table == SiblingTable(
-        f"workload_solve_bars_{_GROUP_FILE_STEM}.parquet", TableKind.WORKLOAD
+    assert card["level"] == ReportLevelName.MATRIX_SET_RHS_TYPE.value
+    assert [method["method_id"] for method in card["methods"]] == list(METHOD_NAMES)
+    assert {
+        name: (source["path"], source["digest"])
+        for name, source in card["source"]["methods"].items()
+    } == {
+        method.name: (method.source.path.as_posix(), method.source.digest)
+        for method in stored_methods
+    }
+    assert (card["table"], card["table_kind"]) == (
+        f"workload_solve_bars_{_GROUP_FILE_STEM}.parquet",
+        TableKind.WORKLOAD.value,
     )
 
 
@@ -595,7 +588,7 @@ def test_the_convergence_factor_card_cites_the_stored_residual_histories(
     directory = _scope_path(root, scope_of_label(group.label)) / GROUP_REPORT_DIR
     card = _cards(directory)[f"convergence_factor_{_GROUP_FILE_STEM}.toml"]
 
-    assert {source.artifact_paths for source in card.metadata.sources} == {
+    assert {tuple(source["artifact_paths"]) for source in card["source"]["methods"].values()} == {
         (
             "setup_events.parquet",
             "solve_attempts.parquet",
@@ -713,8 +706,7 @@ def test_a_system_is_recorded_inside_its_rhs_type_directory(
         }
     assert {path.name for path in rhs_dir.iterdir()} == {SYSTEM_DIR, METRICS_FILE}
     card = _cards(rhs_dir / SYSTEM_DIR / "s0")["residual_history.toml"]
-    assert card.metadata.scope == SystemScope(dataset_presentation, GAUSSIAN, MatrixId(7), 0)
-    assert card.metadata.report_level is ReportLevelName.SYSTEM
+    assert (card["scope"]["kind"], card["level"]) == ("system", ReportLevelName.SYSTEM.value)
 
 
 def test_two_system_ids_with_one_sanitized_key_are_rejected(
@@ -840,7 +832,7 @@ def test_finalize_writes_the_methods_splits_and_index_files(
                 "card": (card_dir / card_name("residual_history")).as_posix(),
                 "kind": system_figure.plan.metadata.kind.value,
                 "level": ReportLevelName.SYSTEM.value,
-                "scope": card.scope_display,
+                "scope": card["scope"]["display"],
             }
         ],
     }

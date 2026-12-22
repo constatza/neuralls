@@ -10,7 +10,6 @@ import pytest
 
 from neuralls.platform.reporting.series_style import (
     _OKABE_ITO_HEX,
-    _assign_axis,
     color_pool,
     resolve_styles,
 )
@@ -49,32 +48,15 @@ def pod_color_keys() -> dict[str, str]:
     }
 
 
-def test_assign_axis_gives_each_distinct_key_its_own_slot() -> None:
-    """Distinct keys map to distinct palette entries, in first-seen order."""
-    assigned = _assign_axis(
-        {"a": "x", "b": "y", "c": "x"}, palette=["circle", "square", "triangle"]
-    )
-    assert assigned == {"a": "circle", "b": "square", "c": "circle"}
-
-
-def test_assign_axis_cycles_on_overflow() -> None:
-    """More distinct keys than palette slots wraps back to the start."""
-    keys = {"a": 1, "b": 2, "c": 3}
-    assigned = _assign_axis(keys, palette=["x", "y"])
-    assert assigned == {"a": "x", "b": "y", "c": "x"}
-
-
-def test_color_pool_uses_okabe_ito_within_standard_size() -> None:
-    """Up to 8 colors come straight from the Okabe-Ito palette, in order."""
-    assert color_pool(3) == list(_OKABE_ITO_HEX[:3])
-
-
-def test_color_pool_extends_beyond_okabe_ito_with_distinct_generated_hues() -> None:
-    """Beyond 8 keys, the first 8 stay Okabe-Ito and the rest are new, distinct colors."""
+def test_color_pool_extends_okabe_ito_with_distinct_generated_hues() -> None:
+    """Up to 8 colors come from the Okabe-Ito palette in order; beyond it, new distinct hues."""
     pool = color_pool(10)
-    assert pool[:8] == list(_OKABE_ITO_HEX)
-    assert len(pool[8:]) == 2
-    assert len(set(pool)) == len(pool)
+
+    assert (color_pool(3), pool[:8], len(set(pool))) == (
+        list(_OKABE_ITO_HEX[:3]),
+        list(_OKABE_ITO_HEX),
+        10,
+    )
 
 
 def test_same_family_different_dataset_shares_marker_not_color(

@@ -10,7 +10,6 @@ from collections.abc import Callable
 from dataclasses import replace
 
 import polars as pl
-import pytest
 from polars.testing import assert_frame_equal
 from tests.figure_support import GROUP_VARIANTS, no_offline_cost
 from tests.provenance_support import UNSCALED_CONTEXT
@@ -52,11 +51,9 @@ from neuralls.platform.reporting.figure_metadata import (
     TABLE_SCHEMAS,
     FailureTreatment,
     FigureKind,
-    TableKind,
 )
 from neuralls.platform.reporting.figure_planning import figure_plans
 from neuralls.platform.reporting.figure_recipes import (
-    FigureVariant,
     group_recipe,
     history_variant,
 )
@@ -189,25 +186,24 @@ def test_a_mixture_report_plans_summary_frames_only_for_the_variants_it_draws(
     assert set(summaries) == _MIXTURE_STEMS
 
 
-@pytest.mark.parametrize(
-    ("kind", "variant"),
-    [pytest.param(kind, variant, id=variant.stem) for kind, variant in _PROFILE_VARIANTS],
-)
 def test_a_variant_summary_has_the_schema_of_its_recipes_table_kind(
-    profile_report: RecipeProfileReport, kind: FigureKind, variant: FigureVariant
+    profile_report: RecipeProfileReport,
 ) -> None:
-    summary = figure_summaries(profile_report, no_offline_cost(profile_report))[variant.stem]
+    summaries = figure_summaries(profile_report, no_offline_cost(profile_report))
 
-    assert dict(summary.schema) == TABLE_SCHEMAS[group_recipe(kind).table]
+    assert {stem: dict(summary.schema) for stem, summary in summaries.items()} == {
+        variant.stem: TABLE_SCHEMAS[group_recipe(kind).table] for kind, variant in _PROFILE_VARIANTS
+    }
 
 
-@pytest.mark.parametrize("stem", sorted(_EXPECTED_SUMMARY))
 def test_a_variant_summary_is_the_domain_statistic_its_figure_draws(
-    profile_report: RecipeProfileReport, stem: str
+    profile_report: RecipeProfileReport,
 ) -> None:
-    summary = figure_summaries(profile_report, no_offline_cost(profile_report))[stem]
+    summaries = figure_summaries(profile_report, no_offline_cost(profile_report))
 
-    assert_frame_equal(summary, _EXPECTED_SUMMARY[stem](profile_report))
+    assert set(summaries) >= set(_EXPECTED_SUMMARY)
+    for stem, expected in _EXPECTED_SUMMARY.items():
+        assert_frame_equal(summaries[stem], expected(profile_report))
 
 
 def test_a_recipe_reports_cohort_table_holds_its_one_recipe(
@@ -240,45 +236,6 @@ def test_a_report_without_a_reference_summarizes_and_plans_no_figure_that_compar
         for _, variant in _PROFILE_VARIANTS
         if variant.stem not in referenced_stems
     ]
-
-
-@pytest.mark.parametrize(
-    ("kinds", "table"),
-    [
-        ((FigureKind.SOLVE_TIME, FigureKind.ONLINE_TIME), TableKind.WORKLOAD),
-        (
-            (FigureKind.ECDF_ITERATIONS, FigureKind.ECDF_TIME, FigureKind.PERFORMANCE_PROFILE),
-            TableKind.SERIES,
-        ),
-        ((FigureKind.SPEED_RATIO,), TableKind.SPEED_RATIO),
-        ((FigureKind.BREAKEVEN,), TableKind.COST_CURVES),
-        (
-            (
-                FigureKind.ITERATION_MEANS,
-                FigureKind.TIME_MEANS,
-                FigureKind.SETUP_MEANS,
-                FigureKind.ITERATION_DISTRIBUTION,
-                FigureKind.TIME_DISTRIBUTION,
-            ),
-            TableKind.COHORT_SUMMARY,
-        ),
-        ((FigureKind.MATRIX_HEATMAP,), TableKind.MATRIX_BREAKDOWN),
-        ((FigureKind.TIME_PER_ITERATION,), TableKind.COHORT_RATIO_OF_SUMS),
-    ],
-    ids=[
-        "workload-bars",
-        "profiles-and-ecdfs",
-        "speed-ratio",
-        "break-even",
-        "means-and-distributions",
-        "matrix-heatmap",
-        "time-per-iteration",
-    ],
-)
-def test_a_figure_kind_writes_its_recipes_table(
-    kinds: tuple[FigureKind, ...], table: TableKind
-) -> None:
-    assert {group_recipe(kind).table for kind in kinds} == {table}
 
 
 def test_mixture_figure_plans_use_literal_population_and_metric_semantics(

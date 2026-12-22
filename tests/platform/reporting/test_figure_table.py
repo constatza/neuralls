@@ -225,12 +225,10 @@ def test_empty_input_gives_an_empty_table_with_the_schema(
     assert (table.height, dict(table.schema)) == (0, schema)
 
 
-@pytest.mark.parametrize("kind", sorted(FigureKind))
-def test_a_group_kind_has_a_same_stem_table_of_its_recipes_kind(kind: FigureKind) -> None:
-    expected = (
-        SiblingTable("fig.parquet", group_recipe(kind).table)
+def test_a_group_kind_has_a_same_stem_table_of_its_recipes_kind() -> None:
+    assert {kind: table_of("fig", kind) for kind in FigureKind} == {
+        kind: SiblingTable("fig.parquet", group_recipe(kind).table)
         if kind in GROUP_FIGURE_KINDS
         else NoTable()
-    )
-
-    assert table_of("fig", kind) == expected
+        for kind in FigureKind
+    }

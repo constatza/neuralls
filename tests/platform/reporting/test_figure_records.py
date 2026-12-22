@@ -15,12 +15,11 @@ from neuralls.domain.solver.models.group_outcomes import RecipeProfileReport
 from neuralls.domain.solver.models.group_presentation import GroupPresentation
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord
 from neuralls.domain.solver.reporting.metrics import MetricId
-from neuralls.platform.reporting.figure_card import card_name, decode_figure_card
+from neuralls.platform.reporting.figure_card import card_name
 from neuralls.platform.reporting.figure_formats import FigureTarget, figure_files
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.figure_metadata import (
     FigureKind,
-    SiblingTable,
     StagedFigure,
     StagedTabledFigure,
 )
@@ -70,19 +69,11 @@ def test_the_table_beside_a_figure_is_the_one_its_card_names(
     recorder.write_index(())
 
     group = recorder.root / GROUP_DIRECTORY
-    card = decode_figure_card(
-        tomllib.loads((group / card_name(plan.stem)).read_text(encoding="utf-8"))
-    )
-    match card.table:
-        case SiblingTable(name=name):
-            stored = pl.read_parquet(group / name)
-        case unreachable:
-            raise AssertionError(
-                f"a group figure card must name a sibling table, not {unreachable}"
-            )
-    assert_frame_equal(stored, table)
-    assert card.files == figure_files(plan.stem)
-    assert {path.name for path in group.iterdir()} == {*card.files, card_name(plan.stem), name}
+    card = tomllib.loads((group / card_name(plan.stem)).read_text(encoding="utf-8"))
+    name = str(card["table"])
+    assert_frame_equal(pl.read_parquet(group / name), table)
+    assert card["files"] == list(figure_files(plan.stem))
+    assert {path.name for path in group.iterdir()} == {*card["files"], card_name(plan.stem), name}
     assert {path.name for path in recorder.root.iterdir()} == {
         GROUP_DIRECTORY.name,
         FIGURE_INDEX_FILE,

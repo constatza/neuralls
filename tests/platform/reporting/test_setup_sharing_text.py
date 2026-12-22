@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-import pytest
-
 from neuralls.domain.solver.models.figure_scope import AllDatasetsScope
 from neuralls.domain.solver.models.group_outcomes import RecipeProfileReport
 from neuralls.domain.solver.models.group_presentation import GroupPresentation
@@ -23,38 +21,35 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 SHARED = "each matrix's setup is shared by its r_m planned RHS"
 
 
-@pytest.mark.parametrize(
-    ("sharing", "expected"),
-    [
-        (NoSharedSetup(), None),
-        (SetupSharedOverRhs((4,)), f"{SHARED}, r_m = 4"),
-        (SetupSharedOverRhs((2, 4)), f"{SHARED}, r_m = 2 or 4 (varies by matrix)"),
-        (SetupSharedOverRhs((2, 4, 8)), f"{SHARED}, r_m = 2, 4 or 8 (varies by matrix)"),
-        (
-            SetupSharedOverRhs((1, 2, 3, 5, 9)),
-            f"{SHARED}, r_m from 1 to 9 over 5 values (varies by matrix)",
-        ),
-        (SetupSharedOverRhs(()), SHARED),
-    ],
-)
-def test_the_note_states_r_m_as_recorded(sharing: SetupSharing, expected: str | None) -> None:
-    assert setup_sharing_note(sharing) == expected
+def test_the_note_states_r_m_as_recorded() -> None:
+    sharings: tuple[SetupSharing, ...] = (
+        NoSharedSetup(),
+        SetupSharedOverRhs((4,)),
+        SetupSharedOverRhs((2, 4)),
+        SetupSharedOverRhs((2, 4, 8)),
+        SetupSharedOverRhs((1, 2, 3, 5, 9)),
+        SetupSharedOverRhs(()),
+    )
+
+    assert [setup_sharing_note(sharing) for sharing in sharings] == [
+        None,
+        f"{SHARED}, r_m = 4",
+        f"{SHARED}, r_m = 2 or 4 (varies by matrix)",
+        f"{SHARED}, r_m = 2, 4 or 8 (varies by matrix)",
+        f"{SHARED}, r_m from 1 to 9 over 5 values (varies by matrix)",
+        SHARED,
+    ]
 
 
-@pytest.mark.parametrize(
-    ("sharing", "note"),
-    [(NoSharedSetup(), None), (SetupSharedOverRhs((4,)), f"{SHARED}, r_m = 4")],
-)
 def test_the_subtitle_adds_the_note_under_the_scope(
-    group_style_of: Callable[..., GroupStyle],
-    notation: NotationPolicy,
-    sharing: SetupSharing,
-    note: str | None,
+    group_style_of: Callable[..., GroupStyle], notation: NotationPolicy
 ) -> None:
-    style = group_style_of("amg", setup_sharing=sharing)
     scope = ScopeSubtitle(AllDatasetsScope(), notation).text
 
-    assert style.subtitle == (scope if note is None else f"{scope}\n{note}")
+    assert [
+        group_style_of("amg", setup_sharing=sharing).subtitle
+        for sharing in (NoSharedSetup(), SetupSharedOverRhs((4,)))
+    ] == [scope, f"{scope}\n{SHARED}, r_m = 4"]
 
 
 def test_every_figure_is_styled_with_the_setup_sharing_its_card_records(

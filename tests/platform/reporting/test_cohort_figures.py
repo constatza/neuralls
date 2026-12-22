@@ -23,16 +23,12 @@ from neuralls.domain.solver.models.labels import AllMatrixSetsLabel
 from neuralls.domain.solver.reporting.cohorts import MixtureCohort
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.reporting import group_plots
-from neuralls.platform.reporting.figure_card import (
-    card_payload,
-    decode_figure_card,
-)
+from neuralls.platform.reporting.figure_card import card_payload
 from neuralls.platform.reporting.figure_formats import FigureTarget
 from neuralls.platform.reporting.figure_metadata import (
     FigureKind,
     FigurePlan,
     GroupFigureMetadata,
-    SiblingTable,
     TableKind,
 )
 from neuralls.platform.reporting.figure_planning import figure_plans
@@ -117,16 +113,17 @@ def test_a_matrix_set_and_rhs_type_report_has_one_unsuffixed_figure_of_every_kin
     )
 
 
-@pytest.mark.parametrize("level", ["matrix_set", "all_matrix_sets"])
 def test_a_mixture_report_has_only_the_pooled_scale_free_figures(
     two_recipe_mixture_report: WorkloadMixtureReport,
     all_sets_report: WorkloadMixtureReport,
     presentation: GroupPresentation,
-    level: str,
 ) -> None:
-    report = two_recipe_mixture_report if level == "matrix_set" else all_sets_report
+    pooled = _stems(*_POOLED_FIGURES, suffix="__mixture")
 
-    assert _stems_of(_planned(report, presentation)) == _stems(*_POOLED_FIGURES, suffix="__mixture")
+    assert [
+        _stems_of(_planned(report, presentation))
+        for report in (two_recipe_mixture_report, all_sets_report)
+    ] == [pooled, pooled]
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,8 +186,6 @@ _SETUP_SHARING_LINE = (
     ("stem", "extra_lines"),
     [
         ("ecdf_iterations", []),
-        ("performance_profile_solve", []),
-        ("speed_ratio_online_cdf", []),
         ("speed_ratio_online_amortized_cdf", [_SETUP_SHARING_LINE]),
     ],
 )
@@ -217,7 +212,7 @@ def test_a_pooled_profile_figure_is_a_mixture_figure_drawn_whole(
     ]
 
 
-def test_a_pooled_figures_card_names_the_equal_weight_mixture_and_round_trips(
+def test_a_pooled_figures_card_names_the_equal_weight_mixture_and_its_table(
     all_sets_report: WorkloadMixtureReport,
     presentation: GroupPresentation,
     notation: NotationPolicy,
@@ -228,12 +223,10 @@ def test_a_pooled_figures_card_names_the_equal_weight_mixture_and_round_trips(
         if plan.stem == f"ecdf_iterations_{KEY}__mixture"
     )
 
-    card = figure_card(plan.stem, plan.title, plan.metadata, notation)
-    payload = card_payload(card)
-    decoded = decode_figure_card(payload)
+    payload = card_payload(figure_card(plan.stem, plan.title, plan.metadata, notation))
 
-    assert payload["cohort"] == (
-        f"equal-weight mixture of {recipe_key(GAUSSIAN)}, {recipe_key(SINE)}"
+    assert (payload["cohort"], payload["table"], payload["table_kind"]) == (
+        f"equal-weight mixture of {recipe_key(GAUSSIAN)}, {recipe_key(SINE)}",
+        f"{plan.stem}.parquet",
+        TableKind.SERIES.value,
     )
-    assert decoded == card
-    assert decoded.table == SiblingTable(f"{plan.stem}.parquet", TableKind.SERIES)

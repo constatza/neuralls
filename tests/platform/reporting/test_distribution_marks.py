@@ -109,31 +109,24 @@ def test_the_points_of_a_panel_are_the_per_matrix_means_of_its_systems(
     assert_frame_equal(points, expected)
 
 
-def test_a_cell_where_some_rhs_converged_holds_their_mean_and_count(
+def test_a_cell_holds_the_mean_and_count_of_the_rhs_that_converged(
     heatmap: tuple[HeatmapCell, ...],
 ) -> None:
-    assert _cell(heatmap, AMG, 2) == HeatmapCell(
-        AMG, DATASET, MatrixId(2), CellMean(8.0), n_defined=1, n_planned=3
+    assert (_cell(heatmap, AMG, 2), _cell(heatmap, AMG, 3)) == (
+        HeatmapCell(AMG, DATASET, MatrixId(2), CellMean(8.0), n_defined=1, n_planned=3),
+        HeatmapCell(AMG, DATASET, MatrixId(3), NoneDefined(), n_defined=0, n_planned=2),
     )
 
 
-def test_a_cell_where_nothing_converged_has_no_mean(heatmap: tuple[HeatmapCell, ...]) -> None:
-    assert _cell(heatmap, AMG, 3) == HeatmapCell(
-        AMG, DATASET, MatrixId(3), NoneDefined(), n_defined=0, n_planned=2
-    )
-
-
-@pytest.mark.parametrize(
-    ("method", "matrix", "label"),
-    [
-        (JACOBI, 1, "12"),
-        (AMG, 1, "3.33"),
-        (AMG, 2, "8\n1/3"),
-        (AMG, 3, "0/2 solved"),
-        (BROKEN, 4, "0/1 solved"),
-    ],
-)
 def test_a_cell_is_labelled_with_its_mean_and_the_rhs_it_rests_on(
-    heatmap: tuple[HeatmapCell, ...], method: str, matrix: int, label: str
+    heatmap: tuple[HeatmapCell, ...],
 ) -> None:
-    assert cell_label(_cell(heatmap, method, matrix), MetricId.ITERATIONS) == label
+    cells = ((JACOBI, 1), (AMG, 1), (AMG, 2), (AMG, 3), (BROKEN, 4))
+
+    assert {cell: cell_label(_cell(heatmap, *cell), MetricId.ITERATIONS) for cell in cells} == {
+        (JACOBI, 1): "12",
+        (AMG, 1): "3.33",
+        (AMG, 2): "8\n1/3",
+        (AMG, 3): "0/2 solved",
+        (BROKEN, 4): "0/1 solved",
+    }

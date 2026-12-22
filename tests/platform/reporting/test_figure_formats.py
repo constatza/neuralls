@@ -16,38 +16,36 @@ from neuralls.platform.reporting.figure_formats import (
 from neuralls.platform.reporting.figure_writer import finish_group_figure
 
 
-def test_a_stem_names_one_file_per_format() -> None:
+def test_a_stem_names_one_file_per_format_and_a_file_name_splits_back_into_it() -> None:
+    names = (
+        "residual.v2.png",
+        "residual.pdf",
+        "residual.png",
+        "residual.parquet",
+        "residual.toml",
+        "png",
+        ".png",
+    )
+
     assert figure_files("residual.v2") == ("residual.v2.png",)
+    assert {name: split_figure_file(name) for name in names} == {
+        "residual.v2.png": ("residual.v2", FigureFormat.PNG),
+        "residual.pdf": None,
+        "residual.png": ("residual", FigureFormat.PNG),
+        "residual.parquet": None,
+        "residual.toml": None,
+        "png": None,
+        ".png": None,
+    }
 
 
-@pytest.mark.parametrize(
-    ("name", "expected"),
-    [
-        ("residual.v2.png", ("residual.v2", FigureFormat.PNG)),
-        ("residual.pdf", None),
-        ("residual.png", ("residual", FigureFormat.PNG)),
-        ("residual.parquet", None),
-        ("residual.toml", None),
-        ("png", None),
-        (".png", None),
-    ],
-)
-def test_a_file_name_is_split_into_stem_and_format_or_is_not_a_figure_file(
-    name: str, expected: tuple[str, FigureFormat] | None
+def test_a_target_has_one_path_per_format_and_a_stem_names_a_file_not_a_path(
+    tmp_path: Path,
 ) -> None:
-    assert split_figure_file(name) == expected
-
-
-def test_a_target_has_one_path_per_format(tmp_path: Path) -> None:
-    target = FigureTarget(tmp_path, "residual")
-
-    assert target.paths == (tmp_path / "residual.png",)
-
-
-@pytest.mark.parametrize("stem", ["", "nested/figure"])
-def test_a_target_stem_names_a_file_not_a_path(tmp_path: Path, stem: str) -> None:
-    with pytest.raises(ValueError):
-        FigureTarget(tmp_path, stem)
+    assert FigureTarget(tmp_path, "residual").paths == (tmp_path / "residual.png",)
+    for stem in ("", "nested/figure"):
+        with pytest.raises(ValueError):
+            FigureTarget(tmp_path, stem)
 
 
 def test_the_figure_writer_saves_every_format_of_the_target(

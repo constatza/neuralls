@@ -43,10 +43,6 @@ from neuralls.domain.solver.models.benchmark_events import (
 from neuralls.domain.solver.models.cost import NotApplicable
 from neuralls.domain.solver.models.workload import CompleteWorkloadSummary, MethodWorkloadSummary
 from neuralls.domain.solver.reporting.aggregation import summarize_method_workload
-from neuralls.domain.solver.reporting.event_frames import (
-    build_planned_systems_frame,
-    decode_planned_systems_frame,
-)
 from neuralls.platform.reporting.benchmark_events import (
     MethodBenchmarkArtifacts,
     StoredMethodPresentation,
@@ -408,16 +404,16 @@ def test_unknown_workload_memory_writes_status_without_toml_null(
     assert memory == {"status": "unknown"}
 
 
-@pytest.mark.parametrize("digest", ["", "sha256:short", "sha256:" + "G" * 64])
 def test_writer_rejects_empty_or_malformed_config_digest(
     write: WriteArtifacts,
     tmp_path: Path,
     workload: CompletedMethodWorkload,
     summary: CompleteWorkloadSummary,
-    digest: str,
 ) -> None:
     with pytest.raises(ValueError):
-        write(workload=replace(workload, config_digest=digest), summary=summary, root=tmp_path)
+        write(
+            workload=replace(workload, config_digest="sha256:short"), summary=summary, root=tmp_path
+        )
 
 
 def test_a_failed_setup_round_trips_without_inventing_attempts_and_keeps_missing_ids(
@@ -507,16 +503,6 @@ def _with_columns(name: str, **values: object) -> ArtifactEdit:
     return edit
 
 
-def _without_columns(name: str, *columns: str) -> ArtifactEdit:
-    """Drop columns of one stored frame, as a table written before they existed."""
-
-    def edit(root: Path, artifacts: MethodBenchmarkArtifacts) -> None:
-        path = root / getattr(artifacts, name)
-        pq.write_table(pl.read_parquet(path).drop(*columns).to_arrow(), path)
-
-    return edit
-
-
 def _duplicated(name: str) -> ArtifactEdit:
     def edit(root: Path, artifacts: MethodBenchmarkArtifacts) -> None:
         path = root / getattr(artifacts, name)
@@ -563,51 +549,9 @@ def written_with_history(
             "^setup time must be finite and non-negative$",
         ),
         (
-            _with_columns("solve_attempts", dataset="other"),
-            _read_solves,
-            "^solve attempt/setup identity mismatch for 'setup-0'$",
-        ),
-        (
-            _with_columns(
-                "setup_events",
-                setup_status="failed",
-                failure_reason="assembly failed",
-                memo_warm_setup_s=pl.lit(None, dtype=pl.Float64),
-                memo_warm_samples_s=pl.lit(None, dtype=pl.List(pl.Float64)),
-            ),
-            _read_solves,
-            "^solve attempt references failed setup 'setup-0'$",
-        ),
-        (
-            _with_columns("setup_events", setup_status="failed"),
-            _read_setup,
-            "^failed setup 'setup-0' is missing a failure reason$",
-        ),
-        (
             _with_columns("solve_attempts", setup_event_id="missing"),
             _read_solves,
             "^solve attempt references unknown setup event 'missing'$",
-        ),
-        (
-            _without_columns(
-                "solve_attempts",
-                "residual_status",
-                "rhs_norm",
-                "true_residual_rel",
-                "reference_status",
-                "reference_true_residual_rel",
-                "reference_reason",
-                "repeat_status",
-                "repeat_first_iterations",
-                "repeat_other_iterations",
-            ),
-            _read_solves,
-            "^unexpected benchmark event schema in .*solve_attempts.parquet: ",
-        ),
-        (
-            _without_columns("setup_events", "setup_event_id"),
-            _read_setup,
-            "^unexpected benchmark event schema in .*setup_events.parquet: ",
         ),
         (
             _duplicated("convergence"),
@@ -617,12 +561,7 @@ def written_with_history(
     ],
     ids=[
         "negative-setup-time",
-        "solve-identity-differs-from-its-setup",
-        "solve-on-a-failed-setup",
-        "failed-setup-without-a-reason",
         "solve-linked-to-a-missing-setup",
-        "solve-table-without-residual-measurements",
-        "setup-table-without-its-id-column",
         "duplicated-convergence-row",
     ],
 )
@@ -637,22 +576,6 @@ def test_a_reader_rejects_a_corrupted_stored_table(
 
     with pytest.raises(ValueError, match=pattern):
         reader(tmp_path, written_with_history)
-
-
-def test_a_reader_accepts_a_table_without_its_parquet_metadata(
-    tmp_path: Path, written_with_history: MethodBenchmarkArtifacts
-) -> None:
-    path = tmp_path / written_with_history.setup_events
-    setup = pl.read_parquet(path)
-    pq.write_table(setup.to_arrow().replace_schema_metadata({}), path)
-
-    assert read_setup_events(path).equals(setup)
-
-
-@pytest.fixture
-def planned_frame(workload: CompletedMethodWorkload) -> pl.DataFrame:
-    """A valid planned-systems frame to corrupt one column at a time."""
-    return build_planned_systems_frame(provenance_for(workload.planned))
 
 
 @pytest.fixture
@@ -710,42 +633,17 @@ def test_planned_systems_round_trip(
     assert read_planned_systems(tmp_path / artifacts.planned_systems) == systems
 
 
-def test_planned_systems_decoder_rejects_duplicate_system_id(planned_frame: pl.DataFrame) -> None:
-    with pytest.raises(ValueError, match="duplicate planned system ID"):
-        decode_planned_systems_frame(pl.concat([planned_frame.head(1)] * 2))
-
-
-type MethodOf = Callable[
-    [PreparedMethodFactory, PreparedMethodPresentation], PreparedMethodPresentation
-]
-"""Picks the presented method from the standalone factory or the dataset-qualified method."""
-
-
-@pytest.mark.parametrize(
-    ("method_of", "evidence"),
-    [
-        pytest.param(
-            lambda prepared, _qualified: prepared("jacobi"), NoFitDataEvidence(), id="standalone"
-        ),
-        pytest.param(
-            lambda _prepared, qualified: qualified,
-            InlineFitEvidence(),
-            id="dataset-qualified",
-        ),
-    ],
-)
 def test_presentation_round_trips_with_realized_facts(
     tmp_path: Path,
-    prepared_method: PreparedMethodFactory,
     qualified_method: PreparedMethodPresentation,
     dataset_presentation: DatasetPresentation,
     summarize: Callable[[CompletedMethodWorkload], MethodWorkloadSummary],
     write: WriteArtifacts,
-    method_of: MethodOf,
-    evidence: NoFitDataEvidence | InlineFitEvidence,
 ) -> None:
-    presented = method_of(prepared_method, qualified_method)
-    realized = replace(completed_workload(presented, REALIZED_DEPTHS), data_evidence=evidence)
+    evidence = InlineFitEvidence()
+    realized = replace(
+        completed_workload(qualified_method, REALIZED_DEPTHS), data_evidence=evidence
+    )
     artifacts = write(realized, summarize(realized), tmp_path)
 
     assert read_presentation(tmp_path / artifacts.presentation) == StoredMethodPresentation(

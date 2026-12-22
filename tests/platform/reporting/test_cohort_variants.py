@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from tests.recipe_support import GAUSSIAN, SINE
 
 from neuralls.domain.solver.models.group_outcomes import WorkloadMixtureReport
@@ -33,42 +32,37 @@ from neuralls.shared.types import DatasetId
 _DATASET = DatasetId("ds")
 
 
-@pytest.mark.parametrize(
-    ("label", "level"),
-    [
-        (MatrixSetRhsTypeLabel(_DATASET, GAUSSIAN), CohortLevel.RECIPE),
-        (MatrixSetLabel(_DATASET, (GAUSSIAN, SINE)), CohortLevel.MATRIX_SET),
-        (MatrixSetLabel(_DATASET, (GAUSSIAN,)), CohortLevel.MATRIX_SET),
-        (AllMatrixSetsLabel((GAUSSIAN, SINE)), CohortLevel.ALL_MATRIX_SETS),
-        (AllMatrixSetsLabel((GAUSSIAN,)), CohortLevel.ALL_MATRIX_SETS),
-    ],
-)
-def test_only_a_matrix_set_and_rhs_type_label_is_a_class(
-    label: GroupLabel, level: CohortLevel
-) -> None:
-    assert cohort_level(label) is level
-
-
-@pytest.mark.parametrize(
-    ("split", "level", "expected"),
-    [
-        (CohortSplit.CLASS_LEVEL_ONLY, CohortLevel.RECIPE, (WHOLE_GROUP,)),
-        (CohortSplit.CLASS_LEVEL_ONLY, CohortLevel.MATRIX_SET, ()),
-        (CohortSplit.CLASS_LEVEL_ONLY, CohortLevel.ALL_MATRIX_SETS, ()),
-        (CohortSplit.POOLED_AT_MIXTURE, CohortLevel.RECIPE, (WHOLE_GROUP,)),
-        (CohortSplit.POOLED_AT_MIXTURE, CohortLevel.MATRIX_SET, (POOLED,)),
-        (CohortSplit.POOLED_AT_MIXTURE, CohortLevel.ALL_MATRIX_SETS, (POOLED,)),
-    ],
-)
-def test_a_mixture_level_draws_only_scale_free_tables_pooled(
-    split: CohortSplit, level: CohortLevel, expected: tuple[CohortVariant, ...]
-) -> None:
-    tables = [table for table in TableKind if cohort_split(table) is split]
-
-    assert tables
-    assert {table: cohort_variants(table, level) for table in tables} == dict.fromkeys(
-        tables, expected
+def test_only_a_matrix_set_and_rhs_type_label_is_a_class() -> None:
+    labels: tuple[GroupLabel, ...] = (
+        MatrixSetRhsTypeLabel(_DATASET, GAUSSIAN),
+        MatrixSetLabel(_DATASET, (GAUSSIAN, SINE)),
+        MatrixSetLabel(_DATASET, (GAUSSIAN,)),
+        AllMatrixSetsLabel((GAUSSIAN, SINE)),
+        AllMatrixSetsLabel((GAUSSIAN,)),
     )
+
+    assert [cohort_level(label) for label in labels] == [
+        CohortLevel.RECIPE,
+        CohortLevel.MATRIX_SET,
+        CohortLevel.MATRIX_SET,
+        CohortLevel.ALL_MATRIX_SETS,
+        CohortLevel.ALL_MATRIX_SETS,
+    ]
+
+
+def test_a_mixture_level_draws_only_scale_free_tables_pooled() -> None:
+    mixture = {CohortLevel.MATRIX_SET, CohortLevel.ALL_MATRIX_SETS}
+
+    def expected(table: TableKind, level: CohortLevel) -> tuple[CohortVariant, ...]:
+        if level not in mixture:
+            return (WHOLE_GROUP,)
+        return (POOLED,) if cohort_split(table) is CohortSplit.POOLED_AT_MIXTURE else ()
+
+    assert {
+        (table, level): cohort_variants(table, level)
+        for table in TableKind
+        for level in CohortLevel
+    } == {(table, level): expected(table, level) for table in TableKind for level in CohortLevel}
 
 
 def test_only_per_pair_tables_are_scale_free() -> None:

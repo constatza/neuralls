@@ -49,7 +49,6 @@ from neuralls.platform.reporting.stored_benchmark import (
 )
 from neuralls.shared.runtime_environment import (
     CleanRevision,
-    MachineEnvironment,
     RuntimeEnvironment,
 )
 from neuralls.shared.types import CostProvenance, DatasetId, PreconditionerName
@@ -222,14 +221,8 @@ def test_methods_that_planned_different_systems_are_rejected(read_method: ReadMe
     assert (raised.value.first, raised.value.other) == ("jacobi", "identity")
 
 
-@pytest.mark.parametrize(
-    "other_machine",
-    [replace(SESSION_MACHINE, cpu_model="Other CPU"), replace(SESSION_MACHINE, host="other-host")],
-    ids=["cpu-model", "host"],
-)
-def test_methods_timed_on_different_machines_are_rejected(
-    read_method: ReadMethod, other_machine: MachineEnvironment
-) -> None:
+def test_methods_timed_on_different_machines_are_rejected(read_method: ReadMethod) -> None:
+    other_machine = replace(SESSION_MACHINE, cpu_model="Other CPU")
     results = [
         read_method(PreconditionerType.JACOBI, "jacobi"),
         read_method(

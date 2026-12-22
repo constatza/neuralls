@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -24,7 +23,6 @@ from tests.observation_support import (
     with_second_recipe,
 )
 from tests.presentation_support import PreparedMethodFactory
-from tests.provenance_support import datasets_for, provenance_for, workload_summary
 from tests.recipe_support import GAUSSIAN, SINE
 
 from neuralls.composition.comparison.models import (
@@ -73,7 +71,6 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
-from neuralls.platform.reporting.benchmark_events import write_method_benchmark_artifacts
 from neuralls.platform.reporting.figure_evidence import (
     MethodOutcomeCounts,
     NotDrawnByKind,
@@ -104,8 +101,6 @@ from neuralls.shared.types import (
     SetupEventId,
     SystemId,
 )
-
-type WriteMethod = Callable[..., CompletedMethodWorkload]
 
 NO_FIT: InlineFitStage = NotApplicable()
 """The fit of a method with nothing to fit."""
@@ -163,33 +158,6 @@ def method_workload(
         )
 
     return build
-
-
-@pytest.fixture
-def write_method(
-    method_workload: Callable[..., CompletedMethodWorkload],
-    dataset_presentation: DatasetPresentation,
-) -> WriteMethod:
-    """Write a complete one-system artifact set for a preconditioner (a bare type is standard)."""
-
-    def write(
-        kind: PreconditionerType | PreconditionerConfig,
-        root: Path,
-        *,
-        dataset: DatasetPresentation = dataset_presentation,
-        fit: InlineFitStage = NO_FIT,
-    ) -> CompletedMethodWorkload:
-        workload = method_workload(kind, fit=fit)
-        write_method_benchmark_artifacts(
-            workload,
-            workload_summary(workload),
-            root,
-            systems=provenance_for(workload.planned),
-            datasets=datasets_for(workload.planned, dataset),
-        )
-        return workload
-
-    return write
 
 
 CONTEXT = SolverTimingContext(

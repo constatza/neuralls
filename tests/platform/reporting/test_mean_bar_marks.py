@@ -160,18 +160,18 @@ def test_time_per_iteration_points_are_the_systems_with_an_iterate(
     assert_frame_equal(points, expected)
 
 
-@pytest.mark.parametrize(
-    ("metric", "label"),
-    [
-        (MetricId.ITERATIONS, "4/9 solved"),
-        (MetricId.ONLINE_AMORTIZED_S, "4/9 solved"),
-        (MetricId.SETUP_S, "4/9 set up"),
-        (MetricId.TIME_PER_ITERATION_S, "4/9 returned an iterate"),
-    ],
-)
-def test_the_annotation_counts_defined_of_planned_units_in_the_metrics_words(
-    metric: MetricId, label: str
-) -> None:
+def test_the_annotation_counts_defined_of_planned_units_in_the_metrics_words() -> None:
     bar = MethodBar(AMG, NoBar(), n_defined=4, n_planned=9)
+    metrics = (
+        MetricId.ITERATIONS,
+        MetricId.ONLINE_AMORTIZED_S,
+        MetricId.SETUP_S,
+        MetricId.TIME_PER_ITERATION_S,
+    )
 
-    assert defined_label(bar, metric) == label
+    assert [defined_label(bar, metric) for metric in metrics] == [
+        "4/9 solved",
+        "4/9 solved",
+        "4/9 set up",
+        "4/9 returned an iterate",
+    ]

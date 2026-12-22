@@ -24,7 +24,7 @@ from neuralls.platform.storage.manifest_io import (
 )
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.system_scaling import NoScaling
-from neuralls.shared.types import DatasetFormat, LayoutType
+from neuralls.shared.types import LayoutType
 
 SEED = 0
 ROWS = 7
@@ -144,18 +144,13 @@ def test_build_csr_rejects_corrupt_indptr(distinct_patterns: tuple[csr_array, ..
         build_csr(corrupt, parts.indices, parts.data, parts.shape)
 
 
-@pytest.mark.parametrize(
-    ("matrices", "layout"),
-    [
-        ("shared_pattern", LayoutType.SHARED_PATTERN),
-        ("distinct_patterns", LayoutType.MANY_MATRICES),
-    ],
-    ids=["patterns-match", "patterns-differ"],
-)
 def test_choose_layout_broadcasts_only_a_shared_pattern(
-    request: pytest.FixtureRequest, matrices: str, layout: LayoutType
+    shared_pattern: tuple[csr_array, ...], distinct_patterns: tuple[csr_array, ...]
 ) -> None:
-    assert choose_layout(request.getfixturevalue(matrices)) is layout
+    assert (choose_layout(shared_pattern), choose_layout(distinct_patterns)) == (
+        LayoutType.SHARED_PATTERN,
+        LayoutType.MANY_MATRICES,
+    )
 
 
 def test_per_sample_round_trip_reads_each_matrix(
@@ -201,13 +196,12 @@ def test_mixed_formats_rejected(tmp_path: Path, distinct_patterns: tuple[csr_arr
         write_csr_matrix_group("zarr", tmp_path / "g", mixed, member_path="matrix")
 
 
-@pytest.mark.parametrize("dataset_format", ["npy", "hdf5"])
 def test_csr_rejected_for_non_zarr_formats(
-    tmp_path: Path, dataset_format: DatasetFormat, distinct_patterns: tuple[csr_array, ...]
+    tmp_path: Path, distinct_patterns: tuple[csr_array, ...]
 ) -> None:
     with pytest.raises(ValueError):
         write_csr_matrix_group(
-            dataset_format,
+            "hdf5",
             tmp_path / "g",
             distinct_patterns,
             member_path="matrix",

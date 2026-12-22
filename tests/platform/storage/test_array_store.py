@@ -89,28 +89,17 @@ def test_offset_roundtrip(backend: Backend, rows: DenseRows) -> None:
     np.testing.assert_array_equal(backend.read_back(VECTOR_NAME), rows.vectors)
 
 
-def test_short_source_raises_on_close(backend: Backend, rows: DenseRows) -> None:
+def test_a_store_refuses_a_short_overlong_or_repeated_array(
+    backend: Backend, rows: DenseRows
+) -> None:
     store = backend.store
-    store.create(VECTOR_NAME, (TOTAL_ROWS, *rows.vectors.shape[1:]), FLOAT64)
+    shape = (TOTAL_ROWS, *rows.vectors.shape[1:])
+    store.create(VECTOR_NAME, shape, FLOAT64)
+    with pytest.raises(ValueError):
+        store.create(VECTOR_NAME, shape, FLOAT64)
+    with pytest.raises(ValueError):
+        store.write_rows(VECTOR_NAME, TOTAL_ROWS - 1, rows.vectors[:2])
     store.write_rows(VECTOR_NAME, 0, rows.vectors[: TOTAL_ROWS - 1])
 
     with pytest.raises(ValueError):
         store.close()
-
-
-def test_write_beyond_shape_raises(backend: Backend, rows: DenseRows) -> None:
-    store = backend.store
-    store.create(VECTOR_NAME, (TOTAL_ROWS, *rows.vectors.shape[1:]), FLOAT64)
-    with pytest.raises(ValueError):
-        store.write_rows(VECTOR_NAME, TOTAL_ROWS - 1, rows.vectors[:2])
-    store.write_rows(VECTOR_NAME, 0, rows.vectors)
-    store.close()
-
-
-def test_create_twice_raises(backend: Backend, rows: DenseRows) -> None:
-    store = backend.store
-    store.create(VECTOR_NAME, (TOTAL_ROWS, *rows.vectors.shape[1:]), FLOAT64)
-    with pytest.raises(ValueError):
-        store.create(VECTOR_NAME, (TOTAL_ROWS, *rows.vectors.shape[1:]), FLOAT64)
-    store.write_rows(VECTOR_NAME, 0, rows.vectors)
-    store.close()

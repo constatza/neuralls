@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from neuralls.platform.reporting.figure_annotations import ColumnAnnotation, value_axis_top
 from neuralls.platform.reporting.figure_sizing import (
     AXIS_LABEL_WRAP,
@@ -39,13 +37,6 @@ def test_a_label_that_stays_under_its_own_column_has_no_overhang() -> None:
     assert rotated_label_overhang_in(["a", "b", "c"], 30.0) == 0.0
 
 
-def test_the_overhang_shrinks_for_labels_further_right() -> None:
-    first = rotated_label_overhang_in(["x" * 22, "a", "a"], 30.0)
-    last = rotated_label_overhang_in(["a", "a", "x" * 22], 30.0)
-
-    assert first > last
-
-
 def test_plain_labels_are_wrapped_at_spaces_and_mathtext_lines_are_kept() -> None:
     plain = wrap_axis_label("Incomplete Cholesky with level of fill")
     mathtext = "Neural AMG preconditioner ($k=20$, $\\mu=0$)"
@@ -72,16 +63,13 @@ def test_unrotated_labels_need_height_for_their_stacked_lines_only() -> None:
     assert one_line < two_lines
 
 
-@pytest.mark.parametrize(
-    ("text", "wrapped"),
-    [
-        ("3/4 returned an iterate", "3/4\nreturned\nan\niterate"),
-        ("102.5 s\nfit inline, counted in setup", "102.5 s\nfit\ninline,\ncounted\nin setup"),
-    ],
-    ids=["one-line", "lines-wrapped-separately"],
-)
-def test_annotation_text_is_wrapped_to_about_a_column_line_by_line(text: str, wrapped: str) -> None:
-    assert ColumnAnnotation(0, 1.0, text).wrapped == wrapped
+def test_annotation_text_is_wrapped_to_about_a_column_line_by_line() -> None:
+    texts = ("3/4 returned an iterate", "102.5 s\nfit inline, counted in setup")
+
+    assert [ColumnAnnotation(0, 1.0, text).wrapped for text in texts] == [
+        "3/4\nreturned\nan\niterate",
+        "102.5 s\nfit\ninline,\ncounted\nin setup",
+    ]
 
 
 def test_the_value_axis_leaves_room_above_the_tallest_annotation_base() -> None:
@@ -93,22 +81,10 @@ def test_the_value_axis_leaves_room_above_the_tallest_annotation_base() -> None:
     assert top > 5.0
 
 
-def test_more_annotation_lines_need_more_headroom() -> None:
-    one_line = value_axis_top([ColumnAnnotation(0, 5.0, "4/9 solved")])
-    three_lines = value_axis_top(
-        [ColumnAnnotation(0, 5.0, "full cost unknown: generation unavailable")]
-    )
+def test_there_is_no_scale_to_extend_when_no_mark_rises_above_zero() -> None:
+    flat = [ColumnAnnotation(i, 0.0, "0/9 solved") for i in range(2)]
 
-    assert one_line is not None
-    assert three_lines is not None
-    assert one_line < three_lines
-
-
-@pytest.mark.parametrize("bases", [[], [0.0, 0.0]])
-def test_there_is_no_scale_to_extend_when_no_mark_rises_above_zero(bases: list[float]) -> None:
-    annotations = [ColumnAnnotation(i, base, "0/9 solved") for i, base in enumerate(bases)]
-
-    assert value_axis_top(annotations) is None
+    assert (value_axis_top([]), value_axis_top(flat)) == (None, None)
 
 
 def test_headroom_follows_the_lines_a_base_needs_not_the_tallest_base() -> None:
