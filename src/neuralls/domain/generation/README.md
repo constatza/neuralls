@@ -577,7 +577,7 @@ The generation domain is storage-agnostic. It emits one
 `GeneratedDatasetPayload` plus a staged matrix artifact path, and composition
 selects the concrete storage family through `[output].dataset_format`.
 
-Stored order is generation order: rows are written binding by binding, and strategy by strategy within a binding. The sample-level shuffle is gone, because dlkit shuffles every epoch during training. The mixture `shuffle` setting is accepted for compatibility and no longer changes stored order. A strategy-level `shuffle` on an archive still selects which files are drawn when the count is smaller than the file pool. That is selection randomness, not row order.
+Stored order is generation order: rows are written binding by binding, and strategy by strategy within a binding. The sample-level shuffle is gone, because dlkit shuffles every epoch during training. A strategy-level `shuffle` on an archive still selects which files are drawn when the count is smaller than the file pool. That is selection randomness, not row order.
 
 The matrix format is chosen by `[output].matrix_format` and threaded to the
 streamed writer. A CSR run keeps every sample sparse end to end: the
