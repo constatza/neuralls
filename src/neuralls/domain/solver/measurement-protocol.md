@@ -143,9 +143,11 @@ deterministic on one device (POD-SA's snapshots are seeded per member), so a `Di
 signals a nondeterministic kernel; it is logged and not stored. POD's captured-energy check that
 warns below 95% of the snapshot energy runs after timing.
 
-**Caught failures.** The compute failures of `shared/device.py::is_compute_failure`:
+**Caught failures.** A POD rank above the rows the fit reads is not one: it is refused before
+the fit, outside the timer (`PODRankAboveFitRowsError`), and the comparison stops without a
+result. The compute failures of `shared/device.py::is_compute_failure`:
 `ValueError` and numpy's or torch's `LinAlgError` (`COMPUTE_FAILURES`: a rank the snapshots cannot
-reach, a weight that is not positive definite, more POD-SA Ritz vectors per member than its
+reach numerically, a weight that is not positive definite, more POD-SA Ritz vectors per member than its
 snapshots span) and out-of-memory errors (CUDA's `OutOfMemoryError`,
 or torch's plain `RuntimeError` for a failed CPU allocation, told apart by its allocator message in
 `is_out_of_memory`) make the fit a failure of the method: every matrix then records that error as

@@ -39,9 +39,11 @@ config is missing from a hand-placed raw file.
 
 `render_pipeline(cases, families, sources, runtime, launcher, roots) -> RenderedPipeline` is pure.
 Its inputs are configs the shell loaded with sentinel roots (`SymbolicRoots`): `LoadedFamily(path,
-config)`, named by its file's stem, and `LoadedCase(path, datasets, comparison, train)`: the dataset
+config)`, named by its file's stem, and `LoadedCase(path, datasets, comparison, train, configs)`: the dataset
 config of each `[[datasets]]` entry, sweep members included, either `NoComparison()` for a
-case that plans no system or `LoadedComparison(compare, report)`, and `train`, one
+case that plans no system or `LoadedComparison(compare, report)`, `configs`, the repository
+configs the case names (`assignments/compare_inputs.py::unit_configs`: dataset configs, sweep
+specs, jobs and the dlkit profiles each job merges), and `train`, one
 `LoadedTrainUnit(unit, inputs)` per assignment dlkit trains (`assignments/train_units.py::train_units`:
 the case narrowed to the assignment, its job and its dataset, `platform/config/units.py::narrow_to_assignment`)
 with what its stage reads (`assignments/train_inputs.py::train_inputs`). `LoadedComparison` holds one `LoadedCompareUnit(unit,
@@ -67,7 +69,12 @@ and the runtime-versions document.
   DVC orders the family stage first; a source under `FAMILIES_DIR` but under no family out is
   `FamilyNotRenderedError(stage, path)`, since no stage builds it; a glob whose literal root is
   under no family out and not under the raw root is `UnlinkedGlobRootError(stage, root)`, since
-  it could read another stage's files with no link DVC knows of. Outs: `dataset.h5`, `split.json` and
+  it could read another stage's files with no link DVC knows of. A held-out family slice (a
+  `matrix_path` glob over a family's `held-out/` directory) must declare `samples` adding up to
+  the held-out members it reads, after `include_indices`/`exclude_indices`, and a `first_n`
+  sweep of a compare unit over it must select at most that many: else
+  `FamilySliceError(reason, dataset, held_out=, declared=)`, `reason`
+  `samples_not_held_out_count` or `first_n_above_held_out_count`. Outs: `dataset.h5`, `split.json` and
   `manifest.json` in `<[output] data_dir, else ${roots.processed}>/<id>/`, uncached, and the
   cached `timings/datasets/<id>.toml`.
 - `train-<case>-<config>-<assignment>`: one stage per train unit. Deps: its unit, then every
@@ -145,7 +152,10 @@ and the runtime-versions document.
   (`find_checkout_root`), loads `configs/cases/**/*.toml` (`load_case`, which also builds each
   compare unit and the report unit and resolves their inputs with the sentinel settings) and
   `configs/families/**/*.toml` with sentinel roots, reads `src/neuralls` and `uv.lock`, and writes (`write_rendered_checkout`) or
-  checks (`check_rendered_checkout`).
+  checks (`check_rendered_checkout`). Before rendering it refuses every `*.toml` under
+  `configs/datasets`, `configs/jobs` and `configs/profiles` that no case's `configs` names
+  (`render.py::require_no_orphan_configs`, `OrphanConfigError(paths)`): no stage reads such a
+  file, so an edit to it would change nothing that runs.
 
 ## Inputs (`inputs.py`)
 

@@ -25,10 +25,12 @@ owning concrete IO or MLflow mechanics, that code belongs in `platform`.
 Comparison references are explicit configuration that only the report reads. The case
 `[comparison_baseline].reference_preconditioner` parses into `CaseConfig.report`
 (`ReportSettings`) and is the reference of every entry; no entry overrides it. Compare
-never reads it, so a reference that names no compared method never stops a compare. The report resolves it on each system from the
-methods' result directories (`postprocessing/report_inputs.py::system_references`): a
-reference that names none of the case's methods, whatever their results, raises
-`ReferenceNotAMethodError(reference, methods)`. On a system planned by a completed result of
+never reads it, so a reference that names no compared method never stops a compare. A
+reference that names none of the case's methods is a configuration error: the report stage's
+inputs (`assignments/report_inputs.py::report_inputs`, which the render reads too, from configs
+alone) raise `ReferenceNotAMethodError(reference, methods)` before any stage runs. The report
+resolves it on each system from the methods' result directories
+(`postprocessing/report_inputs.py::system_references`). On a system planned by a completed result of
 the reference it is the `ConfiguredReference` (a setup failure or divergence there only
 censors its pairs); otherwise it is `ReferenceUnavailable` with a typed cause,
 `ReferenceFailed(exception_type, reason)` when the reference's `outcome.toml` holds `[failed]`
@@ -612,15 +614,19 @@ rows) and takes the matrix's first held-out row.
 The matrix shape of each dataset (`classify_dataset`, the only place this is
 decided) selects the config array:
 
-- `[[comparisons]]` requires a single-matrix dataset. Its one matrix is in both
+- `[[comparisons]]` requires a single-matrix dataset (else `DatasetShapeError`, `reason`
+  `comparison_needs_single_matrix`). Its one matrix is in both
   the train and the test fold, so provenance is `SharedSingleMatrix`; the
   pinned split holds out only the RHS rows used by the `dataset` kind.
-- `[[comparison_sweeps]]` requires a multi-matrix dataset. Its `selector`
+- `[[comparison_sweeps]]` requires a multi-matrix dataset (else `DatasetShapeError`,
+  `sweep_needs_multi_matrix`). Its `selector`
   (`FirstNSelector(n)` or `FractionSelector(p, seed)`; `p = 1.0` is every
   held-out matrix) chooses among the *held-out matrices*: `FirstNSelector`
-  takes the first `n` in ascending matrix-id order, `FractionSelector` samples
-  `round(p * count)` matrices with `numpy.random.default_rng(seed)`; an empty
-  selection is an error. Provenance is `HeldOutMatrix(matrix_id, ...)`.
+  takes the first `n` in ascending matrix-id order and needs at least `n` held-out
+  matrices, `FractionSelector` samples `round(p * count)` matrices with
+  `numpy.random.default_rng(seed)`; fewer than `n` or an empty selection is a
+  `MatrixSelectionError` (`fewer_held_out_than_first_n`, `selects_no_matrix`).
+  Provenance is `HeldOutMatrix(matrix_id, ...)`.
 
 Every system solves on a matrix of its own `matrix_dataset`, so
 `PlannedSystem.provenance` is always `SharedSingleMatrix | HeldOutMatrix`. An

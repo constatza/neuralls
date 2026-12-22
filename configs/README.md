@@ -79,6 +79,16 @@ The separation is by directory, not by an id list: no `include_indices` or
 `exclude_indices` is needed, and no construction seed can reach an evaluation
 dataset.
 
+`neuralls pipeline render` checks each held-out dataset (one whose `matrix_path`
+globs a family's `held-out/` directory) against its family config: its strategies'
+`samples` must add up to the held-out member count it reads (after any
+`include_indices`/`exclude_indices`), and a `first_n` sweep over it may select at
+most that many matrices (`FamilySliceError`, `reason` `samples_not_held_out_count`
+or `first_n_above_held_out_count`). For example, a family with held-out seeds
+100-104 and a dataset with `samples = 6` fails to render: generation would give one
+member two rows. When the compare stage runs, a `first_n` sweep over any dataset
+still needs at least `n` held-out matrices (`MatrixSelectionError`).
+
 ### `configs/profiles/model/**/*.toml`
 
 Model profiles are reusable lower-case DLKit model fragments.
@@ -104,8 +114,8 @@ data profile from `configs/profiles/data/**` via `run.data` instead of
 repeating the default data block. Only special model families should embed
 custom runtime input structure directly in the model profile, for example:
 
-- DeepONet branch/trunk inputs (`configs/profiles/data/deeponet-branch-trunk.toml`)
-- conditional or FiLM-style models with multiple feature inputs (`configs/profiles/data/film-condition.toml`)
+- DeepONet branch/trunk inputs
+- conditional or FiLM-style models with multiple feature inputs
 - PCA-specific runtime transforms used by only one model family
 
 When a model family derives only shape-driven kwargs automatically, keep the
@@ -114,17 +124,12 @@ main example: `branch_in_features`, `trunk_dim`, and `out_features` come from
 data shapes, but `basis_dim` and the branch/trunk hidden widths belong in
 `[model]`.
 
-The DeepONet data profile uses `MinMaxScaler(dim = [0, 1])` before `Unsqueeze`
-for vector-valued entries. That reduces value scale with one shared scalar range
-per entry instead of per-coordinate normalization, so branch and target vectors
-keep their internal relative magnitudes.
-
 The checked-in model profiles pin `activation = "gelu"` wherever the target
 network exposes an activation kwarg. `ScaleEquivariantSiren` is the exception:
 its constructor does not accept a configurable activation.
 
-Current checked-in examples (each family's `-optuna`/`-overfit` job siblings
-reference the same profile so the architecture stays defined once):
+Current checked-in examples (each family's `-optuna` job references its profile, so
+the architecture stays defined once):
 
 - `scale-equivariant-constant-width-factorized.toml` — 6 layers, `silu`, `l2` norm
 - `scale-equivariant-constant-width-factorized-relu.toml` — 3 layers, `relu`, no bias
@@ -141,17 +146,13 @@ Current checked-in example:
 - `array-default.toml` — the default `FlexibleDataset` + `ArrayDataModule`
   shape with no custom features/targets
 - `array-small-batch.toml` — the same array data shape with `batch_size = 32`
-- `deeponet-branch-trunk.toml` — maps the primary dataset feature to
-  `branch` and the first parameter stream to `trunk`
-- `film-condition.toml` — maps the primary dataset feature to `x` and the first
-  parameter stream to `condition`
 
 ### `configs/profiles/training/**/*.toml`
 
 Training profiles are the small shared optimization-policy layer.
 
-`default.toml` is the baseline. Every other profile should deviate from it
-in exactly one named way — that's what the filename documents. Don't stack
+`conservative-plateau.toml` is the baseline. Every other profile should deviate
+from it in exactly one named way — that's what the filename documents. Don't stack
 multiple deviations into one profile; add a new single-deviation profile
 instead.
 
@@ -161,17 +162,10 @@ They may contain:
 
 Current checked-in examples:
 
-- `default.toml` — baseline: 300 epochs, `max_lr = 1e-3`, early stopping
-  patience 30 / min_delta 1e-4, LR plateau patience 7 / threshold 1e-3
-- `conservative-plateau.toml` — AdamW (`lr=1e-3`, `weight_decay=1e-2`)
-  with batch size 32 jobs and LR plateau patience 10 / cooldown 5 / threshold 1e-4
-- `extended.toml` — deviates by epoch count: 400 epochs
-- `extended-conservative-plateau.toml` — 400 epochs with LR plateau patience
-  10 / cooldown 5 / threshold 1e-4
-- `debug-overfit.toml` — 500 epochs, checkpointing disabled, `overfit_batches = 1`,
-  and no early-stopping callback for expected validation divergence
-- `strict-early-stopping.toml` — deviates by early stopping: patience 10,
-  min_delta 1e-3
+- `conservative-plateau.toml` — baseline: 300 epochs, AdamW (`lr=1e-3`,
+  `weight_decay=1e-2`), early stopping patience 30 / min_delta 1e-4, LR plateau
+  patience 10 / cooldown 5 / threshold 1e-4
+- `extended-conservative-plateau.toml` — deviates by epoch count: 400 epochs
 
 ### `configs/jobs/**/*.toml`
 
@@ -316,9 +310,10 @@ matrix, so all fit datasets hold out the same 20 test matrices.
 - `study-depth.toml`: k in `{1, 5, 10, 20, 40}` (`gaussian-cg-depth.sweep.toml`,
   `smoother-filtered-probes-depth.sweep.toml`).
 
-`default.toml` is not a study point: at c = 50 it fits POD-CG (k = 10) on 250
-rows and POD-JP (k = 20) on 2502, through its own tracked
-`gaussian-cg10-n280.toml` and `smoother-filtered-probes-k20-n2780.toml`.
+`default.toml` is not a study point: at c = 100 it fits POD-CG and POD-JP at
+k = 20 on 280 generated rows (the samples sweeps' 280 members) and at k = 40 on
+4460 generated rows (`gaussian-cg40-n4460.toml`,
+`smoother-filtered-probes-k40-n4460.toml`).
 
 A sweep file lists only the non-baseline values. The baseline point is the
 tracked baseline file, assigned explicitly, so the same data is never
@@ -405,12 +400,12 @@ A dataset family that only needs to vary in sample count or CG iterations
 
   ```toml
   [[dataset_sweeps]]
-  label = "cg50-samples"
-  sweep = "../../datasets/train/rectangular-high-condition/gaussian-cg50.sweep.toml"
-  values = [1000, 5000, 10000]
+  label = "cg-samples"
+  sweep = "../../datasets/train/rectangular-high-condition/gaussian-cg20.sweep.toml"
+  values = [250, 500, 2000]
 
   [[assignment_sweeps]]
-  dataset_sweep = "cg50-samples"
+  dataset_sweep = "cg-samples"
   job = ["pod_rank100", "pod_rank200", "pod_rank300"]
   ```
 
@@ -443,7 +438,7 @@ seed = 42
 precision = "64"
 model = "../../profiles/model/ffnn/scale-eq-full/identity-4L.toml"
 data = "../../profiles/data/array-default.toml"
-training = "../../profiles/training/default.toml"
+training = "../../profiles/training/conservative-plateau.toml"
 ```
 
 ## Search Job Example
@@ -455,7 +450,7 @@ seed = 42
 precision = "64"
 model = "../../profiles/model/ffnn/ffnn.toml"
 data = "../../profiles/data/array-default.toml"
-training = "../../profiles/training/default.toml"
+training = "../../profiles/training/conservative-plateau.toml"
 
 [search]
 objective = "val/loss"
@@ -538,6 +533,17 @@ artifacts are not evaluable until the training run is rerun or repaired.
   no `rank`, `inner_product` or `n_snapshots`
 - only special model families should define custom `data.features` / `data.targets`
 - keep case configs as registries and bindings, not payload containers
+- every dataset config, sweep spec, job and profile under `configs/` is named by
+  some case (a profile through the job that merges it); `neuralls pipeline render`
+  refuses one that none names (`OrphanConfigError`), since no stage reads it and
+  an edit to it would change nothing that runs
+- an entry naming a dataset or job id the case does not define fails at load
+  (`UndefinedRegistryRefError`; `reason` `comparison_dataset`, `sweep_dataset`,
+  `assignment_dataset` or `assignment_job`), and a `reference_preconditioner`
+  that is none of the case's methods fails at render (`ReferenceNotAMethodError`)
+- a POD recipe's `rank` must not exceed the train-fold rows its fit reads (all,
+  or `n_snapshots`); the compare stage refuses it before the fit
+  (`PODRankAboveFitRowsError`) and writes no result
 
 ## MLflow And Paths
 
