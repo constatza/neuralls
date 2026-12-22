@@ -73,8 +73,8 @@ class DatasetInputs:
     solution_archive: SourcePath | None
 
     @property
-    def paths(self) -> tuple[Path, ...]:
-        """The files and glob roots the stage depends on, each once, in source order."""
+    def sources(self) -> tuple[SourcePath, ...]:
+        """Every set source, in source order."""
         sources = (
             self.matrices,
             *self.parameters,
@@ -83,7 +83,12 @@ class DatasetInputs:
             self.rhs_archive,
             self.solution_archive,
         )
-        return tuple(dict.fromkeys(_dependency(source) for source in sources if source is not None))
+        return tuple(source for source in sources if source is not None)
+
+    @property
+    def paths(self) -> tuple[Path, ...]:
+        """The files and glob roots the stage depends on, each once, in source order."""
+        return tuple(dict.fromkeys(source_dependency(source) for source in self.sources))
 
 
 def family_inputs(config: FamilyConfigFile) -> FamilyInputs:
@@ -150,7 +155,7 @@ def _first_set(*candidates: object) -> SourcePath | None:
     return None
 
 
-def _dependency(source: SourcePath) -> Path:
+def source_dependency(source: SourcePath) -> Path:
     """The path a stage depends on for ``source``: the file, or the glob's literal root."""
     match source:
         case GlobPath():

@@ -27,6 +27,7 @@ dependencies = [
     "pyarrow>=25.0",
     "matplotlib>=3.11,<3.13",  # seaborn 0.13.2 passes vert to Axes.boxplot, removed in matplotlib 3.13; drop the bound when seaborn stops
     "numpy>=2.3",
+    "pyyaml>=6.0",
 ]
 
 [project.scripts]

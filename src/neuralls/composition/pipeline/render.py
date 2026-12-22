@@ -1,0 +1,411 @@
+"""Render the DVC pipeline from symbolically loaded configs: pure, so every machine renders it alike.
+
+The shell loads every family and case config with sentinel roots (`SymbolicRoots`), so no path
+names a machine's directories; this module turns them into the stage graph and the files the
+graph reads: one unit per stage, one code file per stage kind and the runtime versions.
+
+A path is mapped once, by `pipeline_path`: under a sentinel it becomes a `RootedPath`, in the
+checkout a `RepoPath`, and anything else (a home directory, one machine's own directory) is a
+render error, since another machine could not read it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import assert_never
+
+from neuralls.composition.pipeline import dataset_stage, family_stage
+from neuralls.composition.pipeline.code_closure import (
+    ModuleName,
+    SourceTree,
+    code_closure,
+    code_closure_document,
+)
+from neuralls.composition.pipeline.inputs import dataset_inputs, source_dependency
+from neuralls.composition.pipeline.layout import UnitKind, code_path, unit_path
+from neuralls.composition.pipeline.rules import require_hdf5
+from neuralls.composition.pipeline.runtime_versions import (
+    RuntimeVersions,
+    runtime_versions_document,
+)
+from neuralls.domain.generation.sample_ids import FilePath, GlobPath, SourcePath
+from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
+from neuralls.domain.pipeline.stage import (
+    CachedOut,
+    Dep,
+    PathDep,
+    PipelineGraph,
+    Stage,
+    StageName,
+    UncachedOut,
+)
+from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.models.data_models import DataConfigFile
+from neuralls.platform.config.models.family import FamilyConfigFile
+from neuralls.platform.config.settings import RootVariable
+from neuralls.platform.config.unit_writer import (
+    TomlValue,
+    UnitLocation,
+    data_unit_document,
+    family_unit_document,
+)
+from neuralls.platform.storage.generation_formats import HDF5_FILENAME
+from neuralls.platform.storage.generation_timing import dataset_timing_location
+from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SPLIT_FILENAME
+from neuralls.shared.digest import Json
+from neuralls.shared.types import DatasetId
+
+PRODUCTION_LAUNCHER: tuple[str, ...] = ("neuralls",)
+"""The command every stage starts with: the console script, the same name on every machine."""
+STAGE_COMMAND = "stage"
+_FAMILY_PREFIX = "family"
+_DATASET_PREFIX = "dataset"
+_DATASET_OUT_FILES = (HDF5_FILENAME, SPLIT_FILENAME, DATASET_MANIFEST_FILENAME)
+"""The files a dataset stage writes into its dataset directory, in out order."""
+
+
+@dataclass(frozen=True, slots=True)
+class LoadedFamily:
+    """A family config loaded with sentinel roots.
+
+    Attributes:
+        path: The config file, relative to the checkout; its stem names the family.
+        config: The config.
+    """
+
+    path: RepoPath
+    config: FamilyConfigFile
+
+    @property
+    def name(self) -> str:
+        """The family's name: its config file's stem."""
+        return self.path.path.stem
+
+
+@dataclass(frozen=True, slots=True)
+class LoadedCase:
+    """A case config's datasets, each loaded with sentinel roots.
+
+    Attributes:
+        path: The case config file, relative to the checkout.
+        datasets: The dataset config of each ``[[datasets]]`` entry, sweep members included,
+            in entry order.
+    """
+
+    path: RepoPath
+    datasets: tuple[DataConfigFile, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RenderedPipeline:
+    """The stage graph and every file it reads that the render writes.
+
+    Attributes:
+        graph: The stages: families, then datasets, each sorted by name.
+        units: Each stage's unit document by its path.
+        code: Each stage kind's ``pipeline/code/<kind>.toml`` document by its path.
+        runtime_versions: The ``pipeline/runtime-versions.toml`` document.
+    """
+
+    graph: PipelineGraph
+    units: Mapping[RepoPath, Mapping[str, TomlValue]]
+    code: Mapping[RepoPath, Mapping[str, Json]]
+    runtime_versions: Mapping[str, Json]
+
+
+class StrayPathError(ValueError):
+    """A stage path under no data root and outside the checkout: only one machine has it.
+
+    Attributes:
+        stage: The stage naming it.
+        path: The absolute path.
+    """
+
+    def __init__(self, stage: StageName, path: Path) -> None:
+        super().__init__(
+            f"Stage {stage.value!r} names '{path}', which is under no data root and outside "
+            "the repository."
+        )
+        self.stage = stage
+        self.path = path
+
+
+class OutOutsideDataRootsError(ValueError):
+    """A data out in the checkout: data outs live under a data root, never in git.
+
+    Attributes:
+        stage: The stage writing it.
+        path: The out, relative to the checkout.
+    """
+
+    def __init__(self, stage: StageName, path: RepoPath) -> None:
+        super().__init__(
+            f"Stage {stage.value!r} writes '{path.render()}' inside the repository; set it "
+            "under a ${NEURALLS_*} data root."
+        )
+        self.stage = stage
+        self.path = path
+
+
+class UnlinkedGlobRootError(ValueError):
+    """A dataset glob whose root is under no family out and no raw root.
+
+    Such a glob reads files another stage may write without DVC knowing the two are linked.
+
+    Attributes:
+        stage: The dataset stage.
+        root: The glob's literal root.
+    """
+
+    def __init__(self, stage: StageName, root: RepoPath | RootedPath) -> None:
+        super().__init__(
+            f"Stage {stage.value!r} globs under '{root.render()}', which is under no family "
+            f"output and not under ${{roots.{DataRoot.RAW.value}}}."
+        )
+        self.stage = stage
+        self.root = root
+
+
+class ConflictingDatasetConfigError(ValueError):
+    """One dataset id with two different configs in two cases.
+
+    Attributes:
+        dataset_id: The id.
+        first_case: The case whose config was seen first.
+        second_case: The case with the other config.
+    """
+
+    def __init__(self, dataset_id: DatasetId, first_case: RepoPath, second_case: RepoPath) -> None:
+        super().__init__(
+            f"Dataset '{dataset_id}' has one config in '{first_case.render()}' and another in "
+            f"'{second_case.render()}'; one id names one dataset."
+        )
+        self.dataset_id = dataset_id
+        self.first_case = first_case
+        self.second_case = second_case
+
+
+def _entry_module(kind: UnitKind) -> ModuleName:
+    """The module ``kind``'s runner lives in; its import closure is the kind's code dep."""
+    match kind:
+        case UnitKind.FAMILY:
+            return ModuleName(family_stage.__name__)
+        case UnitKind.DATASET:
+            return ModuleName(dataset_stage.__name__)
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _data_root(variable: RootVariable) -> DataRoot:
+    match variable:
+        case RootVariable.RAW_DIR:
+            return DataRoot.RAW
+        case RootVariable.PROCESSED_DIR:
+            return DataRoot.PROCESSED
+        case RootVariable.OUTPUT_DIR:
+            return DataRoot.OUTPUT
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _posix(path: Path) -> PurePosixPath:
+    return PurePosixPath(path.as_posix())
+
+
+def pipeline_path(path: Path, roots: SymbolicRoots, stage: StageName) -> RepoPath | RootedPath:
+    """How ``stage`` names the symbolically loaded absolute ``path`` in the pipeline.
+
+    Raises:
+        StrayPathError: ``path`` is under no sentinel and outside the checkout.
+    """
+    variable = roots.data_root_of(path)
+    if variable is not None:
+        return RootedPath(_data_root(variable), _posix(path.relative_to(roots.sentinels[variable])))
+    if path.is_relative_to(roots.repo_root):
+        return RepoPath(_posix(path.relative_to(roots.repo_root)))
+    raise StrayPathError(stage, path)
+
+
+def _rooted(path: Path, roots: SymbolicRoots, stage: StageName) -> RootedPath:
+    """``path`` as a data out: under a data root."""
+    match pipeline_path(path, roots, stage):
+        case RootedPath() as rooted:
+            return rooted
+        case RepoPath() as repo:
+            raise OutOutsideDataRootsError(stage, repo)
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _absolute(path: RepoPath, roots: SymbolicRoots) -> Path:
+    return roots.repo_root.joinpath(*path.path.parts)
+
+
+def _command(launcher: Sequence[str], unit: RepoPath) -> tuple[str, ...]:
+    return (*launcher, STAGE_COMMAND, unit.render())
+
+
+@dataclass(frozen=True, slots=True)
+class _FamilyOut:
+    """A family's output directory, as loaded and as the pipeline names it."""
+
+    loaded: Path
+    out: RootedPath
+
+
+def _family_stage(
+    family: LoadedFamily, roots: SymbolicRoots, launcher: Sequence[str]
+) -> tuple[Stage, Mapping[str, TomlValue], _FamilyOut]:
+    name = StageName.sanitize(f"{_FAMILY_PREFIX}-{family.name}")
+    unit = unit_path(UnitKind.FAMILY, family.name)
+    out = _rooted(family.config.output.dir, roots, name)
+    stage = Stage(
+        name=name,
+        cmd=_command(launcher, unit),
+        deps=(PathDep(unit), PathDep(code_path(UnitKind.FAMILY))),
+        outs=(UncachedOut(out),),
+    )
+    document = family_unit_document(family.config, UnitLocation(_absolute(unit, roots), roots))
+    return stage, document, _FamilyOut(family.config.output.dir, out)
+
+
+def _input_dep(
+    source: SourcePath,
+    families: Sequence[_FamilyOut],
+    roots: SymbolicRoots,
+    stage: StageName,
+) -> RepoPath | RootedPath:
+    """The dep of one dataset source: the family out it lies in, else its own path.
+
+    A source under a family's output depends on that output exactly, so DVC orders the
+    family stage first; a glob elsewhere must lie under the raw root.
+
+    Raises:
+        UnlinkedGlobRootError: A glob root under no family out and not under the raw root.
+    """
+    dependency = source_dependency(source)
+    for family in families:
+        if dependency.is_relative_to(family.loaded):
+            return family.out
+    path = pipeline_path(dependency, roots, stage)
+    match source:
+        case GlobPath():
+            match path:
+                case RootedPath(root=DataRoot.RAW):
+                    return path
+                case _:
+                    raise UnlinkedGlobRootError(stage, path)
+        case FilePath():
+            return path
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _dataset_stage(
+    config: DataConfigFile,
+    families: Sequence[_FamilyOut],
+    roots: SymbolicRoots,
+    launcher: Sequence[str],
+) -> tuple[Stage, Mapping[str, TomlValue]]:
+    require_hdf5(config)
+    name = StageName.sanitize(f"{_DATASET_PREFIX}-{config.id}")
+    unit = unit_path(UnitKind.DATASET, config.id)
+    inputs = tuple(
+        dict.fromkeys(
+            _input_dep(source, families, roots, name) for source in dataset_inputs(config).sources
+        )
+    )
+    data_dir = config.output.data_dir or roots.sentinels[RootVariable.PROCESSED_DIR]
+    dataset_dir = _rooted(data_dir / config.id, roots, name)
+    deps: tuple[Dep, ...] = (
+        PathDep(unit),
+        *(PathDep(path) for path in inputs),
+        PathDep(code_path(UnitKind.DATASET)),
+    )
+    timing = RepoPath(dataset_timing_location(DatasetId(config.id)))
+    stage = Stage(
+        name=name,
+        cmd=_command(launcher, unit),
+        deps=deps,
+        outs=(
+            *(
+                UncachedOut(RootedPath(dataset_dir.root, dataset_dir.relative / file))
+                for file in _DATASET_OUT_FILES
+            ),
+            CachedOut(timing),
+        ),
+    )
+    return stage, data_unit_document(config, UnitLocation(_absolute(unit, roots), roots))
+
+
+def _datasets(cases: Sequence[LoadedCase]) -> tuple[DataConfigFile, ...]:
+    """Every case's dataset configs, one per id, sorted by id.
+
+    Raises:
+        ConflictingDatasetConfigError: Two cases name one id with different configs.
+    """
+    seen: dict[str, tuple[DataConfigFile, RepoPath]] = {}
+    for case in cases:
+        for config in case.datasets:
+            match seen.get(config.id):
+                case None:
+                    seen[config.id] = (config, case.path)
+                case (first, first_case) if first != config:
+                    raise ConflictingDatasetConfigError(DatasetId(config.id), first_case, case.path)
+                case _:
+                    pass
+    return tuple(seen[dataset_id][0] for dataset_id in sorted(seen))
+
+
+def render_pipeline(
+    cases: Sequence[LoadedCase],
+    families: Sequence[LoadedFamily],
+    sources: SourceTree,
+    runtime: RuntimeVersions,
+    launcher: Sequence[str],
+    roots: SymbolicRoots,
+) -> RenderedPipeline:
+    """Render the ``family-*`` and ``dataset-*`` stages of ``cases`` and ``families``.
+
+    Args:
+        cases: Every case config, its datasets loaded with ``roots``.
+        families: Every family config, loaded with ``roots``.
+        sources: The package source the code deps are read from.
+        runtime: The locked runtime package versions.
+        launcher: The tokens every stage command starts with (`PRODUCTION_LAUNCHER`).
+        roots: The sentinel roots every config was loaded with.
+
+    Returns:
+        The graph, its units, the code documents of every kind and the runtime versions.
+
+    Raises:
+        ConflictingDatasetConfigError: One dataset id has two configs.
+        NonHdf5DatasetError: A dataset is not stored as HDF5.
+        UnlinkedGlobRootError: A dataset glob is under no family out and no raw root.
+        StrayPathError: A path is under no data root and outside the checkout.
+        OutOutsideDataRootsError: A family or dataset writes inside the checkout.
+        DuplicateStageNameError: Two stages sanitize to one name.
+    """
+    units: dict[RepoPath, Mapping[str, TomlValue]] = {}
+    stages: list[Stage] = []
+    family_outs: list[_FamilyOut] = []
+    for family in sorted(families, key=lambda loaded: loaded.name):
+        stage, document, out = _family_stage(family, roots, launcher)
+        stages.append(stage)
+        units[unit_path(UnitKind.FAMILY, family.name)] = document
+        family_outs.append(out)
+    for config in _datasets(cases):
+        stage, document = _dataset_stage(config, family_outs, roots, launcher)
+        stages.append(stage)
+        units[unit_path(UnitKind.DATASET, config.id)] = document
+    return RenderedPipeline(
+        graph=PipelineGraph(tuple(stages)),
+        units=units,
+        code={
+            code_path(kind): code_closure_document(code_closure(sources, (_entry_module(kind),)))
+            for kind in UnitKind
+        },
+        runtime_versions=runtime_versions_document(runtime),
+    )

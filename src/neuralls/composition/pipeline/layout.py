@@ -1,0 +1,83 @@
+"""Where the rendered pipeline's files sit in the checkout, and the closed set of unit kinds.
+
+Every stage runs ``neuralls stage <unit>``, and the unit's kind is the directory it sits in
+(``pipeline/units/<kind>/...``), so the command needs no kind argument and a unit file names
+its runner by where the renderer wrote it.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from pathlib import PurePosixPath
+from typing import Final
+
+from neuralls.domain.pipeline.paths import RepoPath
+
+DVC_FILE: Final = RepoPath(PurePosixPath("dvc.yaml"))
+PIPELINE_DIR: Final = PurePosixPath("pipeline")
+UNITS_DIR: Final = RepoPath(PIPELINE_DIR / "units")
+CODE_DIR: Final = RepoPath(PIPELINE_DIR / "code")
+RUNTIME_VERSIONS_FILE: Final = RepoPath(PIPELINE_DIR / "runtime-versions.toml")
+MACHINE_VARS_FILE: Final = RepoPath(PIPELINE_DIR / "machine.yaml")
+"""Each machine's git-ignored data roots and facts; ``dvc.yaml`` reads it as ``vars``."""
+TOML_SUFFIX: Final = ".toml"
+
+
+class UnitKind(StrEnum):
+    """A stage kind.
+
+    Its value names the kind's unit directory under ``pipeline/units`` and its code file under
+    ``pipeline/code``.
+    """
+
+    FAMILY = "family"
+    DATASET = "dataset"
+
+
+class UnitPathRejection(StrEnum):
+    """Why a path is not a unit file."""
+
+    NOT_UNDER_UNITS = "a unit file lies in a kind directory under pipeline/units"
+    UNKNOWN_KIND = "the directory under pipeline/units names no unit kind"
+
+
+class UnitPathError(ValueError):
+    """A path ``neuralls stage`` cannot run.
+
+    Attributes:
+        path: The path, relative to the checkout.
+        reason: Why it is not a unit file.
+    """
+
+    def __init__(self, path: RepoPath, reason: UnitPathRejection) -> None:
+        super().__init__(f"{path.render()!r} is not a pipeline unit: {reason}.")
+        self.path = path
+        self.reason = reason
+
+
+def unit_path(kind: UnitKind, name: str) -> RepoPath:
+    """``pipeline/units/<kind>/<name>.toml``."""
+    return RepoPath(UNITS_DIR.path / kind.value / f"{name}{TOML_SUFFIX}")
+
+
+def code_path(kind: UnitKind) -> RepoPath:
+    """``pipeline/code/<kind>.toml``: the code dep of every stage of ``kind``."""
+    return RepoPath(CODE_DIR.path / f"{kind.value}{TOML_SUFFIX}")
+
+
+def unit_kind_of(path: RepoPath) -> UnitKind:
+    """The kind of the unit at ``path``: the directory below ``pipeline/units``.
+
+    Raises:
+        UnitPathError: ``path`` is not a file in a directory under ``pipeline/units``, or that
+            directory names no kind.
+    """
+    units = UNITS_DIR.path.parts
+    parts = path.path.parts
+    if len(parts) <= len(units) + 1 or parts[: len(units)] != units:
+        raise UnitPathError(path, UnitPathRejection.NOT_UNDER_UNITS)
+    directory = parts[len(units)]
+    try:
+        return UnitKind(directory)
+    except ValueError as error:
+        raise UnitPathError(path, UnitPathRejection.UNKNOWN_KIND) from error

@@ -13,7 +13,7 @@ import math
 import os
 import tomllib
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final, TypeIs
 
 import tomli_w
@@ -49,9 +49,14 @@ class InvalidGenerationTimingError(ValueError):
         )
 
 
+def dataset_timing_location(dataset: DatasetId) -> PurePosixPath:
+    """``timings/datasets/<dataset id>.toml``, relative to the checkout root."""
+    return PurePosixPath(TIMINGS_DIRNAME, DATASET_TIMINGS_DIRNAME, f"{dataset}{TIMING_SUFFIX}")
+
+
 def dataset_timing_path(checkout: CheckoutRoot, dataset: DatasetId) -> Path:
     """``<checkout>/timings/datasets/<dataset id>.toml``."""
-    return checkout.path / TIMINGS_DIRNAME / DATASET_TIMINGS_DIRNAME / f"{dataset}{TIMING_SUFFIX}"
+    return checkout.path.joinpath(*dataset_timing_location(dataset).parts)
 
 
 def write_dataset_timing(path: Path, usage: ResourceUsage) -> None:
