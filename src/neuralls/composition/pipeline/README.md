@@ -188,12 +188,35 @@ wrote another.
   `UnreportedMachineFactError(fact)`, never an "unknown" value: every timing is keyed on it.
 - `require_matching_roots(settings, machine_vars)` raises `MachineRootsMismatchError(mismatches)`
   listing each `RootMismatch(root, profile, machine)`.
-- `enter_stage_machine(checkout, settings) -> StageMachine(facts, placement)` reads the file
-  (`platform/config/machine_vars.py`), checks the roots, then applies `machine.threads` through
+- `checked_machine_vars(checkout, settings)` reads the file (`platform/config/machine_vars.py`)
+  and checks the roots against it.
+- `enter_stage_machine(checkout, settings) -> StageMachine(facts, placement)` takes the checked
+  vars, then applies `machine.threads` through
   `platform/process_threads.py::apply_threads`: torch's pool and every BLAS/OpenMP pool
   (`threadpoolctl`) are capped at the count and the process pinned to that many CPUs; fewer
   allowed CPUs than threads is `InsufficientCpusError(threads, available)`.
   `StageMachine.describe()` is the stage's log line.
+
+## Adopt (`adopt.py`)
+
+`neuralls pipeline adopt` brings data a machine generated before DVC ran its stages into the
+first `dvc.lock` without a rerun. `adopt_checkout(checkout, settings)` takes the roots of
+`checked_machine_vars` (the paths DVC will hash), renders the checkout (`render_checkout`) and
+hands its `data_stages(graph)` to `adopt_stages(stages, checkout, roots)`.
+
+- `data_stages` reads each stage's kind from its unit dep (`unit_kind_of`): a `FamilyStage(name,
+  outs)` or a `DatasetStage(name, outs, manifest, timing)`; compare and report stages are left
+  out.
+- A stage with an out missing under this machine's roots is `NotGenerated(stage, missing)`,
+  left for `dvc repro`. A family whose directory exists is `FamilyAdopted(stage)`.
+- A dataset whose timing file exists is `TimingKept(stage, file)` once the file reads as a
+  timing (`InvalidGenerationTimingError` otherwise). Otherwise its timing comes from the files
+  alone, never an earlier identity: `platform/storage/generation_timing.py::manifest_generation_timing`
+  reads the manifest's old `generation_duration_seconds` and `generation_peak_memory_bytes`
+  (both, or neither for an `UnrecordedGeneration`; one alone or a malformed value is
+  `InvalidManifestTimingError(path)`), and adopt writes it: `TimingWritten(stage, file, timing)`.
+- `Adoption(stages).commit_targets()` is every stage but the `NotGenerated` ones, the targets of
+  the `dvc commit -f` line the command prints; `describe_adoption` is each stage's line.
 
 ## Code deps (`code_closure.py`)
 

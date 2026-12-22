@@ -31,6 +31,11 @@ YAML.
   - `PipelineGraph(stages)`: stages in render order; two with one name raise
     `DuplicateStageNameError(name)`.
 - `dvc_document.py`: `to_dvc_document(graph, vars_files)`, the `dvc.yaml` mapping.
+- `revision.py`: `checkout_revision_of(head, porcelain)`, the revision a result records: `head`,
+  with `-dirty` only when a `git status --porcelain` line (either side of a rename) names a path
+  under `CODE_PATHS` (`src`, `configs`, `pipeline`, `pyproject.toml`, `uv.lock`). The run
+  branch's `dvc.lock` and stage outs (`results/`, `reports/`, `timings/`, `fits/`) change with
+  every run and never mark a result dirty.
 - `machine.py`: the git-ignored `pipeline/machine.yaml`.
   - `RootSpelling(text)`: one root as `dvc.yaml` reads it, non-empty and forward slashes only
     (`InvalidRootSpellingError(text)`); `RootSpelling.of(path)` is `path.as_posix()`.

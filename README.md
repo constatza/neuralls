@@ -211,16 +211,17 @@ uv run neuralls train configs/cases/45x15/default-search.toml --env-file .env.wi
 This trains every assignment declared in the case config and writes aggregate
 training outputs under the resolved output root.
 
-### 5. Run or compare a full case
+### 5. Compare and report a full case
 
 ```bash
-uv run neuralls run configs/cases/45x15/default.toml --env-file .env.windows
 uv run neuralls compare configs/cases/45x15/default.toml --env-file .env.windows
+uv run neuralls report configs/cases/45x15/default.toml --env-file .env.windows
 ```
 
-`neuralls run` generates every dataset and trains the full assignment
-matrix. `neuralls compare` benchmarks the configured solver setups for the same
-case.
+`neuralls compare` benchmarks the configured solver setups for the case, after
+its datasets exist; `neuralls report` draws the figures from those results.
+Chaining the stages and deciding which are stale is DVC's job: `neuralls
+pipeline render` writes `dvc.yaml`, and `dvc repro` runs the stages that changed.
 
 ### 6. Evaluate trained checkpoints
 
@@ -283,7 +284,7 @@ each checked-in case.
 | Generate all datasets in one case | `uv run neuralls generate <case.toml>` |
 | Generate one dataset config | `uv run neuralls generate-single <dataset.toml>` |
 | Train all assignments in one case | `uv run neuralls train <case.toml>` |
-| Generate datasets and train the full case | `uv run neuralls run <case.toml>` |
+| Render the DVC pipeline | `uv run neuralls pipeline render` |
 | Compare solver setups for one case | `uv run neuralls compare <case.toml>` |
 | Evaluate trained checkpoints in one case | `uv run neuralls eval <case.toml>` |
 
