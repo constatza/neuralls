@@ -19,6 +19,7 @@ from neuralls.composition.assignments.report_inputs import (
     report_inputs,
 )
 from neuralls.composition.comparison.method_data_origin import InlineFit, NoFitData
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import report_unit
@@ -110,7 +111,7 @@ def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_
         case_path.parent,
         settings,
         checkout=tmp_path,
-        target=ReportTarget("toy", "default"),
+        target=ReportTarget(CaseConfigKey("toy", "default")),
     )
 
     pod = pod_spec(processed / "fit", 2)

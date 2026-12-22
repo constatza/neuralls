@@ -117,6 +117,7 @@ SCOPES: dict[str, SinkScope] = {
             "platform/tracking",
             "composition/tracking",
             "composition/assignments",
+            "composition/publishing",
         ),
         rules=frozenset({RUN_NAME_TEXT, LABEL_FALLBACK, FILE_NAME_ID, TAG_VALUE_ID}),
         allowed=(
@@ -131,16 +132,36 @@ SCOPES: dict[str, SinkScope] = {
                 RUN_NAME_TEXT,
                 "platform/tracking/scope_run_tree.py",
                 "child_run",
-                "the child run is named by scope_run_name, which renders the typed report scope "
-                "through the scientific scope renderer",
+                "the child run is named by the report's run_names.toml, which scope_run_name "
+                "renders from the typed report scope through the scientific scope renderer",
             ),
             Allowed(
                 RUN_NAME_TEXT,
                 "platform/tracking/run_writer.py",
                 "create_run",
-                "every caller passes rendered scientific text: run_name_text of a typed run name "
-                "for session and method runs, the session's stored name for its report root run, "
-                "scope_run_name for report scope runs",
+                "every caller passes rendered text: run_name_text of a typed run name for "
+                "training and evaluation runs, render_session_run_name for published session and "
+                "report roots, the report's run_names.toml for published method and scope runs",
+            ),
+            Allowed(
+                RUN_NAME_TEXT,
+                "composition/publishing/publish.py",
+                "_open_session",
+                "the session root is named by render_session_run_name of its typed name; it holds "
+                "no scientific text, so publishing renders it without the case notation",
+            ),
+            Allowed(
+                RUN_NAME_TEXT,
+                "composition/publishing/publish.py",
+                "_log_report",
+                "the report root is named by render_session_run_name, like its session",
+            ),
+            Allowed(
+                RUN_NAME_TEXT,
+                "composition/publishing/publish.py",
+                "_log_method",
+                "a completed method's run is named by the text the report rendered into "
+                "run_names.toml; a failed method has no presentation and is named by its id",
             ),
         ),
     ),

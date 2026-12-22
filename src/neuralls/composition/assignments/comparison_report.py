@@ -168,6 +168,7 @@ def run_report_unit(
             stored.methods,
             reads,
             split_records,
+            reported.datasets,
             report.figure_style,
         )
         sink.register_method_figures(datasets=reported.datasets)
@@ -218,7 +219,7 @@ def run_loaded_case_report(
         case_config_path.config_dir,
         settings,
         checkout=find_checkout_root(path),
-        target=ReportTarget(path.parent.name, path.stem),
+        target=ReportTarget(case_config_path.key),
     )
 
 

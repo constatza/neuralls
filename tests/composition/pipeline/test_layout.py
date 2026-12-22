@@ -15,6 +15,7 @@ from neuralls.composition.pipeline.layout import (
     unit_kind_of,
 )
 from neuralls.domain.pipeline.paths import RepoPath
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.shared.types import PreconditionerName
 
 
@@ -47,7 +48,7 @@ def test_unit_kind_is_the_directory_under_pipeline_units(
     [
         (
             "pipeline/units/compare/ani-64k/default/sa.toml",
-            CompareTarget("ani-64k", "default", PreconditionerName("sa")),
+            CompareTarget(CaseConfigKey("ani-64k", "default"), PreconditionerName("sa")),
         ),
         ("pipeline/units/compare/ani-64k/sa.toml", None),
         ("pipeline/units/compare/ani-64k/default/sa.yaml", None),

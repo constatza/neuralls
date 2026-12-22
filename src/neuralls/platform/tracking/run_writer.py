@@ -22,6 +22,8 @@ from mlflow.entities import Metric, Param, RunTag
 from mlflow.tracking import MlflowClient
 from mlflow.tracking.context.registry import resolve_tags
 
+from neuralls.shared.constants import PROJECT_NAME, PROJECT_TAG
+
 PARENT_RUN_TAG = "mlflow.parentRunId"
 """The tag MLflow nests a child run under its parent by."""
 
@@ -91,12 +93,14 @@ class MlflowRunWriter:
     ) -> str:
         """Create a running run and return its id.
 
-        The run carries the same source and user tags ``mlflow.start_run`` would add, and a
-        child names its parent the way MLflow's UI nests runs.
+        The run carries the same source and user tags ``mlflow.start_run`` would add and the
+        project tag, and a child names its parent the way MLflow's UI nests runs.
         """
         parent = {} if parent_run_id is None else {PARENT_RUN_TAG: parent_run_id}
         run = self.client.create_run(
-            experiment_id, tags=resolve_tags({**tags, **parent}), run_name=name
+            experiment_id,
+            tags=resolve_tags({**tags, **parent, PROJECT_TAG: PROJECT_NAME}),
+            run_name=name,
         )
         return run.info.run_id
 
@@ -153,12 +157,17 @@ def open_run(
     tags: Mapping[str, str],
     *,
     parent_run_id: str | None = None,
+    ended: RunStatus = "FINISHED",
 ) -> Generator[str]:
-    """Create a run, yield its id, and finish it, as failed if the block raised."""
+    """Create a run, yield its id, and finish it with ``ended``, as failed if the block raised.
+
+    ``ended`` is ``FAILED`` for a run that records a failure: its block completing means the
+    record was written, not that what it records succeeded.
+    """
     run_id = writer.create_run(experiment_id, name, tags, parent_run_id=parent_run_id)
     try:
         yield run_id
     except BaseException:
         writer.finish(run_id, "FAILED")
         raise
-    writer.finish(run_id, "FINISHED")
+    writer.finish(run_id, ended)

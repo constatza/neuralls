@@ -7,13 +7,14 @@ that. A scope's figures sit in its directory (method figures under ``method_figu
 group figures under ``group_reports/``), its metrics in its ``metrics.toml``; a system has no
 directory of its own: its figures sit under ``systems/<system key>/`` of its RHS type's
 directory and its metrics are keyed ``system/<system key>/<metric>/<method>`` in that
-directory's ``metrics.toml``. The root also holds ``figure_index.toml``, ``splits.toml`` and
-``methods.toml``. Metric keys and directory names are MLflow-safe, so publishing maps the tree
-onto runs one to one.
+directory's ``metrics.toml``. The root also holds ``figure_index.toml``, ``splits.toml``,
+``methods.toml`` and ``run_names.toml``. Metric keys and directory names are MLflow-safe, so
+publishing maps the tree onto runs one to one.
 """
 
 from __future__ import annotations
 
+import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -27,8 +28,15 @@ from neuralls.domain.benchmarking.paired import (
     speed_ratio_summary,
 )
 from neuralls.domain.benchmarking.selection import NoReferenceConfigured
+from neuralls.domain.presentation.methods import MissingMethodPresentationError
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.solver.models.figure_scope import MethodScope
+from neuralls.domain.presentation.titles import ComparisonScopePresentation, session_title
+from neuralls.domain.solver.models.figure_scope import (
+    AllDatasetsScope,
+    DatasetScope,
+    MethodScope,
+    RecipeScope,
+)
 from neuralls.domain.solver.models.group_outcomes import (
     RecipeProfileReport,
     WorkloadMixtureReport,
@@ -40,10 +48,12 @@ from neuralls.domain.solver.models.report_scope import (
     MatrixSetRhsType,
     ReportScope,
     System,
+    parent_scope,
     scope_of_label,
 )
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord
 from neuralls.domain.solver.reporting.report_levels import ReportLevelName
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.reporting.benchmark_events import MethodBenchmarkArtifacts
 from neuralls.platform.reporting.figure_formats import FigureTarget
@@ -69,6 +79,7 @@ from neuralls.platform.reporting.report_metrics import (
     convergence_metrics,
     sanitize_metric_key_segment,
 )
+from neuralls.platform.reporting.run_names_file import RUN_NAMES_FILE, RunNames, write_run_names
 from neuralls.platform.reporting.stored_benchmark import (
     ReadCompleted,
     ReadFailed,
@@ -76,6 +87,8 @@ from neuralls.platform.reporting.stored_benchmark import (
     ResultMissing,
     StoredMethod,
 )
+from neuralls.platform.tracking.run_names import render_method_label, render_session_title
+from neuralls.shared.digest import Digest, parse_digest
 from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.runtime_environment import MachineEnvironment
 from neuralls.shared.scientific_description.policy import NotationPolicy
@@ -112,14 +125,9 @@ REPORTS_DIRNAME: Final = "reports"
 """The checkout directory every case config's report directory lies under."""
 
 
-def report_location(case: str, config: str) -> PurePosixPath:
-    """``reports/<case>/<config>``, relative to the checkout root.
-
-    Args:
-        case: The case directory's name.
-        config: The case config file's stem.
-    """
-    return PurePosixPath(REPORTS_DIRNAME, case, config)
+def report_location(key: CaseConfigKey) -> PurePosixPath:
+    """``reports/<case>/<config>``, relative to the checkout root."""
+    return PurePosixPath(REPORTS_DIRNAME, key.case, key.config)
 
 
 class UnknownStoredMethodError(LookupError):
@@ -156,6 +164,86 @@ def _method_entry(read: ReadOutcome) -> dict[str, str]:
             return {"path": path.as_posix(), "outcome": MISSING_OUTCOME}
         case unreachable:
             assert_never(unreachable)
+
+
+def scope_run_name(
+    scope: ReportScope, notation: NotationPolicy, datasets: Mapping[DatasetId, DatasetPresentation]
+) -> str:
+    """The scientific text naming the published run of ``scope``."""
+
+    def presented(dataset: DatasetId) -> DatasetPresentation:
+        found = datasets.get(dataset)
+        if found is None:
+            raise MissingMethodPresentationError(str(dataset))
+        return found
+
+    match scope:
+        case AllMatrixSets():
+            return scope_label(AllDatasetsScope(), notation)
+        case MatrixSet(dataset=dataset):
+            return scope_label(DatasetScope(presented(dataset)), notation)
+        case MatrixSetRhsType(dataset=dataset, recipe=recipe):
+            return scope_label(RecipeScope(presented(dataset), recipe), notation)
+        case unreachable:
+            assert_never(unreachable)
+
+
+@dataclass(frozen=True, slots=True)
+class ListedResult:
+    """A method's result directory as ``methods.toml`` lists it: read, completed or failed.
+
+    Attributes:
+        method: The method.
+        path: The result directory, relative to the checkout.
+        digest: The `content_digest` of the directory when the report read it.
+    """
+
+    method: PreconditionerName
+    path: PurePosixPath
+    digest: Digest
+
+
+@dataclass(frozen=True, slots=True)
+class ListedMissing:
+    """A method ``methods.toml`` lists without a result directory."""
+
+    method: PreconditionerName
+    path: PurePosixPath
+
+
+type ListedMethod = ListedResult | ListedMissing
+"""One method of a report as its ``methods.toml`` lists it."""
+
+
+def read_methods_file(path: Path) -> tuple[ListedMethod, ...]:
+    """Every method ``methods.toml`` at ``path`` lists, in file order.
+
+    Raises:
+        KeyError: An entry lacks its path, digest or outcome.
+        ValueError: An outcome is unknown, or a digest malformed.
+    """
+    entries = tomllib.loads(path.read_text(encoding="utf-8"))["methods"]
+    return tuple(_listed(PreconditionerName(name), entry) for name, entry in entries.items())
+
+
+def _listed(method: PreconditionerName, entry: Mapping[str, str]) -> ListedMethod:
+    location = PurePosixPath(entry["path"])
+    if entry["outcome"] == MISSING_OUTCOME:
+        return ListedMissing(method, location)
+    OutcomeTable(entry["outcome"])
+    return ListedResult(method, location, parse_digest(entry["digest"]))
+
+
+def read_metrics_file(path: Path) -> dict[str, float]:
+    """The metrics a scope's ``metrics.toml`` at ``path`` holds.
+
+    Raises:
+        TypeError: A value is not a number.
+    """
+    payload = tomllib.loads(path.read_text(encoding="utf-8"))
+    if not all(isinstance(value, int | float) for value in payload.values()):
+        raise TypeError(f"every metric of {path} must be a number")
+    return {key: float(value) for key, value in payload.items()}
 
 
 def system_key(scope: System) -> str:
@@ -216,6 +304,7 @@ class OpenReport:
     methods: Sequence[StoredMethod]
     results: Sequence[ReadOutcome]
     split_records: Sequence[DatasetSplitRecord]
+    datasets: Mapping[DatasetId, DatasetPresentation]
     slugs: FigureSlugs = field(default_factory=FigureSlugs)
     _metrics: dict[PurePosixPath, dict[str, float]] = field(default_factory=dict)
     _scopes: dict[PurePosixPath, ReportScope] = field(default_factory=dict)
@@ -355,14 +444,37 @@ class OpenReport:
             self.recorder.record(directory, staged)
 
     def finalize(self) -> FinalizedReport:
-        """Write each scope's metrics, the methods file, the split records and the figure index."""
+        """Write each scope's metrics, the methods file, the run names, the split records and the index."""
         for directory, metrics in self._metrics.items():
             path = self.recorder.directory(directory) / METRICS_FILE
             path.write_bytes(tomli_w.dumps(dict(sorted(metrics.items()))).encode("utf-8"))
-        methods_path = self.recorder.directory(ROOT_SCOPE_DIR) / METHODS_FILE
-        methods_path.write_bytes(tomli_w.dumps(methods_payload(self.results)).encode("utf-8"))
+        root = self.recorder.directory(ROOT_SCOPE_DIR)
+        (root / METHODS_FILE).write_bytes(
+            tomli_w.dumps(methods_payload(self.results)).encode("utf-8")
+        )
+        write_run_names(root / RUN_NAMES_FILE, self._run_names())
         self.recorder.write_index(self.split_records)
         return FinalizedReport()
+
+    def _run_names(self) -> RunNames:
+        """The session title, each method's run name and the name of every scope below the root."""
+        scopes: dict[ReportScope, str] = {}
+        for scope in self._scopes.values():
+            current: ReportScope | None = scope
+            while current is not None and not isinstance(current, AllMatrixSets):
+                scopes.setdefault(current, scope_run_name(current, self.notation, self.datasets))
+                current = parent_scope(current)
+        title = session_title([ComparisonScopePresentation(d) for d in self.datasets.values()])
+        return RunNames(
+            session=render_session_title(title, self.notation),
+            methods={
+                method.name: render_method_label(
+                    method.presentation.prepared.compact, self.notation
+                )
+                for method in self.methods
+            },
+            scopes=dict(sorted(scopes.items(), key=lambda item: scope_directory(item[0]).parts)),
+        )
 
 
 @dataclass(slots=True)
@@ -373,7 +485,7 @@ class FileReportSink:
     ``methods`` are the completed methods every figure is computed from, and ``results`` every
     method's result as ``methods.toml`` lists it. ``machine`` is the machine every method was
     timed on, cited in every figure card; ``split_records`` are the datasets' pinned splits,
-    written beside the index. Figures drawn outside ``root`` (a system's, drawn by the caller)
+    written beside the index; ``datasets`` presents each dataset, for the run names. Figures drawn outside ``root`` (a system's, drawn by the caller)
     are copied in.
     """
 
@@ -383,6 +495,7 @@ class FileReportSink:
     methods: Sequence[StoredMethod]
     results: Sequence[ReadOutcome]
     split_records: Sequence[DatasetSplitRecord]
+    datasets: Mapping[DatasetId, DatasetPresentation]
     figure_style: FigureStyleConfig = field(default_factory=FigureStyleConfig)
     _state: OpenReport | FinalizedReport = field(init=False)
 
@@ -395,6 +508,7 @@ class FileReportSink:
             self.methods,
             self.results,
             self.split_records,
+            self.datasets,
         )
 
     def _open(self) -> OpenReport:

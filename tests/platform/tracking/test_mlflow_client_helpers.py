@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -73,34 +74,34 @@ def test_quote_filter_value_escapes_backslashes_and_quotes() -> None:
     assert quote_filter_value(r"foo\bar'baz") == r"foo\\bar\'baz"
 
 
-def test_ensure_experiment_keeps_sqlite_artifacts_beside_the_mlruns_directory(
+EXPERIMENT = "neuralls/case/config"
+
+
+@pytest.mark.parametrize(
+    ("store_of", "location_of"),
+    [
+        (
+            lambda root: SqliteStore(db=root / "mlruns" / "mlflow.db"),
+            lambda root: url_resolver.build_uri(root / "mlruns" / "artifacts", scheme="file"),
+        ),
+        (lambda _root: SERVER, lambda _root: "mlflow-artifacts:/neuralls/case/config"),
+    ],
+    ids=["sqlite-beside-the-database", "server-under-the-namespace"],
+)
+def test_a_new_experiment_keeps_its_artifacts_where_its_store_puts_them(
     dummy_mlflow: DummyExperimentClient,
     tmp_path: Path,
+    store_of: Callable[[Path], SqliteStore | ServerStore],
+    location_of: Callable[[Path], str],
 ) -> None:
-    store = SqliteStore(db=tmp_path / "output" / "mlruns" / "mlflow.db")
+    """A sqlite experiment keeps them where dlkit's sqlite backend does; a server one under
+    ``neuralls/`` of the server's proxied artifact root, never a local path."""
+    exp_id = ensure_experiment(EXPERIMENT, store_of(tmp_path))
 
-    exp_id = ensure_experiment("demo-file-uri", store)
-
-    assert exp_id == "exp-0"
-    assert dummy_mlflow.experiments["demo-file-uri"].artifact_location == (
-        url_resolver.build_uri(tmp_path / "output" / "mlartifacts", scheme="file")
+    assert (exp_id, dummy_mlflow.experiments[EXPERIMENT].artifact_location) == (
+        "exp-0",
+        location_of(tmp_path),
     )
-
-
-def test_ensure_experiment_omits_artifact_location_for_remote_tracking_when_unconfigured(
-    dummy_mlflow: DummyExperimentClient,
-) -> None:
-    """Regression: a new experiment on remote tracking must not get a CWD-derived
-
-    local ``file://`` artifact_location when no artifact destination was
-    configured — that's what silently created hashed run-id directories in
-    the project root. ``artifact_location`` must be omitted so the tracking
-    server picks its own default.
-    """
-    exp_id = ensure_experiment("demo-remote", SERVER)
-
-    assert exp_id == "exp-0"
-    assert dummy_mlflow.experiments["demo-remote"].artifact_location is None
 
 
 def test_ensure_experiment_raises_for_preexisting_local_artifact_location_under_remote_tracking(

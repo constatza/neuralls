@@ -23,11 +23,14 @@ def test_resolve_makes_a_relative_path_absolute_against_the_cwd(
 @pytest.mark.parametrize(
     ("relative", "experiment_name"),
     [
-        (Path("configs/cases/spectral-3d-field/default.toml"), "spectral-3d-field/default"),
-        (Path("rhc/pod-sweep.toml"), "rhc/pod-sweep"),
+        (
+            Path("configs/cases/spectral-3d-field/default.toml"),
+            "neuralls/spectral-3d-field/default",
+        ),
+        (Path("rhc/pod-sweep.toml"), "neuralls/rhc/pod-sweep"),
     ],
 )
-def test_key_is_the_case_directory_and_the_config_stem(
+def test_experiment_is_the_case_directory_and_the_config_stem_under_the_namespace(
     relative: Path, experiment_name: str
 ) -> None:
-    assert CaseConfigPath.resolve(relative).experiment_name == experiment_name
+    assert CaseConfigPath.resolve(relative).key.experiment_name == experiment_name

@@ -25,6 +25,7 @@ from neuralls.platform.config.tracking_store import (
 )
 from neuralls.platform.tracking.run_names import run_name_text
 from neuralls.platform.tracking.run_writer import RunStatus
+from neuralls.shared.constants import PROJECT_NAME, PROJECT_TAG
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,18 +92,24 @@ def mlflow_environment(store: TrackingStore) -> dict[str, str]:
     return {TRACKING_URI_ENV_VAR: store.uri}
 
 
-def experiment_artifact_location(store: TrackingStore) -> str | None:
-    """Artifact location of a new experiment: a sqlite store's ``mlartifacts``, else the server's.
+SERVER_ARTIFACT_SCHEME = "mlflow-artifacts"
+"""Scheme of a location the tracking server's artifact proxy resolves under its own root."""
 
-    A server picks its own default artifact root, so none is passed; a sqlite store has
-    no server, and MLflow would otherwise default to ``./mlruns`` under the working
-    directory.
+
+def experiment_artifact_location(store: TrackingStore, experiment_name: str) -> str:
+    """Artifact location of the new experiment ``experiment_name`` in ``store``.
+
+    A sqlite store has no server, so its experiments keep their artifacts in the store's
+    ``artifact_root``; MLflow would otherwise default to ``./mlruns`` under the working
+    directory. Every server is treated as artifact-proxied: an experiment's artifacts go to
+    ``mlflow-artifacts:/<experiment name>``, so a ``neuralls/<case>/<config>`` experiment
+    lands under ``neuralls/`` of the server's artifact root, apart from other projects.
     """
     match store:
         case SqliteStore():
             return url_resolver.build_uri(store.artifact_root, scheme="file")
         case ServerStore():
-            return None
+            return f"{SERVER_ARTIFACT_SCHEME}:/{experiment_name}"
         case _ as unreachable:
             assert_never(unreachable)
 
@@ -148,7 +155,8 @@ def ensure_experiment(name: str, store: TrackingStore) -> str:
     """Create or reuse an experiment in *store* and return its id.
 
     A new experiment's artifact location comes from `experiment_artifact_location`: a
-    server picks its own default root, a sqlite store keeps them in its ``mlartifacts``.
+    server's proxy keeps them under the experiment's name, a sqlite store in its
+    ``artifact_root``.
     """
     client = MlflowClient(tracking_uri=store.uri)
     existing = client.get_experiment_by_name(name)
@@ -161,7 +169,7 @@ def ensure_experiment(name: str, store: TrackingStore) -> str:
         return existing.experiment_id
     experiment_id = client.create_experiment(
         name=name,
-        artifact_location=experiment_artifact_location(store),
+        artifact_location=experiment_artifact_location(store, name),
     )
     created = client.get_experiment(experiment_id)
     _assert_remote_artifact_location(
@@ -199,7 +207,7 @@ def create_session_parent_run(
     client = MlflowClient(tracking_uri=store.uri)
     parent_run = client.create_run(
         experiment_id=experiment_id,
-        tags={"mlflow.runName": run_name_text(run), **tags},
+        tags={"mlflow.runName": run_name_text(run), **tags, PROJECT_TAG: PROJECT_NAME},
     )
     return parent_run.info.run_id
 

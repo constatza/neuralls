@@ -1,5 +1,5 @@
 """A case's compare units run end to end into result directories, and its report unit reads
-them back into its report directory, with no tracking store.
+them back into its report directory, with no tracking store; publishing logs that report.
 
 The real build, setup and solve pipeline runs a trivial Identity and a Jacobi method over a
 held-out sweep of a tiny two-matrix dataset; only the failure under test is injected.
@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Callable
-from pathlib import Path
+from datetime import datetime
+from pathlib import Path, PurePosixPath
 
 import pytest
 import tomli_w
 import torch
 from mlflow.tracking import MlflowClient
 from tests.comparison_support import write_dataset_config
+from tests.fakes.publish_store import RecordingPublishStore
+from tests.fakes.run_writer import RecordingRunWriter
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.composition.assignments import comparison_execute, comparison_schedule
@@ -38,8 +41,18 @@ from neuralls.composition.comparison.models import (
     canonical_method_config,
 )
 from neuralls.composition.pipeline.report_stage import run_report_unit_file
+from neuralls.composition.publishing.publish import (
+    AlreadyPublished,
+    Published,
+    PublishOutcome,
+    ResultDigestMismatchError,
+    publish_report,
+    publish_report_directory,
+)
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, MatrixProvenance
-from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.domain.solver.models.report_scope import AllMatrixSets
+from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
+from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.loaders import load_symbolic_case_config
 from neuralls.platform.config.models.preconditioner import (
@@ -56,9 +69,22 @@ from neuralls.platform.reporting.benchmark_events import (
 )
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.method_outcome import MethodCompleted, MethodFailed
-from neuralls.platform.reporting.report_sink import METHODS_FILE
+from neuralls.platform.reporting.report_sink import (
+    MATRIX_SETS_DIR,
+    METHODS_FILE,
+    METRICS_FILE,
+    RHS_TYPES_DIR,
+    ROOT_SCOPE_DIR,
+    read_metrics_file,
+    scope_directory,
+)
 from neuralls.platform.reporting.result_directory import OUTCOME_FILE, read_outcome
+from neuralls.platform.reporting.run_names_file import RUN_NAMES_FILE, read_run_names
 from neuralls.platform.reporting.split_records import SPLITS_FILE
+from neuralls.platform.tracking.method_run import METHOD_ARTIFACT_DIR
+from neuralls.platform.tracking.run_writer import PARENT_RUN_TAG
+from neuralls.platform.tracking.scope_params import scope_params
+from neuralls.shared.constants import PROJECT_TAG
 from neuralls.shared.digest import Digest, content_digest
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
@@ -463,5 +489,187 @@ def test_a_result_of_another_method_or_configuration_is_stale(
         method,
         recorded,
         expected,
-        ReportTarget("cases", "sweep").compare_stage(method),
+        ReportTarget(CaseConfigKey("cases", "sweep")).compare_stage(method),
     )
+
+
+STARTED = datetime(2026, 12, 22, 9, 30, 0)
+"""When every publish of these tests starts."""
+
+
+@pytest.fixture
+def report_dir(
+    checkout: Path,
+    case_path: CaseConfigPath,
+    neuralls_settings: NeurallsSettings,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+) -> Path:
+    """The case's report directory, written from its compared result directories.
+
+    Parametrized indirectly by the methods whose compare fails; by default none does.
+    """
+    failing: tuple[str, ...] = getattr(request, "param", ())
+    if failing:
+        _fail_realized_facts(monkeypatch, *failing)
+    _compare(case_path, neuralls_settings)
+    (report,) = run_report_unit_file(_write_report_unit(case_path, checkout), neuralls_settings)
+    return report
+
+
+def _publish_recorded(
+    report: Path, checkout: Path, writer: RecordingRunWriter, store: RecordingPublishStore
+) -> PublishOutcome:
+    return publish_report(report, CheckoutRoot(checkout), store, writer, STARTED)
+
+
+@pytest.mark.parametrize(
+    ("report_dir", "failed"),
+    [((), ()), (("identity",), ("identity",))],
+    ids=["all-completed", "one-failed"],
+    indirect=["report_dir"],
+)
+@pytest.mark.usefixtures("no_tracking_store")
+@pytest.mark.figure_placeholders
+def test_a_report_is_published_once_with_one_run_per_method_result(
+    checkout: Path, report_dir: Path, failed: tuple[str, ...]
+) -> None:
+    """The second publish finds the first session by the report's digest and writes nothing."""
+    writer = RecordingRunWriter()
+    store = RecordingPublishStore(writer)
+    names = read_run_names(report_dir / RUN_NAMES_FILE)
+
+    first = _publish_recorded(report_dir, checkout, writer, store)
+    published = list(writer.runs)
+    second = _publish_recorded(report_dir, checkout, writer, store)
+
+    methods = {
+        run.tags["method_id"]: (run.name, run.status, run.tags["workload_outcome"])
+        for run in writer.runs.values()
+        if run.tags.get("phase") == "comparison_method"
+    }
+    assert (first, second, list(writer.runs), store.experiments) == (
+        Published("run-1"),
+        AlreadyPublished("run-1"),
+        published,
+        ["neuralls/cases/sweep"],
+    )
+    assert methods == {
+        str(name): (str(name), "FAILED", "failed")
+        if name in failed
+        else (names.methods[name], "FINISHED", "completed")
+        for name in METHODS
+    }
+
+
+@pytest.mark.usefixtures("no_tracking_store")
+@pytest.mark.figure_placeholders
+def test_a_result_changed_after_its_report_is_not_published(
+    checkout: Path, report_dir: Path
+) -> None:
+    """A result directory that no longer holds what the report read stops publishing unwritten."""
+    jacobi = METHODS[1]
+    result = _result_dir(checkout, jacobi)
+    recorded = content_digest(result)
+    (result / "appended.txt").write_text("after the report", encoding="utf-8")
+    writer = RecordingRunWriter()
+    store = RecordingPublishStore(writer)
+
+    with pytest.raises(ResultDigestMismatchError) as raised:
+        _publish_recorded(report_dir, checkout, writer, store)
+
+    assert (
+        raised.value.method,
+        raised.value.path,
+        raised.value.recorded,
+        raised.value.actual,
+        writer.runs,
+        store.experiments,
+    ) == (
+        jacobi,
+        PurePosixPath("results/cases/sweep/jacobi"),
+        recorded,
+        content_digest(result),
+        {},
+        [],
+    )
+
+
+@pytest.mark.figure_placeholders
+def test_a_published_report_is_its_session_tree_in_the_store(
+    report_dir: Path,
+    neuralls_settings: NeurallsSettings,
+    mlflow_tracking_uri: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Session, method runs and the report root with one run per scope, under neuralls/."""
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", mlflow_tracking_uri)
+    names = read_run_names(report_dir / RUN_NAMES_FILE)
+
+    outcome = publish_report_directory(report_dir, neuralls_settings)
+
+    client = MlflowClient(tracking_uri=mlflow_tracking_uri)
+    (experiment,) = client.search_experiments(filter_string="name = 'neuralls/cases/sweep'")
+    runs = {run.info.run_id: run for run in client.search_runs([experiment.experiment_id])}
+
+    def label(run_id: str) -> str:
+        tags = runs[run_id].data.tags
+        return tags.get("neuralls.stage", tags["mlflow.runName"])
+
+    tree = {
+        label(run_id): (
+            run.data.tags.get(PARENT_RUN_TAG) and label(run.data.tags[PARENT_RUN_TAG]),
+            run.data.tags["phase"],
+            run.data.tags[PROJECT_TAG],
+            run.info.status,
+        )
+        for run_id, run in runs.items()
+    }
+    matrix_set, rhs_type = names.scopes
+    assert tree == {
+        "compare": (None, "session_comparison", "neuralls", "FINISHED"),
+        **{
+            names.methods[name]: ("compare", "comparison_method", "neuralls", "FINISHED")
+            for name in METHODS
+        },
+        "report": ("compare", "report", "neuralls", "FINISHED"),
+        names.scopes[matrix_set]: ("report", "report_scope", "neuralls", "FINISHED"),
+        names.scopes[rhs_type]: (names.scopes[matrix_set], "report_scope", "neuralls", "FINISHED"),
+    }
+    by_label = {label(run_id): run for run_id, run in runs.items()}
+    session = by_label["compare"]
+    assert (
+        outcome,
+        session.data.tags["neuralls.report_digest"],
+        session.data.tags["neuralls.config"],
+        by_label["report"].data.params,
+        by_label[names.scopes[rhs_type]].data.params,
+        by_label[names.scopes[rhs_type]].data.metrics,
+    ) == (
+        Published(session.info.run_id),
+        content_digest(report_dir),
+        "cases/sweep",
+        scope_params(AllMatrixSets()),
+        scope_params(rhs_type),
+        read_metrics_file(report_dir / scope_directory(rhs_type) / METRICS_FILE),
+    )
+    scope_runs = (
+        ("report", ROOT_SCOPE_DIR),
+        (names.scopes[matrix_set], scope_directory(matrix_set)),
+        (names.scopes[rhs_type], scope_directory(rhs_type)),
+    )
+    artifacts = {
+        label: sorted(a.path for a in client.list_artifacts(by_label[label].info.run_id))
+        for label, _ in scope_runs
+    }
+    assert artifacts == {
+        label: sorted(
+            entry.name
+            for entry in (report_dir / directory).iterdir()
+            if entry.name not in {MATRIX_SETS_DIR, RHS_TYPES_DIR, METRICS_FILE}
+        )
+        for label, directory in scope_runs
+    }
+    assert [
+        a.path for a in client.list_artifacts(by_label[names.methods[METHODS[1]]].info.run_id)
+    ] == [METHOD_ARTIFACT_DIR]

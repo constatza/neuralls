@@ -16,13 +16,14 @@ from neuralls.composition.pipeline.layout import (
     unit_path,
 )
 from neuralls.domain.pipeline.paths import RepoPath, repo_path
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.config.settings import NeurallsSettings
 
 
 def report_unit_path(target: ReportTarget) -> RepoPath:
     """The report stage's unit file, ``pipeline/units/report/<case>/<config>.toml``."""
-    return unit_path(UnitKind.REPORT, f"{target.case}/{target.config}")
+    return unit_path(UnitKind.REPORT, str(target.key))
 
 
 def report_target_of_unit(path: RepoPath) -> ReportTarget:
@@ -36,7 +37,7 @@ def report_target_of_unit(path: RepoPath) -> ReportTarget:
         raise UnitPathError(path, UnitPathRejection.NOT_A_REPORT_UNIT)
     match path.path.relative_to(kind_dir).parts:
         case (case, _):
-            return ReportTarget(case, path.path.stem)
+            return ReportTarget(CaseConfigKey(case, path.path.stem))
         case _:
             raise UnitPathError(path, UnitPathRejection.NOT_A_REPORT_UNIT)
 

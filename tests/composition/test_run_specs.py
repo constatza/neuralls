@@ -28,6 +28,7 @@ from neuralls.domain.presentation.titles import (
     EditorialPresentation,
     session_title,
 )
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.tracking.run_names import run_name_text
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy
@@ -118,7 +119,7 @@ def test_session_run_spec_name_and_tags(
         title=session_title([ComparisonScopePresentation(dataset_presentation)]),
         notation=PLAIN,
         case_config_path=case_config_path,
-        experiment_name="spectral/ffnn",
+        config=CaseConfigKey("spectral", "ffnn"),
         phase=phase,
         revision="d5d807fe0123456789abcdef0123456789abcdef-dirty",
         started=datetime(2026, 3, 12, 12, 0, 0),

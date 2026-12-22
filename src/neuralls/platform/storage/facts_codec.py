@@ -128,6 +128,39 @@ def _encode_fact(fact: ScientificFact) -> dict[str, Any]:
     return {"key": fact.key.value, "kind": kind.value, "value": encoded}
 
 
+def _fact_text(fact: ScientificFact) -> str:
+    """A fact's value as the string an MLflow parameter stores."""
+    encoded = _encode_fact(fact)["value"]
+    return str(encoded)
+
+
+def encode_method_parameters(presentation: PreparedMethodPresentation) -> dict[str, str]:
+    """Flat, stable parameter names and values for every configured fact of a method.
+
+    Names are ``method.<field key>`` for the method's own facts and
+    ``training_dataset.strategy_<n>.<field key>`` for the facts of each generation
+    strategy of a dataset-trained method. They carry field keys and typed values only,
+    never rendered text, so notation can change without renaming a parameter.
+    """
+    configured = presentation.configured
+    parameters = {"method.base_name": configured.method.base_name}
+    for fact in presentation.detailed_facts:
+        parameters[f"method.{fact.key.value}"] = _fact_text(fact)
+    match configured:
+        case StandaloneMethodPresentation():
+            pass
+        case DatasetQualifiedMethodPresentation(dataset=dataset):
+            parameters["training_dataset.source"] = dataset.source.source.base_name
+            for number, strategy in enumerate(dataset.generation.strategies):
+                prefix = f"training_dataset.strategy_{number}"
+                parameters[f"{prefix}.kind"] = strategy.kind.value
+                for fact in strategy.facts:
+                    parameters[f"{prefix}.{fact.key.value}"] = _fact_text(fact)
+        case _:
+            assert_never(configured)
+    return parameters
+
+
 def _decode_fact(payload: Payload) -> ScientificFact:
     """Rebuild a fact through the catalog, so key, kind, and category are re-checked."""
     key = FieldKey(str(payload["key"]))

@@ -22,6 +22,7 @@ from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
 from neuralls.domain.solver.models.system_provenance import SystemProvenance
 from neuralls.domain.solver.models.workload import MethodWorkload, MethodWorkloadSummary
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.reporting.benchmark_events import (
     method_config_digest,
     write_method_benchmark_artifacts,
@@ -48,15 +49,14 @@ RESULTS_DIRNAME: Final = "results"
 """The checkout directory every compare method's result directory lies under."""
 
 
-def result_location(case: str, config: str, method: str) -> PurePosixPath:
+def result_location(key: CaseConfigKey, method: str) -> PurePosixPath:
     """``results/<case>/<config>/<method>``, relative to the checkout root.
 
     Args:
-        case: The case directory's name.
-        config: The case config file's stem.
+        key: The case config.
         method: The method's result identifier.
     """
-    return PurePosixPath(RESULTS_DIRNAME, case, config, method)
+    return PurePosixPath(RESULTS_DIRNAME, key.case, key.config, method)
 
 
 @dataclass(frozen=True, slots=True)

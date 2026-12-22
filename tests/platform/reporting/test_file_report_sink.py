@@ -17,6 +17,7 @@ from tests.recipe_support import GAUSSIAN, SINE
 from neuralls.domain.benchmarking.selection import NoReferenceConfigured
 from neuralls.domain.presentation.methods import ExecutedMethod, PreparedComparisonPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
+from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.domain.solver.models.benchmark_events import SystemTag
 from neuralls.domain.solver.models.cost import NotApplicable
 from neuralls.domain.solver.models.figure_scope import (
@@ -88,8 +89,10 @@ from neuralls.platform.reporting.report_sink import (
     ScopeKeyCollisionError,
     UnknownStoredMethodError,
     scope_directory,
+    scope_run_name,
 )
 from neuralls.platform.reporting.result_directory import ResultSource
+from neuralls.platform.reporting.run_names_file import RUN_NAMES_FILE, RunNames, read_run_names
 from neuralls.platform.reporting.split_records import SPLITS_FILE, encode_split_records
 from neuralls.platform.reporting.stored_benchmark import (
     CompletedResult,
@@ -99,6 +102,7 @@ from neuralls.platform.reporting.stored_benchmark import (
     ResultMissing,
     StoredMethod,
 )
+from neuralls.platform.tracking.run_names import render_method_label, render_session_title
 from neuralls.shared.runtime_environment import RuntimeEnvironment, Unreported
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
@@ -217,6 +221,7 @@ def sink_for(
     stored_methods: tuple[StoredMethod, ...],
     results: tuple[ReadOutcome, ...],
     split_records: tuple[DatasetSplitRecord, ...],
+    dataset_presentation: DatasetPresentation,
 ) -> Callable[..., FileReportSink]:
     """Build a sink over the stored methods, writing into ``tmp_path / "report"``."""
 
@@ -231,6 +236,7 @@ def sink_for(
             methods,
             results,
             split_records,
+            {DATASET: dataset_presentation},
             figure_style,
         )
 
@@ -744,9 +750,23 @@ def test_finalize_writes_the_methods_splits_and_index_files(
     stored_methods: tuple[StoredMethod, ...],
     split_records: tuple[DatasetSplitRecord, ...],
     dataset_presentation: DatasetPresentation,
+    notation: NotationPolicy,
 ) -> None:
     sink.report_system(system, {}, [system_figure])
     sink.finalize()
+
+    datasets = {DATASET: dataset_presentation}
+    assert read_run_names(root / RUN_NAMES_FILE) == RunNames(
+        session=render_session_title(ComparisonScopePresentation(dataset_presentation), notation),
+        methods={
+            method.name: render_method_label(method.presentation.prepared.compact, notation)
+            for method in stored_methods
+        },
+        scopes={
+            scope: scope_run_name(scope, notation, datasets)
+            for scope in (MatrixSet(system.dataset), system.rhs_type)
+        },
+    )
 
     card_dir = scope_directory(system.rhs_type) / SYSTEM_DIR / "s0"
     assert tomllib.loads((root / METHODS_FILE).read_text(encoding="utf-8")) == {

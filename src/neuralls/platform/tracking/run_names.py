@@ -135,17 +135,26 @@ def render_run_name(name: RunName, notation: NotationPolicy) -> str:
     policy = _plain(notation)
     profile = RUN_NAME_PROFILE
     match name:
-        case SessionRunName(stage=stage, started=started, revision=revision):
-            parts = [stage, started.strftime(_SESSION_STARTED_FORMAT)]
-            if not isinstance(revision, Unreported):
-                parts.append(_short_revision(revision))
-            return _SESSION_SEPARATOR.join(parts)
+        case SessionRunName():
+            return render_session_run_name(name)
         case TrainingRunName(subject=subject, stamp=stamp):
             return _stamped(_subject_text(subject, profile, policy), stamp)
         case EvaluationRunName(subject=subject):
             return _subject_text(subject, profile, policy)
         case _:
             assert_never(name)
+
+
+def render_session_run_name(name: SessionRunName) -> str:
+    """Render a session root's name: its stage, start time and short revision.
+
+    It holds no scientific text, so it needs no notation: publishing names the runs of a
+    report it reads from files, where no case notation is at hand.
+    """
+    parts = [name.stage, name.started.strftime(_SESSION_STARTED_FORMAT)]
+    if not isinstance(name.revision, Unreported):
+        parts.append(_short_revision(name.revision))
+    return _SESSION_SEPARATOR.join(parts)
 
 
 def run_name_text(run: NamedRun) -> str:

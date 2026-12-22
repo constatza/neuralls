@@ -267,6 +267,6 @@ def test_run_assignments_full_flow(
         prepare_kwargs["data_source"],
         prepare_kwargs["identity"].assignment_id,
         prepare_kwargs["experiment_name"],
-    ) == (job_config_path, DatasetFile(data_config_path), exp_name, case_path.experiment_name)
+    ) == (job_config_path, DatasetFile(data_config_path), exp_name, case_path.key.experiment_name)
     (multirun,) = mock_sweep.call_args.args
-    assert (multirun.experiment_name, len(multirun.children)) == (case_path.experiment_name, 1)
+    assert (multirun.experiment_name, len(multirun.children)) == (case_path.key.experiment_name, 1)

@@ -32,6 +32,7 @@ from neuralls.composition.pipeline.workspace import (
     write_workspace,
 )
 from neuralls.domain.pipeline.paths import repo_path
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.loaders import (
@@ -84,7 +85,7 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
                 config_dir,
                 roots.settings,
                 checkout=roots.repo_root,
-                target=ReportTarget(path.parent.name, path.stem),
+                target=ReportTarget(CaseConfigKey.of(path)),
             ),
         ),
     )

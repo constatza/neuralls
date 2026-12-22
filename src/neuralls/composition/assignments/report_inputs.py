@@ -27,6 +27,7 @@ from neuralls.composition.comparison.method_data_origin import (
 )
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.domain.pipeline.stage import StageName
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
@@ -56,29 +57,29 @@ class ReportTarget:
     each method, ``results/<case>/<config>/<method>``.
 
     Attributes:
-        case: The case directory's name.
-        config: The case config file's stem.
+        key: The case config.
     """
 
-    case: str
-    config: str
+    key: CaseConfigKey
 
     @property
     def report(self) -> RepoPath:
         """The report directory, the stage's one out."""
-        return RepoPath(report_location(self.case, self.config))
+        return RepoPath(report_location(self.key))
 
     def result(self, method: PreconditionerName) -> RepoPath:
         """The result directory of ``method``."""
-        return RepoPath(result_location(self.case, self.config, method))
+        return RepoPath(result_location(self.key, method))
 
     def compare_stage(self, method: PreconditionerName) -> StageName:
         """The pipeline stage that writes the result directory of ``method``."""
-        return StageName.sanitize(f"{COMPARE_STAGE_PREFIX}-{self.case}-{self.config}-{method}")
+        return StageName.sanitize(
+            f"{COMPARE_STAGE_PREFIX}-{self.key.case}-{self.key.config}-{method}"
+        )
 
     def report_stage(self) -> StageName:
         """The pipeline stage that writes the report directory."""
-        return StageName.sanitize(f"{REPORT_STAGE_PREFIX}-{self.case}-{self.config}")
+        return StageName.sanitize(f"{REPORT_STAGE_PREFIX}-{self.key.case}-{self.key.config}")
 
 
 @dataclass(frozen=True, slots=True)

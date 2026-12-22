@@ -11,6 +11,7 @@ from neuralls.cli.generate import generate_case
 from neuralls.cli.generate_family import generate_family_command
 from neuralls.cli.generate_single import generate_single
 from neuralls.cli.pipeline import app as pipeline_app
+from neuralls.cli.publish import publish_reports
 from neuralls.cli.report import report_case
 from neuralls.cli.run import run_case_pipeline_command
 from neuralls.cli.stage import stage
@@ -31,4 +32,5 @@ app.command("eval")(eval_case_batch)
 app.command("run")(run_case_pipeline_command)
 app.command("compare")(compare_case)
 app.command("report")(report_case)
+app.command("publish")(publish_reports)
 app.command("stage")(stage)

@@ -51,6 +51,7 @@ paths = [
     "neuralls.composition.inference",
     "neuralls.composition.pipeline",
     "neuralls.composition.preconditioners",
+    "neuralls.composition.publishing",
     "neuralls.composition.tracking",
 ]
 layer = "composition"

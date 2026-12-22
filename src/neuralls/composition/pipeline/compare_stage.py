@@ -17,6 +17,7 @@ from neuralls.composition.pipeline.layout import (
     unit_path,
 )
 from neuralls.domain.pipeline.paths import RepoPath, repo_path
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.result_directory import result_location
@@ -32,24 +33,22 @@ class CompareTarget:
     write from where its unit lies.
 
     Attributes:
-        case: The case directory's name.
-        config: The case config file's stem.
+        key: The case config.
         method: The method's result identifier.
     """
 
-    case: str
-    config: str
+    key: CaseConfigKey
     method: PreconditionerName
 
     @property
     def unit(self) -> RepoPath:
         """The stage's unit file."""
-        return unit_path(UnitKind.COMPARE, f"{self.case}/{self.config}/{self.method}")
+        return unit_path(UnitKind.COMPARE, f"{self.key}/{self.method}")
 
     @property
     def result(self) -> RepoPath:
         """The method's result directory, the stage's one out."""
-        return RepoPath(result_location(self.case, self.config, self.method))
+        return RepoPath(result_location(self.key, self.method))
 
     @classmethod
     def of_unit(cls, path: RepoPath) -> CompareTarget:
@@ -63,7 +62,7 @@ class CompareTarget:
             raise UnitPathError(path, UnitPathRejection.NOT_A_COMPARE_UNIT)
         match path.path.relative_to(kind_dir).parts:
             case (case, config, _):
-                return cls(case, config, PreconditionerName(path.path.stem))
+                return cls(CaseConfigKey(case, config), PreconditionerName(path.path.stem))
             case _:
                 raise UnitPathError(path, UnitPathRejection.NOT_A_COMPARE_UNIT)
 

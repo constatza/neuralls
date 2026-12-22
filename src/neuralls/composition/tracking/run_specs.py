@@ -28,6 +28,7 @@ from neuralls.domain.presentation.run_names import (
 from neuralls.domain.presentation.titles import (
     SessionTitle,
 )
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import (
     render_session_title,
@@ -133,7 +134,7 @@ class SessionRunTags:
         phase: The session phase lookups filter on; its stage word is the ``neuralls.stage`` tag.
         case_config_path: Full path string.
         started_at: ISO timestamp (local).
-        experiment_name: The config key's experiment name, rendered as the ``neuralls.config`` tag.
+        config: The case config, rendered as the ``neuralls.config`` tag.
         title: What the session ran on; rendered as the ``title`` tag and the run description.
         notation: The case notation the title is rendered with.
     """
@@ -141,14 +142,14 @@ class SessionRunTags:
     phase: SessionPhase
     case_config_path: str
     started_at: str
-    experiment_name: str
+    config: CaseConfigKey
     title: SessionTitle
     notation: NotationPolicy
 
     def as_mlflow_tags(self) -> dict[str, str]:
         """Serialize to MLflow-compatible string tag dict."""
         return {
-            **root_run_tags(self.phase, self.experiment_name),
+            **root_run_tags(self.phase, self.config),
             **title_tags(render_session_title(self.title, self.notation)),
             "case_config_path": self.case_config_path,
             "started_at": self.started_at,
@@ -162,9 +163,9 @@ TITLE_TAG = "title"
 """Root-run tag holding the rendered scientific title."""
 
 
-def root_run_tags(phase: SessionPhase, config: str) -> dict[str, str]:
+def root_run_tags(phase: SessionPhase, config: CaseConfigKey) -> dict[str, str]:
     """The tags every root run carries: its lookup phase, config key and stage word."""
-    return {"phase": phase, CONFIG_TAG: config, "neuralls.stage": session_stage(phase)}
+    return {"phase": phase, CONFIG_TAG: str(config), "neuralls.stage": session_stage(phase)}
 
 
 def title_tags(title: str) -> dict[str, str]:
@@ -211,7 +212,7 @@ def build_session_run_spec(
     title: SessionTitle,
     notation: NotationPolicy,
     case_config_path: Path,
-    experiment_name: str,
+    config: CaseConfigKey,
     phase: SessionPhase,
     revision: str | Unreported,
     started: datetime | None = None,
@@ -227,7 +228,7 @@ def build_session_run_spec(
         phase=phase,
         case_config_path=case_config_path.as_posix(),
         started_at=iso_timestamp(started),
-        experiment_name=experiment_name,
+        config=config,
         title=title,
         notation=notation,
     )

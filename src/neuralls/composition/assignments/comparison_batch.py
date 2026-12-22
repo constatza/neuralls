@@ -86,9 +86,7 @@ def result_directory(
     checkout: CheckoutRoot, case_config_path: CaseConfigPath, method: PreconditionerName
 ) -> Path:
     """``<checkout>/results/<case>/<config>/<method>``: where a case's method writes."""
-    location = result_location(
-        case_config_path.path.parent.name, case_config_path.path.stem, method
-    )
+    location = result_location(case_config_path.key, method)
     return checkout.path.joinpath(*location.parts)
 
 

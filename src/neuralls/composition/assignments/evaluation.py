@@ -296,7 +296,7 @@ def eval_batch(
     )
     base_output = output_root or settings.output_dir
     store = resolve_session_tracking(settings).store
-    experiment_name = case_config_path.experiment_name
+    experiment_name = case_config_path.key.experiment_name
 
     with scoped_mlflow_environment(mlflow_environment(store)):
         session_run, session_tags = build_session_run_spec(
@@ -308,7 +308,7 @@ def eval_batch(
             ),
             notation=case_notation(cfg),
             case_config_path=case_config_path.path,
-            experiment_name=experiment_name,
+            config=case_config_path.key,
             phase="session_evaluation",
             revision=neuralls_revision(),
         )

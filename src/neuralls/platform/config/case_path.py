@@ -1,9 +1,54 @@
-"""The absolute case config path: one spelling for session tags and report lookups."""
+"""A case config's identity: its absolute path, and the (case, config) key every output is named by."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
+
+from neuralls.shared.constants import PROJECT_NAME
+
+_SEPARATORS = ("/", "\\")
+
+
+@dataclass(frozen=True, slots=True)
+class CaseConfigKey:
+    """One case config, named by its case directory and its file stem.
+
+    It names the config's experiment (``neuralls/<case>/<config>``), its result directories
+    (``results/<case>/<config>/<method>``), its report (``reports/<case>/<config>``) and its
+    pipeline stages, and renders as ``<case>/<config>``.
+
+    Attributes:
+        case: The case directory's name.
+        config: The case config file's stem.
+
+    Raises:
+        ValueError: When either part is empty or holds a path separator, which would add a
+            level to every path and name the key builds.
+    """
+
+    case: str
+    config: str
+
+    def __post_init__(self) -> None:
+        """Require two single, non-empty path segments."""
+        for part in (self.case, self.config):
+            if not part or any(separator in part for separator in _SEPARATORS):
+                raise ValueError(f"a case config key part must be one path segment, got {part!r}")
+
+    @classmethod
+    def of(cls, path: PurePath) -> CaseConfigKey:
+        """The key of the case config file at ``path``: its directory's name and its stem."""
+        return cls(path.parent.name, path.stem)
+
+    def __str__(self) -> str:
+        """``<case>/<config>``."""
+        return f"{self.case}/{self.config}"
+
+    @property
+    def experiment_name(self) -> str:
+        """``neuralls/<case>/<config>``: one experiment per config, under the project namespace."""
+        return f"{PROJECT_NAME}/{self}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +72,6 @@ class CaseConfigPath:
         return self.path.parent
 
     @property
-    def experiment_name(self) -> str:
-        """``<case>/<config>``, the case directory and the config file's stem: one experiment per config."""
-        return f"{self.path.parent.name}/{self.path.stem}"
+    def key(self) -> CaseConfigKey:
+        """The config's (case, config) key, from its directory and file stem."""
+        return CaseConfigKey.of(self.path)

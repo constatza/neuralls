@@ -455,7 +455,7 @@ def run_assignment_sweep(
         splits=FS_SPLIT_STORE,
     )
     store = resolve_session_tracking(settings).store
-    experiment_name = case_config_path.experiment_name
+    experiment_name = case_config_path.key.experiment_name
 
     with scoped_mlflow_environment(mlflow_environment(store)):
         session_run, session_tags = build_session_run_spec(
@@ -467,7 +467,7 @@ def run_assignment_sweep(
             ),
             notation=case_notation(cfg),
             case_config_path=case_path,
-            experiment_name=experiment_name,
+            config=case_config_path.key,
             phase="session_training",
             revision=neuralls_revision(),
         )

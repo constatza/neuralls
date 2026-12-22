@@ -63,6 +63,7 @@ from neuralls.domain.pipeline.stage import (
     StageName,
     UncachedOut,
 )
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.experiments import CaseConfig
@@ -170,7 +171,7 @@ class LoadedCase:
     @property
     def target(self) -> ReportTarget:
         """The case directory's name and the config's stem, which name its stages and outs."""
-        return ReportTarget(self.path.path.parent.name, self.path.path.stem)
+        return ReportTarget(CaseConfigKey.of(self.path.path))
 
 
 @dataclass(frozen=True, slots=True)
@@ -505,7 +506,7 @@ def _compare_stage(
     Timing depends on the machine, so the stage reads the machine facts as params: the same
     unit timed on another machine, or with another thread count, reruns.
     """
-    target = CompareTarget(case.case, case.config, loaded.unit.name)
+    target = CompareTarget(case.key, loaded.unit.name)
     name = case.compare_stage(target.method)
     inputs = loaded.inputs
     deps: tuple[Dep, ...] = (

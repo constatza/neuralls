@@ -31,8 +31,8 @@ MLRUNS_DIRNAME = "mlruns"
 DATABASE_FILENAME = "mlflow.db"
 """File name of the fallback sqlite database."""
 
-ARTIFACTS_DIRNAME = "mlartifacts"
-"""Directory of a sqlite store's artifacts, beside its ``mlruns`` directory."""
+ARTIFACTS_DIRNAME = "artifacts"
+"""Directory of a sqlite store's artifacts, beside its database file."""
 
 _SERVER_SCHEMES = frozenset({"http", "https"})
 _SQLITE_SCHEME = "sqlite"
@@ -116,14 +116,14 @@ class SqliteStore:
 
     @property
     def artifact_root(self) -> Path:
-        """Where new experiments keep artifacts: ``mlartifacts`` beside the ``mlruns`` directory.
+        """Where new experiments keep artifacts: ``artifacts`` beside the database file.
 
-        A database outside an ``mlruns`` directory keeps its artifacts beside itself, so the
-        fallback ``<output>/mlruns/mlflow.db`` stores them in ``<output>/mlartifacts``.
+        dlkit's sqlite backend derives the same root from the database path, and whichever of
+        the two creates an experiment first fixes its artifact location, so both must agree:
+        the fallback ``<output>/mlruns/mlflow.db`` keeps every experiment's artifacts in
+        ``<output>/mlruns/artifacts``.
         """
-        parent = self.db.parent
-        root = parent.parent if parent.name == MLRUNS_DIRNAME else parent
-        return root / ARTIFACTS_DIRNAME
+        return self.db.parent / ARTIFACTS_DIRNAME
 
 
 @dataclass(frozen=True, slots=True)

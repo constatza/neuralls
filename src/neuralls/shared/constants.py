@@ -186,3 +186,13 @@ MASK_STREAM_TAG = 0x4D41534B
 
 REGENERATE_DATASETS_COMMAND = "neuralls generate <case-config.toml>"
 """The command that rewrites every dataset of a case; it always writes, replacing an existing one."""
+
+# =============================================================================
+# Tracking namespace
+# =============================================================================
+PROJECT_NAME = "neuralls"
+"""The project's namespace on a shared tracking server: every experiment name and every server
+artifact location starts with it, so neuralls runs stay apart from other projects' runs."""
+
+PROJECT_TAG = "neuralls.project"
+"""Tag every run neuralls creates carries, holding `PROJECT_NAME`."""
