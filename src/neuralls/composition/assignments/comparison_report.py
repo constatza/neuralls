@@ -16,10 +16,8 @@ from mlflow.tracking import MlflowClient
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.assignment_subjects import case_notation
-from neuralls.composition.assignments.comparison_topology import (
-    failure_boundary,
-    resolve_comparison_topology,
-)
+from neuralls.composition.assignments.comparison_topology import resolve_comparison_topology
+from neuralls.composition.assignments.failure_boundary import failure_boundary
 from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
 from neuralls.composition.comparison.postprocessing.ports import ReportSink
 from neuralls.composition.comparison.postprocessing.report_inputs import (

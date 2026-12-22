@@ -18,7 +18,6 @@ from neuralls.platform.config.models.experiments import (
 )
 from neuralls.platform.config.registry import resolve_dataset_source
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import ComparisonRhsSourceKind
 
 
@@ -61,17 +60,11 @@ def resolve_comparison_config(
     the dataset registry.
     """
     matrix_path = resolve_dataset_dir(case_cfg, config_dir, planned.entry.matrix_dataset, settings)
-    return bind_comparison_config(
-        case_cfg.compare,
-        case_cfg.presentation.notation_policy(),
-        planned,
-        matrix_path=matrix_path,
-    )
+    return bind_comparison_config(case_cfg.compare, planned, matrix_path=matrix_path)
 
 
 def bind_comparison_config(
     compare: CompareSettings,
-    notation: NotationPolicy,
     planned: PlannedSystem,
     *,
     matrix_path: Path,
@@ -79,11 +72,11 @@ def bind_comparison_config(
     """Build a fully resolved ComparisonConfig from one planned system.
 
     Takes the case's compare settings and injects the matrix dataset path and the matrix
-    row, RHS seed and RHS row the planner bound to this system. Reads no file.
+    row, RHS seed and RHS row the planner bound to this system. Reads no file, and not the
+    case's notation: naming what ran is the report's.
 
     Args:
         compare: The case's compare settings.
-        notation: The case's notation, which names the system's runs.
         planned: The planned system to resolve.
         matrix_path: Directory of the matrix dataset the system runs on.
 
@@ -118,5 +111,4 @@ def bind_comparison_config(
             ),
         ),
         preconditioners=tuple(compare.preconditioners),
-        notation_policy=notation,
     )

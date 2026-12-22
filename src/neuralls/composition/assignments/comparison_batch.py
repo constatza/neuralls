@@ -1,207 +1,200 @@
-"""Batch orchestration for comparison workflows."""
+"""Run compare units: one method each, its result written to files, no tracking store touched.
+
+A compare unit is a case narrowed to one method (`compare_units`). Running it plans and
+prepares its systems, executes the method once over them and writes the method's result
+directory (`FileBenchmarkMethodSink`). `neuralls stage` runs one unit, `neuralls compare` every
+unit of a case in turn; both run `run_compare_unit`.
+
+A failure of the method itself, while it executes, is its result: ``outcome.toml`` holds
+``[failed]`` and the run returns normally. Any other error (a config that does not load, a
+dataset not generated, a result that cannot be written) raises and leaves no outcome.
+"""
 
 from __future__ import annotations
 
-import contextlib
-from collections.abc import Sequence
-from contextlib import AbstractContextManager
+import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
+from loguru import logger
+
 from neuralls.composition.assignments.assembler import load_validated_case_config
+from neuralls.composition.assignments.compare_units import compare_units
 from neuralls.composition.assignments.comparison_execute import (
+    MethodExecutionFailed,
+    MethodSinks,
     batch_dataset_presentations,
     batch_fit_device,
-    batch_notation_policy,
     batch_solver_timing_contexts,
-    execute_all,
-    outcomes_from_workloads,
+    execute_unit,
 )
-from neuralls.composition.assignments.comparison_prepare import (
-    prepare_comparison_batch,
-)
-from neuralls.composition.assignments.comparison_prepared import (
-    PreparedComparisonBatch,
-    PreparedComparisonExecution,
-    partition_pending,
-)
-from neuralls.composition.assignments.comparison_schedule import (
-    has_complete_reusable_session,
-)
-from neuralls.composition.assignments.comparison_topology import (
-    ComparisonTopology,
-    failure_boundary,
-    resolve_comparison_topology,
-)
-from neuralls.composition.comparison.models import (
-    ComparisonOutcome,
-    ComparisonParams,
-    ComparisonReused,
-    is_comparison_outcome,
-)
-from neuralls.composition.comparison.recipes import session_counts
+from neuralls.composition.assignments.comparison_prepare import prepare_comparison_batch
 from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.pipeline.rules import require_checkpoint_free_methods
-from neuralls.composition.tracking.run_specs import (
-    build_session_run_spec,
-)
-from neuralls.composition.tracking.services import MLFLOW_TRACKING, TrackingServices
-from neuralls.domain.presentation.run_names import COMPARISON_SESSION_PHASE
-from neuralls.domain.presentation.titles import (
-    summarized_session_title,
-)
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.tracking.comparison_runs import MethodRecordContext
-from neuralls.platform.tracking.mlflow import ensure_experiment
+from neuralls.platform.reporting.method_outcome import MethodCompleted, MethodFailed, MethodOutcome
+from neuralls.platform.reporting.result_directory import (
+    FileBenchmarkMethodSink,
+    FileWorkflowFailureSink,
+    read_outcome,
+    result_location,
+)
 from neuralls.platform.tracking.runtime_environment import collect_runtime_environment
 from neuralls.shared.device import resolve_device, warm_up_device
-from neuralls.shared.digest import digest_memo
-from neuralls.shared.workflow_failures import (
-    ComparisonBatchFailureContext,
-    ComparisonBatchPhase,
-    WorkflowFailureSink,
-)
+from neuralls.shared.types import PreconditionerName
+
+__all__ = [
+    "ComparedMethod",
+    "MethodCompleted",
+    "MethodFailed",
+    "NoComparisonsError",
+    "result_directory",
+    "run_compare_unit",
+    "run_comparison_batch",
+    "run_loaded_comparison_batch",
+]
+"""`MethodCompleted` and `MethodFailed` are what a compared method's outcome is."""
 
 
-def _batch_phase(
-    sink: WorkflowFailureSink, case_config_path: Path, phase: ComparisonBatchPhase
-) -> AbstractContextManager[None]:
-    """The failure boundary recording a blocking error of one batch phase."""
-    return failure_boundary(
-        sink,
-        ComparisonBatchFailureContext(phase=phase, case_config_path=case_config_path),
+class NoComparisonsError(ValueError):
+    """A case or compare unit that plans no system."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Case config must define at least one [[comparisons]] or [[comparison_sweeps]] entry."
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ComparedMethod:
+    """One compare method that ran, with what its result directory records.
+
+    Attributes:
+        name: The method's result identifier.
+        directory: Its result directory.
+        outcome: Whether it completed or stopped at a failure.
+    """
+
+    name: PreconditionerName
+    directory: Path
+    outcome: MethodOutcome
+
+
+def result_directory(
+    checkout: CheckoutRoot, case_config_path: CaseConfigPath, method: PreconditionerName
+) -> Path:
+    """``<checkout>/results/<case>/<config>/<method>``: where a case's method writes."""
+    location = result_location(
+        case_config_path.path.parent.name, case_config_path.path.stem, method
     )
+    return checkout.path.joinpath(*location.parts)
 
 
-def _run_session(
-    batch: PreparedComparisonBatch,
-    executions: Sequence[PreparedComparisonExecution],
-    topology: ComparisonTopology,
-    experiment_id: str,
-    case_config_path: Path,
-    tracking: TrackingServices,
-) -> list[ComparisonOutcome]:
-    """Execute the batch inside one session parent run and project the workloads to outcomes."""
-    pending = batch.items
+def run_compare_unit(
+    unit: CaseConfig,
+    unit_path: Path,
+    settings: NeurallsSettings,
+    *,
+    result_dir: Path,
+    timings: GenerationTimingStore,
+) -> MethodOutcome:
+    """Run the one method of ``unit`` and write its result directory ``result_dir``.
+
+    ``result_dir`` is emptied first, so it never mixes two runs. The method's own failure is
+    recorded as its ``[failed]`` outcome and returned.
+
+    Args:
+        unit: The compare unit: a case narrowed to one method.
+        unit_path: Where the unit, or the case it was narrowed from, lives; its directory
+            anchors the unit's registry paths. It is not read here.
+        settings: Runtime settings.
+        result_dir: The method's result directory.
+        timings: Where each dataset's generation timing is read, for the offline cost.
+
+    Returns:
+        The outcome ``result_dir`` records.
+
+    Raises:
+        NoComparisonsError: The unit plans no system.
+        CheckpointMethodError: The unit's method loads a trained checkpoint.
+        UnitMethodCountError: The unit's systems solve with other than exactly one method.
+    """
+    if not unit.comparisons and not unit.comparison_sweeps:
+        raise NoComparisonsError
+    require_checkpoint_free_methods(unit, unit_path.parent, settings)
+    if result_dir.exists():
+        shutil.rmtree(result_dir)
+    batch = prepare_comparison_batch(unit, unit_path, settings, timings)
     device = resolve_device()
-    environment = collect_runtime_environment(device)
-    session_run, session_tags = build_session_run_spec(
-        title=summarized_session_title(
-            [item.title for item in executions],
-            session_counts([item.planned for item in executions]),
+    fit_device = batch_fit_device(batch, solver_device=device)
+    warm_up_device(device)
+    if fit_device != device:
+        warm_up_device(fit_device)
+    sinks = MethodSinks(
+        results=FileBenchmarkMethodSink(
+            result_dir,
+            batch_dataset_presentations(batch.items),
+            batch_solver_timing_contexts(batch.items),
+            collect_runtime_environment(device),
         ),
-        notation=batch_notation_policy(executions),
-        case_config_path=case_config_path,
-        experiment_name=topology.experiment_name,
-        phase=COMPARISON_SESSION_PHASE,
-        revision=environment.revision,
+        failures=FileWorkflowFailureSink(result_dir),
     )
-    runs = tracking.comparison_runs(
-        topology.store,
-        experiment_id,
-        MethodRecordContext(
-            batch_dataset_presentations(executions),
-            batch_solver_timing_contexts(executions),
-        ),
-    )
-    with runs.session(session_run, session_tags.as_mlflow_tags()) as session:
-        session.record_splits(batch.split_records)
-        session.record_environment(environment)
-        with _batch_phase(session.failures, case_config_path, ComparisonBatchPhase.WARMUP):
-            fit_device = batch_fit_device(batch, solver_device=device)
-            warm_up_device(device)
-            if fit_device != device:
-                warm_up_device(fit_device)
-        with _batch_phase(
-            session.failures, case_config_path, ComparisonBatchPhase.METHOD_WORKLOADS
-        ):
-            workloads = execute_all(
-                batch,
-                session=session,
-                device=device,
-                fit_device=fit_device,
-            )
-        with _batch_phase(
-            session.failures, case_config_path, ComparisonBatchPhase.RESULT_PROJECTION
-        ):
-            return outcomes_from_workloads(pending, workloads)
+    try:
+        execute_unit(batch, sinks=sinks, device=device, fit_device=fit_device)
+    except MethodExecutionFailed as failure:
+        logger.opt(exception=failure.__cause__).error("{}", failure)
+    return read_outcome(result_dir)
 
 
 def run_comparison_batch(
     case_config_path: CaseConfigPath,
-    params: ComparisonParams,
     settings: NeurallsSettings,
     *,
-    tracking: TrackingServices = MLFLOW_TRACKING,
     timings: GenerationTimingStore,
-) -> list[ComparisonOutcome]:
-    """Load the case config from disk and run its comparison entries.
+) -> tuple[ComparedMethod, ...]:
+    """Load the case config from disk and run its compare units, one after another.
 
     The disk edge of `run_loaded_comparison_batch`.
     """
     master_cfg, _ = load_validated_case_config(case_config_path.path, settings)
-    return run_loaded_comparison_batch(
-        master_cfg, case_config_path, params, settings, tracking=tracking, timings=timings
-    )
+    return run_loaded_comparison_batch(master_cfg, case_config_path, settings, timings=timings)
 
 
 def run_loaded_comparison_batch(
     master_cfg: CaseConfig,
     case_config_path: CaseConfigPath,
-    params: ComparisonParams,
     settings: NeurallsSettings,
     *,
-    tracking: TrackingServices = MLFLOW_TRACKING,
     timings: GenerationTimingStore,
-) -> list[ComparisonOutcome]:
-    """Run all comparison entries of an already-loaded case config.
+) -> tuple[ComparedMethod, ...]:
+    """Run every compare unit of an already-loaded case config, in method order.
 
-    A case with a method that loads a trained checkpoint is refused first
-    (`require_checkpoint_free_methods`). Every entry is then prepared and reuse-checked,
-    with no MLflow run opened yet. Only if at least one entry genuinely needs execution does
-    this open one MLflow session parent run for the whole batch — named
-    ``"<case-name> | <timestamp>"``, mirroring training's session parent —
-    with one direct method child per executing workload. If every entry is a
-    cache hit, no MLflow run is created at all.
+    Each method writes ``results/<case>/<config>/<method>`` of the checkout holding the case
+    config. A case with a method that loads a trained checkpoint, or with two methods of one
+    name, is refused before any method runs.
 
-    Args:
-        master_cfg: The validated case config.
-        case_config_path: Where the case config lives; anchors relative paths and
-            identifies the case. It is not read here.
-        params: Comparison execution parameters (`force`).
-        settings: Resolved runtime settings.
-        tracking: Source of the MLflow clients, lease managers and reuse lookups.
-        timings: Where each dataset's generation timing is read, before any session opens,
-            for the offline cost.
-
-    Returns:
-        List of comparison outcomes, one per planned system, in plan order
-        (sweep systems follow all [[comparisons]] systems).
+    Raises:
+        NoComparisonsError: The case plans no system.
+        CheckoutNotFoundError: The case config is in no git checkout.
+        CheckpointMethodError: A method loads a trained checkpoint.
+        DuplicateMethodNameError: Two methods share a result identifier.
     """
     if not master_cfg.comparisons and not master_cfg.comparison_sweeps:
-        raise ValueError(
-            "Case config must define at least one [[comparisons]] or [[comparison_sweeps]] entry."
+        raise NoComparisonsError
+    checkout = find_checkout_root(case_config_path.path)
+    units = compare_units(master_cfg, case_config_path.config_dir, settings)
+    compared: list[ComparedMethod] = []
+    for unit in units:
+        directory = result_directory(checkout, case_config_path, unit.name)
+        outcome = run_compare_unit(
+            unit.case,
+            case_config_path.path,
+            settings,
+            result_dir=directory,
+            timings=timings,
         )
-
-    case_path = case_config_path.path
-    require_checkpoint_free_methods(master_cfg, case_path.parent, settings)
-    topology = resolve_comparison_topology(case_config_path, settings)
-    experiment_id = ensure_experiment(topology.experiment_name, topology.store)
-
-    with contextlib.ExitStack() as stack:
-        stack.enter_context(digest_memo())
-        batch = prepare_comparison_batch(master_cfg, topology, case_path, settings, timings)
-        partition = partition_pending(batch.items)
-        if not partition.executions:
-            return list(partition.decided)
-        if has_complete_reusable_session(batch, topology, tracking, force=params.force):
-            return [
-                item
-                if is_comparison_outcome(item)
-                else ComparisonReused(comparison_id=item.entry.id, run=item.run_name)
-                for item in batch.items
-            ]
-        return _run_session(
-            batch, partition.executions, topology, experiment_id, case_path, tracking
-        )
+        compared.append(ComparedMethod(unit.name, directory, outcome))
+    return tuple(compared)

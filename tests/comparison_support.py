@@ -1,4 +1,4 @@
-"""Shared helpers for tests that drive the comparison batch against recorded tracking."""
+"""Shared helpers for tests that drive the comparison batch without a real dataset."""
 
 from __future__ import annotations
 
@@ -21,8 +21,6 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import ComparisonRhsSourceKind, ComputeDevice, MatrixId, RowKind
 from tests.fakes.mlflow_client import FAKE_STORE
-
-SETUP_TRACKING = "neuralls.composition.assignments.comparison_batch.ensure_experiment"
 
 
 def write_dataset_config(path: Path, dataset_id: str) -> None:

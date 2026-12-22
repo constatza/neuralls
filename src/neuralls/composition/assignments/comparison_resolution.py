@@ -17,7 +17,6 @@ from neuralls.composition.assignments.assignment_subjects import (
     pod_spec_from_assignment,
     resolve_assignment_inputs,
 )
-from neuralls.composition.assignments.comparison_topology import ComparisonTopology
 from neuralls.composition.assignments.presentation_preflight import (
     DatasetPresentationLoader,
 )
@@ -93,24 +92,21 @@ class ComparisonResolutionContext:
     """Everything needed to prepare one comparison entry's methods.
 
     One instance is built once per `prepare_comparison_batch` call and threaded unchanged
-    through `prepare_comparison_entry`, instead of each function separately re-declaring
-    `topology`/`case_config_path`/`settings`/`master_cfg` as their own loose parameters.
+    through `prepare_comparison_entry`.
 
     Attributes:
+        case_config_path: The case config, or compare unit, being prepared; its directory
+            anchors registry paths.
+        settings: Runtime settings.
         load_dataset: Reads a dataset's presentation from its directory, so scope and
             POD method descriptions never touch a manifest directly.
-        master_cfg: The already-loaded case config, when the caller has one
-            in scope (the batch path) — avoids reloading it from
-            `case_config_path` for every comparison entry. Standalone
-            callers with no preloaded config leave this unset and pay one
-            lazy reload.
+        case_cfg: The loaded case config.
     """
 
-    topology: ComparisonTopology
     case_config_path: Path
     settings: NeurallsSettings
     load_dataset: DatasetPresentationLoader
-    master_cfg: CaseConfig | None = None
+    case_cfg: CaseConfig
 
 
 def require_rhs_source_kind(cfg: ComparisonConfig) -> ComparisonRhsSourceKind:

@@ -8,7 +8,7 @@ import numpy as np
 from loguru import logger
 from scipy.sparse import csr_array
 
-from neuralls.shared.types import MatrixFormat, SystemMatrix
+from neuralls.shared.types import SystemMatrix
 
 from .dataset_readers import load_row_matrix
 from .datasets import (
@@ -101,15 +101,8 @@ def matrix_file_order(matrix_path: Path) -> int:
     return int(_load_array_file(Path(matrix_path), mmap=True).shape[-1])
 
 
-COMPARISON_MATRIX_FORMAT = MatrixFormat.CSR
-"""Representation `load_comparison_matrix` returns. Part of every comparison and
-method identity digest, because the same preconditioner config builds a different
-implementation (and measures different times) on CSR than on dense input: change it
-together with that function so earlier results are not reused."""
-
-
 def load_comparison_matrix(matrix_path: Path, matrix_index: int = 0) -> csr_array:
-    """Load one comparison matrix as CSR (`COMPARISON_MATRIX_FORMAT`), keeping sparse storage.
+    """Load one comparison matrix as CSR, keeping sparse storage.
 
     For a dataset directory `matrix_index` is the dataset row whose matrix is wanted; a
     standalone matrix file holds one matrix and ignores it.

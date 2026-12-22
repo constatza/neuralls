@@ -1,10 +1,9 @@
-"""Batch-level lifetimes: one device warm-up, bounded caches, and one shared lease manager."""
+"""Compare-unit execution: matrix order, memory release, fit device and failure scope."""
 
 from __future__ import annotations
 
 import weakref
-from collections.abc import Generator, Iterable, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -17,8 +16,12 @@ from neuralls.composition.assignments import (
     comparison_schedule,
 )
 from neuralls.composition.assignments.comparison_execute import (
+    MatrixInputError,
+    MethodExecutionFailed,
+    MethodSinks,
+    UnitMethodCountError,
     batch_fit_device,
-    execute_all,
+    execute_unit,
 )
 from neuralls.composition.comparison.models import (
     CompletedMethodWorkload,
@@ -34,7 +37,6 @@ from neuralls.domain.presentation.methods import (
 )
 from neuralls.domain.presentation.planner import prepare_presentations
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.presentation.run_names import NamedRun
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.domain.solver.models import MeasuredPeakMemory
 from neuralls.domain.solver.models.cost import NO_OFFLINE_COST
@@ -46,7 +48,6 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
-from neuralls.platform.tracking.run_names import run_name_text
 from neuralls.shared.device import FitDeviceUnavailable
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.types import (
@@ -55,19 +56,14 @@ from neuralls.shared.types import (
     MatrixId,
     NoFitDataEvidence,
     PreconditionerName,
+    SystemId,
 )
 from neuralls.shared.workflow_failures import (
-    ComparisonMatrixFailureContext,
-    ComparisonMatrixPhase,
     ComparisonMethodFailureContext,
+    ComparisonMethodPhase,
     WorkflowFailureContext,
 )
 from tests.composition.workload_support import prepared_batch_of, prepared_system_stub
-from tests.fakes.comparison_runs import (
-    RecordedFailures,
-    RecordedMethodRun,
-    RecordedSession,
-)
 from tests.loaders_support import CPU
 from tests.presentation_support import PreparedMethodFactory
 
@@ -125,57 +121,56 @@ def test_matrix_loader_releases_prepared_system_before_next_matrix_load(
     assert first_bundle.matrix.shape == second_bundle.matrix.shape
 
 
+def _completed(
+    name: PreconditionerName, prepared: PreparedMethodPresentation
+) -> CompletedMethodWorkload:
+    """An empty completed workload of ``name``."""
+    return CompletedMethodWorkload(
+        method=name,
+        planned=(),
+        setup_events=(),
+        solve_attempts=(),
+        diagnostics=(),
+        offline_cost=NO_OFFLINE_COST,
+        workload_peak_memory=MeasuredPeakMemory(0),
+        config_digest="sha256:" + "0" * 64,
+        method_config={"name": str(name)},
+        data_evidence=NoFitDataEvidence(),
+        presentation=ExecutedMethod(prepared, ()),
+    )
+
+
 @dataclass(slots=True)
-class _EventMethodRun(RecordedMethodRun):
-    """A recorded method run that also logs its facts and persistence into the event list."""
+class _RecordingSinks:
+    """In-memory method sinks that log persistence into the event list."""
 
-    events: list[str] = field(default_factory=list)
+    events: list[str]
+    failures: list[tuple[WorkflowFailureContext, Exception]] = field(default_factory=list)
 
-    def record_configured_facts(self, prepared: PreparedMethodPresentation) -> None:
-        self.events.append(f"facts:{prepared.method_id}")
-        RecordedMethodRun.record_configured_facts(self, prepared)
-
-    def record_method(
-        self, workload: MethodWorkload, summary: MethodWorkloadSummary, *, root: Path | None = None
-    ) -> None:
+    def record_method(self, workload: MethodWorkload, summary: MethodWorkloadSummary) -> None:
+        del workload, summary
         self.events.append("persist")
-        RecordedMethodRun.record_method(self, workload, summary, root=root)
-
-
-@dataclass(slots=True)
-class _EventSession(RecordedSession):
-    """A recorded session whose method runs log entering and leaving into the event list."""
-
-    events: list[str] = field(default_factory=list)
-    method_failures: RecordedFailures = field(default_factory=RecordedFailures)
-
-    @contextmanager
-    def method_run(self, run: NamedRun, tags: Mapping[str, str]) -> Generator[_EventMethodRun]:
-        method = _EventMethodRun(run, dict(tags), failures=self.method_failures, events=self.events)
-        self.methods.append(method)
-        self.events.append("child:enter")
-        try:
-            yield method
-        finally:
-            self.events.append("child:exit")
-
-
-class _FailingFailures(RecordedFailures):
-    """Failures that are recorded, then fail to persist."""
 
     def record(self, context: WorkflowFailureContext, exc: Exception) -> None:
-        RecordedFailures.record(self, context, exc)
-        raise RuntimeError("diagnostics unavailable")
+        self.failures.append((context, exc))
+
+    def sinks(self) -> MethodSinks:
+        return MethodSinks(results=self, failures=self)
 
 
 @pytest.fixture
-def session(events: list[str]) -> _EventSession:
-    return _EventSession(run=MagicMock(), tags={}, events=events)
+def recording() -> _RecordingSinks:
+    return _RecordingSinks([])
 
 
 @pytest.fixture
-def events(monkeypatch: pytest.MonkeyPatch, prepared_method: PreparedMethodFactory) -> list[str]:
-    recorded: list[str] = []
+def events(
+    monkeypatch: pytest.MonkeyPatch,
+    prepared_method: PreparedMethodFactory,
+    recording: _RecordingSinks,
+) -> list[str]:
+    """Stub execution to log each method's matrices into ``recording.events``."""
+    recorded = recording.events
     monkeypatch.setattr(comparison_execute, "release_device_memory", lambda: None)
     monkeypatch.setattr(
         comparison_execute,
@@ -193,30 +188,13 @@ def events(monkeypatch: pytest.MonkeyPatch, prepared_method: PreparedMethodFacto
         recorded.append(f"method:{name}")
         recorded.extend(f"matrix:{name}:{int(matrix_id)}" for _, matrix_id in bundles)
         recorded.append(f"release:{name}")
-        return CompletedMethodWorkload(
-            method=name,
-            planned=(),
-            setup_events=(),
-            solve_attempts=(),
-            diagnostics=(),
-            offline_cost=NO_OFFLINE_COST,
-            workload_peak_memory=MeasuredPeakMemory(0),
-            config_digest="sha256:" + "0" * 64,
-            method_config={"name": str(name)},
-            data_evidence=NoFitDataEvidence(),
-            presentation=ExecutedMethod(prepared_method(str(name)), ()),
-        )
+        return _completed(name, prepared_method(str(name)))
 
     monkeypatch.setattr(comparison_execute, "execute_method_workload", execute)
     return recorded
 
 
-def test_each_method_runs_all_its_matrices_and_releases_before_the_next(
-    events: list[str],
-    session: _EventSession,
-) -> None:
-    identity = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
-    jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
+def _systems(specs: list[StandardPreconditionerConfig]) -> list[MagicMock]:
     pending = [
         prepared_system_stub("a", 0, "a-0-0"),
         prepared_system_stub("a", 0, "a-0-1"),
@@ -224,28 +202,48 @@ def test_each_method_runs_all_its_matrices_and_releases_before_the_next(
         prepared_system_stub("b", 0, "b-0-0"),
     ]
     for system in pending:
-        system.specs = [identity, jacobi]
+        system.specs = specs
+    return pending
 
-    workloads = execute_all(
-        prepared_batch_of(pending),
-        session=session,
-        device=CPU,
-        fit_device=CPU,
+
+def test_a_unit_runs_all_its_matrices_then_releases_then_persists(
+    events: list[str], recording: _RecordingSinks
+) -> None:
+    pending = _systems([StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)])
+
+    workload = execute_unit(
+        prepared_batch_of(pending), sinks=recording.sinks(), device=CPU, fit_device=CPU
     )
 
-    assert [event for event in events if not event.startswith(("child:", "facts:", "persist"))] == [
+    assert workload.method == PreconditionerName("identity")
+    assert events == [
         "method:identity",
         "matrix:identity:0",
         "matrix:identity:1",
         "matrix:identity:0",
         "release:identity",
-        "method:jacobi",
-        "matrix:jacobi:0",
-        "matrix:jacobi:1",
-        "matrix:jacobi:0",
-        "release:jacobi",
+        "persist",
     ]
-    assert len(workloads) == 2
+    assert recording.failures == []
+
+
+def test_a_unit_of_two_methods_is_refused_before_it_runs(
+    events: list[str], recording: _RecordingSinks
+) -> None:
+    pending = _systems(
+        [
+            StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
+            StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
+        ]
+    )
+
+    with pytest.raises(UnitMethodCountError) as refused:
+        execute_unit(
+            prepared_batch_of(pending), sinks=recording.sinks(), device=CPU, fit_device=CPU
+        )
+
+    assert refused.value.methods == (PreconditionerName("identity"), PreconditionerName("jacobi"))
+    assert events == []
 
 
 @pytest.mark.parametrize("fits_pod", [True, False], ids=["pod-fit", "no-pod-fit"])
@@ -269,45 +267,44 @@ def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basi
         assert batch_fit_device(prepared_batch_of([system]), solver_device=CPU) == CPU
 
 
-def test_method_failure_reraises_original_when_failure_sink_also_fails(
-    events: list[str], monkeypatch: pytest.MonkeyPatch
+def test_a_method_failure_is_recorded_once_and_nothing_is_persisted(
+    events: list[str], recording: _RecordingSinks, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    session = _EventSession(
-        run=MagicMock(), tags={}, events=events, method_failures=_FailingFailures()
-    )
     pending = [prepared_system_stub("a", 0, "a-0-0")]
     pending[0].specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
     original = RuntimeError("method exploded")
     monkeypatch.setattr(
         comparison_execute, "execute_method_workload", MagicMock(side_effect=original)
     )
-    with pytest.raises(RuntimeError) as raised:
-        execute_all(
-            prepared_batch_of(pending),
-            session=session,
-            device=CPU,
-            fit_device=CPU,
+
+    with pytest.raises(MethodExecutionFailed) as raised:
+        execute_unit(
+            prepared_batch_of(pending), sinks=recording.sinks(), device=CPU, fit_device=CPU
         )
 
-    assert raised.value is original
-    assert "persist" not in events
-    [(context, exc)] = session.method_failures.recorded
+    assert raised.value.method == PreconditionerName("identity")
+    assert raised.value.__cause__ is original
+    assert events == []
+    [(context, exc)] = recording.failures
     assert exc is original
     assert isinstance(context, ComparisonMethodFailureContext)
-    assert context.method == "identity"
-    assert context.phase.value == "execution"
+    assert (context.method, context.phase, context.system_ids) == (
+        PreconditionerName("identity"),
+        ComparisonMethodPhase.EXECUTION,
+        (SystemId("a-0-0"),),
+    )
 
 
-def test_matrix_loading_failure_records_exact_matrix_context_once_in_child(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    "original", [RuntimeError("matrix input broke"), OSError("disk gone")], ids=["error", "os"]
+)
+def test_an_unreadable_matrix_raises_with_its_matrix_and_records_nothing(
+    monkeypatch: pytest.MonkeyPatch, recording: _RecordingSinks, original: Exception
 ) -> None:
     pending = [prepared_system_stub("dataset-a", 7, "system-7")]
     pending[0].specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
-    original = RuntimeError("matrix input broke")
     monkeypatch.setattr(
-        comparison_schedule,
-        "_load_one_matrix_workload",
-        MagicMock(side_effect=original),
+        comparison_schedule, "_load_one_matrix_workload", MagicMock(side_effect=original)
     )
     monkeypatch.setattr(comparison_execute, "release_device_memory", lambda: None)
 
@@ -319,57 +316,38 @@ def test_matrix_loading_failure_records_exact_matrix_context_once_in_child(
         raise AssertionError("the matrix load should fail first")
 
     monkeypatch.setattr(comparison_execute, "execute_method_workload", consume_bundles)
-    session = RecordedSession(run=MagicMock(), tags={})
 
-    with pytest.raises(RuntimeError) as raised:
-        execute_all(
-            prepared_batch_of(pending),
-            session=session,
-            device=CPU,
-            fit_device=CPU,
+    with pytest.raises(MatrixInputError) as raised:
+        execute_unit(
+            prepared_batch_of(pending), sinks=recording.sinks(), device=CPU, fit_device=CPU
         )
 
-    assert raised.value is original
-    [method_run] = session.methods
-    assert method_run.workloads == []
-    assert method_run.failures.recorded == [
-        (
-            ComparisonMatrixFailureContext(
-                phase=ComparisonMatrixPhase.INPUT_LOADING,
-                method=PreconditionerName("identity"),
-                dataset=DatasetId("dataset-a"),
-                matrix_id=MatrixId(7),
-            ),
-            original,
-        )
-    ]
-    assert session.failures.recorded == []
+    assert (raised.value.dataset, raised.value.matrix_id) == (DatasetId("dataset-a"), MatrixId(7))
+    assert raised.value.__cause__ is original
+    assert recording.failures == []
+    assert recording.events == []
 
 
-def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
-    session: _EventSession,
+def test_the_unit_forwards_the_presentation_of_its_own_method(
+    recording: _RecordingSinks,
     monkeypatch: pytest.MonkeyPatch,
     dataset_presentation: DatasetPresentation,
 ) -> None:
     cohort = prepare_presentations(
         UnvalidatedComparisonPresentation(
-            methods=tuple(
+            methods=(
                 MethodPresentationCandidate(
-                    PreconditionerName(name),
-                    StandaloneMethodPresentation(ScientificDescription(base)),
-                )
-                for name, base in (("identity", "Identity"), ("jacobi", "Jacobi"))
+                    PreconditionerName("jacobi"),
+                    StandaloneMethodPresentation(ScientificDescription("Jacobi")),
+                ),
             ),
             scope=ComparisonScopePresentation(dataset_presentation),
         )
     )
     system = prepared_system_stub("a", 0, "a-0-0")
-    system.specs = [
-        StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
-        StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
-    ]
+    system.specs = [StandardPreconditionerConfig(type=PreconditionerType.JACOBI)]
     system.__dict__["presentation"] = cohort
-    forwarded: dict[str, PreparedMethodPresentation] = {}
+    forwarded: list[PreparedMethodPresentation] = []
 
     def execute(
         method: ResolvedMethod,
@@ -379,61 +357,11 @@ def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
         **_: object,
     ) -> CompletedMethodWorkload:
         del bundles
-        forwarded[str(method.name)] = prepared
-        return CompletedMethodWorkload(
-            method=method.name,
-            planned=(),
-            setup_events=(),
-            solve_attempts=(),
-            diagnostics=(),
-            offline_cost=NO_OFFLINE_COST,
-            workload_peak_memory=MeasuredPeakMemory(0),
-            config_digest="sha256:" + "0" * 64,
-            method_config={"name": str(method.name)},
-            data_evidence=NoFitDataEvidence(),
-            presentation=ExecutedMethod(prepared, ()),
-        )
+        forwarded.append(prepared)
+        return _completed(method.name, prepared)
 
     monkeypatch.setattr(comparison_execute, "execute_method_workload", execute)
 
-    execute_all(
-        prepared_batch_of([system]),
-        session=session,
-        device=CPU,
-        fit_device=CPU,
-    )
+    execute_unit(prepared_batch_of([system]), sinks=recording.sinks(), device=CPU, fit_device=CPU)
 
-    assert forwarded == {
-        "identity": cohort.method(PreconditionerName("identity")),
-        "jacobi": cohort.method(PreconditionerName("jacobi")),
-    }
-
-
-def test_method_child_is_named_by_its_presentation_and_wraps_facts_execution_and_persistence(
-    events: list[str], session: _EventSession
-) -> None:
-    pending = [prepared_system_stub("a", 0, "a-0-0")]
-    pending[0].specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
-
-    execute_all(
-        prepared_batch_of(pending),
-        session=session,
-        device=CPU,
-        fit_device=CPU,
-    )
-
-    [method_run] = session.methods
-    assert run_name_text(method_run.run) == "Jacobi"
-    assert method_run.tags["method_id"] == "identity"
-    assert method_run.tags["method_label"] == "Jacobi"
-    assert session.method_failures.recorded == []
-    assert session.failures.recorded == []
-    assert events == [
-        "child:enter",
-        "facts:identity",
-        "method:identity",
-        "matrix:identity:0",
-        "release:identity",
-        "persist",
-        "child:exit",
-    ]
+    assert forwarded == [cohort.method(PreconditionerName("jacobi"))]

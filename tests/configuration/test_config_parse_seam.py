@@ -28,7 +28,6 @@ from neuralls.platform.config.models.dataset_source import (
 )
 from neuralls.platform.config.models.experiments import CompareSettings
 from neuralls.platform.config.sweep_expansion import SweepValueNotListed
-from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import MatrixId
 from tests.comparison_support import (
     VIRTUAL_CASE_PATH,
@@ -215,7 +214,6 @@ def test_binding_uses_the_given_matrix_path_and_compare_settings() -> None:
 
     bound = bind_comparison_config(
         CompareSettings(max_iterations=10),
-        NotationPolicy.default(),
         planned,
         matrix_path=matrix_path,
     )

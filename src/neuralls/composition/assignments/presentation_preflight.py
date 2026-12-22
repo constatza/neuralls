@@ -35,8 +35,6 @@ from neuralls.domain.presentation.planner import prepare_presentations
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.titles import (
     ComparisonScopePresentation,
-    ComparisonTitle,
-    EditorialPresentation,
 )
 from neuralls.platform.config.models.coarsening import (
     LocalPODSACoarseningConfig,
@@ -50,7 +48,6 @@ from neuralls.shared.types import PreconditionerName
 
 __all__ = [
     "DatasetPresentationLoader",
-    "compose_comparison_title",
     "describe_method",
     "prepare_comparison_presentation",
 ]
@@ -127,15 +124,3 @@ def prepare_comparison_presentation(
         for spec in specs
     )
     return prepare_presentations(UnvalidatedComparisonPresentation(candidates, scope))
-
-
-def compose_comparison_title(
-    editorial_name: str | None, dataset: DatasetPresentation
-) -> ComparisonTitle:
-    """An explicit editorial name when configured, otherwise the dataset the comparison ran on.
-
-    Never falls back to a registry id; an invalid editorial name raises.
-    """
-    if editorial_name is None:
-        return ComparisonScopePresentation(dataset)
-    return EditorialPresentation(editorial_name.strip())

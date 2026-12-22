@@ -1,6 +1,5 @@
-"""What the commands print about a comparison, a training and a dataset is the plain text of
-the same typed presentation MLflow names its runs with, carries the actual parameters, and never
-an id.
+"""What the commands print about a training and a dataset is the plain text of the same
+typed presentation MLflow names its runs with, carries the actual parameters, and never an id.
 
 Execution is mocked; the results are built from the shared presentation fixtures.
 """
@@ -16,48 +15,21 @@ from typer.testing import CliRunner
 
 from neuralls.application.models import AssignmentFailed, AssignmentSucceeded
 from neuralls.cli.main import app
-from neuralls.composition.comparison.models import (
-    ComparisonCompleted,
-    ComparisonEntryFailed,
-    ComparisonReused,
-    UndescribedComparison,
-)
-from neuralls.composition.display import UNDESCRIBED_COMPARISON_TEXT
 from neuralls.composition.generation.multi_generation import GenerationResult
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import (
-    ComparisonRunName,
-    ComparisonSubject,
-    EditorialComparison,
     EditorialTrainingSubject,
-    HeldOutMatrixPart,
-    NamedRun,
-    RhsDrawPart,
-    SystemQualifier,
     TrainingPresentation,
-    Untimed,
 )
-from neuralls.domain.presentation.titles import (
-    ComparisonScopePresentation,
-    EditorialPresentation,
-)
+from neuralls.domain.presentation.titles import EditorialPresentation
 from neuralls.platform.config.models.dataset_source import DatasetFile
-from neuralls.shared.constants import SYMBOL_CHECKMARK
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import MatrixId
 
 runner = CliRunner()
 WORKSPACE = Path("workspace")
 
 DATASET_TEXT = "Test problem | CG Errors (k=20, N=100)"
-REGISTRY_ID = "cmp-secret-17"
 EDITORIAL = "Spectral 3D comparison"
-
-
-@pytest.fixture
-def logged(captured_log: Callable[[str], list[str]]) -> list[str]:
-    """Every message the commands log, captured from loguru."""
-    return captured_log("INFO")
 
 
 @pytest.fixture
@@ -67,123 +39,10 @@ def case_config(tmp_path: Path) -> Path:
     return config
 
 
-@pytest.fixture
-def comparison_run_on() -> Callable[[ComparisonSubject], NamedRun]:
-    """The run of the system on matrix 3, right-hand side 1, under the given title."""
-
-    def build(subject: ComparisonSubject) -> NamedRun:
-        qualifier = SystemQualifier((HeldOutMatrixPart(MatrixId(3)), RhsDrawPart(1)))
-        return NamedRun(ComparisonRunName(subject, qualifier, Untimed()), NotationPolicy.default())
-
-    return build
-
-
-@pytest.fixture
-def comparison_summary() -> str:
-    return "CG comparison results:\n- Jacobi  status=ok"
-
-
-def _banner(title: str) -> list[str]:
-    return ["=" * 80, title, "=" * 80]
-
-
-def _final_summary(total: int, successful: int, failed: int) -> list[str]:
-    return [
-        "",
-        *_banner("FINAL SUMMARY"),
-        f"Total comparisons: {total}",
-        f"Successful: {successful}",
-        f"Failed: {failed}",
-    ]
-
-
-def _invoke_compare(config: Path, outcomes: list[object]) -> list[str]:
-    with (
-        patch("neuralls.cli.compare.run_comparison_batch", return_value=outcomes),
-        patch("neuralls.cli.compare.load_case_settings", return_value=MagicMock()),
-    ):
-        result = runner.invoke(app, ["compare", str(config)])
-    return [result.output, str(result.exit_code)]
-
-
-def _plain_subject(dataset: DatasetPresentation) -> ComparisonSubject:
-    return ComparisonScopePresentation(dataset)
-
-
-def _editorial_subject(dataset: DatasetPresentation) -> ComparisonSubject:
-    return EditorialComparison(EditorialPresentation(EDITORIAL), dataset)
-
-
-@pytest.mark.parametrize(
-    ("make_subject", "title"),
-    [
-        (_plain_subject, f"Comparison matrix set: {DATASET_TEXT} | matrix 3, RHS 1"),
-        (
-            _editorial_subject,
-            f"{EDITORIAL} | Comparison matrix set: {DATASET_TEXT} | matrix 3, RHS 1",
-        ),
-    ],
-    ids=["plain-run-name", "editorial-title-beside-dataset"],
-)
-def test_compare_logs_the_run_name_with_the_actual_parameters(
-    case_config: Path,
-    logged: list[str],
-    dataset_presentation: DatasetPresentation,
-    comparison_run_on: Callable[[ComparisonSubject], NamedRun],
-    comparison_summary: str,
-    make_subject: Callable[[DatasetPresentation], ComparisonSubject],
-    title: str,
-) -> None:
-    run = comparison_run_on(make_subject(dataset_presentation))
-    outcome = ComparisonCompleted(comparison_id=REGISTRY_ID, run=run, summary=comparison_summary)
-
-    _invoke_compare(case_config, [outcome])
-
-    assert logged == [
-        *_banner(title),
-        "=" * 60,
-        comparison_summary,
-        "=" * 60,
-        *_final_summary(total=1, successful=1, failed=0),
-        f"{SYMBOL_CHECKMARK} All comparisons completed successfully!",
-    ]
-
-
-def test_compare_names_a_failure_by_its_description_and_states_when_it_has_none(
-    case_config: Path,
-    logged: list[str],
-    dataset_presentation: DatasetPresentation,
-    comparison_run_on: Callable[[ComparisonSubject], NamedRun],
-) -> None:
-    described = comparison_run_on(ComparisonScopePresentation(dataset_presentation))
-    outcomes = [
-        ComparisonEntryFailed(comparison_id=REGISTRY_ID, run=described, reason="solver diverged"),
-        ComparisonEntryFailed(
-            comparison_id="cmp-other-9", run=UndescribedComparison(), reason="no checkpoint"
-        ),
-        ComparisonReused(comparison_id="cmp-third-3", run=described),
-    ]
-
-    _invoke_compare(case_config, outcomes)
-
-    assert logged == [
-        *_banner(f"Comparison matrix set: {DATASET_TEXT} | matrix 3, RHS 1"),
-        "Comparison failed: solver diverged",
-        *_banner(UNDESCRIBED_COMPARISON_TEXT),
-        "Comparison failed: no checkpoint",
-        *_banner(f"Comparison matrix set: {DATASET_TEXT} | matrix 3, RHS 1"),
-        "Using existing MLflow comparison result (skipped rerun).",
-        *_final_summary(total=3, successful=1, failed=2),
-        f"  x Comparison matrix set: {DATASET_TEXT} | matrix 3, RHS 1: solver diverged",
-        f"  x {UNDESCRIBED_COMPARISON_TEXT}: no checkpoint",
-    ]
-
-
-def test_run_summary_names_trainings_and_comparisons_by_their_descriptions(
+def test_run_summary_names_trainings_by_their_descriptions(
     case_config: Path,
     dataset_presentation: DatasetPresentation,
     training_presentation_of: Callable[[str], TrainingPresentation],
-    comparison_run_on: Callable[[ComparisonSubject], NamedRun],
 ) -> None:
     editorial = TrainingPresentation(
         EditorialTrainingSubject(EditorialPresentation(EDITORIAL), dataset_presentation),
@@ -193,14 +52,8 @@ def test_run_summary_names_trainings_and_comparisons_by_their_descriptions(
         AssignmentSucceeded("asg-1", training_presentation_of("POD"), mlflow_run_id="run-1"),
         AssignmentFailed("asg-2", editorial, error="out of memory"),
     ]
-    outcomes = [
-        ComparisonReused(
-            comparison_id=REGISTRY_ID,
-            run=comparison_run_on(ComparisonScopePresentation(dataset_presentation)),
-        )
-    ]
     with (
-        patch("neuralls.cli.run.run_case_pipeline", return_value=(results, outcomes)),
+        patch("neuralls.cli.run.run_case_pipeline", return_value=(results, ())),
         patch("neuralls.cli.run.load_case_settings", return_value=MagicMock()),
     ):
         result = runner.invoke(app, ["run", str(case_config)])
@@ -213,8 +66,6 @@ def test_run_summary_names_trainings_and_comparisons_by_their_descriptions(
         "Completed 2 assignments:",
         "  SUCCESS POD | CG Errors (k=20, N=100)",
         f"  FAILED {EDITORIAL} | {DATASET_TEXT} (out of memory)",
-        "Completed 1 comparisons:",
-        f"  SUCCESS Comparison matrix set: {DATASET_TEXT} | matrix 3, RHS 1",
     ]
 
 

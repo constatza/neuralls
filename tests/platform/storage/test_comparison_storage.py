@@ -8,17 +8,7 @@ import numpy as np
 import pytest
 from scipy.sparse import csr_array
 
-from neuralls.platform.storage.comparison import (
-    COMPARISON_MATRIX_FORMAT,
-    load_comparison_matrix,
-)
-from neuralls.shared.types import MatrixFormat
-
-_REPRESENTATION: dict[MatrixFormat, type] = {
-    MatrixFormat.CSR: csr_array,
-    MatrixFormat.DENSE: np.ndarray,
-}
-"""In-memory type of each matrix format."""
+from neuralls.platform.storage.comparison import load_comparison_matrix
 
 
 @pytest.fixture
@@ -29,9 +19,9 @@ def matrix_file(tmp_path: Path) -> Path:
     return path
 
 
-def test_comparison_matrix_loads_in_the_format_its_identity_declares(matrix_file: Path) -> None:
-    """The format hashed into comparison identities is the one the loader returns."""
+def test_comparison_matrix_loads_as_csr(matrix_file: Path) -> None:
+    """A densely stored matrix file loads as sparse CSR."""
     matrix = load_comparison_matrix(matrix_file)
 
-    assert isinstance(matrix, _REPRESENTATION[COMPARISON_MATRIX_FORMAT])
+    assert isinstance(matrix, csr_array)
     np.testing.assert_array_equal(matrix.toarray(), [[2.0, 0.0], [0.0, 3.0]])

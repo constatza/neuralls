@@ -2,8 +2,8 @@
 
 The vocabulary table in ``domain/solver/README.md`` is the single source; this test builds the
 name grammar from its rows and checks the names code stores: the timed metrics, the
-workload-summary fields, the seconds and break-even columns of the stored tables, the MLflow cost
-keys and the stems of the figures drawing a timed metric.
+workload-summary fields, the seconds and break-even columns of the stored tables and the stems
+of the figures drawing a timed metric.
 """
 
 from __future__ import annotations
@@ -27,7 +27,6 @@ from neuralls.platform.reporting.figure_metadata import (
     FULL_COST_BREAKDOWN_SCHEMA,
     WORKLOAD_SCHEMA,
 )
-from neuralls.platform.tracking.method_sink import OFFLINE_COST_KEYS, WORKLOAD_COST_KEYS
 
 VOCABULARY_DOC = REPO_ROOT / "src" / "neuralls" / "domain" / "solver" / "README.md"
 _SECTION = "### Cost vocabulary"
@@ -104,8 +103,6 @@ COST_NAMES = sorted(
             for column in _STORED_COLUMNS
             if column.endswith(_SECONDS_SUFFIX) or column.startswith(_BREAKEVEN_PREFIX)
         ),
-        *WORKLOAD_COST_KEYS,
-        *OFFLINE_COST_KEYS,
     }
 )
 COST_STEMS = sorted(

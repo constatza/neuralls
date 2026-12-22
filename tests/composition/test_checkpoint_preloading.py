@@ -41,7 +41,6 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.dlkit.predictor_adapter import DLKitAdapter, OwningDLKitNeuralPreconditioner
-from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import DatasetId
 from tests.composition.workload_support import matrix_bundle
@@ -225,7 +224,6 @@ def _run(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         datasets=datasets,
-        notation=NotationPolicy.default(),
         params=_solver_params(repeats),
         settings=settings,
         device=CPU,

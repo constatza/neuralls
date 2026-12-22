@@ -14,9 +14,6 @@ from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, Syste
 class ComparisonBatchPhase(StrEnum):
     """Blocking phases owned by the comparison session parent."""
 
-    WARMUP = "warmup"
-    METHOD_WORKLOADS = "method_workloads"
-    RESULT_PROJECTION = "result_projection"
     REPORTING = "reporting"
     FINALIZATION = "finalization"
 
@@ -25,13 +22,11 @@ class ComparisonMethodPhase(StrEnum):
     """Blocking phases owned by one method child run."""
 
     EXECUTION = "execution"
-    PERSISTENCE = "persistence"
 
 
 class ComparisonMatrixPhase(StrEnum):
     """Blocking phases tied to one method/matrix pair."""
 
-    INPUT_LOADING = "input_loading"
     REALIZED_FACT_CAPTURE = "realized_fact_capture"
 
 

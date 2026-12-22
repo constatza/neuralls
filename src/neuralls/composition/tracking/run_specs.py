@@ -7,32 +7,20 @@ the platform tracking adapter renders it when the run opens. Tags keep machine i
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Literal, assert_never
+from typing import Literal
 
-from neuralls.composition.comparison.models import PlannedSystem
-from neuralls.domain.identity import StageIdentity
-from neuralls.domain.presentation.methods import PreparedMethodPresentation
-from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import (
     REPORT_PHASE,
-    ComparisonRunName,
-    ComparisonSubject,
-    EditorialComparison,
     EvaluationRunName,
-    HeldOutMatrixPart,
-    MethodRunName,
     NamedRun,
-    RhsDrawPart,
     RunStamp,
     RunTimestamp,
     SessionPhase,
     SessionRunName,
-    SystemQualifier,
     TrainingPresentation,
     TrainingRunName,
     TrainingSubject,
@@ -40,26 +28,17 @@ from neuralls.domain.presentation.run_names import (
     session_stage,
 )
 from neuralls.domain.presentation.titles import (
-    ComparisonScopePresentation,
-    ComparisonTitle,
-    EditorialPresentation,
     SessionTitle,
 )
-from neuralls.domain.solver.models.provenance import HeldOutMatrix
-from neuralls.platform.reporting.benchmark_events import MethodBenchmarkArtifacts
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import (
     render_session_title,
     render_training_dataset,
     render_training_subject,
-    run_name_text,
 )
 from neuralls.platform.tracking.run_writer import RUN_DESCRIPTION_TAG
-from neuralls.platform.tracking.session_artifacts import METHOD_PHASE
-from neuralls.shared.digest import Digest, ordered_workload_digest
 from neuralls.shared.runtime_environment import Unreported
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import PreconditionerName
 
 
 def iso_timestamp(dt: datetime | None = None) -> str:
@@ -84,21 +63,6 @@ def _stamp(timestamp: str | None, *, include_timestamp: bool) -> RunStamp:
     if not include_timestamp:
         return Untimed()
     return RunTimestamp(timestamp or format_run_timestamp())
-
-
-def system_qualifier(planned: PlannedSystem) -> SystemQualifier:
-    """What tells ``planned`` apart from its sibling systems in a run name.
-
-    A title is shared by every sibling system, so the held-out matrix and the
-    right-hand-side draw carry the distinction.
-    """
-    matrix = (
-        (HeldOutMatrixPart(planned.matrix.matrix_id),)
-        if isinstance(planned.provenance, HeldOutMatrix)
-        else ()
-    )
-    draw = (RhsDrawPart(planned.rhs_ordinal),) if planned.entry.rhs_count > 1 else ()
-    return SystemQualifier((*matrix, *draw))
 
 
 def training_run_name(
@@ -161,64 +125,6 @@ class EvaluationRunTags:
             "dataset": render_training_dataset(self.subject, self.notation),
             "assignment_label": render_training_subject(self.subject, self.notation),
         }
-
-
-@dataclass(frozen=True, slots=True)
-class BenchmarkMethodRunTags:
-    """Identity tags for one direct method child of a session."""
-
-    phase: Literal["comparison_method"]
-    method_id: PreconditionerName
-    method_label: str
-    method_config_digest: Digest
-    workload_membership_digest: Digest
-    required_artifacts: str
-    identity_key: Digest
-    identity_components: str
-
-    def as_mlflow_tags(self) -> dict[str, str]:
-        """Serialize method-child tags for MLflow."""
-        tags = asdict(self)
-        tags["neuralls.identity.stage"] = self.phase
-        tags["neuralls.identity.key"] = self.identity_key
-        tags["neuralls.identity.components"] = self.identity_components
-        return tags
-
-
-def build_benchmark_method_run_spec(
-    *,
-    prepared: PreparedMethodPresentation,
-    notation: NotationPolicy,
-    config_digest: Digest,
-    system_ids: tuple[str, ...],
-    system_identities: tuple[Digest, ...] | None = None,
-) -> tuple[NamedRun, BenchmarkMethodRunTags]:
-    """Build a deterministic method-child name and reusable-workload identity.
-
-    The name is the method's own compact presentation, so the plot legend and the run
-    list show the same thing. ``system_ids`` are machine ids, not enough to identify the
-    work: a prepared system identity is paired with each when available.
-    """
-    membership = ordered_workload_digest(system_ids, system_identities)
-    identity = StageIdentity.build(
-        METHOD_PHASE,
-        {
-            "method_config": config_digest,
-            "workload_membership": membership,
-        },
-    )
-    named = NamedRun(MethodRunName(prepared.compact), notation)
-    tags = BenchmarkMethodRunTags(
-        phase=METHOD_PHASE,
-        method_id=prepared.method_id,
-        method_label=run_name_text(named),
-        method_config_digest=config_digest,
-        workload_membership_digest=membership,
-        required_artifacts=",".join(MethodBenchmarkArtifacts.file_names()),
-        identity_key=identity.key,
-        identity_components=json.dumps(dict(identity.components), sort_keys=True),
-    )
-    return named, tags
 
 
 @dataclass(frozen=True, slots=True)
@@ -299,31 +205,6 @@ def build_training_run_spec(
         ),
         tags=tags.as_mlflow_tags(),
         workspace_root=workspace_root,
-    )
-
-
-def comparison_subject(title: ComparisonTitle, dataset: DatasetPresentation) -> ComparisonSubject:
-    """What a comparison run is about: an editorial title is followed by its dataset."""
-    match title:
-        case EditorialPresentation():
-            return EditorialComparison(title, dataset)
-        case ComparisonScopePresentation():
-            return title
-        case _:
-            assert_never(title)
-
-
-def comparison_run(
-    planned: PlannedSystem,
-    title: ComparisonTitle,
-    dataset: DatasetPresentation,
-    notation: NotationPolicy,
-    stamp: RunStamp,
-) -> NamedRun:
-    """The typed name of one planned system's comparison run."""
-    return NamedRun(
-        ComparisonRunName(comparison_subject(title, dataset), system_qualifier(planned), stamp),
-        notation,
     )
 
 

@@ -126,13 +126,13 @@ def test_a_completed_method_reads_back_from_its_result_directory(
             system_ids=(SystemId("jacobi-0"), SystemId("jacobi-1")),
         ),
         ComparisonMatrixFailureContext(
-            phase=ComparisonMatrixPhase.INPUT_LOADING,
+            phase=ComparisonMatrixPhase.REALIZED_FACT_CAPTURE,
             method=PreconditionerName("jacobi"),
             dataset=DatasetId("ds"),
             matrix_id=MatrixId(3),
         ),
         ComparisonBatchFailureContext(
-            phase=ComparisonBatchPhase.WARMUP, case_config_path=Path("cases/ani/default.toml")
+            phase=ComparisonBatchPhase.REPORTING, case_config_path=Path("cases/ani/default.toml")
         ),
     ],
     ids=["method", "matrix", "batch"],

@@ -92,6 +92,8 @@ def prepared_system_stub(dataset: str, matrix: int, entry_id: str = "system") ->
     system.__dict__["settings"] = MagicMock()
     system.cfg.notation_policy = NotationPolicy.default()
     system.__dict__["presentation"] = MagicMock()
+    # One stand-in presentation per dataset name, as one manifest gives every system of it.
+    system.presentation.scope.dataset = dataset
     system.presentation.method.side_effect = lambda name: PreparedMethodPresentation(
         PreconditionerName(name),
         StandaloneMethodPresentation(ScientificDescription("Jacobi")),
@@ -107,7 +109,5 @@ def prepared_batch_of(systems: list[MagicMock]) -> PreparedComparisonBatch:
     """Wrap fake prepared executions in the batch type execution requires."""
     return PreparedComparisonBatch(
         items=tuple(systems),
-        planned=tuple(system.planned for system in systems),
-        split_records=(),
         generation_timings={},
     )

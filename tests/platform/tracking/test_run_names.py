@@ -7,31 +7,22 @@ from datetime import datetime
 
 import pytest
 
-from neuralls.domain.presentation.methods import (
-    DatasetQualifiedMethodPresentation,
-    StandaloneMethodPresentation,
-)
+from neuralls.domain.presentation.methods import DatasetQualifiedMethodPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import (
-    ComparisonRunName,
-    EditorialComparison,
     EditorialTrainingSubject,
     EvaluationRunName,
-    MethodRunName,
     RunName,
     RunTimestamp,
     SessionPhase,
     SessionRunName,
-    SystemQualifier,
     TrainingRunName,
     Untimed,
 )
 from neuralls.domain.presentation.titles import (
     ComparisonScopePresentation,
     EditorialPresentation,
-    SessionCounts,
     session_title,
-    summarized_session_title,
 )
 from neuralls.platform.tracking.run_names import render_run_name, render_session_title
 from neuralls.shared.runtime_environment import Unreported
@@ -40,13 +31,8 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 
 PLAIN = NotationPolicy.default()
 STAMP = RunTimestamp("Mon 26 Oct 2026 - 10:00:00")
-SOLE = SystemQualifier(())
 STARTED = datetime(2026, 11, 18, 7, 26, 41)
 REVISION = "d5d807fe0123456789abcdef0123456789abcdef"
-
-
-def _comparison_scope(dataset: DatasetPresentation) -> ComparisonScopePresentation:
-    return ComparisonScopePresentation(dataset)
 
 
 def _pod(dataset: DatasetPresentation) -> DatasetQualifiedMethodPresentation:
@@ -62,28 +48,6 @@ def _graph_net(dataset: DatasetPresentation) -> EditorialTrainingSubject:
 @pytest.mark.parametrize(
     ("build", "expected"),
     [
-        pytest.param(
-            lambda ds: ComparisonRunName(_comparison_scope(ds), SOLE, Untimed()),
-            "Comparison matrix set: Test problem | CG Errors (k=20, N=100)",
-            id="untimed-comparison",
-        ),
-        pytest.param(
-            lambda ds: ComparisonRunName(
-                EditorialComparison(EditorialPresentation("Spectral study"), ds), SOLE, Untimed()
-            ),
-            "Spectral study | Comparison matrix set: Test problem | CG Errors (k=20, N=100)",
-            id="editorial-comparison",
-        ),
-        pytest.param(
-            lambda ds: MethodRunName(StandaloneMethodPresentation(ScientificDescription("Jacobi"))),
-            "Jacobi",
-            id="standalone-method",
-        ),
-        pytest.param(
-            lambda ds: MethodRunName(_pod(ds)),
-            "POD | CG Errors (k=20, N=100)",
-            id="dataset-trained-method",
-        ),
         pytest.param(
             lambda ds: TrainingRunName(_pod(ds), Untimed()),
             "POD | CG Errors (k=20, N=100)",
@@ -171,21 +135,4 @@ def test_a_session_over_different_titles_lists_each_once_in_a_stable_order(
     )
     assert render_session_title(forward, "session_comparison", PLAIN) == (
         "Comparison matrix set: Test problem | CG Errors (k=20, N=100); Spectral comparison"
-    )
-
-
-def test_a_many_system_session_is_summarized_by_counts_not_enumerated() -> None:
-    families = [EditorialPresentation(name) for name in ("Gaussian RHS", "Sparse Gaussian RHS")]
-    titles = [family for family in families for _ in range(10)]
-    title = summarized_session_title(titles, SessionCounts(20, 4, 5))
-    assert render_session_title(title, "session_comparison", PLAIN) == (
-        "20 systems (4 RHS types x 5 matrices)"
-    )
-
-
-def test_a_many_system_session_with_one_shared_title_keeps_it_as_head() -> None:
-    shared = EditorialPresentation("Spectral comparison")
-    title = summarized_session_title([shared] * 6, SessionCounts(6, 2, 3))
-    assert render_session_title(title, "session_comparison", PLAIN) == (
-        "Spectral comparison | 6 systems (2 RHS types x 3 matrices)"
     )

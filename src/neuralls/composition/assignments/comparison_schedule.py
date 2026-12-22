@@ -5,42 +5,23 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
-from neuralls.composition.assignments.comparison_prepared import (
-    PendingComparison,
-    PreparedComparisonBatch,
-    PreparedComparisonExecution,
-    partition_pending,
-)
+from neuralls.composition.assignments.comparison_prepared import PreparedComparisonExecution
 from neuralls.composition.assignments.comparison_resolution import (
     require_rhs_source_kind,
 )
-from neuralls.composition.assignments.comparison_topology import ComparisonTopology
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
 from neuralls.composition.comparison._linear_system import prepare_resolved_linear_system
 from neuralls.composition.comparison._preconditioner_setup import (
     matrix_key,
 )
-from neuralls.composition.comparison.method_data_origin import (
-    MethodDataOrigin,
-    origin_evidence,
-)
+from neuralls.composition.comparison.method_data_origin import MethodDataOrigin
 from neuralls.composition.comparison.models import (
     LinearSystem,
     MatrixWorkload,
     MatrixWorkloadMember,
     ResolvedMethod,
-    canonical_method_config,
 )
 from neuralls.composition.comparison.recipes import system_tag
-from neuralls.composition.identity.comparison import (
-    preconditioner_identities,
-)
-from neuralls.composition.tracking.services import TrackingServices
-from neuralls.domain.presentation.run_names import COMPARISON_SESSION_PHASE
-from neuralls.platform.tracking.mlflow_store import (
-    find_reusable_benchmark_method,
-)
-from neuralls.shared.digest import Digest, canonical_digest
 from neuralls.shared.types import (
     DatasetId,
     MatrixId,
@@ -57,18 +38,19 @@ def _matrix_of(prepared: PreparedComparisonExecution) -> MatrixKey:
     return DatasetId(prepared.entry.matrix_dataset), matrix_key(prepared.planned)
 
 
-def method_major_schedule(pending: Sequence[PendingComparison]) -> MethodSchedule:
-    """Group executable systems as method -> matrix -> ordered RHS members."""
-    methods: dict[tuple[str, Digest], ResolvedMethod] = {}
-    identities_by_name: dict[str, Digest] = {}
+def method_major_schedule(items: Sequence[PreparedComparisonExecution]) -> MethodSchedule:
+    """Group executable systems as method -> matrix -> ordered RHS members, by method name.
+
+    A case's methods have distinct names (`compare_units` refuses two of one name), so one
+    name is one config; every system must solve with the same methods, each with one data
+    origin and one matrix and solver semantics.
+    """
+    methods: dict[str, ResolvedMethod] = {}
     origins_by_name: dict[str, MethodDataOrigin] = {}
     semantics_by_name: dict[str, tuple[object, ...]] = {}
     expected_method_names: frozenset[str] | None = None
-    grouped: dict[
-        tuple[str, Digest],
-        dict[tuple[DatasetId, MatrixId], list[PreparedComparisonExecution]],
-    ] = {}
-    for item in partition_pending(pending).executions:
+    grouped: dict[str, dict[MatrixKey, list[PreparedComparisonExecution]]] = {}
+    for item in items:
         method_names = frozenset(config.name for config in item.specs)
         if expected_method_names is None:
             expected_method_names = method_names
@@ -77,20 +59,12 @@ def method_major_schedule(pending: Sequence[PendingComparison]) -> MethodSchedul
                 "comparison entries have different method membership; "
                 "method-major workloads require the same methods for every planned RHS"
             )
-        identities = preconditioner_identities(item.specs)
         for config in item.specs:
             origin = item.origins_by_method[config.name]
             previous_origin = origins_by_name.setdefault(config.name, origin)
             if previous_origin != origin:
                 raise ValueError(
                     f"method {config.name!r} has different data origins "
-                    "within one comparison workload"
-                )
-            identity = identities[config.name]
-            previous_identity = identities_by_name.setdefault(config.name, identity)
-            if previous_identity != identity:
-                raise ValueError(
-                    f"method {config.name!r} has different configuration identities "
                     "within one comparison workload"
                 )
             data = item.cfg.general.data
@@ -101,15 +75,14 @@ def method_major_schedule(pending: Sequence[PendingComparison]) -> MethodSchedul
                     f"method {config.name!r} has incompatible matrix/solver semantics "
                     "within one comparison workload"
                 )
-            method_key = config.name, identities[config.name]
-            methods.setdefault(method_key, ResolvedMethod(config, identity_digest=identity))
-            grouped.setdefault(method_key, {}).setdefault(_matrix_of(item), []).append(item)
+            methods.setdefault(config.name, ResolvedMethod(config))
+            grouped.setdefault(config.name, {}).setdefault(_matrix_of(item), []).append(item)
     return tuple(
         (
             method,
-            tuple((matrix, tuple(systems)) for matrix, systems in grouped[key].items()),
+            tuple((matrix, tuple(systems)) for matrix, systems in grouped[name].items()),
         )
-        for key, method in methods.items()
+        for name, method in methods.items()
     )
 
 
@@ -165,51 +138,3 @@ def load_matrix_workloads(matrices: Sequence[MatrixGroup]) -> Iterator[MatrixWor
     """Yield one method matrix/RHS bundle at a time before online timing begins."""
     for (dataset, matrix_id), systems in matrices:
         yield _load_one_matrix_workload(dataset, matrix_id, systems)
-
-
-def has_complete_reusable_session(
-    batch: PreparedComparisonBatch,
-    topology: ComparisonTopology,
-    tracking: TrackingServices,
-    *,
-    force: bool,
-) -> bool:
-    """Require current method children under one finished comparison session parent."""
-    if force:
-        return False
-    schedule = method_major_schedule(batch.items)
-    if not schedule:
-        return False
-    client = tracking.client(topology.store)
-    parent_ids: set[str] = set()
-    for method, matrices in schedule:
-        first = matrices[0][1][0]
-        origin = first.origins_by_method[method.name]
-        system_ids = tuple(str(system.entry.id) for _, systems in matrices for system in systems)
-        system_identities = tuple(
-            system.identity.key for _, systems in matrices for system in systems
-        )
-        reused = find_reusable_benchmark_method(
-            tracking_uri=topology.store.uri,
-            experiment=topology.experiment_name,
-            method=str(method.name),
-            config_digest=method.identity_digest or canonical_digest(method.config),
-            method_config=canonical_method_config(method.config),
-            data_evidence=origin_evidence(origin),
-            system_ids=system_ids,
-            system_identities=system_identities,
-        )
-        if reused is None or reused.run_id is None:
-            return False
-        parent_id = client.get_run(reused.run_id).data.tags.get("mlflow.parentRunId")
-        if parent_id is None:
-            return False
-        parent_ids.add(parent_id)
-    if len(parent_ids) != 1:
-        return False
-    parent_id = parent_ids.pop()
-    parent = client.get_run(parent_id)
-    return (
-        parent.info.status == "FINISHED"
-        and parent.data.tags.get("phase") == COMPARISON_SESSION_PHASE
-    )

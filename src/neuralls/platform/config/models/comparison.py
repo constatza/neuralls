@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, get_args
 
@@ -21,7 +21,6 @@ from neuralls.platform.config.models.preconditioner import (
     NeuralPreconditionerConfig,
     PreconditionerConfig,
 )
-from neuralls.platform.config.models.presentation import ScientificLabelsConfig
 from neuralls.shared.constants import (
     DEFAULT_ATOL,
     DEFAULT_M_MAX,
@@ -30,7 +29,6 @@ from neuralls.shared.constants import (
     MAX_RHS_MASK_DENSITY,
 )
 from neuralls.shared.digest import Cosmetic, InputData
-from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling, SystemScaling
 from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import (
@@ -46,11 +44,6 @@ class ComparisonConfig:
 
     general: ComparisonGeneral
     preconditioners: tuple[PreconditionerConfig, ...]
-    notation_policy: Annotated[NotationPolicy, Cosmetic()] = field(
-        default_factory=NotationPolicy.default
-    )
-    """Plot/legend notation only — changing it must never change comparison
-    identity or trigger a reuse-invalidating rerun, so it's `Cosmetic()`."""
 
 
 class _SolverParamsModel(BaseModel):
@@ -292,7 +285,6 @@ class ComparisonConfigModel(BaseModel):
 
     general: _ComparisonGeneralModel = Field(default_factory=_ComparisonGeneralModel)
     preconditioners: list[PreconditionerConfig] = Field(default_factory=list)
-    presentation: ScientificLabelsConfig | None = None
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     @model_validator(mode="after")
@@ -381,5 +373,4 @@ def parse_comparison_config(
             data=ComparisonData(**data.model_dump()),
         ),
         preconditioners=tuple(parsed.preconditioners),
-        notation_policy=(parsed.presentation or ScientificLabelsConfig()).notation_policy(),
     )

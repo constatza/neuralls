@@ -10,9 +10,11 @@ equal content gives equal bytes.
 
 from __future__ import annotations
 
+import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import Final
 
 import tomli_w
 
@@ -28,6 +30,7 @@ from neuralls.platform.reporting.method_outcome import (
     MethodCompleted,
     MethodFailed,
     MethodOutcome,
+    decode_outcome,
     encode_outcome,
 )
 from neuralls.shared.digest import Digest, Json
@@ -40,6 +43,25 @@ ENVIRONMENT_FILE = Path("environment.toml")
 
 OUTCOME_FILE = Path("outcome.toml")
 """Whether the method completed or failed; written last."""
+
+RESULTS_DIRNAME: Final = "results"
+"""The checkout directory every compare method's result directory lies under."""
+
+
+def result_location(case: str, config: str, method: str) -> PurePosixPath:
+    """``results/<case>/<config>/<method>``, relative to the checkout root.
+
+    Args:
+        case: The case directory's name.
+        config: The case config file's stem.
+        method: The method's result identifier.
+    """
+    return PurePosixPath(RESULTS_DIRNAME, case, config, method)
+
+
+def read_outcome(directory: Path) -> MethodOutcome:
+    """The outcome recorded in the result directory ``directory``."""
+    return decode_outcome(tomllib.loads((directory / OUTCOME_FILE).read_text(encoding="utf-8")))
 
 
 class ConfigDigestMismatchError(ValueError):

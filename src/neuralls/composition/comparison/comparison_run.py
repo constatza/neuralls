@@ -80,6 +80,7 @@ from neuralls.platform.config.models.preconditioner_family import (
     preconditioner_family,
 )
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.reporting.benchmark_events import method_config_digest
 from neuralls.platform.tracking.run_names import render_dataset_label, render_method_label
 from neuralls.shared.device import (
     FailedTimedRuns,
@@ -89,7 +90,6 @@ from neuralls.shared.device import (
     release_device_memory,
     repeat_timed_outcome,
 )
-from neuralls.shared.digest import canonical_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import (
@@ -101,6 +101,8 @@ from neuralls.shared.types import (
 )
 
 _CPU = torch.device("cpu")
+_LOG_NOTATION = NotationPolicy.default()
+"""What log lines call methods and datasets: the case's own notation is the report's."""
 MIN_WARM_MEMO_WARMUP = 1
 """Warm-memo timing needs one warm-up execution to fill the memos it then keeps."""
 
@@ -555,7 +557,6 @@ def execute_method_workload(
     prepared: PreparedMethodPresentation,
     origin: MethodDataOrigin,
     datasets: Mapping[DatasetId, DatasetPresentation],
-    notation: NotationPolicy,
     params: SolverParams,
     settings: NeurallsSettings,
     timings: GenerationTimings,
@@ -573,7 +574,8 @@ def execute_method_workload(
 
     Facts read from each built preconditioner right after its one setup are kept with
     ``prepared``, which must belong to ``method``; a method whose every setup failed keeps
-    none. ``datasets`` and ``notation`` are what its log lines call each dataset.
+    none. ``datasets`` are what its log lines call each dataset, in the catalog's notation: the
+    case's notation belongs to the report.
     """
     if prepared.method_id != method.name:
         raise ValueError(
@@ -599,7 +601,7 @@ def execute_method_workload(
         timings=timings,
         measured_fit=fit_cost(method_fit),
     )
-    method_text = render_method_label(prepared.configured, notation)
+    method_text = render_method_label(prepared.configured, _LOG_NOTATION)
     target = reference_target(params.rtol, params.reference_precision_margin)
     if target.is_clamped:
         logger.warning(
@@ -631,7 +633,7 @@ def execute_method_workload(
         for bundle in bundles:
             planned_list.extend(member.tag for member in bundle.members)
             result = _execute_matrix_bundle(
-                run, bundle, render_dataset_label(datasets[bundle.dataset], notation)
+                run, bundle, render_dataset_label(datasets[bundle.dataset], _LOG_NOTATION)
             )
             setup_events.append(result.setup_event)
             attempts.extend(result.attempts)
@@ -639,6 +641,7 @@ def execute_method_workload(
             realizations.extend(result.realizations)
             del bundle
 
+    method_config = canonical_method_config(method.config)
     return CompletedMethodWorkload(
         method=PreconditionerName(method.name),
         planned=tuple(planned_list),
@@ -647,8 +650,8 @@ def execute_method_workload(
         diagnostics=tuple(diagnostics),
         offline_cost=offline_cost,
         workload_peak_memory=MeasuredPeakMemory(observer.finish()),
-        config_digest=method.identity_digest or canonical_digest(method.config),
-        method_config=canonical_method_config(method.config),
+        config_digest=method_config_digest(method_config),
+        method_config=method_config,
         presentation=ExecutedMethod(prepared, tuple(realizations)),
         data_evidence=origin_evidence(origin),
         plot_styles={

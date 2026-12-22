@@ -48,7 +48,6 @@ from neuralls.platform.config.models.preconditioner import (
     StandardPreconditionerConfig,
 )
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import ComputeDevice, DatasetId
 from tests.composition.workload_support import DIAGONAL, matrix_bundle
 from tests.loaders_support import CPU
@@ -113,7 +112,6 @@ def test_setup_failure_is_an_incomplete_zero_attempt_workload(
         method,
         (one_system_bundle,),
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=solver_params,
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
@@ -191,7 +189,6 @@ def test_one_setup_per_matrix_reuses_exact_state_only_for_sibling_rhs(
         method,
         two_matrix_bundles,
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=solver_params,
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
@@ -244,7 +241,6 @@ def test_classical_operands_stay_cpu_resident_whatever_the_model_device(
         method,
         (one_system_bundle,),
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=solver_params,
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
@@ -288,7 +284,6 @@ def test_reference_is_factored_once_per_matrix_from_the_stored_matrix(
         method,
         two_matrix_bundles,
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=solver_params,
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
@@ -325,7 +320,6 @@ def test_repeat_samples_are_retained_but_totals_use_one_representative(
         method,
         two_matrix_bundles,
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=solver_params,
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
@@ -410,7 +404,6 @@ def test_io_reference_and_reporting_stay_outside_online_timers(
         method,
         (one_system_bundle,),
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=solver_params,
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
@@ -461,7 +454,6 @@ def test_solver_failure_retains_measured_attempt(
         method,
         (one_system_bundle,),
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=solver_params,
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
@@ -542,7 +534,6 @@ def test_a_degraded_exact_metric_is_reported_once_per_its_scope(
         method,
         two_matrix_bundles,
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=replace(solver_params, **params_change),
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
@@ -591,7 +582,6 @@ def test_a_non_finite_iterate_is_stored_as_a_solver_error_beside_a_good_solve(
         method,
         (two_matrix_bundles[0],),
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=solver_params,
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
@@ -652,7 +642,6 @@ def test_unexpected_build_error_is_a_setup_failure_and_later_matrices_still_run(
         method,
         (failing_bundle, healthy_bundle),
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=solver_params,
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),

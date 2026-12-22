@@ -4,19 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TypeIs
 
 import numpy as np
 import torch
 from pydantic import BaseModel
 
-from neuralls.domain.presentation.methods import (
-    ExecutedMethod,
-    PreparedComparisonPresentation,
-    PreparedMethodPresentation,
-)
-from neuralls.domain.presentation.run_names import NamedRun
-from neuralls.domain.presentation.titles import ComparisonTitle
+from neuralls.domain.presentation.methods import ExecutedMethod
 from neuralls.domain.solver.models.benchmark_events import (
     MatrixSetupEvent,
     PeakMemory,
@@ -39,10 +32,8 @@ from neuralls.platform.config.models.dataset_source import (
 )
 from neuralls.platform.config.models.experiments import ComparisonRegistryEntry
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
-from neuralls.platform.config.models.preconditioner_family import PreconditionerFamilyKey
 from neuralls.platform.storage.manifest import PersistedMatrixScaling
 from neuralls.shared.digest import Digest, Json, canonical
-from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
     DatasetId,
@@ -55,24 +46,15 @@ from neuralls.shared.types import (
 )
 
 __all__ = [
-    "ComparisonCompleted",
-    "ComparisonEntryFailed",
-    "ComparisonOutcome",
-    "ComparisonParams",
-    "ComparisonPresentation",
-    "ComparisonReused",
     "CompletedMethodWorkload",
     "LinearSystem",
     "MatrixRef",
     "MatrixWorkload",
     "MatrixWorkloadMember",
     "PlannedSystem",
-    "PreconditionerComparisonEntry",
     "ResolvedComparisonInput",
     "ResolvedMethod",
-    "UndescribedComparison",
     "canonical_method_config",
-    "is_comparison_outcome",
 ]
 
 
@@ -127,7 +109,6 @@ class ResolvedMethod:
     """One resolved candidate method configuration."""
 
     config: PreconditionerConfig
-    identity_digest: Digest | None = None
 
     @property
     def name(self) -> PreconditionerName:
@@ -190,7 +171,6 @@ class CompletedMethodWorkload:
     method_config: dict[str, Json]
     presentation: ExecutedMethod
     data_evidence: MethodDataEvidence
-    workload_identities: tuple[Digest, ...] = ()
     plot_styles: dict[str, PreconditionerPlotStyle] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -219,42 +199,6 @@ class LinearSystem:
 
     matrix: torch.Tensor
     rhs: torch.Tensor
-
-
-@dataclass(frozen=True, slots=True)
-class PreconditionerComparisonEntry:
-    """Outcome of comparing one preconditioner: solve result and plot metadata.
-
-    Attributes:
-        name: Preconditioner config name.
-        result: CG solver outcome for this preconditioner.
-        presentation: The validated scientific presentation of the method; the plot
-            sink renders its legend text.
-        family: Plot-style family key (see ``preconditioner_family.preconditioner_family``),
-            driving shared linestyle across same-family preconditioners.
-        color_key: Optional plot color-axis key (e.g. a POD fit dataset).
-            Entries sharing a key share a color; ``None`` falls back to ``family``.
-    """
-
-    name: str
-    result: CGComparisonResult
-    presentation: PreparedMethodPresentation
-    family: PreconditionerFamilyKey
-    color_key: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class ComparisonPresentation:
-    """Everything a comparison's figures need to name what they show.
-
-    ``methods`` is the validated cohort built once at preflight; ``title`` names what the
-    comparison ran on; ``notation`` is the case's symbol policy. Nothing here is text:
-    the plot sinks render it when they draw.
-    """
-
-    methods: PreparedComparisonPresentation
-    title: ComparisonTitle
-    notation: NotationPolicy
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,19 +235,6 @@ class ResolvedComparisonInput:
 
 
 @dataclass(frozen=True, slots=True)
-class ComparisonParams:
-    """Runtime parameters for comparison execution.
-
-    Attributes:
-        force: Rerun every comparison even if a matching one (same derived
-            identity: config, data, preconditioners and checkpoint content)
-            already completed successfully.
-    """
-
-    force: bool = False
-
-
-@dataclass(frozen=True, slots=True)
 class MatrixRef:
     """One matrix of a dataset: its id and the storage row to read it from.
 
@@ -337,50 +268,3 @@ class PlannedSystem:
     rhs_row: int | None
     rhs_ordinal: int
     provenance: SharedSingleMatrix | HeldOutMatrix
-
-
-@dataclass(frozen=True, slots=True)
-class UndescribedComparison:
-    """A comparison that failed before its dataset and methods were resolved.
-
-    Nothing scientific is known yet, so it has no title; the failure reason says why.
-    """
-
-
-@dataclass(frozen=True, slots=True)
-class ComparisonCompleted:
-    """A comparison that executed and produced a new result.
-
-    ``run`` is the typed name of its MLflow run; the CLI and the logs render it, so
-    they show the text MLflow shows.
-    """
-
-    comparison_id: str
-    run: NamedRun
-    summary: str
-
-
-@dataclass(frozen=True, slots=True)
-class ComparisonReused:
-    """A comparison satisfied by an already-complete reusable run."""
-
-    comparison_id: str
-    run: NamedRun
-
-
-@dataclass(frozen=True, slots=True)
-class ComparisonEntryFailed:
-    """One comparison entry that failed without blocking sibling entries."""
-
-    comparison_id: str
-    run: NamedRun | UndescribedComparison
-    reason: str
-
-
-type ComparisonOutcome = ComparisonCompleted | ComparisonReused | ComparisonEntryFailed
-"""The closed set of per-entry comparison outcomes."""
-
-
-def is_comparison_outcome(value: object) -> TypeIs[ComparisonOutcome]:
-    """Narrow an orchestration item to one of the closed terminal outcomes."""
-    return isinstance(value, (ComparisonCompleted, ComparisonReused, ComparisonEntryFailed))

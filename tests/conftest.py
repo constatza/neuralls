@@ -7,7 +7,6 @@ import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from shutil import copy2
-from unittest.mock import MagicMock
 
 import h5py
 import matplotlib
@@ -34,15 +33,8 @@ from neuralls.domain.presentation.provenance import (
     DerivedSeed,
     StrategyProvenance,
 )
-from neuralls.domain.presentation.run_names import (
-    ComparisonRunName,
-    EditorialComparison,
-    NamedRun,
-    SystemQualifier,
-    TrainingPresentation,
-    Untimed,
-)
-from neuralls.domain.presentation.titles import ComparisonScopePresentation, EditorialPresentation
+from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.domain.solver.models.config import SolverParams
 from neuralls.domain.solver.models.figure_scope import AllDatasetsScope
 from neuralls.domain.solver.reporting.cohorts import WholeGroup
@@ -53,7 +45,6 @@ from neuralls.platform.reporting.figure_evidence import NoSharedSetup, SetupShar
 from neuralls.platform.reporting.figure_text import Legend, method_legend
 from neuralls.platform.reporting.group_style import GroupStyle
 from neuralls.platform.storage.dataset_readers import resolve_dataset_artifacts
-from neuralls.platform.tracking.services import MlflowTrackingServices
 from neuralls.shared.constants import (
     DEFAULT_LABEL_ROTATION_DEG,
     DEFAULT_MIN_BOX_SAMPLES,
@@ -72,9 +63,6 @@ from neuralls.shared.scientific_description.models import (
 from neuralls.shared.scientific_description.policy import NotationPolicy, RenderTarget
 from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
 from neuralls.shared.types import DatasetId, GenerationStrategyKind, PreconditionerName, RowKind
-from tests.comparison_support import SETUP_TRACKING
-from tests.fakes.comparison_runs import RecordingTrackingServices
-from tests.fakes.mlflow_client import FakeMlflowClient
 from tests.solver_support import comparison_solver_params
 
 pytest_plugins = ("tests.io_guard", "tests.mlflow_store_fixtures")
@@ -262,16 +250,6 @@ def solver_params() -> SolverParams:
     return comparison_solver_params()
 
 
-@pytest.fixture
-def fake_tracking(tmp_path: Path) -> RecordingTrackingServices:
-    """Tracking services over the in-memory store whose comparison runs are only recorded."""
-    return RecordingTrackingServices(
-        MlflowTrackingServices(
-            client_factory=FakeMlflowClient(artifact_root=tmp_path / "tracking-artifacts")
-        )
-    )
-
-
 @pytest.fixture(scope="session", autouse=True)
 def configure_logging():
     """Configure loguru to be safe against closed streams during cleanup."""
@@ -372,7 +350,7 @@ def stub_input_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     monkeypatch.setattr(
         "neuralls.composition.assignments.comparison_prepare.require_current_inputs",
-        lambda *_args, **_kwargs: (),
+        lambda *_args, **_kwargs: None,
     )
 
 
@@ -675,19 +653,6 @@ def training_presentation(dataset_presentation: DatasetPresentation) -> Training
 
 
 @pytest.fixture
-def comparison_run(dataset_presentation: DatasetPresentation) -> NamedRun:
-    """The typed name of a comparison run, for outcomes that only need some run."""
-    return NamedRun(
-        ComparisonRunName(
-            EditorialComparison(EditorialPresentation("Test comparison"), dataset_presentation),
-            SystemQualifier(()),
-            Untimed(),
-        ),
-        NotationPolicy.default(),
-    )
-
-
-@pytest.fixture
 def training_presentation_of(
     dataset_presentation: DatasetPresentation,
 ) -> Callable[[str], TrainingPresentation]:
@@ -722,11 +687,3 @@ def captured_log() -> Iterator[Callable[[str], list[str]]]:
     yield capture
     for sink_id in sink_ids:
         logger.remove(sink_id)
-
-
-@pytest.fixture
-def stub_setup_tracking(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    """Skip creating the comparison experiment in a tracking store."""
-    stub = MagicMock()
-    monkeypatch.setattr(SETUP_TRACKING, stub)
-    return stub

@@ -20,7 +20,6 @@ from neuralls.shared.runtime_environment import (
     RuntimeEnvironment,
     Unreported,
     decode_environment,
-    encode_environment,
 )
 
 TORCHALG_DISTRIBUTION = "torchalg"
@@ -43,11 +42,6 @@ PACKAGE_DIRECTORY = Path(__file__).resolve().parent
 
 GIT_TIMEOUT_SECONDS = 10
 """Upper bound on the git call that reads the checkout revision."""
-
-
-def environment_params(env: RuntimeEnvironment) -> dict[str, str]:
-    """The MLflow params of a runtime environment; the `env.` keys are stable identifiers."""
-    return {f"{ENV_PARAM_PREFIX}{key}": value for key, value in encode_environment(env).items()}
 
 
 def read_environment_params(params: Mapping[str, str]) -> RuntimeEnvironment:

@@ -17,20 +17,14 @@ from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.render import render_dataset, render_method, render_title
 from neuralls.domain.presentation.run_names import (
     COMPARISON_SESSION_PHASE,
-    ComparisonRunName,
-    ComparisonSubject,
-    EditorialComparison,
     EditorialTrainingSubject,
     EvaluationRunName,
-    HeldOutMatrixPart,
-    MethodRunName,
     NamedRun,
     RunName,
     RunStamp,
     RunTimestamp,
     SessionPhase,
     SessionRunName,
-    SystemQualifier,
     TrainingPresentation,
     TrainingRunName,
     TrainingSubject,
@@ -42,7 +36,6 @@ from neuralls.domain.presentation.titles import (
     ComparisonScopePresentation,
     EditorialPresentation,
     SessionTitle,
-    SummarizedTitle,
 )
 from neuralls.shared.runtime_environment import Unreported
 from neuralls.shared.scientific_description.policy import (
@@ -84,14 +77,6 @@ def _title_text(title: SessionTitle, policy: NotationPolicy, phase: SessionPhase
             return _COLLECTION_SEPARATOR.join(
                 sorted(_title_text(part, policy, phase) for part in parts)
             )
-        case SummarizedTitle(head=head, counts=counts):
-            summary = (
-                f"{_counted(counts.n_systems, 'system')} "
-                f"({_counted(counts.n_rhs_types, 'RHS type')} x {_counted(counts.n_matrices, 'matrix', 'matrices')})"
-            )
-            if head is None:
-                return summary
-            return f"{_title_text(head, policy, phase)}{_PART_SEPARATOR}{summary}"
         case ComparisonScopePresentation(dataset=dataset):
             rendered = render_dataset(dataset, RUN_NAME_PROFILE, policy).text
             return (
@@ -113,29 +98,6 @@ def _short_revision(revision: str) -> str:
 def render_session_title(title: SessionTitle, phase: SessionPhase, notation: NotationPolicy) -> str:
     """Render a session's scientific title as plain text, for its ``title`` tag and description."""
     return _title_text(title, _plain(notation), phase)
-
-
-def _qualifier_text(qualifier: SystemQualifier) -> str:
-    return ", ".join(
-        f"matrix {part.matrix_id}" if isinstance(part, HeldOutMatrixPart) else f"RHS {part.ordinal}"
-        for part in qualifier.parts
-    )
-
-
-def _comparison_subject_text(
-    subject: ComparisonSubject, profile: RenderProfile, policy: NotationPolicy
-) -> str:
-    """Name the comparison's matrix set separately from any editorial title."""
-    match subject:
-        case ComparisonScopePresentation(dataset=dataset):
-            return f"{_MATRIX_SET_PREFIX}{render_dataset(dataset, profile, policy).text}"
-        case EditorialComparison(editorial=editorial, dataset=dataset):
-            return (
-                f"{editorial.title}{_PART_SEPARATOR}{_MATRIX_SET_PREFIX}"
-                f"{render_dataset(dataset, profile, policy).text}"
-            )
-        case _:
-            assert_never(subject)
 
 
 def _subject_text(subject: TrainingSubject, profile: RenderProfile, policy: NotationPolicy) -> str:
@@ -186,13 +148,6 @@ def render_run_name(name: RunName, notation: NotationPolicy) -> str:
             if not isinstance(revision, Unreported):
                 parts.append(_short_revision(revision))
             return _SESSION_SEPARATOR.join(parts)
-        case ComparisonRunName(subject=subject, system=system, stamp=stamp):
-            text = _comparison_subject_text(subject, profile, policy)
-            if system.parts:
-                text = f"{text}{_PART_SEPARATOR}{_qualifier_text(system)}"
-            return _stamped(text, stamp)
-        case MethodRunName(method=method):
-            return render_method(method, profile, policy).text
         case TrainingRunName(subject=subject, stamp=stamp):
             return _stamped(_subject_text(subject, profile, policy), stamp)
         case EvaluationRunName(subject=subject):
@@ -204,8 +159,3 @@ def render_run_name(name: RunName, notation: NotationPolicy) -> str:
 def run_name_text(run: NamedRun) -> str:
     """The text MLflow (or dlkit, for the runs it opens) shows for ``run``."""
     return render_run_name(run.name, run.notation)
-
-
-def _counted(count: int, noun: str, plural: str | None = None) -> str:
-    """``count`` with ``noun`` in the right grammatical number."""
-    return f"{count} {noun if count == 1 else plural or noun + 's'}"

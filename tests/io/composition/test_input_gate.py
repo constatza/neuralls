@@ -18,7 +18,6 @@ from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND, SPLIT_FILENAME
-from neuralls.shared.digest import content_digest
 from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
 from tests.dataset_support import strip_provenance
 
@@ -110,20 +109,10 @@ def test_a_dataset_generated_before_provenance_existed_is_stale_and_names_the_co
     )
 
 
-def test_the_gate_reports_what_the_pinned_split_holds_out(
+def test_a_generated_dataset_with_a_pinned_split_passes_the_gate(
     data_config: DataConfigFile, served_config: list[DataConfigFile]
 ) -> None:
     served_config.append(data_config)
-    dataset_dir = _generate_and_pin(data_config)
-    split = FS_SPLIT_STORE.read(dataset_dir)
-    assert split is not None
+    _generate_and_pin(data_config)
 
-    (record,) = require_current_inputs(MagicMock(), Path("."), MagicMock(), [data_config.id])
-
-    assert record.dataset == data_config.id
-    assert (record.train_rows, record.validation_rows, record.test_rows) == (
-        len(split.train),
-        len(split.validation),
-        len(split.test),
-    )
-    assert record.split_digest == content_digest(dataset_dir / SPLIT_FILENAME)
+    _gate(data_config)

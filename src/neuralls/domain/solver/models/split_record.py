@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
-
-import numpy as np
 
 from neuralls.shared.digest import Digest
 from neuralls.shared.types import DatasetId, MatrixId
@@ -63,62 +60,3 @@ class DatasetSplitRecord:
                         f"matrix ids {sorted(overlap)} of dataset {self.dataset!r} are in both "
                         "the fit and test folds"
                     )
-
-
-def build_split_record(
-    dataset: DatasetId,
-    split_digest: Digest,
-    *,
-    train: Sequence[int],
-    validation: Sequence[int],
-    test: Sequence[int],
-    matrix_sample_index: np.ndarray,
-) -> DatasetSplitRecord:
-    """Describe a pinned split by the matrices each side holds.
-
-    Args:
-        dataset: Dataset registry id.
-        split_digest: Content digest of the pinned split file.
-        train: Row indices of the train fold.
-        validation: Row indices of the validation fold.
-        test: Row indices of the test fold.
-        matrix_sample_index: Matrix id of every dataset row.
-
-    Returns:
-        The split record.
-
-    Raises:
-        ValueError: A row index lies outside the dataset, a row is in both a fit fold and the
-            test fold, or a matrix of a multi-matrix dataset is in both.
-    """
-    n_rows = matrix_sample_index.size
-    for row in (*train, *validation, *test):
-        if not 0 <= row < n_rows:
-            raise ValueError(f"row {row} of dataset {dataset!r} is outside its {n_rows} rows")
-    fit_rows = {*train, *validation}
-    shared_rows = fit_rows & set(test)
-    if shared_rows:
-        raise ValueError(
-            f"rows {sorted(shared_rows)[:5]} of dataset {dataset!r} are in both the fit and test folds"
-        )
-    matrix_ids = np.unique(matrix_sample_index)
-    separation: MatrixSeparation = (
-        SingleMatrixShared(MatrixId(int(matrix_ids[0])))
-        if matrix_ids.size == 1
-        else MatrixDisjoint()
-    )
-    return DatasetSplitRecord(
-        dataset=dataset,
-        split_digest=split_digest,
-        train_rows=len(train),
-        validation_rows=len(validation),
-        test_rows=len(test),
-        fit_matrix_ids=_matrices_of(fit_rows, matrix_sample_index),
-        test_matrix_ids=_matrices_of(set(test), matrix_sample_index),
-        separation=separation,
-    )
-
-
-def _matrices_of(rows: set[int], matrix_sample_index: np.ndarray) -> tuple[MatrixId, ...]:
-    ids = np.unique(matrix_sample_index[sorted(rows)]) if rows else np.empty(0, dtype=np.int64)
-    return tuple(MatrixId(int(matrix_id)) for matrix_id in ids)

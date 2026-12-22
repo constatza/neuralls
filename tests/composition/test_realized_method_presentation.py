@@ -152,7 +152,6 @@ def execute(group_datasets: dict[DatasetId, DatasetPresentation]) -> Executor:
             prepared=prepared,
             origin=NoFitData(),
             datasets=group_datasets,
-            notation=NotationPolicy.default(),
             params=params,
             settings=settings,
             device=CPU,

@@ -320,8 +320,7 @@ def _write_summary(workload: MethodWorkload, summary: MethodWorkloadSummary, pat
         },
         "workload": {
             "membership_digest": ordered_workload_digest(
-                tuple(str(tag.system_id) for tag in workload.planned),
-                tuple(getattr(workload, "workload_identities", ())) or None,
+                tuple(str(tag.system_id) for tag in workload.planned)
             ),
             "system_ids": [str(tag.system_id) for tag in workload.planned],
         },

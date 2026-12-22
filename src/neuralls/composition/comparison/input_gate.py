@@ -7,8 +7,8 @@ section, so a split edit reruns the stage. This gate proves, before any planning
 dataset it will read was generated to the end and carries provenance and a pinned split whose fit and
 test folds are disjoint, so a dataset missing any fails with the stage to run instead of
 silently comparing on the wrong folds. It also reads the generation timings the methods' offline costs charge, before
-any session opens or any basis is fitted, so a malformed timing fails the case up front rather
-than a method after its fit.
+any basis is fitted, so a malformed timing fails the unit up front rather than its method
+after its fit.
 """
 
 from __future__ import annotations
@@ -22,10 +22,8 @@ from neuralls.composition.comparison.method_data_origin import MethodDataOrigin,
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.ports import GenerationTimings, GenerationTimingStore
 from neuralls.composition.generation.split_pinning import require_pinned_split
-from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.platform.storage.manifest import (
     DatasetManifest,
     GenerationInProgress,
@@ -33,9 +31,7 @@ from neuralls.platform.storage.manifest import (
 )
 from neuralls.platform.storage.manifest_io import read_manifest_state
 from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND
-from neuralls.shared.digest import content_digest
 from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
-from neuralls.shared.types import DatasetId
 
 
 def require_current_inputs(
@@ -43,7 +39,7 @@ def require_current_inputs(
     config_dir: Path,
     settings: NeurallsSettings,
     dataset_ids: Iterable[str],
-) -> tuple[DatasetSplitRecord, ...]:
+) -> None:
     """Check each dataset carries provenance and a pinned split with disjoint fit and test folds.
 
     Args:
@@ -51,9 +47,6 @@ def require_current_inputs(
         config_dir: Directory of the case config file.
         settings: Runtime settings.
         dataset_ids: Registry ids of the datasets comparison will read.
-
-    Returns:
-        What each dataset's pinned split holds out, in the order the ids first appear.
 
     Raises:
         StageInputsStale: Naming the dataset and the stage to run first; its reason is
@@ -63,22 +56,10 @@ def require_current_inputs(
         ValueError: A pinned split puts a row, or a matrix of a multi-matrix dataset, in both
             the fit and the test folds.
     """
-    records: list[DatasetSplitRecord] = []
     for dataset_id in dict.fromkeys(dataset_ids):
         dataset_dir = resolve_dataset_dir(case_cfg, config_dir, dataset_id, settings)
         _require_generated(dataset_id, dataset_dir)
-        split = require_pinned_split(dataset_dir, FS_SPLIT_STORE)
-        records.append(
-            build_split_record(
-                DatasetId(dataset_id),
-                content_digest(FS_SPLIT_STORE.require(dataset_dir)),
-                train=split.train,
-                validation=split.validation,
-                test=split.test,
-                matrix_sample_index=load_matrix_sample_index(dataset_dir),
-            )
-        )
-    return tuple(records)
+        require_pinned_split(dataset_dir, FS_SPLIT_STORE)
 
 
 def _require_generated(dataset_id: str, dataset_dir: Path) -> None:

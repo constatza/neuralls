@@ -13,12 +13,16 @@ from neuralls.domain.pipeline.machine import MachineFact, UnreportedMachineFactE
 from neuralls.platform import installed_packages
 from neuralls.platform.tracking import runtime_environment
 from neuralls.platform.tracking.runtime_environment import (
+    ENV_PARAM_PREFIX,
     collect_machine_facts,
     collect_runtime_environment,
-    environment_params,
     read_environment_params,
 )
-from neuralls.shared.runtime_environment import RuntimeEnvironment, Unreported
+from neuralls.shared.runtime_environment import (
+    RuntimeEnvironment,
+    Unreported,
+    encode_environment,
+)
 
 CPUINFO = """processor\t: 0
 vendor_id\t: AuthenticAMD
@@ -41,6 +45,15 @@ def absent_cpuinfo(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
+def logged_params() -> dict[str, str]:
+    """The `env.*` params a session run logged for `SESSION_ENVIRONMENT`."""
+    return {
+        f"{ENV_PARAM_PREFIX}{key}": value
+        for key, value in encode_environment(SESSION_ENVIRONMENT).items()
+    }
+
+
+@pytest.fixture
 def pinned_process(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fix every process-level fact the collector reads except the CPU model."""
     monkeypatch.setattr(runtime_environment.os, "cpu_count", lambda: 12)
@@ -51,56 +64,6 @@ def pinned_process(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(installed_packages.metadata, "version", lambda name: "0.7.0")
     monkeypatch.setattr(runtime_environment, "_git_revision", lambda directory: "a" * 40)
     monkeypatch.setattr(runtime_environment, "_torchalg_revision", lambda: "b" * 40)
-
-
-def test_params_of_a_known_environment() -> None:
-    env = RuntimeEnvironment(
-        device_name="cpu",
-        cpu_model="Fixture CPU 9000",
-        cpu_logical_count=12,
-        torch_threads=6,
-        torch_version="2.99.0",
-        torchalg_version="0.7.0",
-        python_version="3.14.1",
-        revision="a" * 40,
-        torchalg_revision="b" * 40,
-    )
-
-    assert environment_params(env) == {
-        "env.device": "cpu",
-        "env.cpu_model": "Fixture CPU 9000",
-        "env.cpu_logical_count": "12",
-        "env.torch_threads": "6",
-        "env.torch_version": "2.99.0",
-        "env.torchalg_version": "0.7.0",
-        "env.python_version": "3.14.1",
-        "env.revision": "a" * 40,
-        "env.torchalg_revision": "b" * 40,
-    }
-
-
-def test_unreported_facts_are_recorded_as_unknown() -> None:
-    env = RuntimeEnvironment(
-        device_name="cpu",
-        cpu_model=Unreported.UNKNOWN,
-        cpu_logical_count=Unreported.UNKNOWN,
-        torch_threads=1,
-        torch_version="2.99.0",
-        torchalg_version=Unreported.UNKNOWN,
-        python_version="3.14.1",
-        revision=Unreported.UNKNOWN,
-        torchalg_revision=Unreported.UNKNOWN,
-    )
-
-    params = environment_params(env)
-
-    assert (
-        params["env.cpu_model"],
-        params["env.cpu_logical_count"],
-        params["env.torchalg_version"],
-        params["env.revision"],
-        params["env.torchalg_revision"],
-    ) == ("unknown",) * 5
 
 
 @pytest.mark.usefixtures("pinned_process")
@@ -161,8 +124,8 @@ def test_collection_survives_every_unreported_fact(
     )
 
 
-def test_the_logged_params_read_back_as_the_environment() -> None:
-    assert read_environment_params(environment_params(SESSION_ENVIRONMENT)) == SESSION_ENVIRONMENT
+def test_the_logged_params_read_back_as_the_environment(logged_params: dict[str, str]) -> None:
+    assert read_environment_params(logged_params) == SESSION_ENVIRONMENT
 
 
 def test_a_session_that_logged_no_environment_reads_back_as_unreported() -> None:
@@ -171,12 +134,10 @@ def test_a_session_that_logged_no_environment_reads_back_as_unreported() -> None
     assert env == RuntimeEnvironment(*(Unreported.UNKNOWN,) * 9)
 
 
-def test_a_session_logged_before_revisions_were_recorded_reports_them_unknown() -> None:
-    params = {
-        key: value
-        for key, value in environment_params(SESSION_ENVIRONMENT).items()
-        if "revision" not in key
-    }
+def test_a_session_logged_before_revisions_were_recorded_reports_them_unknown(
+    logged_params: dict[str, str],
+) -> None:
+    params = {key: value for key, value in logged_params.items() if "revision" not in key}
 
     env = read_environment_params(params)
 

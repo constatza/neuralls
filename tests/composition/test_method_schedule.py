@@ -43,16 +43,6 @@ def test_method_major_schedule_nests_matrix_and_rhs_in_plan_order() -> None:
     ]
 
 
-def test_method_schedule_does_not_share_same_name_with_different_identity() -> None:
-    first = prepared_system_stub("a", 0, "a-0")
-    second = prepared_system_stub("b", 0, "b-0")
-    first.specs = [StandardPreconditionerConfig(type=PreconditionerType.JACOBI)]
-    second.specs = [StandardPreconditionerConfig(type=PreconditionerType.JACOBI, start_iter=5)]
-
-    with pytest.raises(ValueError):
-        method_major_schedule((first, second))
-
-
 def test_method_schedule_rejects_mixed_matrix_and_solver_semantics() -> None:
     first = prepared_system_stub("ds", 0, "r0")
     second = prepared_system_stub("ds", 0, "r1")

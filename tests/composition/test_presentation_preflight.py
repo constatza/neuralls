@@ -9,7 +9,6 @@ import pytest
 from dlkit.infrastructure.types.split import IndexSplit
 
 from neuralls.composition.assignments.presentation_preflight import (
-    compose_comparison_title,
     describe_method,
     prepare_comparison_presentation,
 )
@@ -23,8 +22,8 @@ from neuralls.domain.presentation.methods import (
     StandaloneMethodPresentation,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.presentation.render import render_method, render_title
-from neuralls.domain.presentation.titles import ComparisonScopePresentation, EditorialPresentation
+from neuralls.domain.presentation.render import render_method
+from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     LocalPODSACoarseningConfig,
@@ -164,29 +163,3 @@ def test_indistinguishable_methods_are_rejected_before_execution(
         )
 
     assert len(caught.value.method_ids) == 2
-
-
-def test_title_is_the_editorial_name_when_configured(
-    dataset_presentation: DatasetPresentation,
-) -> None:
-    title = compose_comparison_title("  Spectral comparison ", dataset_presentation)
-    assert title == EditorialPresentation("Spectral comparison")
-    assert render_title(title, LEGEND_PROFILE, PLAIN).text == "Spectral comparison"
-
-
-def test_title_falls_back_to_the_dataset_never_to_an_id(
-    dataset_presentation: DatasetPresentation,
-) -> None:
-    title = compose_comparison_title(None, dataset_presentation)
-    assert isinstance(title, ComparisonScopePresentation)
-    assert render_title(title, LEGEND_PROFILE, PLAIN).text == (
-        "Test problem | CG Errors (k=20, N=100)"
-    )
-
-
-@pytest.mark.parametrize("name", ["", "   ", "bad_name", "two\nlines"])
-def test_invalid_editorial_titles_are_rejected(
-    name: str, dataset_presentation: DatasetPresentation
-) -> None:
-    with pytest.raises(ValueError):
-        compose_comparison_title(name, dataset_presentation)

@@ -46,7 +46,6 @@ from neuralls.platform.config.models.preconditioner import (
     StandardPreconditionerConfig,
 )
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import CostProvenance, DatasetId
 from tests.composition.workload_support import matrix_bundle
@@ -99,14 +98,13 @@ def _run_pod(
 ) -> CompletedMethodWorkload:
     pod = PODCoarseningConfig(dataset_dir=POD_FIT_DIR, rank=rank)
     # A resolved identity, as preparation gives it, so nothing digests the fit dataset's files.
-    method = ResolvedMethod(AMGPreconditionerConfig(coarsening=pod), identity_digest="sha256:pod")
+    method = ResolvedMethod(AMGPreconditionerConfig(coarsening=pod))
     return execute_method_workload(
         method,
         (matrix_bundle(1), matrix_bundle(2)),
         prepared=prepared_method(str(method.name)),
         origin=InlineFit(pod),
         datasets=datasets,
-        notation=NotationPolicy.default(),
         params=params,
         settings=settings,
         device=CPU,
@@ -188,7 +186,6 @@ def test_the_offline_cost_is_resolved_once_per_method_and_shared_by_every_matrix
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         datasets=group_datasets,
-        notation=NotationPolicy.default(),
         params=_SOLVER_PARAMS,
         settings=neuralls_settings,
         device=CPU,

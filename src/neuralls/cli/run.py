@@ -13,10 +13,10 @@ from neuralls.cli.options import (
     EnvFileOption,
     ProfileOption,
 )
-from neuralls.composition.assignments.case_pipeline import ForcePolicy, run_case_pipeline
-from neuralls.composition.comparison.models import ComparisonEntryFailed
+from neuralls.composition.assignments.case_pipeline import run_case_pipeline
+from neuralls.composition.assignments.comparison_batch import MethodFailed
 from neuralls.composition.config import CaseConfigPath, load_case_settings
-from neuralls.composition.display import assignment_label, comparison_label
+from neuralls.composition.display import assignment_label
 from neuralls.composition.generation.default_services import generation_timings_for
 from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.shared.constants import EXIT_FAILURE
@@ -24,22 +24,10 @@ from neuralls.shared.constants import EXIT_FAILURE
 
 def run_case_pipeline_command(
     configs: CaseConfigsArgument,
-    force: bool = typer.Option(
-        False,
-        "--force",
-        "-f",
-        help="Force training and comparison even if a matching result already exists "
-        "(generation always runs).",
-    ),
     force_train: bool = typer.Option(
         False,
         "--force-train",
         help="Retrain every assignment even if a completed MLflow run already exists.",
-    ),
-    force_compare: bool = typer.Option(
-        False,
-        "--force-compare",
-        help="Rerun every comparison even if a matching one already exists.",
     ),
     env_file: EnvFileOption = None,
     profile: ProfileOption = None,
@@ -50,18 +38,10 @@ def run_case_pipeline_command(
         try:
             settings = load_case_settings(env_file, profile=profile)
             typer.echo(f"Running case pipeline from: {config}")
-            policy = ForcePolicy.resolve(
-                everything=force,
-                train=force_train,
-                compare=force_compare,
-            )
-            if force:
-                typer.echo("Force mode enabled: training and comparison will both rerun.")
-
-            results, comparison_outcomes = run_case_pipeline(
+            results, compared = run_case_pipeline(
                 case_config_path=CaseConfigPath.resolve(config),
                 settings=settings,
-                force=policy,
+                force_train=force_train,
                 tracking=MLFLOW_TRACKING,
                 timings=generation_timings_for(config),
             )
@@ -77,18 +57,15 @@ def run_case_pipeline_command(
             detail = f" ({result.error})" if result.error else ""
             typer.echo(f"  {status} {assignment_label(result)}{detail}")
 
-        if comparison_outcomes:
-            typer.echo(f"Completed {len(comparison_outcomes)} comparisons:")
-            for outcome in comparison_outcomes:
-                status = "FAILED" if isinstance(outcome, ComparisonEntryFailed) else "SUCCESS"
-                detail = (
-                    f" ({outcome.reason})" if isinstance(outcome, ComparisonEntryFailed) else ""
-                )
-                typer.echo(f"  {status} {comparison_label(outcome.run)}{detail}")
+        if compared:
+            typer.echo(f"Compared {len(compared)} methods:")
+            for ended in compared:
+                status = "FAILED" if isinstance(ended.outcome, MethodFailed) else "SUCCESS"
+                typer.echo(f"  {status} {ended.directory}")
 
         failures = [result for result in results if not result.is_success]
         failed_comparisons = [
-            outcome for outcome in comparison_outcomes if isinstance(outcome, ComparisonEntryFailed)
+            method for method in compared if isinstance(method.outcome, MethodFailed)
         ]
         if failures or failed_comparisons:
             raise typer.Exit(code=EXIT_FAILURE)

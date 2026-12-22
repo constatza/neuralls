@@ -12,21 +12,26 @@ from typer.testing import CliRunner
 
 from neuralls.application.models import AssignmentSucceeded
 from neuralls.cli.main import app
-from neuralls.composition.assignments.case_pipeline import ForcePolicy
-from neuralls.composition.comparison.models import (
-    ComparisonCompleted,
-    ComparisonParams,
+from neuralls.composition.assignments.comparison_batch import (
+    ComparedMethod,
+    MethodCompleted,
+    MethodFailed,
 )
 from neuralls.composition.generation.multi_generation import GenerationResult
 from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation
+from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.storage.generation_timing import FsGenerationTimingStore
 from neuralls.shared.constants import EXIT_FAILURE
 from neuralls.shared.scientific_description.policy import NotationPolicy
+from neuralls.shared.types import PreconditionerName
+from neuralls.shared.workflow_failures import (
+    ComparisonMethodFailureContext,
+    ComparisonMethodPhase,
+)
 
 runner = CliRunner()
 WORKSPACE = Path("workspace")
@@ -320,34 +325,13 @@ def test_run_invokes_batch_workflow(
     call_kwargs = mock_run_case_pipeline.call_args.kwargs
     assert call_kwargs["case_config_path"] == CaseConfigPath.resolve(config)
     assert call_kwargs["settings"] == settings
-    assert call_kwargs["force"] == ForcePolicy()
+    assert call_kwargs["force_train"] is False
     assert call_kwargs["tracking"] is MLFLOW_TRACKING
 
 
 @patch("neuralls.cli.run.run_case_pipeline")
 @patch("neuralls.cli.run.load_case_settings")
-def test_run_global_force_cascades_to_every_stage(
-    mock_load_settings: MagicMock,
-    mock_run_case_pipeline: MagicMock,
-    tmp_path: Path,
-) -> None:
-    """Regression test: bare `--force` must force train and compare alike,
-    not just training — the bug this cascade was added to fix."""
-    config = tmp_path / "case.toml"
-    config.write_text("", encoding="utf-8")
-    mock_load_settings.return_value = MagicMock()
-    mock_run_case_pipeline.return_value = ([], [])
-
-    result = runner.invoke(app, ["run", str(config), "--force"])
-
-    assert result.exit_code == 0
-    call_kwargs = mock_run_case_pipeline.call_args.kwargs
-    assert call_kwargs["force"] == ForcePolicy(train=True, compare=True)
-
-
-@patch("neuralls.cli.run.run_case_pipeline")
-@patch("neuralls.cli.run.load_case_settings")
-def test_run_per_stage_force_flags_stay_independent(
+def test_run_force_train_reaches_the_pipeline(
     mock_load_settings: MagicMock,
     mock_run_case_pipeline: MagicMock,
     tmp_path: Path,
@@ -355,40 +339,54 @@ def test_run_per_stage_force_flags_stay_independent(
     config = tmp_path / "case.toml"
     config.write_text("", encoding="utf-8")
     mock_load_settings.return_value = MagicMock()
-    mock_run_case_pipeline.return_value = ([], [])
+    mock_run_case_pipeline.return_value = ([], ())
 
     result = runner.invoke(app, ["run", str(config), "--force-train"])
 
     assert result.exit_code == 0
-    call_kwargs = mock_run_case_pipeline.call_args.kwargs
-    assert call_kwargs["force"] == ForcePolicy(train=True)
+    assert mock_run_case_pipeline.call_args.kwargs["force_train"] is True
 
 
+@pytest.mark.parametrize(
+    ("outcome", "exit_code"),
+    [
+        (MethodCompleted(), 0),
+        (
+            MethodFailed(
+                ComparisonMethodFailureContext(
+                    phase=ComparisonMethodPhase.EXECUTION,
+                    method=PreconditionerName("jacobi"),
+                    config_digest="sha256:" + "0" * 64,
+                    system_ids=(),
+                ),
+                "RuntimeError",
+                "boom",
+            ),
+            EXIT_FAILURE,
+        ),
+    ],
+    ids=["completed", "failed"],
+)
 @patch("neuralls.cli.compare.run_comparison_batch")
 @patch("neuralls.cli.compare.load_case_settings")
-def test_compare_invokes_batch_workflow(
+def test_compare_invokes_batch_workflow_and_fails_on_a_failed_method(
     mock_load_settings: MagicMock,
     mock_run_comparison_batch: MagicMock,
     tmp_path: Path,
-    comparison_run: NamedRun,
+    outcome: MethodCompleted | MethodFailed,
+    exit_code: int,
 ) -> None:
     config = tmp_path / "case.toml"
     config.write_text("", encoding="utf-8")
     settings = MagicMock()
     mock_load_settings.return_value = settings
-    mock_run_comparison_batch.return_value = [
-        ComparisonCompleted(
-            comparison_id="solver",
-            run=comparison_run,
-            summary="ok",
-        )
-    ]
+    mock_run_comparison_batch.return_value = (
+        ComparedMethod(PreconditionerName("jacobi"), tmp_path / "results" / "jacobi", outcome),
+    )
 
     result = runner.invoke(app, ["compare", str(config)])
 
-    assert result.exit_code == 0
+    assert result.exit_code == exit_code
     mock_load_settings.assert_called_once_with(None, profile=None)
     mock_run_comparison_batch.assert_called_once()
-    assert mock_run_comparison_batch.call_args.args[0] == CaseConfigPath.resolve(config)
-    assert isinstance(mock_run_comparison_batch.call_args.args[1], ComparisonParams)
-    assert mock_run_comparison_batch.call_args.args[2] == settings
+    assert mock_run_comparison_batch.call_args.args == (CaseConfigPath.resolve(config), settings)

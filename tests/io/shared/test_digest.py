@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +12,6 @@ from neuralls.shared.digest import (
     array_digest,
     canonical_digest,
     content_digest,
-    digest_memo,
     toml_digest,
 )
 from tests.digest_support import (
@@ -130,51 +127,3 @@ def test_array_digest_handles_scalars_and_big_endian(sample_array: np.ndarray) -
     """0-d arrays hash, and byte order does not matter."""
     assert array_digest(np.asarray(3.5)) == array_digest(np.asarray(3.5))
     assert array_digest(sample_array.astype(">f8")) == array_digest(sample_array)
-
-
-@pytest.fixture
-def hash_calls(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
-    calls: list[Path] = []
-    real = digest_module._hash_file
-
-    def counting(path: Path) -> str:
-        calls.append(path)
-        return real(path)
-
-    monkeypatch.setattr(digest_module, "_hash_file", counting)
-    return calls
-
-
-def test_digest_memo_rehashes_a_changed_file(tmp_path: Path, hash_calls: list[Path]) -> None:
-    file = tmp_path / "weights.bin"
-    file.write_bytes(b"payload")
-
-    with digest_memo():
-        before = content_digest(file)
-        file.write_bytes(b"payload, retrained")
-        after = content_digest(file)
-
-    assert before != after
-    assert len(hash_calls) == 2
-
-
-@pytest.mark.parametrize(
-    ("scope", "expected_hashes"),
-    [(digest_memo, 1), (nullcontext, 2)],
-    ids=["inside-memo-scope", "outside-any-scope"],
-)
-def test_an_unchanged_file_is_hashed_once_only_inside_a_memo_scope(
-    tmp_path: Path,
-    hash_calls: list[Path],
-    scope: Callable[[], AbstractContextManager[object]],
-    expected_hashes: int,
-) -> None:
-    file = tmp_path / "weights.bin"
-    file.write_bytes(b"payload")
-
-    with scope():
-        first = content_digest(file)
-        second = content_digest(file)
-
-    assert first == second
-    assert len(hash_calls) == expected_hashes

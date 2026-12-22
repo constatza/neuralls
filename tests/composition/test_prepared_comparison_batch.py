@@ -1,29 +1,25 @@
-"""A prepared batch proves that its items, plan, and presentations describe the same systems."""
+"""A prepared execution proves that its specs, origins and presentation describe one method set."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
 from neuralls.composition.assignments.comparison_prepared import (
-    PreparedComparisonBatch,
     PreparedComparisonExecution,
 )
 from neuralls.composition.assignments.comparison_schedule import (
-    has_complete_reusable_session,
     method_major_schedule,
 )
 from neuralls.composition.comparison.method_data_origin import InlineFit, NoFitData
 from neuralls.composition.comparison.models import (
-    ComparisonReused,
     MatrixRef,
     PlannedSystem,
 )
-from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.methods import (
     MethodPresentationCandidate,
     PreparedComparisonPresentation,
@@ -31,9 +27,8 @@ from neuralls.domain.presentation.methods import (
     UnvalidatedComparisonPresentation,
 )
 from neuralls.domain.presentation.planner import prepare_presentations
-from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
-from neuralls.domain.presentation.run_names import NamedRun
-from neuralls.domain.presentation.titles import ComparisonScopePresentation, EditorialPresentation
+from neuralls.domain.presentation.provenance import DatasetPresentation
+from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.experiments import ComparisonRegistryEntry
@@ -42,9 +37,8 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
-from neuralls.shared.digest import canonical_digest
 from neuralls.shared.scientific_description.models import ScientificDescription
-from neuralls.shared.types import MatrixId, NoFitDataEvidence, PreconditionerName
+from neuralls.shared.types import MatrixId, PreconditionerName
 
 type PlannedFactory = Callable[[str], PlannedSystem]
 type ExecutionFactory = Callable[[PlannedSystem], PreparedComparisonExecution]
@@ -80,78 +74,12 @@ def execution(
         return PreparedComparisonExecution(
             cfg=MagicMock(preconditioners=tuple(jacobi_specs)),
             planned=planned,
-            topology=MagicMock(),
             origins_by_method={"jacobi": NoFitData()},
-            identity=StageIdentity.build(
-                "comparison", {"entry": canonical_digest(planned.entry.id)}
-            ),
             settings=MagicMock(),
             presentation=prepared_presentation,
-            title=prepared_presentation.scope,
         )
 
     return build
-
-
-def test_batch_accepts_executions_and_outcomes_matching_the_plan(
-    planned_system: PlannedFactory, execution: ExecutionFactory, comparison_run: NamedRun
-) -> None:
-    first, second = planned_system("a"), planned_system("b")
-    reused = ComparisonReused(comparison_id="b", run=comparison_run)
-
-    batch = PreparedComparisonBatch(
-        items=(execution(first), reused),
-        planned=(first, second),
-        split_records=(),
-        generation_timings={},
-    )
-
-    assert batch.planned == (first, second)
-
-
-def test_session_reuse_checks_resolved_method_data_origin(
-    planned_system: PlannedFactory, execution: ExecutionFactory
-) -> None:
-    planned = planned_system("a")
-    batch = PreparedComparisonBatch(
-        items=(execution(planned),),
-        planned=(planned,),
-        split_records=(),
-        generation_timings={},
-    )
-    with patch(
-        "neuralls.composition.assignments.comparison_schedule.find_reusable_benchmark_method",
-        return_value=None,
-    ) as find_method:
-        assert not has_complete_reusable_session(batch, MagicMock(), MagicMock(), force=False)
-
-    assert find_method.call_args.kwargs["data_evidence"] == NoFitDataEvidence()
-
-
-def test_batch_rejects_an_execution_of_a_different_planned_system(
-    planned_system: PlannedFactory, execution: ExecutionFactory
-) -> None:
-    first, second = planned_system("a"), planned_system("b")
-
-    with pytest.raises(ValueError, match="planned system"):
-        PreparedComparisonBatch(
-            items=(execution(second), execution(first)),
-            planned=(first, second),
-            split_records=(),
-            generation_timings={},
-        )
-
-
-def test_batch_rejects_an_outcome_of_a_different_comparison(
-    planned_system: PlannedFactory, comparison_run: NamedRun
-) -> None:
-    first = planned_system("a")
-    other = ComparisonReused(comparison_id="zzz", run=comparison_run)
-
-    with pytest.raises(ValueError, match="planned system"):
-        PreparedComparisonBatch(
-            items=(other,), planned=(first,), split_records=(), generation_timings={}
-        )
 
 
 def test_execution_rejects_a_presentation_whose_methods_differ_from_the_specs(
@@ -228,39 +156,3 @@ def test_execution_rejects_specs_in_a_different_order_than_the_presentation(
             cfg=MagicMock(preconditioners=swapped),
             origins_by_method={"identity": NoFitData(), "jacobi": NoFitData()},
         )
-
-
-def test_execution_rejects_a_scope_title_for_a_different_dataset(
-    planned_system: PlannedFactory,
-    execution: ExecutionFactory,
-    dataset_presentation: DatasetPresentation,
-) -> None:
-    base = execution(planned_system("a"))
-    other_dataset = replace(
-        dataset_presentation,
-        source=DatasetSourceProvenance(ScientificDescription("Other problem")),
-    )
-
-    with pytest.raises(ValueError, match="title"):
-        replace(base, title=ComparisonScopePresentation(other_dataset))
-
-
-def test_execution_accepts_an_editorial_title_regardless_of_scope(
-    planned_system: PlannedFactory, execution: ExecutionFactory
-) -> None:
-    base = execution(planned_system("a"))
-
-    editorial = EditorialPresentation("Spectral study")
-
-    assert replace(base, title=editorial).title == editorial
-
-
-def test_prepared_batch_item_count_must_match_the_plan() -> None:
-    from neuralls.composition.assignments.comparison_prepared import (
-        PreparedComparisonBatch,
-    )
-
-    with pytest.raises(ValueError, match="one item per planned system"):
-        PreparedComparisonBatch(
-            items=(), planned=(object(),), split_records=(), generation_timings={}
-        )  # type: ignore[arg-type]
