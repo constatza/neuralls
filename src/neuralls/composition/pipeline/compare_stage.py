@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
+from neuralls.composition.assignments.compare_inputs import compare_inputs, require_compare_inputs
 from neuralls.composition.assignments.comparison_batch import run_compare_unit
-from neuralls.composition.pipeline.compare_inputs import compare_inputs, require_compare_inputs
 from neuralls.composition.pipeline.layout import (
     TOML_SUFFIX,
     UNITS_DIR,

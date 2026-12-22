@@ -4,24 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
 from typing import Protocol
 
-from neuralls.shared.digest import Digest
-from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
-
-
-class ComparisonBatchPhase(StrEnum):
-    """Blocking phases owned by the comparison session parent."""
-
-    REPORTING = "reporting"
-    FINALIZATION = "finalization"
-
-
-class ComparisonMethodPhase(StrEnum):
-    """Blocking phases owned by one method child run."""
-
-    EXECUTION = "execution"
+from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName
 
 
 class ComparisonMatrixPhase(StrEnum):
@@ -31,26 +16,8 @@ class ComparisonMatrixPhase(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class ComparisonBatchFailureContext:
-    """Location of a session-wide blocking failure."""
-
-    phase: ComparisonBatchPhase
-    case_config_path: Path
-
-
-@dataclass(frozen=True, slots=True)
-class ComparisonMethodFailureContext:
-    """Location of a blocking failure inside one method child."""
-
-    phase: ComparisonMethodPhase
-    method: PreconditionerName
-    config_digest: Digest
-    system_ids: tuple[SystemId, ...]
-
-
-@dataclass(frozen=True, slots=True)
 class ComparisonMatrixFailureContext:
-    """Location of a blocking failure while preparing one matrix workload."""
+    """Location of a blocking failure of one method on one matrix."""
 
     phase: ComparisonMatrixPhase
     method: PreconditionerName
@@ -58,14 +25,9 @@ class ComparisonMatrixFailureContext:
     matrix_id: MatrixId
 
 
-type WorkflowFailureContext = (
-    ComparisonBatchFailureContext | ComparisonMethodFailureContext | ComparisonMatrixFailureContext
-)
-
-
 class WorkflowFailureSink(Protocol):
     """Records a blocking failure without owning exception transport."""
 
-    def record(self, context: WorkflowFailureContext, exc: Exception) -> None:
-        """Record the failure into the run of the scope this sink is bound to."""
+    def record(self, context: ComparisonMatrixFailureContext, exc: Exception) -> None:
+        """Record the failure into the result of the method this sink is bound to."""
         ...

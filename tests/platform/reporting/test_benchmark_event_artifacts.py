@@ -62,12 +62,12 @@ from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.types import (
     ComputeDevice,
     DatasetId,
+    InlineFitEvidence,
     MatrixId,
     NoFitDataEvidence,
     PreconditionerName,
     SetupEventId,
     SystemId,
-    VerifiedCheckpointDataEvidence,
 )
 
 ARTIFACT_FILE_NAMES = (
@@ -729,7 +729,7 @@ type MethodOf = Callable[
         ),
         pytest.param(
             lambda _prepared, qualified: qualified,
-            VerifiedCheckpointDataEvidence("sha256:" + "a" * 64),
+            InlineFitEvidence(),
             id="dataset-qualified",
         ),
     ],
@@ -742,7 +742,7 @@ def test_presentation_round_trips_with_realized_facts(
     summarize: Callable[[CompletedMethodWorkload], MethodWorkloadSummary],
     write: WriteArtifacts,
     method_of: MethodOf,
-    evidence: NoFitDataEvidence | VerifiedCheckpointDataEvidence,
+    evidence: NoFitDataEvidence | InlineFitEvidence,
 ) -> None:
     presented = method_of(prepared_method, qualified_method)
     realized = replace(completed_workload(presented, REALIZED_DEPTHS), data_evidence=evidence)

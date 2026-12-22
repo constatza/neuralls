@@ -277,9 +277,10 @@ def _encode_reference(reference: ReferenceSelection) -> dict[str, Any]:
 def _encode_unavailable_cause(cause: ReferenceUnavailableCause) -> dict[str, str]:
     """The cause's typed fields plus the sentence a reader of the card sees."""
     match cause:
-        case ReferenceFailed(reason=reason):
+        case ReferenceFailed(exception_type=exception_type, reason=reason):
             return {
                 "cause": ReferenceUnavailableCauseKind.FAILED.value,
+                "exception_type": exception_type,
                 "reason": reason,
             }
         case ReferenceNotRun():
@@ -308,7 +309,7 @@ def _decode_reference(payload: Mapping[str, Any]) -> ReferenceSelection:
 def _decode_unavailable_cause(payload: Mapping[str, Any]) -> ReferenceUnavailableCause:
     match ReferenceUnavailableCauseKind(payload["cause"]):
         case ReferenceUnavailableCauseKind.FAILED:
-            return ReferenceFailed(str(payload["reason"]))
+            return ReferenceFailed(str(payload["exception_type"]), str(payload["reason"]))
         case ReferenceUnavailableCauseKind.NOT_RUN:
             return ReferenceNotRun()
 

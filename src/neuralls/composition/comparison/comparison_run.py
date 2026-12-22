@@ -18,7 +18,6 @@ from neuralls.composition.comparison._method_fit import (
     MethodFitFailed,
     NoMethodFit,
     fit_cost,
-    fit_method,
     fitted_coarse_space,
 )
 from neuralls.composition.comparison._preconditioner_setup import (
@@ -37,7 +36,6 @@ from neuralls.composition.comparison.models import (
     ResolvedMethod,
     canonical_method_config,
 )
-from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.preconditioners.checkpoint_store import CheckpointLoaders, CheckpointStore
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.domain.presentation.methods import (
@@ -548,21 +546,21 @@ def execute_method_workload(
     method: ResolvedMethod,
     bundles: Iterable[MatrixWorkload],
     *,
+    fit: MethodFit,
     prepared: PreparedMethodPresentation,
     origin: MethodDataOrigin,
     datasets: Mapping[DatasetId, DatasetPresentation],
     params: SolverParams,
     settings: NeurallsSettings,
     device: torch.device,
-    fit_device: torch.device,
 ) -> CompletedMethodWorkload:
     """Execute one method over matrix bundles on ``device``, keeping matrix state RHS-local.
 
     Dataset/checkpoint reads, reference solves, and reporting are outside the
-    setup/solve timers.  A POD basis or learned local prolongator is fitted once, first,
-    and measured as its offline fit (`_method_fit.fit_method`) on ``fit_device``, resolved
-    once per batch, so no timed setup pays for it.  Each matrix receives one fresh prepared method object; sibling RHS solves share that
-    exact object.  The method-owned checkpoint store spans matrices and is released
+    setup/solve timers.  ``fit`` is the method's coarse space, fitted and measured once by
+    the caller (`_method_fit.fit_method`) before this runs, so no timed setup pays for it; it
+    is recorded as the method's offline fit.  Each matrix receives one fresh prepared method
+    object; sibling RHS solves share that exact object.  The method-owned checkpoint store spans matrices and is released
     before this function returns.
 
     Facts read from each built preconditioner right after its one setup are kept with
@@ -574,14 +572,6 @@ def execute_method_workload(
         raise ValueError(
             f"prepared presentation belongs to method {prepared.method_id!r}, not {method.name!r}"
         )
-    # Fitted before the workload observer starts: the fit is offline, not part of the workload.
-    method_fit = fit_method(
-        method.config,
-        fit_data=FS_FIT_DATA,
-        splits=FS_SPLIT_STORE,
-        device=fit_device,
-        policy=params.timing,
-    )
     observer = WorkloadMemoryObserver.start(device)
     planned_list: list[SystemTag] = []
     setup_events: list[MatrixSetupEvent] = []
@@ -607,9 +597,9 @@ def execute_method_workload(
                 FS_FIT_DATA,
                 CheckpointLoaders.dlkit(device),
                 checkpoints=checkpoints,
-                coarse_space=fitted_coarse_space(method_fit),
+                coarse_space=fitted_coarse_space(fit),
             ),
-            fit=method_fit,
+            fit=fit,
             params=params,
             device=device,
             observer=observer,
@@ -634,7 +624,7 @@ def execute_method_workload(
         setup_events=tuple(setup_events),
         solve_attempts=tuple(attempts),
         diagnostics=tuple(diagnostics),
-        offline_fit=fit_cost(method_fit),
+        offline_fit=fit_cost(fit),
         workload_peak_memory=MeasuredPeakMemory(observer.finish()),
         config_digest=method_config_digest(method_config),
         method_config=method_config,

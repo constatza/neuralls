@@ -59,8 +59,6 @@ from neuralls.shared.types import (
     InlineFitEvidence,
     MethodDataEvidence,
     NoFitDataEvidence,
-    UnavailableCheckpointDataEvidence,
-    VerifiedCheckpointDataEvidence,
 )
 
 
@@ -100,9 +98,7 @@ class StoredMethodPresentation:
 
     def __post_init__(self) -> None:
         """Keep the stored method label consistent with its resolved data status."""
-        qualified = isinstance(
-            self.data_evidence, InlineFitEvidence | VerifiedCheckpointDataEvidence
-        )
+        qualified = isinstance(self.data_evidence, InlineFitEvidence)
         configured = self.method.prepared.configured
         if qualified and not isinstance(configured, DatasetQualifiedMethodPresentation):
             raise ValueError("method data origin requires a fit/training dataset presentation")
@@ -199,10 +195,6 @@ def _encode_data_evidence(evidence: MethodDataEvidence) -> dict[str, str]:
             return {"status": "no_fit_data"}
         case InlineFitEvidence():
             return {"status": "inline_fit"}
-        case VerifiedCheckpointDataEvidence(digest=digest):
-            return {"status": "checkpoint_verified", "digest": digest}
-        case UnavailableCheckpointDataEvidence(reason=reason):
-            return {"status": "checkpoint_unavailable", "reason": reason}
         case _ as unreachable:
             assert_never(unreachable)
 
@@ -216,14 +208,6 @@ def _decode_data_evidence(value: object) -> MethodDataEvidence:
         return NoFitDataEvidence()
     if status == "inline_fit" and set(value) == {"status"}:
         return InlineFitEvidence()
-    if status == "checkpoint_verified" and set(value) == {"status", "digest"}:
-        digest = value["digest"]
-        if isinstance(digest, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-            return VerifiedCheckpointDataEvidence(digest)
-    if status == "checkpoint_unavailable" and set(value) == {"status", "reason"}:
-        reason = value["reason"]
-        if isinstance(reason, str) and reason:
-            return UnavailableCheckpointDataEvidence(reason)
     raise ValueError("invalid data_origin evidence")
 
 

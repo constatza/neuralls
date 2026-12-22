@@ -37,15 +37,10 @@ from neuralls.shared.runtime_environment import (
     RuntimeEnvironment,
     Unreported,
 )
-from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
+from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName
 from neuralls.shared.workflow_failures import (
-    ComparisonBatchFailureContext,
-    ComparisonBatchPhase,
     ComparisonMatrixFailureContext,
     ComparisonMatrixPhase,
-    ComparisonMethodFailureContext,
-    ComparisonMethodPhase,
-    WorkflowFailureContext,
 )
 
 ENVIRONMENT = RuntimeEnvironment(
@@ -122,30 +117,13 @@ def test_a_completed_method_reads_back_from_its_result_directory(
     assert method.solve_attempts.equals(build_solve_frame(jacobi.solve_attempts))
 
 
-@pytest.mark.parametrize(
-    "context",
-    [
-        ComparisonMethodFailureContext(
-            phase=ComparisonMethodPhase.EXECUTION,
-            method=PreconditionerName("jacobi"),
-            config_digest=OTHER_DIGEST,
-            system_ids=(SystemId("jacobi-0"), SystemId("jacobi-1")),
-        ),
-        ComparisonMatrixFailureContext(
-            phase=ComparisonMatrixPhase.REALIZED_FACT_CAPTURE,
-            method=PreconditionerName("jacobi"),
-            dataset=DatasetId("ds"),
-            matrix_id=MatrixId(3),
-        ),
-        ComparisonBatchFailureContext(
-            phase=ComparisonBatchPhase.REPORTING, case_config_path=Path("cases/ani/default.toml")
-        ),
-    ],
-    ids=["method", "matrix", "batch"],
-)
-def test_a_failed_method_reads_back_from_its_result_directory(
-    tmp_path: Path, context: WorkflowFailureContext
-) -> None:
+def test_a_failed_method_reads_back_from_its_result_directory(tmp_path: Path) -> None:
+    context = ComparisonMatrixFailureContext(
+        phase=ComparisonMatrixPhase.REALIZED_FACT_CAPTURE,
+        method=PreconditionerName("jacobi"),
+        dataset=DatasetId("ds"),
+        matrix_id=MatrixId(3),
+    )
     FileWorkflowFailureSink(tmp_path).record(context, RuntimeError("setup diverged"))
 
     assert read_result_directory(ResultDirectory(tmp_path)) == MethodFailed(

@@ -58,7 +58,7 @@ def compare_methods(case: CaseConfig) -> tuple[CompareMethod, ...]:
     """Every method compare solves with, in case order: preconditioners, then assignments.
 
     A preconditioner name appears once even when two entries share it; such a pair is one
-    result identity, and compare rejects it when it runs the unit holding both. An
+    result identity, which ``composition/assignments/compare_units.py`` refuses. An
     assignment that a preconditioner's checkpoint ref names is that preconditioner's
     model, not a method of its own.
     """

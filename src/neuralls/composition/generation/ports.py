@@ -31,8 +31,8 @@ class SplitStore(Protocol):
         ...
 
 
-class GenerationTimingStore(Protocol):
-    """Where each dataset's generation timing lives, keyed by the dataset's id."""
+class GenerationTimingReader(Protocol):
+    """Where each dataset's generation timing is read from, keyed by the dataset's id."""
 
     def read(self, dataset: DatasetId) -> ResourceUsage | None:
         """The wall time and peak memory of the generation that wrote ``dataset``.
@@ -43,6 +43,10 @@ class GenerationTimingStore(Protocol):
             InvalidGenerationTimingError: When a kept timing is malformed.
         """
         ...
+
+
+class GenerationTimingStore(GenerationTimingReader, Protocol):
+    """Where each dataset's generation timing lives, keyed by the dataset's id."""
 
     def write(self, dataset: DatasetId, usage: ResourceUsage) -> Path:
         """Keep ``usage`` for ``dataset``, replacing any earlier one; return the timing file."""

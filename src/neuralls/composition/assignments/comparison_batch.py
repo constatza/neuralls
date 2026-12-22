@@ -19,6 +19,7 @@ from pathlib import Path
 from loguru import logger
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
+from neuralls.composition.assignments.checkpoint_methods import require_checkpoint_free_methods
 from neuralls.composition.assignments.compare_units import compare_units
 from neuralls.composition.assignments.comparison_execute import (
     MethodExecutionFailed,
@@ -29,7 +30,6 @@ from neuralls.composition.assignments.comparison_execute import (
     execute_unit,
 )
 from neuralls.composition.assignments.comparison_prepare import prepare_comparison_batch
-from neuralls.composition.pipeline.rules import require_checkpoint_free_methods
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.models.experiments import CaseConfig

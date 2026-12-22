@@ -39,9 +39,12 @@ class ReferenceFailed:
     """The reference's result records a failure (its outcome is ``[failed]``).
 
     Attributes:
-        reason: The failure's exception type and message, as its outcome records them.
+        exception_type: The class name of the exception that stopped it, as its outcome
+            records it.
+        reason: The exception's message, as its outcome records it.
     """
 
+    exception_type: str
     reason: str
 
 

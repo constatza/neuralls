@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -228,21 +228,6 @@ def test_prepare_generated_rhs_accepts_matrix_only_input(
     prepared = prepare_entry(cfg, planned_system(_make_entry()))
 
     assert prepared.cfg.general.data.rhs_path is None
-
-
-def test_prepare_does_not_require_split_artifacts(
-    identity_cfg: MagicMock,
-    prepare_entry: Callable[[ComparisonConfig, PlannedSystem], PreparedComparisonExecution],
-) -> None:
-    """Case-driven comparison should not inspect DLKit split artifacts."""
-    with patch(
-        "neuralls.platform.tracking.splits.download_split_indices",
-        autospec=True,
-        side_effect=AssertionError("split artifacts should not be consulted"),
-    ):
-        prepared = prepare_entry(identity_cfg, planned_system(_make_entry()))
-
-    assert prepared.entry.id == "test"
 
 
 @pytest.mark.parametrize(

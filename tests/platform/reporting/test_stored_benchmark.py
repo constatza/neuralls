@@ -42,7 +42,7 @@ from neuralls.platform.reporting.stored_benchmark import (
     MachineMismatchError,
     NoCompletedMethodError,
     PlannedSystemsMismatchError,
-    ReadResult,
+    ReadCompleted,
     ResultDirectory,
     read_result_directory,
     read_stored_benchmark,
@@ -55,7 +55,7 @@ NOT_APPLICABLE = NotApplicable()
 """A stage the fixture method does not have."""
 OTHER_MACHINE = replace(SESSION_MACHINE, cpu_model="Other CPU")
 
-type ReadMethod = Callable[..., ReadResult]
+type ReadMethod = Callable[..., ReadCompleted]
 
 
 @pytest.fixture
@@ -89,13 +89,13 @@ def write_result(
 
 
 @pytest.fixture
-def read_back(tmp_path: Path) -> Callable[..., ReadResult]:
+def read_back(tmp_path: Path) -> Callable[..., ReadCompleted]:
     """Read ``tmp_path / directory`` as the report reads a completed result."""
 
-    def read(directory: str, *, generation: GenerationCost = NOT_APPLICABLE) -> ReadResult:
+    def read(directory: str, *, generation: GenerationCost = NOT_APPLICABLE) -> ReadCompleted:
         match read_result_directory(ResultDirectory(tmp_path / directory)):
             case CompletedResult() as completed:
-                return ReadResult(
+                return ReadCompleted(
                     completed,
                     PurePosixPath("results/case/config", directory),
                     RESULT_DIGEST,
@@ -110,7 +110,7 @@ def read_back(tmp_path: Path) -> Callable[..., ReadResult]:
 @pytest.fixture
 def read_method(
     write_result: Callable[..., CompletedMethodWorkload],
-    read_back: Callable[..., ReadResult],
+    read_back: Callable[..., ReadCompleted],
 ) -> ReadMethod:
     """Write a method's result directory and read it back."""
 
@@ -120,7 +120,7 @@ def read_method(
         *,
         generation: GenerationCost = NOT_APPLICABLE,
         **written: object,
-    ) -> ReadResult:
+    ) -> ReadCompleted:
         write_result(kind, directory, **written)
         return read_back(directory, generation=generation)
 

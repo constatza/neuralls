@@ -76,6 +76,7 @@ from neuralls.platform.reporting.figure_metadata import (
 from neuralls.platform.reporting.figure_recipes import group_recipe
 from neuralls.platform.reporting.figure_records import DuplicateFigureNameError
 from neuralls.platform.reporting.group_drawers import FigureData
+from neuralls.platform.reporting.method_outcome import MethodFailed
 from neuralls.platform.reporting.report_metrics import method_metric_key
 from neuralls.platform.reporting.report_sink import (
     GROUP_REPORT_DIR,
@@ -84,17 +85,27 @@ from neuralls.platform.reporting.report_sink import (
     METRICS_FILE,
     SYSTEM_DIR,
     FileReportSink,
-    ReportedResult,
-    ResultOutcomeKind,
     ScopeKeyCollisionError,
     UnknownStoredMethodError,
     scope_directory,
 )
 from neuralls.platform.reporting.result_directory import ResultSource
 from neuralls.platform.reporting.split_records import SPLITS_FILE, encode_split_records
-from neuralls.platform.reporting.stored_benchmark import StoredMethod
+from neuralls.platform.reporting.stored_benchmark import (
+    CompletedResult,
+    ReadCompleted,
+    ReadFailed,
+    ReadOutcome,
+    ResultMissing,
+    StoredMethod,
+)
+from neuralls.shared.runtime_environment import RuntimeEnvironment, Unreported
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
+from neuralls.shared.workflow_failures import (
+    ComparisonMatrixFailureContext,
+    ComparisonMatrixPhase,
+)
 
 METHOD_NAMES = ("amg", "jacobi", "never")
 REVISION = "a" * 40
@@ -142,13 +153,34 @@ def stored_methods(
     )
 
 
+FAILED_METHOD = PreconditionerName("broken")
+MISSING_METHOD = PreconditionerName("absent")
+FAILED_DIGEST = "sha256:" + "f" * 64
+
+
 @pytest.fixture
-def results(stored_methods: tuple[StoredMethod, ...]) -> tuple[ReportedResult, ...]:
-    return tuple(
-        ReportedResult(
-            method.name, method.source.path, method.source.digest, ResultOutcomeKind.COMPLETED
+def results(stored_methods: tuple[StoredMethod, ...]) -> tuple[ReadOutcome, ...]:
+    """Every stored method completed, plus one method that failed and one never run."""
+    completed = tuple(
+        ReadCompleted(
+            CompletedResult(method, {}, RuntimeEnvironment(SESSION_MACHINE, Unreported.UNKNOWN)),
+            method.source.path,
+            method.source.digest,
+            NotApplicable(),
         )
         for method in stored_methods
+    )
+    failure = MethodFailed(
+        ComparisonMatrixFailureContext(
+            ComparisonMatrixPhase.REALIZED_FACT_CAPTURE, FAILED_METHOD, DATASET, MatrixId(0)
+        ),
+        "RuntimeError",
+        "no facts",
+    )
+    return (
+        *completed,
+        ReadFailed(failure, _result_path(FAILED_METHOD), FAILED_DIGEST),
+        ResultMissing(MISSING_METHOD, _result_path(MISSING_METHOD)),
     )
 
 
@@ -183,7 +215,7 @@ def sink_for(
     tmp_path: Path,
     notation: NotationPolicy,
     stored_methods: tuple[StoredMethod, ...],
-    results: tuple[ReportedResult, ...],
+    results: tuple[ReadOutcome, ...],
     split_records: tuple[DatasetSplitRecord, ...],
 ) -> Callable[..., FileReportSink]:
     """Build a sink over the stored methods, writing into ``tmp_path / "report"``."""
@@ -725,6 +757,17 @@ def test_finalize_writes_the_methods_splits_and_index_files(
                 "outcome": "completed",
             }
             for method in stored_methods
+        }
+        | {
+            str(FAILED_METHOD): {
+                "path": _result_path(FAILED_METHOD).as_posix(),
+                "digest": FAILED_DIGEST,
+                "outcome": "failed",
+            },
+            str(MISSING_METHOD): {
+                "path": _result_path(MISSING_METHOD).as_posix(),
+                "outcome": "missing",
+            },
         }
     }
     assert (root / SPLITS_FILE).read_bytes() == encode_split_records(split_records)

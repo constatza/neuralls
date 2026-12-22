@@ -23,6 +23,7 @@ from neuralls.composition.assignments.comparison_execute import (
     batch_fit_device,
     execute_unit,
 )
+from neuralls.composition.comparison._preconditioner_setup import RealizedFactCaptureError
 from neuralls.composition.comparison.models import (
     CompletedMethodWorkload,
     MatrixWorkload,
@@ -56,12 +57,10 @@ from neuralls.shared.types import (
     MatrixId,
     NoFitDataEvidence,
     PreconditionerName,
-    SystemId,
 )
 from neuralls.shared.workflow_failures import (
-    ComparisonMethodFailureContext,
-    ComparisonMethodPhase,
-    WorkflowFailureContext,
+    ComparisonMatrixFailureContext,
+    ComparisonMatrixPhase,
 )
 from tests.composition.workload_support import prepared_batch_of, prepared_system_stub
 from tests.loaders_support import CPU
@@ -145,13 +144,13 @@ class _RecordingSinks:
     """In-memory method sinks that log persistence into the event list."""
 
     events: list[str]
-    failures: list[tuple[WorkflowFailureContext, Exception]] = field(default_factory=list)
+    failures: list[tuple[ComparisonMatrixFailureContext, Exception]] = field(default_factory=list)
 
     def record_method(self, workload: MethodWorkload, summary: MethodWorkloadSummary) -> None:
         del workload, summary
         self.events.append("persist")
 
-    def record(self, context: WorkflowFailureContext, exc: Exception) -> None:
+    def record(self, context: ComparisonMatrixFailureContext, exc: Exception) -> None:
         self.failures.append((context, exc))
 
     def sinks(self) -> MethodSinks:
@@ -267,32 +266,49 @@ def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basi
         assert batch_fit_device(prepared_batch_of([system]), solver_device=CPU) == CPU
 
 
-def test_a_method_failure_is_recorded_once_and_nothing_is_persisted(
-    events: list[str], recording: _RecordingSinks, monkeypatch: pytest.MonkeyPatch
+MATRIX_FAILURE = ComparisonMatrixFailureContext(
+    phase=ComparisonMatrixPhase.REALIZED_FACT_CAPTURE,
+    method=PreconditionerName("identity"),
+    dataset=DatasetId("a"),
+    matrix_id=MatrixId(0),
+)
+
+
+@pytest.mark.parametrize(
+    ("original", "recorded"),
+    [
+        (RealizedFactCaptureError(MATRIX_FAILURE, RuntimeError("no facts")), True),
+        (RuntimeError("bug"), False),
+    ],
+    ids=["method-failure", "other-error"],
+)
+def test_only_a_method_failure_is_recorded_with_its_own_context_and_nothing_is_persisted(
+    events: list[str],
+    recording: _RecordingSinks,
+    monkeypatch: pytest.MonkeyPatch,
+    original: Exception,
+    recorded: bool,
 ) -> None:
     pending = [prepared_system_stub("a", 0, "a-0-0")]
     pending[0].specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
-    original = RuntimeError("method exploded")
     monkeypatch.setattr(
         comparison_execute, "execute_method_workload", MagicMock(side_effect=original)
     )
 
-    with pytest.raises(MethodExecutionFailed) as raised:
+    with pytest.raises(Exception) as raised:
         execute_unit(
             prepared_batch_of(pending), sinks=recording.sinks(), device=CPU, fit_device=CPU
         )
 
-    assert raised.value.method == PreconditionerName("identity")
-    assert raised.value.__cause__ is original
     assert events == []
-    [(context, exc)] = recording.failures
-    assert exc is original
-    assert isinstance(context, ComparisonMethodFailureContext)
-    assert (context.method, context.phase, context.system_ids) == (
-        PreconditionerName("identity"),
-        ComparisonMethodPhase.EXECUTION,
-        (SystemId("a-0-0"),),
-    )
+    if recorded:
+        assert isinstance(raised.value, MethodExecutionFailed)
+        assert raised.value.method == PreconditionerName("identity")
+        assert raised.value.__cause__ is original
+        assert recording.failures == [(MATRIX_FAILURE, original)]
+    else:
+        assert raised.value is original
+        assert recording.failures == []
 
 
 @pytest.mark.parametrize(

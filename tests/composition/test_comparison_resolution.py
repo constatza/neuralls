@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from neuralls.composition.assignments.comparison_resolution import (
-    neural_specs_from_assignments,
-)
-from neuralls.composition.pipeline.rules import (
+from neuralls.composition.assignments.checkpoint_methods import (
     CheckpointMethodError,
     require_checkpoint_free_methods,
+)
+from neuralls.composition.assignments.comparison_resolution import (
+    neural_specs_from_assignments,
 )
 from neuralls.platform.config.models.checkpoint_refs import (
     ByRunId,

@@ -18,8 +18,6 @@ from typing import Literal, NewType
 import numpy as np
 from scipy.sparse import csr_array
 
-from neuralls.shared.digest import Digest
-
 DatasetFormat = Literal["zarr", "npy", "hdf5"]
 """Supported dataset storage families for generated datasets."""
 
@@ -56,32 +54,7 @@ class InlineFitEvidence:
     """The method fits from a dataset during comparison setup."""
 
 
-@dataclass(frozen=True, slots=True)
-class VerifiedCheckpointDataEvidence:
-    """A checkpoint's training dataset was verified against this digest."""
-
-    digest: Digest
-
-
-@dataclass(frozen=True, slots=True)
-class UnavailableCheckpointDataEvidence:
-    """A checkpoint has no verifiable single training dataset."""
-
-    reason: str
-
-
-type MethodDataEvidence = (
-    NoFitDataEvidence
-    | InlineFitEvidence
-    | VerifiedCheckpointDataEvidence
-    | UnavailableCheckpointDataEvidence
-)
-
-SessionRunId = NewType("SessionRunId", str)
-"""The MLflow run id of one comparison session — never a method, report, or training run id."""
-
-RunId = NewType("RunId", str)
-"""The MLflow run id of one stored run (a method workload), as figure sources cite it."""
+type MethodDataEvidence = NoFitDataEvidence | InlineFitEvidence
 
 SetupEventId = NewType("SetupEventId", str)
 """A stable identity for one method setup against one matrix."""

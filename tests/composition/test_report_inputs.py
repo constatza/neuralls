@@ -85,7 +85,7 @@ def test_the_view_of_a_stored_session_is_the_view_of_its_event_frames(
 
 IC0 = PreconditionerName("ic0")
 JACOBI_TYPO = PreconditionerName("jacobbi")
-JACOBI_FAILED = ReferenceFailed("RuntimeError: setup diverged")
+JACOBI_FAILED = ReferenceFailed("RuntimeError", "setup diverged")
 
 
 @pytest.mark.parametrize(

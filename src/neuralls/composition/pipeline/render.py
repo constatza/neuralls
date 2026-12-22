@@ -16,7 +16,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
+from neuralls.composition.assignments.compare_inputs import CompareInputs
 from neuralls.composition.assignments.compare_units import CompareUnit
+from neuralls.composition.assignments.report_inputs import ReportInputs, ReportTarget
 from neuralls.composition.pipeline import (
     compare_stage,
     dataset_stage,
@@ -30,7 +32,6 @@ from neuralls.composition.pipeline.code_closure import (
     code_closure,
     code_closure_document,
 )
-from neuralls.composition.pipeline.compare_inputs import CompareInputs
 from neuralls.composition.pipeline.compare_stage import CompareTarget
 from neuralls.composition.pipeline.inputs import dataset_inputs, source_dependency
 from neuralls.composition.pipeline.layout import (
@@ -43,7 +44,7 @@ from neuralls.composition.pipeline.layout import (
     family_out,
     unit_path,
 )
-from neuralls.composition.pipeline.report_inputs import ReportInputs, ReportTarget
+from neuralls.composition.pipeline.report_stage import report_unit_path
 from neuralls.composition.pipeline.rules import require_hdf5
 from neuralls.composition.pipeline.runtime_versions import (
     RuntimeVersions,
@@ -85,8 +86,6 @@ PRODUCTION_LAUNCHER: tuple[str, ...] = ("neuralls",)
 STAGE_COMMAND = "stage"
 _FAMILY_PREFIX = "family"
 _DATASET_PREFIX = "dataset"
-_COMPARE_PREFIX = "compare"
-_REPORT_PREFIX = "report"
 _DATASET_OUT_FILES = (HDF5_FILENAME, SPLIT_FILENAME, DATASET_MANIFEST_FILENAME)
 """The files a dataset stage writes into its dataset directory, in out order."""
 
@@ -485,7 +484,7 @@ def _compare_stage(
     unit timed on another machine, or with another thread count, reruns.
     """
     target = CompareTarget(case.case, case.config, loaded.unit.name)
-    name = StageName.sanitize(f"{_COMPARE_PREFIX}-{target.case}-{target.config}-{target.method}")
+    name = case.compare_stage(target.method)
     inputs = loaded.inputs
     deps: tuple[Dep, ...] = (
         PathDep(target.unit),
@@ -519,20 +518,21 @@ def _report_stage(
     facts: it reruns only when a result, a dataset, a generation timing, the unit or the code
     changes.
     """
-    name = StageName.sanitize(f"{_REPORT_PREFIX}-{target.case}-{target.config}")
+    name = target.report_stage()
+    unit = report_unit_path(target)
     deps: tuple[Dep, ...] = (
-        PathDep(target.unit),
+        PathDep(unit),
         *(PathDep(pipeline_path(path, roots, name)) for path in loaded.inputs.files),
         PathDep(code_path(UnitKind.REPORT)),
         PathDep(RUNTIME_VERSIONS_FILE),
     )
     stage = Stage(
         name=name,
-        cmd=_command(launcher, target.unit),
+        cmd=_command(launcher, unit),
         deps=deps,
         outs=(CachedOut(target.report),),
     )
-    document = case_unit_document(loaded.unit, UnitLocation(_absolute(target.unit, roots), roots))
+    document = case_unit_document(loaded.unit, UnitLocation(_absolute(unit, roots), roots))
     return stage, document
 
 
@@ -611,7 +611,7 @@ def render_pipeline(
                     _compare_stage(case.target, loaded, roots, launcher) for loaded in methods
                 )
                 stage, document = _report_stage(case.target, report, roots, launcher)
-                reports.append((stage, case.target.unit, document))
+                reports.append((stage, report_unit_path(case.target), document))
             case NoComparison():
                 pass
             case unreachable:

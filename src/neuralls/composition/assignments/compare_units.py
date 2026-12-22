@@ -12,9 +12,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
+from neuralls.composition.assignments.checkpoint_methods import require_checkpoint_free_methods
 from neuralls.composition.assignments.comparison_resolution import neural_specs_from_assignments
-from neuralls.composition.pipeline.rules import require_checkpoint_free_methods
 from neuralls.platform.config.models.experiments import CaseConfig
+from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import (
     AssignmentMethod,
@@ -60,25 +61,65 @@ class DuplicateMethodNameError(ValueError):
         )
 
 
-def compare_method_name(
-    case: CaseConfig, method: CompareMethod, config_dir: Path, settings: NeurallsSettings
-) -> PreconditionerName:
-    """The result identifier of ``method``: its declared name, or its generated method's.
+@dataclass(frozen=True, slots=True)
+class CaseMethodSpec:
+    """One compare method of a case with the configuration it solves with.
+
+    Attributes:
+        method: The method as the case declares it.
+        config: Its preconditioner configuration: the declared entry, or the one its
+            assignment's job builds.
+    """
+
+    method: CompareMethod
+    config: PreconditionerConfig
+
+    @property
+    def name(self) -> PreconditionerName:
+        """The method's result identifier."""
+        return PreconditionerName(self.config.name)
+
+
+def case_method_specs(
+    case: CaseConfig, config_dir: Path, settings: NeurallsSettings
+) -> tuple[CaseMethodSpec, ...]:
+    """Every compare method of ``case`` with its configuration, in `compare_methods` order.
+
+    Each declared preconditioner entry counts on its own, so two entries of one name are
+    refused here rather than merged.
+
+    Args:
+        case: The case config, or a unit narrowed from it.
+        config_dir: Directory the case's registry paths resolve relative to.
+        settings: Runtime settings, to load an assignment's job and dataset config.
 
     Raises:
-        CheckpointMethodError: ``method`` is an assignment whose job is not a POD recipe.
+        CheckpointMethodError: An assignment's job is not a POD recipe.
+        DuplicateMethodNameError: Two methods share a result identifier.
     """
-    match method:
-        case PreconditionerMethod(name=name):
-            return name
-        case AssignmentMethod(assignment_id=assignment_id):
-            entry = next(entry for entry in case.assignments if entry.id == assignment_id)
-            (spec,) = neural_specs_from_assignments(
-                (entry,), set(), cfg=case, config_dir=config_dir, settings=settings
-            )
-            return PreconditionerName(spec.name)
-        case _ as unreachable:
-            assert_never(unreachable)
+    specs = [
+        CaseMethodSpec(PreconditionerMethod(PreconditionerName(spec.name)), spec)
+        for spec in case.compare.preconditioners
+    ]
+    for method in compare_methods(case):
+        match method:
+            case PreconditionerMethod():
+                pass
+            case AssignmentMethod(assignment_id=assignment_id):
+                entry = next(entry for entry in case.assignments if entry.id == assignment_id)
+                (generated,) = neural_specs_from_assignments(
+                    (entry,), set(), cfg=case, config_dir=config_dir, settings=settings
+                )
+                specs.append(CaseMethodSpec(method, generated))
+            case _ as unreachable:
+                assert_never(unreachable)
+    by_name: defaultdict[PreconditionerName, list[CompareMethod]] = defaultdict(list)
+    for spec in specs:
+        by_name[spec.name].append(spec.method)
+    for name, named in by_name.items():
+        if len(named) > 1:
+            raise DuplicateMethodNameError(name, tuple(named))
+    return tuple(specs)
 
 
 def compare_units(
@@ -96,13 +137,7 @@ def compare_units(
         DuplicateMethodNameError: Two methods share a result identifier.
     """
     require_checkpoint_free_methods(case, config_dir, settings)
-    methods = compare_methods(case)
-    by_name: defaultdict[PreconditionerName, list[CompareMethod]] = defaultdict(list)
-    for method in methods:
-        by_name[compare_method_name(case, method, config_dir, settings)].append(method)
-    for name, named in by_name.items():
-        if len(named) > 1:
-            raise DuplicateMethodNameError(name, tuple(named))
     return tuple(
-        CompareUnit(name, narrow_to_method(case, method)) for name, (method,) in by_name.items()
+        CompareUnit(spec.name, narrow_to_method(case, spec.method))
+        for spec in case_method_specs(case, config_dir, settings)
     )

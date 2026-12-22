@@ -14,7 +14,6 @@ from neuralls.domain.presentation.run_names import (
     EvaluationRunName,
     RunName,
     RunTimestamp,
-    SessionPhase,
     SessionRunName,
     TrainingRunName,
     Untimed,
@@ -86,32 +85,12 @@ def test_run_name_renders_its_exact_text(
             "eval · 2026-11-18 07:26",
             id="eval-unreported",
         ),
-        pytest.param(
-            SessionRunName("report", STARTED, REVISION),
-            "report · 2026-11-18 07:26 · d5d807fe",
-            id="report",
-        ),
     ],
 )
 def test_a_session_is_named_by_stage_start_and_short_revision(
     name: SessionRunName, expected: str
 ) -> None:
     assert render_run_name(name, PLAIN) == expected
-
-
-@pytest.mark.parametrize(
-    ("phase", "expected"),
-    [
-        ("session_comparison", "Comparison matrix set: Test problem | CG Errors (k=20, N=100)"),
-        ("session_training", "Test problem | CG Errors (k=20, N=100)"),
-        ("session_evaluation", "Test problem | CG Errors (k=20, N=100)"),
-    ],
-)
-def test_only_a_comparison_session_title_names_a_matrix_set(
-    dataset_presentation: DatasetPresentation, phase: SessionPhase, expected: str
-) -> None:
-    title = session_title([ComparisonScopePresentation(dataset_presentation)])
-    assert render_session_title(title, phase, PLAIN) == expected
 
 
 def test_evaluation_name_renders_the_same_subject(
@@ -130,9 +109,7 @@ def test_a_session_over_different_titles_lists_each_once_in_a_stable_order(
     scope = ComparisonScopePresentation(dataset_presentation)
     forward = session_title([editorial, scope, editorial])
     backward = session_title([scope, editorial])
-    assert render_session_title(forward, "session_comparison", PLAIN) == render_session_title(
-        backward, "session_comparison", PLAIN
-    )
-    assert render_session_title(forward, "session_comparison", PLAIN) == (
-        "Comparison matrix set: Test problem | CG Errors (k=20, N=100); Spectral comparison"
+    assert render_session_title(forward, PLAIN) == render_session_title(backward, PLAIN)
+    assert render_session_title(forward, PLAIN) == (
+        "Spectral comparison; Test problem | CG Errors (k=20, N=100)"
     )

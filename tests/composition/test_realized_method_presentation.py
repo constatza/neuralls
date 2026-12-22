@@ -13,6 +13,7 @@ import torch
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.composition.comparison import _preconditioner_setup, comparison_run
+from neuralls.composition.comparison._method_fit import NoMethodFit
 from neuralls.composition.comparison._preconditioner_setup import (
     PreconditionerService,
     RealizedFactCaptureError,
@@ -155,7 +156,7 @@ def execute(group_datasets: dict[DatasetId, DatasetPresentation]) -> Executor:
             params=params,
             settings=settings,
             device=CPU,
-            fit_device=CPU,
+            fit=NoMethodFit(),
         )
 
     return run

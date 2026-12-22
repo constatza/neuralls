@@ -10,6 +10,7 @@ import pytest
 import torch
 
 from neuralls.composition.comparison import comparison_run
+from neuralls.composition.comparison._method_fit import NoMethodFit
 from neuralls.composition.comparison._preconditioner_setup import PreconditionerService
 from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.comparison.models import (
@@ -117,7 +118,7 @@ def test_setup_failure_is_an_incomplete_zero_attempt_workload(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         device=CPU,
-        fit_device=CPU,
+        fit=NoMethodFit(),
     )
 
     assert len(workload.setup_events) == 1
@@ -193,7 +194,7 @@ def test_one_setup_per_matrix_reuses_exact_state_only_for_sibling_rhs(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         device=CPU,
-        fit_device=CPU,
+        fit=NoMethodFit(),
     )
 
     assert len(workload.setup_events) == 2
@@ -244,7 +245,7 @@ def test_classical_operands_stay_cpu_resident_whatever_the_model_device(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         device=torch.device("meta"),
-        fit_device=torch.device("meta"),
+        fit=NoMethodFit(),
     )
 
     assert all(isinstance(event.outcome, SetupCompleted) for event in workload.setup_events)
@@ -286,7 +287,7 @@ def test_reference_is_factored_once_per_matrix_from_the_stored_matrix(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         device=CPU,
-        fit_device=CPU,
+        fit=NoMethodFit(),
     )
 
     assert len(factored) == len(two_matrix_bundles)
@@ -321,7 +322,7 @@ def test_repeat_samples_are_retained_but_totals_use_one_representative(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         device=CPU,
-        fit_device=CPU,
+        fit=NoMethodFit(),
     )
 
     assert all(attempt.samples_s == (1.0, 2.0, 3.0) for attempt in workload.solve_attempts)
@@ -404,7 +405,7 @@ def test_io_reference_and_reporting_stay_outside_online_timers(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         device=CPU,
-        fit_device=CPU,
+        fit=NoMethodFit(),
     )
 
     assert trace == [
@@ -453,7 +454,7 @@ def test_solver_failure_retains_measured_attempt(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         device=CPU,
-        fit_device=CPU,
+        fit=NoMethodFit(),
     )
 
     assert len(workload.solve_attempts) == 1
@@ -532,7 +533,7 @@ def test_a_degraded_exact_metric_is_reported_once_per_its_scope(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         device=CPU,
-        fit_device=CPU,
+        fit=NoMethodFit(),
     )
 
     assert len(workload.solve_attempts) == 4
@@ -579,7 +580,7 @@ def test_a_non_finite_iterate_is_stored_as_a_solver_error_beside_a_good_solve(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         device=CPU,
-        fit_device=CPU,
+        fit=NoMethodFit(),
     )
 
     good, poisoned = workload.solve_attempts
@@ -638,7 +639,7 @@ def test_unexpected_build_error_is_a_setup_failure_and_later_matrices_still_run(
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
         device=CPU,
-        fit_device=CPU,
+        fit=NoMethodFit(),
     )
 
     failed, completed = workload.setup_events

@@ -11,16 +11,24 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import assert_never
 
-from loguru import logger
-
 from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.assignment_subjects import case_notation
 from neuralls.composition.assignments.comparison_batch import NoComparisonsError
+from neuralls.composition.assignments.report_inputs import (
+    ReportedMethodInput,
+    ReportTarget,
+)
+from neuralls.composition.assignments.report_inputs import ReportInputs as ReportStageInputs
+from neuralls.composition.assignments.report_inputs import (
+    report_inputs as report_stage_inputs,
+)
 from neuralls.composition.comparison.method_data_origin import dataset_id_of
+from neuralls.composition.comparison.models import canonical_method_config
 from neuralls.composition.comparison.postprocessing.generation_share import generation_share
 from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
 from neuralls.composition.comparison.postprocessing.ports import ReportSink
@@ -31,14 +39,8 @@ from neuralls.composition.comparison.postprocessing.report_inputs import (
 from neuralls.composition.comparison.postprocessing.system_figures import write_system_figures
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.split_pinning import require_pinned_split
-from neuralls.composition.pipeline.report_inputs import (
-    ReportedMethodInput,
-    ReportTarget,
-)
-from neuralls.composition.pipeline.report_inputs import (
-    report_inputs as report_stage_inputs,
-)
 from neuralls.domain.benchmarking.selection import ReferenceFailed
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.domain.solver.models.benchmark_events import SolveConverged
 from neuralls.domain.solver.models.report_scope import System
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
@@ -48,40 +50,66 @@ from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import report_unit
+from neuralls.platform.reporting.benchmark_events import method_config_digest
 from neuralls.platform.reporting.method_outcome import MethodFailed
 from neuralls.platform.reporting.report_metrics import method_metric_key
-from neuralls.platform.reporting.report_sink import (
-    FileReportSink,
-    ReportedResult,
-    ResultOutcomeKind,
-)
+from neuralls.platform.reporting.report_sink import FileReportSink
 from neuralls.platform.reporting.stored_benchmark import (
     CompletedResult,
-    ReadResult,
+    ReadCompleted,
+    ReadFailed,
+    ReadOutcome,
     ResultDirectory,
+    ResultMissing,
     read_result_directory,
     read_stored_benchmark,
 )
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
-from neuralls.platform.storage.generation_timing import FsGenerationTimingStore
-from neuralls.shared.digest import content_digest
+from neuralls.platform.storage.generation_timing import read_kept_timing
+from neuralls.shared.device import ResourceUsage
+from neuralls.shared.digest import Digest, content_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import PreconditionerName, SystemId
+from neuralls.shared.types import DatasetId, PreconditionerName, SystemId
+
+
+class StaleResultError(ValueError):
+    """A stored result that is not the current case's method: its compare stage is out of date.
+
+    Attributes:
+        directory: The result directory.
+        method: The method the current case declares there.
+        recorded: The method name and configuration digest the result records.
+        expected: The method name and configuration digest the current case gives.
+        compare_stage: The stage whose rerun replaces the result.
+    """
+
+    def __init__(
+        self,
+        directory: Path,
+        method: PreconditionerName,
+        recorded: tuple[PreconditionerName, Digest | None],
+        expected: tuple[PreconditionerName, Digest],
+        compare_stage: StageName,
+    ) -> None:
+        self.directory = directory
+        self.method = method
+        self.recorded = recorded
+        self.expected = expected
+        self.compare_stage = compare_stage
+        super().__init__(
+            f"result '{directory}' records {recorded}, but the case's method '{method}' is "
+            f"{expected}; re-run stage '{compare_stage.value}'"
+        )
 
 
 @dataclass(frozen=True, slots=True)
-class _ReadResults:
-    """Every method's result directory as the report read it.
+class _ResolvedTimings:
+    """The generation timings the report stage declared, keyed by fit dataset."""
 
-    Attributes:
-        completed: The completed results, in method order.
-        failed: The reference cause of each method whose result records a failure.
-        listed: Every result read, completed or failed, as ``methods.toml`` lists it.
-    """
+    paths: Mapping[DatasetId, Path]
 
-    completed: tuple[ReadResult, ...]
-    failed: dict[PreconditionerName, ReferenceFailed]
-    listed: tuple[ReportedResult, ...]
+    def read(self, dataset: DatasetId) -> ResourceUsage | None:
+        return read_kept_timing(self.paths[dataset])
 
 
 def run_report_unit(
@@ -94,9 +122,9 @@ def run_report_unit(
 ) -> Path:
     """Write the report of ``target`` from its methods' result directories; return its directory.
 
-    A method without a result directory is left out with a warning; as the reference it is
-    `ReferenceNotRun`. A method whose result records a failure draws no figure; as the
-    reference it is `ReferenceFailed`.
+    A method without a result directory draws no figure and is listed as missing; as the
+    reference it is `ReferenceNotRun`. A method whose result records a failure draws no
+    figure; as the reference it is `ReferenceFailed`.
 
     Args:
         unit: The report unit (`report_unit`).
@@ -111,15 +139,17 @@ def run_report_unit(
         MachineMismatchError: Two methods were timed on different machines.
         ReferenceNotAMethodError: The configured reference is none of the case's methods.
         ConfigDigestMismatchError: A result's stored configuration is not the one it ran.
+        IncompleteResultError: A result directory has no ``outcome.toml``.
+        StaleResultError: A result is of another method or configuration than the case's.
     """
     inputs = report_stage_inputs(unit, config_dir, settings, checkout=checkout.path, target=target)
-    results = _read_results(inputs.methods, checkout)
-    stored = read_stored_benchmark(results.completed)
+    reads = _read_results(inputs, checkout, target)
+    stored = read_stored_benchmark(reads)
     report = unit.report
     reported = report_inputs(
         stored,
-        [method.name for method in inputs.methods],
-        results.failed,
+        [read.method for read in reads],
+        _reference_failures(reads),
         report.reference_preconditioner,
     )
     split_records = tuple(_split_record(directory) for directory in inputs.dataset_dirs)
@@ -133,7 +163,7 @@ def run_report_unit(
             notation,
             stored.machine,
             stored.methods,
-            results.listed,
+            reads,
             split_records,
             report.figure_style,
         )
@@ -189,34 +219,65 @@ def run_loaded_case_report(
     )
 
 
-def _read_results(methods: tuple[ReportedMethodInput, ...], checkout: CheckoutRoot) -> _ReadResults:
-    """Read each method's result directory, charging each completed one its generation share."""
-    timings = FsGenerationTimingStore(checkout)
-    completed: list[ReadResult] = []
-    failed: dict[PreconditionerName, ReferenceFailed] = {}
-    listed: list[ReportedResult] = []
-    for method in methods:
-        directory = method.result
-        if not directory.exists():
-            # The result directory is named by the method, which has no presentation to render
-            # without a result, so the path alone names it.
-            logger.warning("No result at '{}': the report leaves its method out.", directory)
-            continue
-        path = PurePosixPath(method.result.relative_to(checkout.path).as_posix())
-        digest = content_digest(method.result)
-        match read_result_directory(ResultDirectory(method.result)):
-            case MethodFailed(exception_type=exception_type, reason=reason):
-                failed[method.name] = ReferenceFailed(f"{exception_type}: {reason}")
-                listed.append(ReportedResult(method.name, path, digest, ResultOutcomeKind.FAILED))
-            case CompletedResult() as result:
-                generation = generation_share(method.origin, FS_SPLIT_STORE, timings)
-                completed.append(ReadResult(result, path, digest, generation))
-                listed.append(
-                    ReportedResult(method.name, path, digest, ResultOutcomeKind.COMPLETED)
+def _read_results(
+    inputs: ReportStageInputs, checkout: CheckoutRoot, target: ReportTarget
+) -> tuple[ReadOutcome, ...]:
+    """Read each method's result directory, charging each completed one its generation share.
+
+    Raises:
+        StaleResultError: A result is of another method or configuration than the case's.
+    """
+    timings = _ResolvedTimings(
+        {dataset_id_of(directory): path for directory, path in inputs.fit_timings.items()}
+    )
+    return tuple(_read_one(method, checkout, target, timings) for method in inputs.methods)
+
+
+def _read_one(
+    method: ReportedMethodInput,
+    checkout: CheckoutRoot,
+    target: ReportTarget,
+    timings: _ResolvedTimings,
+) -> ReadOutcome:
+    path = PurePosixPath(method.result.relative_to(checkout.path).as_posix())
+    if not method.result.exists():
+        return ResultMissing(method.name, path)
+    digest = content_digest(method.result)
+    expected = (method.name, method_config_digest(canonical_method_config(method.config)))
+    match read_result_directory(ResultDirectory(method.result)):
+        case MethodFailed(context=context) as failure:
+            if context.method != method.name:
+                raise StaleResultError(
+                    method.result,
+                    method.name,
+                    (context.method, None),
+                    expected,
+                    target.compare_stage(method.name),
                 )
-            case unreachable:
-                assert_never(unreachable)
-    return _ReadResults(tuple(completed), failed, tuple(listed))
+            return ReadFailed(failure, path, digest)
+        case CompletedResult() as result:
+            recorded = (result.method.name, result.method.config_digest)
+            if recorded != expected:
+                raise StaleResultError(
+                    method.result,
+                    method.name,
+                    recorded,
+                    expected,
+                    target.compare_stage(method.name),
+                )
+            generation = generation_share(method.origin, FS_SPLIT_STORE, timings)
+            return ReadCompleted(result, path, digest, generation)
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _reference_failures(reads: Sequence[ReadOutcome]) -> dict[PreconditionerName, ReferenceFailed]:
+    """Each method whose result records a failure, as a reference cause."""
+    return {
+        read.method: ReferenceFailed(read.failure.exception_type, read.failure.reason)
+        for read in reads
+        if isinstance(read, ReadFailed)
+    }
 
 
 def _split_record(dataset_dir: Path) -> DatasetSplitRecord:

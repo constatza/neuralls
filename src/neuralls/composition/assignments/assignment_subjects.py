@@ -19,6 +19,7 @@ from neuralls.composition.assignments.job_loader import load_experiment_job
 from neuralls.composition.assignments.presentation_preflight import (
     DatasetPresentationLoader,
 )
+from neuralls.composition.comparison.config_assembler import dataset_directory
 from neuralls.composition.comparison.method_data_origin import fold_rows
 from neuralls.composition.generation.ports import SplitStore
 from neuralls.composition.generation.split_pinning import require_pinned_split
@@ -33,14 +34,11 @@ from neuralls.domain.presentation.run_names import (
 )
 from neuralls.domain.presentation.titles import EditorialPresentation
 from neuralls.domain.solver.models.cost import FitFolds
-from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.checkpoint_refs import TrainedAssignmentRefConfig
 from neuralls.platform.config.models.coarsening import (
     LocalPODSACoarseningConfig,
     PODCoarseningConfig,
 )
-from neuralls.platform.config.models.dataset_identity import resolve_dataset_identity
-from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.experiments import AssignmentEntry, CaseConfig
 from neuralls.platform.config.models.pod_job import (
     GlobalPODSection,
@@ -68,25 +66,6 @@ class AssignmentInputs:
     dataset_dir: Path
 
 
-def assignment_dataset_dir(data_source: DatasetSource, settings: NeurallsSettings) -> Path:
-    """Resolve the directory holding an assignment's generated dataset.
-
-    Single definition shared by training and comparison, so both look at the
-    same directory: the dataset config's ``[output] data_dir`` when it names one, else
-    the default data root.
-
-    Args:
-        data_source (DatasetSource): Dataset config the assignment is bound to.
-        settings (NeurallsSettings): Runtime settings (default data root).
-
-    Returns:
-        Path: ``<data_dir>/<dataset id>``.
-    """
-    data_cfg = load_data_config(data_source, settings)
-    dataset_id = resolve_dataset_identity(data_cfg=data_cfg).name
-    return (data_cfg.output.data_dir or settings.processed_dir) / dataset_id
-
-
 def resolve_assignment_inputs(
     entry: AssignmentEntry,
     *,
@@ -100,7 +79,7 @@ def resolve_assignment_inputs(
     return AssignmentInputs(
         binding=binding,
         job=job,
-        dataset_dir=assignment_dataset_dir(binding.data_source, settings),
+        dataset_dir=dataset_directory(binding.data_source, settings),
     )
 
 

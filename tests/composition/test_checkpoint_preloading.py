@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 import torch
 
+from neuralls.composition.comparison._method_fit import NoMethodFit
 from neuralls.composition.comparison._preconditioner_setup import (
     PreconditionerService,
 )
@@ -227,7 +228,7 @@ def _run(
         params=_solver_params(repeats),
         settings=settings,
         device=CPU,
-        fit_device=CPU,
+        fit=NoMethodFit(),
     )
 
 

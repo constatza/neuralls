@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Final, assert_never
 
@@ -64,13 +63,19 @@ from neuralls.platform.reporting.figure_summaries import figure_summaries
 from neuralls.platform.reporting.figure_text import scope_label
 from neuralls.platform.reporting.group_plots import GroupStyler, write_outcome_plots
 from neuralls.platform.reporting.method_figures import METHOD_PLOTS, draw_method_figure
+from neuralls.platform.reporting.method_outcome import OutcomeTable
 from neuralls.platform.reporting.report_metrics import (
     comparison_metrics,
     convergence_metrics,
     sanitize_metric_key_segment,
 )
-from neuralls.platform.reporting.stored_benchmark import StoredMethod
-from neuralls.shared.digest import Digest
+from neuralls.platform.reporting.stored_benchmark import (
+    ReadCompleted,
+    ReadFailed,
+    ReadOutcome,
+    ResultMissing,
+    StoredMethod,
+)
 from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.runtime_environment import MachineEnvironment
 from neuralls.shared.scientific_description.policy import NotationPolicy
@@ -125,42 +130,32 @@ class ReportFinalizedError(RuntimeError):
     """A report was written to, or finalized, after its figure index was written."""
 
 
-class ResultOutcomeKind(StrEnum):
-    """How a method's result ended, as ``methods.toml`` states it."""
-
-    COMPLETED = "completed"
-    FAILED = "failed"
+MISSING_OUTCOME: Final = "missing"
+"""What ``methods.toml`` states for a method that has no result directory."""
 
 
-@dataclass(frozen=True, slots=True)
-class ReportedResult:
-    """One method's result directory as the report read it.
+def methods_payload(reads: Sequence[ReadOutcome]) -> dict[str, dict[str, dict[str, str]]]:
+    """``methods.toml`` as TOML-ready data: each method's result path, digest and outcome.
 
-    Attributes:
-        method: The method.
-        path: The result directory, relative to the checkout.
-        digest: The `content_digest` of the directory as the report read it.
-        outcome: How the method ended; a failed method draws no figure.
+    A method without a result directory is listed with its path and the ``missing`` outcome.
     """
-
-    method: PreconditionerName
-    path: PurePosixPath
-    digest: Digest
-    outcome: ResultOutcomeKind
+    return {"methods": {str(read.method): _method_entry(read) for read in reads}}
 
 
-def methods_payload(results: Sequence[ReportedResult]) -> dict[str, dict[str, dict[str, str]]]:
-    """``methods.toml`` as TOML-ready data: each method's result path, digest and outcome."""
-    return {
-        "methods": {
-            str(result.method): {
-                "path": result.path.as_posix(),
-                "digest": result.digest,
-                "outcome": result.outcome.value,
+def _method_entry(read: ReadOutcome) -> dict[str, str]:
+    match read:
+        case ReadCompleted(path=path, digest=digest):
+            return {
+                "path": path.as_posix(),
+                "digest": digest,
+                "outcome": OutcomeTable.COMPLETED.value,
             }
-            for result in results
-        }
-    }
+        case ReadFailed(path=path, digest=digest):
+            return {"path": path.as_posix(), "digest": digest, "outcome": OutcomeTable.FAILED.value}
+        case ResultMissing(path=path):
+            return {"path": path.as_posix(), "outcome": MISSING_OUTCOME}
+        case unreachable:
+            assert_never(unreachable)
 
 
 def system_key(scope: System) -> str:
@@ -219,7 +214,7 @@ class OpenReport:
     notation: NotationPolicy
     figure_style: FigureStyleConfig
     methods: Sequence[StoredMethod]
-    results: Sequence[ReportedResult]
+    results: Sequence[ReadOutcome]
     split_records: Sequence[DatasetSplitRecord]
     slugs: FigureSlugs = field(default_factory=FigureSlugs)
     _metrics: dict[PurePosixPath, dict[str, float]] = field(default_factory=dict)
@@ -386,7 +381,7 @@ class FileReportSink:
     notation: NotationPolicy
     machine: MachineEnvironment
     methods: Sequence[StoredMethod]
-    results: Sequence[ReportedResult]
+    results: Sequence[ReadOutcome]
     split_records: Sequence[DatasetSplitRecord]
     figure_style: FigureStyleConfig = field(default_factory=FigureStyleConfig)
     _state: OpenReport | FinalizedReport = field(init=False)

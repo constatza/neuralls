@@ -149,7 +149,7 @@ class SessionRunTags:
         """Serialize to MLflow-compatible string tag dict."""
         return {
             **root_run_tags(self.phase, self.experiment_name),
-            **title_tags(render_session_title(self.title, self.phase, self.notation)),
+            **title_tags(render_session_title(self.title, self.notation)),
             "case_config_path": self.case_config_path,
             "started_at": self.started_at,
         }

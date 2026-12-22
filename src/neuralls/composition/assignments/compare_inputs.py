@@ -13,10 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
-from neuralls.composition.assignments.comparison_resolution import (
-    existing_assignment_ids,
-    neural_specs_from_assignments,
-)
+from neuralls.composition.assignments.compare_units import case_method_specs
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
 from neuralls.composition.comparison.method_data_origin import (
     InlineFit,
@@ -31,7 +28,6 @@ from neuralls.platform.config.registry import resolve_dataset_source, resolve_jo
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SPLIT_FILENAME
-from neuralls.shared.types import PreconditionerName
 
 DATASET_FILES_READ = (HDF5_FILENAME, SPLIT_FILENAME, DATASET_MANIFEST_FILENAME)
 """The files compare reads from each dataset directory: the rows, the pinned split it checks
@@ -125,36 +121,14 @@ def require_compare_inputs(inputs: CompareInputs) -> None:
         raise MissingCompareInputsError(missing)
 
 
-def method_origins(
-    unit: CaseConfig, config_dir: Path, settings: NeurallsSettings
-) -> tuple[tuple[PreconditionerName, MethodDataOrigin], ...]:
-    """Each method of ``unit`` by name, with what it fits, in case order.
-
-    The methods are the declared preconditioners, then those the unclaimed assignments
-    generate; a fitted method reads its fit dataset's train fold.
-    """
-    declared = tuple(unit.compare.preconditioners)
-    generated = neural_specs_from_assignments(
-        unit.assignments,
-        existing_assignment_ids(declared),
-        cfg=unit,
-        config_dir=config_dir,
-        settings=settings,
-    )
-    return tuple(
-        (PreconditionerName(spec.name), resolve_method_data_origin(spec))
-        for spec in (*declared, *generated)
-    )
-
-
 def fit_dataset_dirs(
     unit: CaseConfig, config_dir: Path, settings: NeurallsSettings
 ) -> tuple[Path, ...]:
     """The dataset directory each fitted method of ``unit`` reads its train fold from."""
     return unique(
         directory
-        for _, origin in method_origins(unit, config_dir, settings)
-        for directory in _fit_datasets(origin)
+        for spec in case_method_specs(unit, config_dir, settings)
+        for directory in _fit_datasets(resolve_method_data_origin(spec.config))
     )
 
 

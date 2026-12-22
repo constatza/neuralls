@@ -28,10 +28,10 @@ from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.storage.generation_timing import FsGenerationTimingStore
 from neuralls.shared.constants import EXIT_FAILURE
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import PreconditionerName
+from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName
 from neuralls.shared.workflow_failures import (
-    ComparisonMethodFailureContext,
-    ComparisonMethodPhase,
+    ComparisonMatrixFailureContext,
+    ComparisonMatrixPhase,
 )
 
 runner = CliRunner()
@@ -354,11 +354,11 @@ def test_run_force_train_reaches_the_pipeline(
         (MethodCompleted(), 0),
         (
             MethodFailed(
-                ComparisonMethodFailureContext(
-                    phase=ComparisonMethodPhase.EXECUTION,
+                ComparisonMatrixFailureContext(
+                    phase=ComparisonMatrixPhase.REALIZED_FACT_CAPTURE,
                     method=PreconditionerName("jacobi"),
-                    config_digest="sha256:" + "0" * 64,
-                    system_ids=(),
+                    dataset=DatasetId("ds"),
+                    matrix_id=MatrixId(0),
                 ),
                 "RuntimeError",
                 "boom",

@@ -27,7 +27,7 @@ def dataset(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, str]:
     dataset_dir = tmp_path / "ds"
     dataset_dir.mkdir()
     (dataset_dir / SPLIT_FILENAME).write_text('{"split": "v1"}', encoding="utf-8")
-    monkeypatch.setattr(training, "assignment_dataset_dir", lambda *_: dataset_dir)
+    monkeypatch.setattr(training, "dataset_directory", lambda *_: dataset_dir)
     monkeypatch.setattr(training, "dataset_content_digest", lambda _dir: state["digest"])
     return state
 

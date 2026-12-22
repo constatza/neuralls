@@ -107,7 +107,6 @@ def test_batched_training_run_name_has_no_timestamp(trained: TrainingPresentatio
     [
         ("session_training", "train", DATASET_TEXT),
         ("session_evaluation", "eval", DATASET_TEXT),
-        ("session_comparison", "compare", f"Comparison matrix set: {DATASET_TEXT}"),
     ],
 )
 def test_session_run_spec_name_and_tags(

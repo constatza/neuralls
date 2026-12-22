@@ -203,7 +203,7 @@ def test_method_metadata_rejects_a_group_figure_kind(
         {"reference_selection": ConfiguredReference(PreconditionerName("jacobi"))},
         {
             "reference_selection": ReferenceUnavailable(
-                PreconditionerName("ic0"), ReferenceFailed("RuntimeError: setup diverged")
+                PreconditionerName("ic0"), ReferenceFailed("RuntimeError", "setup diverged")
             )
         },
         {"reference_selection": ReferenceUnavailable(PreconditionerName("ic0"), ReferenceNotRun())},

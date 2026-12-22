@@ -140,7 +140,7 @@ class StoredBenchmark:
 
 
 @dataclass(frozen=True, slots=True)
-class ReadResult:
+class ReadCompleted:
     """A completed result as the report read it.
 
     Attributes:
@@ -154,6 +154,63 @@ class ReadResult:
     path: PurePosixPath
     digest: Digest
     generation: GenerationCost
+
+    @property
+    def method(self) -> PreconditionerName:
+        """The method whose result this is."""
+        return self.result.method.name
+
+
+@dataclass(frozen=True, slots=True)
+class ReadFailed:
+    """A result recording the method's failure, as the report read it.
+
+    Attributes:
+        failure: Where and why the method stopped.
+        path: The result directory, relative to the checkout.
+        digest: The `content_digest` of the result directory.
+    """
+
+    failure: MethodFailed
+    path: PurePosixPath
+    digest: Digest
+
+    @property
+    def method(self) -> PreconditionerName:
+        """The method whose result this is."""
+        return self.failure.context.method
+
+
+@dataclass(frozen=True, slots=True)
+class ResultMissing:
+    """A method of the report with no result directory: its compare stage never ran.
+
+    Attributes:
+        method: The method.
+        path: Where its result directory would lie, relative to the checkout.
+    """
+
+    method: PreconditionerName
+    path: PurePosixPath
+
+
+type ReadOutcome = ReadCompleted | ReadFailed | ResultMissing
+"""One method of a report as its result directory was found: completed, failed or missing."""
+
+
+class IncompleteResultError(ValueError):
+    """A result directory without ``outcome.toml``: the run that wrote it never finished.
+
+    Attributes:
+        directory: The result directory.
+    """
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        super().__init__(
+            f"result directory '{directory}' has no {OUTCOME_FILE}: its compare run did not "
+            "finish; re-run compare for the method"
+        )
 
 
 class NoCompletedMethodError(ValueError):
@@ -212,9 +269,16 @@ def read_result_directory(source: ResultDirectory) -> StoredResult:
     A completed method's summary must record the digest of its stored configuration
     (``ConfigDigestMismatchError`` otherwise), so a configuration edited or copied from another
     method after the run is rejected.
+
+    Raises:
+        IncompleteResultError: The directory has no ``outcome.toml``.
+        ConfigDigestMismatchError: The summary's digest is not that of the stored configuration.
     """
     directory = source.path
-    match decode_outcome(_load_toml(directory / OUTCOME_FILE)):
+    outcome_path = directory / OUTCOME_FILE
+    if not outcome_path.is_file():
+        raise IncompleteResultError(directory)
+    match decode_outcome(_load_toml(outcome_path)):
         case MethodFailed() as failed:
             return failed
         case MethodCompleted():
@@ -297,15 +361,16 @@ def _read_method(
     return method, stored.datasets
 
 
-def read_stored_benchmark(results: Sequence[ReadResult]) -> StoredBenchmark:
-    """Check that the completed results compare like with like, and join them.
+def read_stored_benchmark(reads: Sequence[ReadOutcome]) -> StoredBenchmark:
+    """Check that the completed results among ``reads`` compare like with like, and join them.
 
     Raises:
-        NoCompletedMethodError: ``results`` is empty.
+        NoCompletedMethodError: None of ``reads`` completed.
         ValueError: A method is read twice, or two methods present one dataset differently.
         PlannedSystemsMismatchError: Two methods planned different systems.
         MachineMismatchError: Two methods were timed on different machines.
     """
+    results = [read for read in reads if isinstance(read, ReadCompleted)]
     if not results:
         raise NoCompletedMethodError
     first = results[0].result

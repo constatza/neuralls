@@ -8,27 +8,27 @@ the machine's own when the report runs.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
-from neuralls.composition.comparison.method_data_origin import MethodDataOrigin, dataset_id_of
-from neuralls.composition.pipeline.compare_inputs import (
+from neuralls.composition.assignments.compare_inputs import (
+    DATASET_FILES_READ,
     fit_dataset_dirs,
-    method_origins,
     unique,
     unit_configs,
 )
-from neuralls.composition.pipeline.layout import (
-    TOML_SUFFIX,
-    UNITS_DIR,
-    UnitKind,
-    UnitPathError,
-    UnitPathRejection,
-    unit_path,
+from neuralls.composition.assignments.compare_units import case_method_specs
+from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
+from neuralls.composition.comparison.method_data_origin import (
+    MethodDataOrigin,
+    dataset_id_of,
+    resolve_method_data_origin,
 )
 from neuralls.domain.pipeline.paths import RepoPath
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.models.experiments import CaseConfig
+from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.report_sink import report_location
 from neuralls.platform.reporting.result_directory import result_location
@@ -36,6 +36,12 @@ from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.generation_timing import dataset_timing_location
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.types import PreconditionerName
+
+COMPARE_STAGE_PREFIX = "compare"
+"""First word of every compare stage's name: ``compare-<case>-<config>-<method>``."""
+
+REPORT_STAGE_PREFIX = "report"
+"""First word of every report stage's name: ``report-<case>-<config>``."""
 
 DATASET_FILES_RECORDED = (HDF5_FILENAME, SPLIT_FILENAME)
 """The files the report reads from each dataset directory: the matrix of every row and the
@@ -46,9 +52,8 @@ pinned split, which together say which matrices each fold holds (``splits.toml``
 class ReportTarget:
     """The report of one case config.
 
-    It names the stage's unit, ``pipeline/units/report/<case>/<config>.toml``, its report
-    directory, ``reports/<case>/<config>``, and the result directory of each method,
-    ``results/<case>/<config>/<method>``.
+    It names its report directory, ``reports/<case>/<config>``, and the result directory of
+    each method, ``results/<case>/<config>/<method>``.
 
     Attributes:
         case: The case directory's name.
@@ -59,11 +64,6 @@ class ReportTarget:
     config: str
 
     @property
-    def unit(self) -> RepoPath:
-        """The stage's unit file."""
-        return unit_path(UnitKind.REPORT, f"{self.case}/{self.config}")
-
-    @property
     def report(self) -> RepoPath:
         """The report directory, the stage's one out."""
         return RepoPath(report_location(self.case, self.config))
@@ -72,36 +72,37 @@ class ReportTarget:
         """The result directory of ``method``."""
         return RepoPath(result_location(self.case, self.config, method))
 
-    @classmethod
-    def of_unit(cls, path: RepoPath) -> ReportTarget:
-        """The report whose unit is ``path``.
+    def compare_stage(self, method: PreconditionerName) -> StageName:
+        """The pipeline stage that writes the result directory of ``method``."""
+        return StageName.sanitize(f"{COMPARE_STAGE_PREFIX}-{self.case}-{self.config}-{method}")
 
-        Raises:
-            UnitPathError: ``path`` is not ``pipeline/units/report/<case>/<config>.toml``.
-        """
-        kind_dir = UNITS_DIR.path / UnitKind.REPORT.value
-        if not path.path.is_relative_to(kind_dir) or path.path.suffix != TOML_SUFFIX:
-            raise UnitPathError(path, UnitPathRejection.NOT_A_REPORT_UNIT)
-        match path.path.relative_to(kind_dir).parts:
-            case (case, _):
-                return cls(case, path.path.stem)
-            case _:
-                raise UnitPathError(path, UnitPathRejection.NOT_A_REPORT_UNIT)
+    def report_stage(self) -> StageName:
+        """The pipeline stage that writes the report directory."""
+        return StageName.sanitize(f"{REPORT_STAGE_PREFIX}-{self.case}-{self.config}")
 
 
 @dataclass(frozen=True, slots=True)
 class ReportedMethodInput:
-    """One method of a report: where its result lies and what it fits.
+    """One method of a report: the configuration the case declares and where its result lies.
 
     Attributes:
-        name: The method's result identifier.
+        config: The method's configuration in the current case; its stored result must have
+            run exactly this (`StaleResultError` otherwise).
         result: Its result directory.
-        origin: What it fits; a fitted method is charged its fit dataset's generation.
     """
 
-    name: PreconditionerName
+    config: PreconditionerConfig
     result: Path
-    origin: MethodDataOrigin
+
+    @property
+    def name(self) -> PreconditionerName:
+        """The method's result identifier."""
+        return PreconditionerName(self.config.name)
+
+    @property
+    def origin(self) -> MethodDataOrigin:
+        """What it fits; a fitted method is charged its fit dataset's generation."""
+        return resolve_method_data_origin(self.config)
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,19 +115,31 @@ class ReportInputs:
         methods: Every method of the case, in case order.
         dataset_dirs: Every dataset the report records a pinned split of: the unit's
             datasets, then each fit dataset not among them.
-        timings: The generation timing file of every fit dataset.
+        fit_timings: The generation timing file of each fit dataset directory. A fit
+            dataset is read whole: its files are in its method's configuration digest.
     """
 
     configs: tuple[Path, ...]
     methods: tuple[ReportedMethodInput, ...]
     dataset_dirs: tuple[Path, ...]
-    timings: tuple[Path, ...]
+    fit_timings: Mapping[Path, Path]
 
     @property
     def dataset_files(self) -> tuple[Path, ...]:
-        """`DATASET_FILES_RECORDED` of every dataset directory."""
-        return tuple(
-            directory / file for directory in self.dataset_dirs for file in DATASET_FILES_RECORDED
+        """`DATASET_FILES_RECORDED` of every dataset, `DATASET_FILES_READ` of every fit one."""
+        return unique(
+            (
+                *(
+                    directory / file
+                    for directory in self.dataset_dirs
+                    for file in DATASET_FILES_RECORDED
+                ),
+                *(
+                    directory / file
+                    for directory in self.fit_timings
+                    for file in DATASET_FILES_READ
+                ),
+            )
         )
 
     @property
@@ -137,7 +150,7 @@ class ReportInputs:
                 *self.configs,
                 *(method.result for method in self.methods),
                 *self.dataset_files,
-                *self.timings,
+                *self.fit_timings.values(),
             )
         )
 
@@ -158,6 +171,9 @@ def report_inputs(
         settings: The roots its dataset configs are loaded with.
         checkout: The checkout root the result directories and timings lie in.
         target: The report's case config.
+
+    Raises:
+        DuplicateMethodNameError: Two methods share a result identifier.
     """
     fit_dirs = fit_dataset_dirs(unit, config_dir, settings)
     dataset_dirs = unique(
@@ -166,18 +182,19 @@ def report_inputs(
             *fit_dirs,
         )
     )
-    origins = dict(method_origins(unit, config_dir, settings))
     return ReportInputs(
         configs=unit_configs(unit, config_dir),
         methods=tuple(
-            ReportedMethodInput(name, _in_checkout(checkout, target.result(name)), origin)
-            for name, origin in origins.items()
+            ReportedMethodInput(spec.config, _in_checkout(checkout, target.result(spec.name)))
+            for spec in case_method_specs(unit, config_dir, settings)
         ),
         dataset_dirs=dataset_dirs,
-        timings=tuple(
-            _in_checkout(checkout, RepoPath(dataset_timing_location(dataset_id_of(directory))))
+        fit_timings={
+            directory: _in_checkout(
+                checkout, RepoPath(dataset_timing_location(dataset_id_of(directory)))
+            )
             for directory in fit_dirs
-        ),
+        },
     )
 
 

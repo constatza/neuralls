@@ -9,10 +9,10 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+from neuralls.composition.assignments.compare_inputs import CompareInputs
 from neuralls.composition.assignments.compare_units import CompareUnit
-from neuralls.composition.comparison.method_data_origin import NoFitData
+from neuralls.composition.assignments.report_inputs import ReportedMethodInput, ReportInputs
 from neuralls.composition.pipeline.code_closure import SourceTree
-from neuralls.composition.pipeline.compare_inputs import CompareInputs
 from neuralls.composition.pipeline.render import (
     ConflictingDatasetConfigError,
     FamilyNotRenderedError,
@@ -27,7 +27,6 @@ from neuralls.composition.pipeline.render import (
     UnlinkedGlobRootError,
     render_pipeline,
 )
-from neuralls.composition.pipeline.report_inputs import ReportedMethodInput, ReportInputs
 from neuralls.composition.pipeline.rules import NonHdf5DatasetError
 from neuralls.composition.pipeline.runtime_versions import RuntimeVersions
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
@@ -39,6 +38,10 @@ from neuralls.domain.pipeline.stage import (
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots
 from neuralls.platform.config.loaders import parse_case_config
 from neuralls.platform.config.models.data_models import DataConfigFile, StrategyConfig
+from neuralls.platform.config.models.preconditioner import (
+    PreconditionerType,
+    StandardPreconditionerConfig,
+)
 from neuralls.platform.config.units import report_unit
 from neuralls.shared.types import PreconditionerName
 
@@ -316,13 +319,12 @@ def compare_case(roots: SymbolicRoots, processed: Path, raw: Path) -> LoadedCase
         configs=(eval_config,),
         methods=(
             ReportedMethodInput(
-                PreconditionerName("jacobi"),
+                StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
                 roots.repo_root / "results" / "toy" / "default" / "jacobi",
-                NoFitData(),
             ),
         ),
         dataset_dirs=(processed / "eval", processed / "fit"),
-        timings=(roots.repo_root / "timings" / "datasets" / "fit.toml",),
+        fit_timings={processed / "fit": roots.repo_root / "timings" / "datasets" / "fit.toml"},
     )
     return LoadedCase(
         RepoPath(PurePosixPath("configs/cases/toy/default.toml")),
@@ -381,6 +383,7 @@ def test_a_report_stage_reads_the_results_datasets_and_timings_but_not_the_machi
             "${roots.processed}/eval/split.json",
             "${roots.processed}/fit/dataset.h5",
             "${roots.processed}/fit/split.json",
+            "${roots.processed}/fit/manifest.json",
             "timings/datasets/fit.toml",
             "pipeline/code/report.toml",
             _RUNTIME_VERSIONS,

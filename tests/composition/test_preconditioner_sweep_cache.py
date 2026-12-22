@@ -18,6 +18,7 @@ from dlkit.infrastructure.types.split import IndexSplit
 from torchalg.preconditioners.implementations.amg._jacobi_omega import jacobi_spectral_radius
 
 from neuralls.composition.comparison import comparison_run
+from neuralls.composition.comparison._method_fit import fit_method
 from neuralls.composition.comparison.comparison_run import execute_method_workload
 from neuralls.composition.comparison.method_data_origin import InlineFit
 from neuralls.composition.comparison.models import (
@@ -61,6 +62,9 @@ def _diagonal(values: list[float]) -> torch.Tensor:
 
 
 POD_FIT_DIR = Path("pod-fit")
+POD_SPLITS = InMemorySplitStore(
+    {POD_FIT_DIR: IndexSplit(train=(0, 1, 2), validation=(), test=(3,), predict=None)}
+)
 
 
 @pytest.fixture
@@ -69,11 +73,7 @@ def pod_fit_data(monkeypatch: pytest.MonkeyPatch) -> FakeFitData:
     fit_data = FakeFitData(
         rhs=np.zeros((4, 2)), solutions=np.array([[1.0, 0.5], [2.0, 1.1], [0.5, 0.2], [9.0, 9.0]])
     )
-    splits = InMemorySplitStore(
-        {POD_FIT_DIR: IndexSplit(train=(0, 1, 2), validation=(), test=(3,), predict=None)}
-    )
     monkeypatch.setattr(comparison_run, "FS_FIT_DATA", fit_data)
-    monkeypatch.setattr(comparison_run, "FS_SPLIT_STORE", splits)
     # The stored method config digests its fit dataset's files, which this test has none of.
     monkeypatch.setattr(comparison_run, "canonical_method_config", lambda cfg: {"name": cfg.name})
     return fit_data
@@ -90,16 +90,23 @@ def _run_pod(
     pod = PODCoarseningConfig(dataset_dir=POD_FIT_DIR, rank=rank)
     # A resolved identity, as preparation gives it, so nothing digests the fit dataset's files.
     method = ResolvedMethod(AMGPreconditionerConfig(coarsening=pod))
+    fit = fit_method(
+        method.config,
+        fit_data=comparison_run.FS_FIT_DATA,
+        splits=POD_SPLITS,
+        device=CPU,
+        policy=params.timing,
+    )
     return execute_method_workload(
         method,
         (matrix_bundle(1), matrix_bundle(2)),
+        fit=fit,
         prepared=prepared_method(str(method.name)),
         origin=InlineFit(pod),
         datasets=datasets,
         params=params,
         settings=settings,
         device=CPU,
-        fit_device=CPU,
     )
 
 

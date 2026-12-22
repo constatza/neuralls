@@ -19,7 +19,7 @@ from neuralls.composition.comparison.method_data_origin import (
     dataset_id_of,
     fold_rows,
 )
-from neuralls.composition.generation.ports import GenerationTimingStore, SplitStore
+from neuralls.composition.generation.ports import GenerationTimingReader, SplitStore
 from neuralls.domain.solver.models.cost import (
     FitFolds,
     GenerationCost,
@@ -38,7 +38,7 @@ NO_TRAIN_ROWS: Final = "the fit dataset's pinned split has no train rows"
 
 
 def generation_share(
-    origin: MethodDataOrigin, splits: SplitStore, timings: GenerationTimingStore
+    origin: MethodDataOrigin, splits: SplitStore, timings: GenerationTimingReader
 ) -> GenerationCost:
     """The generation cost a method of ``origin`` is charged.
 

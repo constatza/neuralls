@@ -18,17 +18,19 @@ from mlflow.tracking import MlflowClient
 from tests.comparison_support import write_dataset_config
 from torchalg.preconditioners.base import Preconditioner
 
-from neuralls.composition.assignments import comparison_schedule
+from neuralls.composition.assignments import comparison_execute, comparison_schedule
 from neuralls.composition.assignments.comparison_batch import (
     ComparedMethod,
     run_comparison_batch,
 )
 from neuralls.composition.assignments.comparison_execute import MatrixInputError
-from neuralls.composition.comparison import comparison_run
+from neuralls.composition.comparison import _preconditioner_setup, comparison_run
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
-from neuralls.composition.comparison._method_fit import MethodFit
-from neuralls.composition.comparison._preconditioner_setup import PreconditionerService
-from neuralls.composition.comparison.models import ResolvedComparisonInput
+from neuralls.composition.comparison._preconditioner_setup import (
+    PreconditionerService,
+    RealizedFactCaptureError,
+)
+from neuralls.composition.comparison.models import MatrixWorkload, ResolvedComparisonInput
 from neuralls.composition.pipeline.report_stage import run_report_unit_file
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, MatrixProvenance
 from neuralls.platform.config.case_path import CaseConfigPath
@@ -50,11 +52,10 @@ from neuralls.shared.types import (
     DatasetId,
     MatrixId,
     PreconditionerName,
-    SystemId,
 )
 from neuralls.shared.workflow_failures import (
-    ComparisonMethodFailureContext,
-    ComparisonMethodPhase,
+    ComparisonMatrixFailureContext,
+    ComparisonMatrixPhase,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("stub_input_gate")]
@@ -187,60 +188,106 @@ def test_every_method_writes_its_completed_result_directory_without_a_tracking_s
     assert len({tuple(resolved.rhs) for resolved in inputs[:4]}) == 4
 
 
-def test_a_method_failing_while_it_executes_is_its_failed_outcome(
+def _raise(error: Exception) -> Callable[..., None]:
+    def raising(*_args: object, **_kwargs: object) -> None:
+        raise error
+
+    return raising
+
+
+def _fail_realized_facts(monkeypatch: pytest.MonkeyPatch, *methods: str) -> None:
+    """Fail reading the realized facts of each of ``methods`` (every method if none)."""
+    original = _preconditioner_setup._realized_facts
+
+    def realized_facts(
+        preconditioner: Preconditioner, method: PreconditionerName, bundle: MatrixWorkload
+    ) -> object:
+        if methods and method not in methods:
+            return original(preconditioner, method, bundle)
+        with monkeypatch.context() as failing:
+            failing.setattr(
+                _preconditioner_setup,
+                "describe_realized_preconditioner",
+                _raise(RuntimeError("no facts")),
+            )
+            return original(preconditioner, method, bundle)
+
+    monkeypatch.setattr(_preconditioner_setup, "_realized_facts", realized_facts)
+
+
+def test_a_method_failing_while_it_executes_is_its_failed_outcome_at_its_matrix(
     checkout: Path,
     case_path: CaseConfigPath,
     neuralls_settings: NeurallsSettings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fail(*_args: object, **_kwargs: object) -> None:
-        raise RuntimeError("fit exploded")
-
-    monkeypatch.setattr(comparison_run, "fit_method", fail)
+    _fail_realized_facts(monkeypatch)
 
     compared = _compare(case_path, neuralls_settings)
 
-    system_ids = tuple(SystemId(f"sweep-{matrix}-{draw}") for matrix in (5, 9) for draw in (0, 1))
-    for method in compared:
-        assert method.outcome == read_outcome(_result_dir(checkout, method.name))
-        match method.outcome:
-            case MethodFailed(
-                context=ComparisonMethodFailureContext() as context,
-                exception_type=exception_type,
-                reason=reason,
-            ):
-                assert (context.phase, context.method, context.system_ids) == (
-                    ComparisonMethodPhase.EXECUTION,
-                    method.name,
-                    system_ids,
+    assert [method.outcome for method in compared] == [
+        MethodFailed(
+            context=ComparisonMatrixFailureContext(
+                phase=ComparisonMatrixPhase.REALIZED_FACT_CAPTURE,
+                method=name,
+                dataset=DatasetId("solutions"),
+                matrix_id=MatrixId(5),
+            ),
+            exception_type="RealizedFactCaptureError",
+            reason=str(
+                RealizedFactCaptureError(
+                    ComparisonMatrixFailureContext(
+                        phase=ComparisonMatrixPhase.REALIZED_FACT_CAPTURE,
+                        method=name,
+                        dataset=DatasetId("solutions"),
+                        matrix_id=MatrixId(5),
+                    ),
+                    RuntimeError("no facts"),
                 )
-                assert (exception_type, reason) == ("RuntimeError", "fit exploded")
-            case other:
-                pytest.fail(f"{method.name} should fail as a method, not {other!r}")
+            ),
+        )
+        for name in METHODS
+    ]
+    assert [read_outcome(method.directory) for method in compared] == [
+        method.outcome for method in compared
+    ]
 
 
-def test_an_unreadable_matrix_raises_and_leaves_no_outcome(
+@pytest.mark.parametrize(
+    ("module", "target", "original", "raised_type"),
+    [
+        (comparison_schedule, "_load_linear_system", OSError("disk gone"), MatrixInputError),
+        (comparison_execute, "fit_method", ValueError("empty train fold"), ValueError),
+    ],
+    ids=["matrix-read", "fit-read"],
+)
+def test_an_unreadable_input_raises_and_leaves_no_outcome(
     checkout: Path,
     case_path: CaseConfigPath,
     neuralls_settings: NeurallsSettings,
     monkeypatch: pytest.MonkeyPatch,
+    module: object,
+    target: str,
+    original: Exception,
+    raised_type: type[Exception],
 ) -> None:
     """A rerun's unreadable input clears the earlier outcome instead of keeping it."""
     stale = _result_dir(checkout, METHODS[0]) / OUTCOME_FILE
     stale.parent.mkdir(parents=True)
     stale.write_text("[completed]\n", encoding="utf-8")
-    original = OSError("disk gone")
+    monkeypatch.setattr(module, target, _raise(original))
 
-    def unreadable(*_args: object, **_kwargs: object) -> None:
-        raise original
-
-    monkeypatch.setattr(comparison_schedule, "_load_linear_system", unreadable)
-
-    with pytest.raises(MatrixInputError) as raised:
+    with pytest.raises(raised_type) as raised:
         _compare(case_path, neuralls_settings)
 
-    assert (raised.value.dataset, raised.value.matrix_id) == (DatasetId("solutions"), MatrixId(5))
-    assert raised.value.__cause__ is original
+    if isinstance(raised.value, MatrixInputError):
+        assert (raised.value.dataset, raised.value.matrix_id) == (
+            DatasetId("solutions"),
+            MatrixId(5),
+        )
+        assert raised.value.__cause__ is original
+    else:
+        assert raised.value is original
     assert not stale.exists()
 
 
@@ -295,18 +342,6 @@ def _write_report_unit(case_path: CaseConfigPath, checkout: Path) -> Path:
     return unit
 
 
-def _fail_identity_fit(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fail the identity method as a whole, before its first setup."""
-    original = comparison_run.fit_method
-
-    def fit(config: PreconditionerConfig, **kwargs: object) -> MethodFit:
-        if config.name == "identity":
-            raise RuntimeError("fit exploded")
-        return original(config, **kwargs)
-
-    monkeypatch.setattr(comparison_run, "fit_method", fit)
-
-
 @pytest.mark.parametrize(
     ("fail_identity", "outcomes"),
     [
@@ -327,7 +362,7 @@ def test_the_report_unit_writes_the_report_from_the_result_directories(
 ) -> None:
     """``methods.toml`` cites each result as read; a failed one is listed and draws nothing."""
     if fail_identity:
-        _fail_identity_fit(monkeypatch)
+        _fail_realized_facts(monkeypatch, "identity")
     _compare(case_path, neuralls_settings)
     unit = _write_report_unit(case_path, checkout)
 

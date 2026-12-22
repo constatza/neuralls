@@ -8,19 +8,17 @@ from pathlib import Path
 import pytest
 import tomli_w
 
-from neuralls.composition.comparison.method_data_origin import InlineFit, NoFitData
-from neuralls.composition.pipeline.compare_inputs import (
+from neuralls.composition.assignments.compare_inputs import (
     CompareInputs,
     MissingCompareInputsError,
     compare_inputs,
     require_compare_inputs,
 )
-from neuralls.composition.pipeline.report_inputs import (
-    ReportedMethodInput,
-    ReportInputs,
+from neuralls.composition.assignments.report_inputs import (
     ReportTarget,
     report_inputs,
 )
+from neuralls.composition.comparison.method_data_origin import InlineFit, NoFitData
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import report_unit
@@ -117,18 +115,16 @@ def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_
 
     pod = pod_spec(processed / "fit", 2)
     results = tmp_path / "results" / "toy" / "default"
-    assert inputs == ReportInputs(
-        configs=(
+    assert (inputs.configs, inputs.dataset_dirs, inputs.fit_timings) == (
+        (
             tmp_path / "configs" / "datasets" / "fit.toml",
             tmp_path / "configs" / "datasets" / "eval.toml",
             tmp_path / "configs" / "jobs" / "pod.toml",
         ),
-        methods=(
-            ReportedMethodInput(PreconditionerName("jacobi"), results / "jacobi", NoFitData()),
-            ReportedMethodInput(
-                PreconditionerName(pod.name), results / pod.name, InlineFit(pod.coarsening)
-            ),
-        ),
-        dataset_dirs=(processed / "fit", processed / "eval"),
-        timings=(tmp_path / "timings" / "datasets" / "fit.toml",),
+        (processed / "fit", processed / "eval"),
+        {processed / "fit": tmp_path / "timings" / "datasets" / "fit.toml"},
     )
+    assert [(method.name, method.result, method.origin) for method in inputs.methods] == [
+        (PreconditionerName("jacobi"), results / "jacobi", NoFitData()),
+        (PreconditionerName(pod.name), results / pod.name, InlineFit(pod.coarsening)),
+    ]

@@ -36,7 +36,7 @@ from neuralls.platform.reporting.method_outcome import (
 from neuralls.shared.digest import Digest, Json
 from neuralls.shared.runtime_environment import RuntimeEnvironment, Unreported, encode_environment
 from neuralls.shared.types import DatasetId, SystemId
-from neuralls.shared.workflow_failures import WorkflowFailureContext
+from neuralls.shared.workflow_failures import ComparisonMatrixFailureContext
 
 ENVIRONMENT_FILE = Path("environment.toml")
 """The execution environment the method was timed in."""
@@ -137,7 +137,7 @@ class FileWorkflowFailureSink:
 
     directory: Path
 
-    def record(self, context: WorkflowFailureContext, exc: Exception) -> None:
+    def record(self, context: ComparisonMatrixFailureContext, exc: Exception) -> None:
         """Write the failure's location, exception type and reason into ``outcome.toml``."""
         _write_outcome(self.directory, MethodFailed(context, type(exc).__name__, str(exc)))
 

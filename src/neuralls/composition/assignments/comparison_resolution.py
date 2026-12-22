@@ -17,10 +17,10 @@ from neuralls.composition.assignments.assignment_subjects import (
     pod_spec_from_assignment,
     resolve_assignment_inputs,
 )
+from neuralls.composition.assignments.checkpoint_methods import CheckpointMethodError
 from neuralls.composition.assignments.presentation_preflight import (
     DatasetPresentationLoader,
 )
-from neuralls.composition.pipeline.rules import CheckpointMethodError
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,

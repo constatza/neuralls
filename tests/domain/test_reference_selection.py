@@ -70,7 +70,7 @@ def test_reference_among_methods_is_the_configured_reference_when_it_is_in_the_g
     assert reference_among_methods(observations, selection) == expected
 
 
-AMG_FAILED = ReferenceFailed("RuntimeError: setup diverged")
+AMG_FAILED = ReferenceFailed("RuntimeError", "setup diverged")
 
 
 @pytest.mark.parametrize(

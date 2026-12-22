@@ -12,6 +12,7 @@ from neuralls.domain.solver.models.config import (
 )
 from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.comparison import ComparisonConfig
+from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.experiments import (
     CaseConfig,
     CompareSettings,
@@ -27,17 +28,19 @@ def resolve_dataset_dir(
     dataset_id: str,
     settings: NeurallsSettings,
 ) -> Path:
-    """Resolve a ``[[datasets]]`` registry id into its concrete dataset directory.
+    """Resolve a ``[[datasets]]`` registry id into its concrete dataset directory."""
+    return dataset_directory(resolve_dataset_source(case_cfg, config_dir, dataset_id), settings)
 
-    Shared by ``resolve_comparison_config`` and the comparison planner so both
-    read the same dataset directory the same way, instead of re-deriving it.
+
+def dataset_directory(data_source: DatasetSource, settings: NeurallsSettings) -> Path:
+    """``<data_dir>/<dataset id>``: where the dataset of ``data_source`` is generated.
+
+    The one definition every stage reads a dataset directory through (comparison, training,
+    the pipeline resolvers): the dataset config's ``[output] data_dir`` when it names one,
+    else the default data root.
     """
-    data_cfg = load_data_config(resolve_dataset_source(case_cfg, config_dir, dataset_id), settings)
-    return (
-        Path(data_cfg.output.data_dir) / data_cfg.id
-        if data_cfg.output.data_dir is not None
-        else settings.processed_dir / data_cfg.id
-    )
+    data_cfg = load_data_config(data_source, settings)
+    return (data_cfg.output.data_dir or settings.processed_dir) / data_cfg.id
 
 
 def _rhs_source_params(planned: PlannedSystem) -> dict[str, object]:

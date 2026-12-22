@@ -17,27 +17,24 @@ from neuralls.composition.assignments.comparison_schedule import (
     load_matrix_workloads,
     method_major_schedule,
 )
-from neuralls.composition.comparison._method_fit import needs_fit_device
+from neuralls.composition.comparison._method_fit import fit_method, needs_fit_device
+from neuralls.composition.comparison._preconditioner_setup import RealizedFactCaptureError
 from neuralls.composition.comparison.comparison_run import execute_method_workload
 from neuralls.composition.comparison.models import (
     CompletedMethodWorkload,
     MatrixWorkload,
     ResolvedMethod,
-    canonical_method_config,
 )
 from neuralls.composition.comparison.recipes import system_tag
+from neuralls.composition.generation.default_services import FS_SPLIT_STORE
+from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
 from neuralls.domain.solver.ports import BenchmarkMethodSink
 from neuralls.domain.solver.reporting.aggregation import summarize_method_workload
-from neuralls.platform.reporting.benchmark_events import method_config_digest
 from neuralls.shared.device import fit_torch_device, release_device_memory
 from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
-from neuralls.shared.workflow_failures import (
-    ComparisonMethodFailureContext,
-    ComparisonMethodPhase,
-    WorkflowFailureSink,
-)
+from neuralls.shared.workflow_failures import WorkflowFailureSink
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +62,14 @@ class UnitMethodCountError(ValueError):
         super().__init__(
             f"A compare unit solves with exactly one method; its systems solve with {methods}."
         )
+
+
+METHOD_FAILURES = (RealizedFactCaptureError,)
+"""Errors that are the method's own result, each carrying where it failed (``context``).
+
+A setup, a solve or a fit that fails is already an event of the workload, not an error. What
+remains is the built preconditioner refusing to report its realized facts. An unreadable input
+or a bug is never here: it raises, and a rerun runs the method again."""
 
 
 class MethodExecutionFailed(Exception):
@@ -133,47 +138,45 @@ def execute_unit(
     ``device`` is the one compute device the method runs and is measured on; ``fit_device``
     is where a coarse space is fitted and measured (see `batch_fit_device`).
 
-    A failure of the method itself while it executes is its result: it is recorded into
-    ``sinks.failures`` and raised as `MethodExecutionFailed`. A matrix that cannot be read,
-    any other I/O error and a workload that cannot be persisted are not the method's: they
-    raise as they are and record nothing, so no outcome claims a result a rerun could change.
+    The coarse space is fitted first, outside any failure handling: a fit's compute failure is
+    already data (`MethodFitFailed`, every matrix's setup failure), so whatever else the fit
+    raises is an input or a bug. Only a `METHOD_FAILURES` error while the method executes is
+    its result: it is recorded into ``sinks.failures`` with its own context and raised as
+    `MethodExecutionFailed`. Every other error raises as it is and records nothing, so no
+    outcome claims a result a rerun could change.
 
     Raises:
         UnitMethodCountError: The unit's systems solve with other than exactly one method.
         MatrixInputError: A matrix's systems could not be read.
-        OSError: Another input or output failed.
         MethodExecutionFailed: The method stopped before its workload was complete.
     """
     method, matrices = _single_method(method_major_schedule(batch.items))
-    system_ids = tuple(
-        SystemId(str(system.entry.id)) for _, systems in matrices for system in systems
-    )
-    context = ComparisonMethodFailureContext(
-        phase=ComparisonMethodPhase.EXECUTION,
-        method=method.name,
-        config_digest=method_config_digest(canonical_method_config(method.config)),
-        system_ids=system_ids,
-    )
     # Every system prepared an equal presentation of the method and one origin of it: the
     # schedule rejects differing origins or method membership.
     first = matrices[0][1][0]
+    params = first.cfg.general.params
     datasets = batch_dataset_presentations(batch.items)
+    fit = fit_method(
+        method.config,
+        fit_data=FS_FIT_DATA,
+        splits=FS_SPLIT_STORE,
+        device=fit_device,
+        policy=params.timing,
+    )
     try:
         workload = execute_method_workload(
             method,
             _read_matrix_workloads(matrices),
+            fit=fit,
             prepared=first.presentation.method(method.name),
             origin=first.origins_by_method[method.name],
             datasets=datasets,
-            params=first.cfg.general.params,
+            params=params,
             settings=first.settings,
             device=device,
-            fit_device=fit_device,
         )
-    except MatrixInputError, OSError:
-        raise
-    except Exception as exc:
-        sinks.failures.record(context, exc)
+    except METHOD_FAILURES as exc:
+        sinks.failures.record(exc.context, exc)
         raise MethodExecutionFailed(method.name) from exc
     finally:
         release_device_memory()

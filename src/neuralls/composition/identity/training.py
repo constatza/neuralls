@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from neuralls.composition.assignments.assignment_subjects import assignment_dataset_dir
+from neuralls.composition.comparison.config_assembler import dataset_directory
 from neuralls.domain.identity import IdentityTag, StageIdentity
 from neuralls.platform.config.dlkit_bridge import load_job_config
 from neuralls.platform.config.models.dataset_source import DatasetSource
@@ -64,7 +64,7 @@ def training_identity(
     """
     return dataset_training_identity(
         job_config_path=job_config_path,
-        dataset_dir=assignment_dataset_dir(data_source, settings),
+        dataset_dir=dataset_directory(data_source, settings),
         settings=settings,
     )
 
@@ -79,7 +79,7 @@ def dataset_training_identity(
 
     Args:
         job_config_path (Path): Job TOML.
-        dataset_dir (Path): Generated dataset directory (``assignment_dataset_dir``).
+        dataset_dir (Path): Generated dataset directory (``dataset_directory``).
         settings (NeurallsSettings): Runtime settings.
 
     Returns:
@@ -127,5 +127,5 @@ def dataset_unchanged_since(
         still equals the dataset's current digest.
     """
     recorded = json.loads(tags[IdentityTag.COMPONENTS])["dataset"]
-    current = dataset_content_digest(assignment_dataset_dir(data_source, settings))
+    current = dataset_content_digest(dataset_directory(data_source, settings))
     return current.startswith(recorded)

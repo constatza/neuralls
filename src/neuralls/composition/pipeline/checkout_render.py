@@ -10,9 +10,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final
 
+from neuralls.composition.assignments.compare_inputs import compare_inputs
 from neuralls.composition.assignments.compare_units import compare_units
+from neuralls.composition.assignments.report_inputs import ReportTarget, report_inputs
 from neuralls.composition.pipeline.code_closure import read_source_tree
-from neuralls.composition.pipeline.compare_inputs import compare_inputs
 from neuralls.composition.pipeline.render import (
     PRODUCTION_LAUNCHER,
     LoadedCase,
@@ -24,7 +25,6 @@ from neuralls.composition.pipeline.render import (
     RenderedPipeline,
     render_pipeline,
 )
-from neuralls.composition.pipeline.report_inputs import ReportTarget, report_inputs
 from neuralls.composition.pipeline.runtime_versions import read_runtime_versions
 from neuralls.composition.pipeline.workspace import (
     WorkspaceDiff,

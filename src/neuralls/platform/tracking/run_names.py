@@ -16,14 +16,12 @@ from neuralls.domain.presentation.methods import (
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.render import render_dataset, render_method, render_title
 from neuralls.domain.presentation.run_names import (
-    COMPARISON_SESSION_PHASE,
     EditorialTrainingSubject,
     EvaluationRunName,
     NamedRun,
     RunName,
     RunStamp,
     RunTimestamp,
-    SessionPhase,
     SessionRunName,
     TrainingPresentation,
     TrainingRunName,
@@ -49,7 +47,6 @@ RUN_NAME_PROFILE = RenderProfile(name="run_name", include_context=False)
 
 _PART_SEPARATOR = " | "
 _COLLECTION_SEPARATOR = "; "
-_MATRIX_SET_PREFIX = "Comparison matrix set: "
 _SESSION_SEPARATOR = " · "
 _SESSION_STARTED_FORMAT = "%Y-%m-%d %H:%M"
 _REVISION_LENGTH = 8
@@ -71,17 +68,12 @@ def _plain(notation: NotationPolicy) -> NotationPolicy:
     return replace(notation, target=RenderTarget.PLAIN)
 
 
-def _title_text(title: SessionTitle, policy: NotationPolicy, phase: SessionPhase) -> str:
+def _title_text(title: SessionTitle, policy: NotationPolicy) -> str:
     match title:
         case CollectionTitle(parts=parts):
-            return _COLLECTION_SEPARATOR.join(
-                sorted(_title_text(part, policy, phase) for part in parts)
-            )
+            return _COLLECTION_SEPARATOR.join(sorted(_title_text(part, policy) for part in parts))
         case ComparisonScopePresentation(dataset=dataset):
-            rendered = render_dataset(dataset, RUN_NAME_PROFILE, policy).text
-            return (
-                f"{_MATRIX_SET_PREFIX}{rendered}" if phase == COMPARISON_SESSION_PHASE else rendered
-            )
+            return render_dataset(dataset, RUN_NAME_PROFILE, policy).text
         case EditorialPresentation():
             return render_title(title, RUN_NAME_PROFILE, policy).text
         case _:
@@ -95,9 +87,9 @@ def _short_revision(revision: str) -> str:
     return f"{clean[:_REVISION_LENGTH]}{suffix}"
 
 
-def render_session_title(title: SessionTitle, phase: SessionPhase, notation: NotationPolicy) -> str:
+def render_session_title(title: SessionTitle, notation: NotationPolicy) -> str:
     """Render a session's scientific title as plain text, for its ``title`` tag and description."""
-    return _title_text(title, _plain(notation), phase)
+    return _title_text(title, _plain(notation))
 
 
 def _subject_text(subject: TrainingSubject, profile: RenderProfile, policy: NotationPolicy) -> str:

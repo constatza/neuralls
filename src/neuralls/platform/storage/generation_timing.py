@@ -104,6 +104,23 @@ def read_dataset_timing(path: Path) -> ResourceUsage:
     return ResourceUsage(float(seconds), peak)
 
 
+def read_kept_timing(path: Path) -> ResourceUsage | None:
+    """The timing kept at ``path``; ``None``, with one warning naming the file, if none.
+
+    Raises:
+        InvalidGenerationTimingError: The kept timing is malformed.
+    """
+    if not path.exists():
+        logger.warning(
+            "No generation timing at '{}': its dataset's generation cost is unavailable. "
+            "Run `{}` to record one.",
+            path,
+            REGENERATE_DATASETS_COMMAND,
+        )
+        return None
+    return read_dataset_timing(path)
+
+
 @dataclass(frozen=True, slots=True)
 class FsGenerationTimingStore:
     """Keeps each dataset's timing at its `dataset_timing_path` in ``checkout``."""
@@ -112,17 +129,7 @@ class FsGenerationTimingStore:
 
     def read(self, dataset: DatasetId) -> ResourceUsage | None:
         """The kept timing of ``dataset``; ``None``, with one warning naming the file, if none."""
-        path = dataset_timing_path(self.checkout, dataset)
-        if not path.exists():
-            logger.warning(
-                "No generation timing for dataset '{}' at '{}': its generation cost is "
-                "unavailable. Run `{}` to record one.",
-                dataset,
-                path,
-                REGENERATE_DATASETS_COMMAND,
-            )
-            return None
-        return read_dataset_timing(path)
+        return read_kept_timing(dataset_timing_path(self.checkout, dataset))
 
     def write(self, dataset: DatasetId, usage: ResourceUsage) -> Path:
         """Keep ``usage`` for ``dataset``, replacing any earlier timing; return the file."""
