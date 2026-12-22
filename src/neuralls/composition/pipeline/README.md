@@ -77,14 +77,18 @@ and the runtime-versions document.
   `pipeline/code/train.toml`, `pipeline/runtime-versions.toml` and the params dep
   `pipeline/machine.yaml: machine`, since the fit record keeps the training's wall time. Outs: the
   checkpoint, uncached and persisted (heavy, it never leaves the machine that trained it), and
-  the cached fit record, which DVC pushes. The unit document is `case_unit_document` of the
-  narrowed case, its systems dropped and compare, report and notation settings at their
-  defaults, so retuning a solve or restyling a report never retrains. The shell refuses to
-  render or train with a `DLKIT_*` environment variable set (`DlkitOverridesError`), since dlkit
+  the cached fit record, which DVC pushes. The unit document is `train_unit_document` of the
+  narrowed case: only the assignment (its `display_name` titles the runs), its job (path and
+  `architecture`), its dataset source and the case's notation, which the run names render; the
+  systems, the compare and report settings and the job's and dataset's `display_name` are not
+  written, so retuning a solve or restyling a report never retrains. The shell refuses to
+  render or train with a dlkit job patch variable (`DLKIT_<SECTION>__<key>`) set (`DlkitOverridesError`), since dlkit
   would merge it into every job.
 - `compare-<case>-<config>-<method>`: one stage per compare unit, `<case>` the case config's
   directory and `<config>` its stem. Deps: its unit, then every input from `compare_inputs`: the
-  dataset configs, sweep specs and job configs the unit names, `dataset.h5`, `split.json` and
+  dataset configs, sweep specs and job configs the unit names, each job's dlkit profile files
+  (`job_profile_files`: dlkit's `load_job` merges them when compare names or builds the method),
+  `dataset.h5`, `split.json` and
   `manifest.json` of each matrix dataset and each fit dataset, `split.json` and `manifest.json`
   of each dataset a loaded model was trained on (its fit record must match that split, and the
   method is presented with that manifest), each such model's checkpoint and fit record (a train stage's outs,
@@ -94,9 +98,11 @@ and the runtime-versions document.
   `results/<case>/<config>/<method>`. The unit document is `case_unit_document` of the narrowed
   case, notation and report settings at their defaults, so restyling a report reruns no compare.
   The shell refuses two methods of one name (`DuplicateMethodNameError`); a case that plans no
-  system has no compare stage.
+  system has no compare stage. Like the train stage, the compare and report stages refuse to
+  run with a dlkit job patch variable (`DLKIT_<SECTION>__<key>`) set (`DlkitOverridesError`).
 - `report-<case>-<config>`: one stage per case config with a comparison. Deps: its unit, then
-  every input from `report_inputs`: the configs the unit names, every method's result directory
+  every input from `report_inputs`: the configs the unit names (each job with its dlkit profile
+  files), every method's result directory
   (each a compare stage's out, so DVC runs the report after them), `dataset.h5` and `split.json`
   of each of the unit's datasets and each fit dataset, whose pinned splits `splits.toml` records,
   the fit record of each trained model a method loads, `manifest.json` of each training dataset,
@@ -228,40 +234,6 @@ wrote another.
   (`threadpoolctl`) are capped at the count and the process pinned to that many CPUs; fewer
   allowed CPUs than threads is `InsufficientCpusError(threads, available)`.
   `StageMachine.describe()` is the stage's log line.
-
-## Adopt (`adopt.py`)
-
-`neuralls pipeline adopt` brings data a machine generated, and models it trained, before DVC
-ran its stages into the first `dvc.lock` without a rerun. `adopt_checkout(checkout, settings)` takes the roots of
-`checked_machine_vars` (the paths DVC will hash), renders the checkout (`render_checkout`) and
-hands its `adoptable_stages(graph)` to `adopt_stages(stages, checkout, roots, settings)`.
-
-- `adoptable_stages` reads each stage's kind from its unit dep (`unit_kind_of`): a
-  `FamilyStage(name, outs, unit)`, a `DatasetStage(name, outs, manifest, timing)` or a
-  `TrainStage(name, checkpoint, fit_record)` (the closed `AdoptableStage`); compare and report
-  stages are left out. A dataset stage without exactly one `manifest.json` out and one cached
-  timing out, or a train stage without exactly one checkpoint out and one fit record out, is
-  `DataStageShapeError(reason, stage)`.
-- A stage with an out missing under this machine's roots is `NotGenerated(stage, missing)`,
-  left for `dvc repro`. A family runs the check `neuralls generate-family` runs before it writes
-  (`composition/generation/family_generation.py::family_member_files` on its unit, loaded with
-  the machine's settings): a file under its directory that no member is raises
-  `StaleFamilyMembersError`, a member file that does not exist makes it `NotGenerated` with
-  those members, and otherwise it is `FamilyAdopted(stage)`.
-- A dataset whose timing file exists is `TimingKept(stage, file)` once the file reads as a
-  timing (`InvalidGenerationTimingError` otherwise). Otherwise its timing comes from the files
-  alone, never an earlier identity: `platform/storage/generation_timing.py::manifest_generation_timing`
-  reads the manifest's old `generation_duration_seconds` and `generation_peak_memory_bytes`
-  (both, or neither for an `UnrecordedGeneration(MANIFEST_WITHOUT_TIMING)`, fixed text with no
-  path, since the timing is a cached out equal on every machine; one alone or a malformed value
-  is `InvalidManifestTimingError(path)`), and adopt writes it: `TimingWritten(stage, file, timing)`.
-- A train stage whose checkpoint exists is `ModelAdopted(stage)` once its fit record exists and
-  reads back whole (`platform/storage/trained_model.py::read_fit_record`,
-  `InvalidFitRecordError` otherwise); without a record it is `NotGenerated` naming the record.
-  Adopt writes no fit record: the wall time, split and features it keeps are known only to the
-  training that wrote the checkpoint, so `dvc repro` trains that assignment again.
-- `Adoption(stages).commit_targets()` is every stage but the `NotGenerated` ones, the targets of
-  the `dvc commit -f` line the command prints; `describe_adoption` is each stage's line.
 
 ## Code deps (`code_closure.py`)
 
