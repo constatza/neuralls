@@ -123,7 +123,7 @@ gates which figure kinds apply: a raw-scale aggregate (mean, sum, quantile, conv
 break-even, heatmap, full cost) needs one recipe on one matrix set, because pooled it would depend
 on the mixing weights, while the scale-free ECDFs, performance profiles, pairings and speed ratios
 are also computed on a mixture's pooled `observations` (every function is keyed by
-`(dataset, system_id)`, and system ids are unique per session, so recipes cannot collide). Failed attempts keep their measured time in the observation frame and in
+`(dataset, system_id)`, and system ids are unique per comparison, so recipes cannot collide). Failed attempts keep their measured time in the observation frame and in
 workload totals, and every per-system metric excludes them through `select`.
 
 ## Observation view and metric catalog
@@ -278,7 +278,7 @@ metric by `reporting/timed_values.py::bootstrap_kind_of`; `matrices`; `level`, `
 two defaulting to `CONFIDENCE_LEVEL` and `BOOTSTRAP_RESAMPLES`, the values the intervals resample
 with) is what a card states about an interval it draws.
 
-Reproduce a table from the stored parquets of a session:
+Reproduce a table from the stored parquets of a case config's result directories:
 
 ```python
 import polars as pl
@@ -350,7 +350,9 @@ both methods. `standalone`, `allocated`, `total` (as a cost), `training` (as a c
 figure-stem word naming a stage are not cost names.
 
 Where the numbers come from: `generation` is `HISTORICAL` (the timing its dataset's generation
-kept); a fit inside the comparison, `setup` and `solve` are `MEASURED` (`measurement-protocol.md`); `offline` is `OfflineStages.combined()`
+kept), charged by the report from that timing and the pinned split, never by compare; a fit inside
+the comparison, `setup` and `solve` are `MEASURED` (`measurement-protocol.md`) and stored by
+compare in the method's result directory; `offline` is `OfflineStages.combined()`
 and `full` is `full_cost_seconds`, derived and never stored.
 
 A stage that does not apply to a method (a classical method has neither offline stage) is
@@ -426,9 +428,9 @@ distribution and stopping rule.
 - percentile intervals that resample whole `(dataset, matrix_id)` clusters with
   every sibling RHS observation (`uncertainty.py`); paired Wilcoxon p-values are not reported;
 - the reference selection types and `resolve_reference_selection`, the state of the configured
-  reference (`ReferenceSetting`) on one system given the methods whose finished run planned it
-  and the methods whose run did not finish (`selection.py`); an unavailable reference carries
-  its cause, `ReferenceRunFailed` or `ReferenceNotRun`.
+  reference (`ReferenceSetting`) on one system given the methods whose completed result planned
+  it and the methods whose result records a failure (`selection.py`); an unavailable reference
+  carries its cause, `ReferenceFailed(reason)` or `ReferenceNotRun`.
 
 They are described under "Profiles, paired comparisons and break-even over the observation view".
 
@@ -629,15 +631,17 @@ read as zero). The fit stage is a `FitStage`: any `StageCost`, or a `MeasuredFit
 is never charged whole. `OfflineStages(generation, fit)` pairs the
 two offline stages of a method, `charged_generation()` is the generation as a `StageCost`, and
 `OfflineStages.combined()` adds the charged stages into the `offline` cost: seconds sum, peak memory is
-the largest, and the result is `Unavailable` when either stage is. `composition/comparison/_offline_cost.py` chooses the variants
-from a validated method data origin and the method's measured fit (`resolve_generation_cost`,
-`resolve_fit_cost`, `resolve_offline_cost`): a method with nothing fitted has neither stage, and a
-fit inside the comparison is charged its measured fit and the train-fold share of its dataset's
-generation, which is `Unavailable` without a kept generation timing or a pinned split with train
-rows.
+the largest, and the result is `Unavailable` when either stage is. Compare stores only the fit
+stage, the method's measured fit (`composition/comparison/_method_fit.py::fit_cost`); the report
+chooses the generation variant from a validated method data origin
+(`composition/comparison/postprocessing/generation_share.py::generation_share`) and pairs the two
+(`platform/reporting/stored_benchmark.py::StoredMethod.offline`): a method with nothing fitted has
+neither stage, and a fit inside the comparison is charged its measured fit and the train-fold share
+of its dataset's generation, which is `Unavailable` without a kept generation timing or a pinned
+split with train rows.
 `recorded_seconds` returns the seconds of a `Known` cost and `None` otherwise.
 `MethodWorkload` also requires the resolved method's path-free data evidence; the artifact writer records it with the scientific presentation, so provenance is stored as data, not rendered text.
 
 ## Split records
 
-`models/split_record.py::DatasetSplitRecord` states what a dataset's pinned split held out: the split digest, fold row counts and the matrix ids of the fit (train plus validation) and test folds; the report reads it from a session's `splits.toml`. A single-matrix dataset is `SingleMatrixShared`, because its one matrix is in every fold by design and only RHS rows are held out; a multi-matrix dataset must be `MatrixDisjoint`, so a matrix in both folds is rejected on construction.
+`models/split_record.py::DatasetSplitRecord` states what a dataset's pinned split held out: the split digest, fold row counts and the matrix ids of the fit (train plus validation) and test folds; the report builds one per recorded dataset from its pinned split and matrix bindings and writes them to its `splits.toml`. A single-matrix dataset is `SingleMatrixShared`, because its one matrix is in every fold by design and only RHS rows are held out; a multi-matrix dataset must be `MatrixDisjoint`, so a matrix in both folds is rejected on construction.

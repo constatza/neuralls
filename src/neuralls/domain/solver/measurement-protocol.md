@@ -114,7 +114,7 @@ comparison.
 **Fit device.** `[comparison_baseline] fit_device` is `auto` (default: CUDA when visible, else CPU),
 `cpu` or `cuda`. Measured on an RTX 4090 (synthetic n=2940, N=1010, c=100) the Euclidean fit takes
 51 ms on CUDA vs 140 ms on CPU and the energy fit 0.72 vs 0.82 s; the device actually used is stored
-in `[offline.fit]`. It is
+in `[fit]`. It is
 independent of the solver and checkpoint device. It is resolved once per batch, before any method
 runs (`assignments/comparison_execute.py::batch_fit_device`): a batch with no method that fits
 here (`_method_fit.needs_fit_device`: POD and POD-SA) takes the solver device, so a CUDA fit device
@@ -144,7 +144,7 @@ a timed run keeps the cost measured up to the failing execution. Running out of 
 copying the inputs happens before any timed run, so the fit has no sample and costs `Unavailable`
 (never zero). The device cache is released after the fit's tensors are dropped.
 
-**What is stored.** The fit stage of the method's `[offline.fit]` is a `MeasuredFit`: the reduced
+**What is stored.** The `[fit]` table of the method's `summary.toml` is a `MeasuredFit`: the reduced
 seconds, the peak memory of the fit, provenance `MEASURED`, every repeat's seconds and the fit
 device. The samples and device are required to read it back.
 
@@ -152,13 +152,13 @@ device. The samples and device are required to read it back.
 and the storage writes (not the split pinning), with the process peak-RSS growth as its memory. The
 build returns it and generation keeps it in `timings/datasets/<dataset id>.toml` of the checkout,
 outside the dataset directory, whose bytes must not depend on it; it discards the earlier timing
-before the build, so a build that fails leaves none. The comparison reads it back before the
-method runs (`HISTORICAL`), and a dataset without one leaves generation `Unavailable`. In the
-pipeline the timing file is a dep of the compare stage, so a regenerated dataset reruns the
-compare even when its bytes are unchanged. A method is charged only the share of the dataset's
+before the build, so a build that fails leaves none. Compare never reads it: the report reads it
+back (`HISTORICAL`), and a dataset without one leaves generation `Unavailable`. In the pipeline
+the timing file is a dep of the report stage and of no compare stage, so a regenerated dataset
+whose bytes are unchanged reruns the report and no compare. A method is charged only the share of the dataset's
 rows in the folds its fit read: the train fold for a POD or POD-SA fit. No fit reads the test
 fold, so a recorded generation is never charged whole. A dataset without a
-pinned split, or with an empty train fold, leaves generation `Unavailable`. The stored stage keeps
+pinned split, or with an empty train fold, leaves generation `Unavailable`. The charged stage keeps
 the whole dataset's seconds, the share and the folds.
 
 ## Setup, per (method, matrix)
@@ -328,7 +328,7 @@ solve loop (Rust or torch) is not recorded yet, because torchalg does not report
 | setup device | `setup_events`: `setup_device` (`cpu` or `cuda`) |
 | solve device | `solve_attempts`: `solve_device` (`cpu` or `cuda`) |
 | solve | `solve_attempts`: `solve_s`, `samples_s`, `peak_memory_bytes` with `memory_status`, `repeat_status` |
-| offline fit and generation | the `[offline.fit]` and `[offline.generation]` tables of `summary.toml`, read and written only by `platform/reporting/offline_cost_codec.py` |
+| offline fit | the `[fit]` table of `summary.toml`, read and written only by `platform/reporting/offline_cost_codec.py`; generation is charged by the report and not stored with the method |
 | workload peak memory | `summary.toml` |
 
 The columns and their types are in `platform/README.md` (method artifacts); the types behind them

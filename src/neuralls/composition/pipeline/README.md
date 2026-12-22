@@ -8,15 +8,20 @@ pure core over in-memory values plus one thin shell.
 
 `neuralls pipeline render` owns `dvc.yaml`, `pipeline/runtime-versions.toml` and every file under
 `pipeline/units` and `pipeline/code`; `dvc.yaml` reads each machine's data roots from the
-git-ignored `pipeline/machine.yaml` (`vars`). `UnitKind` (`family`, `dataset`, `compare`) is the
-closed set of stage kinds: a unit is `pipeline/units/<kind>/<name>.toml` (`unit_path`) and a kind's
+git-ignored `pipeline/machine.yaml` (`vars`). `UnitKind` (`family`, `dataset`, `compare`,
+`report`) is the closed set of stage kinds: a unit is `pipeline/units/<kind>/<name>.toml` (`unit_path`) and a kind's
 code dep `pipeline/code/<kind>.toml` (`code_path`). `unit_kind_of(path)` reads the kind from the
 directory below `pipeline/units`; any other path is `UnitPathError(path, reason:
 UnitPathRejection)` (`NOT_UNDER_UNITS`, `UNKNOWN_KIND`). A compare unit is
 `pipeline/units/compare/<case>/<config>/<method>.toml`, the place `compare_stage.py::CompareTarget`
 names; `CompareTarget.of_unit` reads case, config and method back from it (else
 `NOT_A_COMPARE_UNIT`), so the stage finds its result directory, `results/<case>/<config>/<method>`
-(`CompareTarget.result`), from where its unit lies. Every family writes its members to `family_out(name)`,
+(`CompareTarget.result`), from where its unit lies. A report unit is
+`pipeline/units/report/<case>/<config>.toml`, the place `report_inputs.py::ReportTarget` names;
+`ReportTarget.of_unit` reads case and config back from it (else `NOT_A_REPORT_UNIT`), so the
+stage finds every method's result directory, `results/<case>/<config>/<method>`
+(`ReportTarget.result`), and its report directory, `reports/<case>/<config>`
+(`ReportTarget.report`). Every family writes its members to `family_out(name)`,
 `${roots.raw}/families/<name>` under `FAMILIES_DIR`, so the render can tell a source whose family
 config is missing from a hand-placed raw file.
 
@@ -24,10 +29,13 @@ config is missing from a hand-placed raw file.
 
 `render_pipeline(cases, families, sources, runtime, launcher, roots) -> RenderedPipeline` is pure.
 Its inputs are configs the shell loaded with sentinel roots (`SymbolicRoots`): `LoadedFamily(path,
-config)`, named by its file's stem, and `LoadedCase(path, datasets, compare)`, the dataset config
-of each `[[datasets]]` entry, sweep members included, and one `LoadedCompareUnit(unit, inputs)` per
-compare method: the case narrowed to the method (`assignments/compare_units.py::compare_units`) and
-what its stage reads (`compare_inputs`, below). The result holds the `PipelineGraph`, each unit
+config)`, named by its file's stem, and `LoadedCase(path, datasets, comparison)`: the dataset
+config of each `[[datasets]]` entry, sweep members included, and either `NoComparison()` for a
+case that plans no system or `LoadedComparison(compare, report)`: one `LoadedCompareUnit(unit,
+inputs)` per compare method, the case narrowed to the method
+(`assignments/compare_units.py::compare_units`) and what its stage reads (`compare_inputs`,
+below), and one `LoadedReport(unit, inputs)`, the case narrowed to what the report reads
+(`platform/config/units.py::report_unit`) and what its stage reads (`report_inputs`, below). The result holds the `PipelineGraph`, each unit
 document by its `RepoPath` (`platform/config/unit_writer.py`), one code document per `UnitKind`
 and the runtime-versions document.
 
@@ -52,9 +60,8 @@ and the runtime-versions document.
 - `compare-<case>-<config>-<method>`: one stage per compare unit, `<case>` the case config's
   directory and `<config>` its stem. Deps: its unit, then every input from `compare_inputs`: the
   dataset configs, sweep specs and job configs the unit names, `dataset.h5`, `split.json` and
-  `manifest.json` of each matrix dataset and each fit dataset, the vector files of `raw_lhs` and
-  `raw_rhs` RHS sources, and `timings/datasets/<id>.toml` of each fit dataset, whose generation
-  time the fit's offline cost charges a share of; then `pipeline/code/compare.toml`,
+  `manifest.json` of each matrix dataset and each fit dataset, and the vector files of `raw_lhs`
+  and `raw_rhs` RHS sources; then `pipeline/code/compare.toml`,
   `pipeline/runtime-versions.toml` and the params dep `pipeline/machine.yaml: machine`, so a unit
   timed on another machine or with another thread count reruns. Out: the cached
   `results/<case>/<config>/<method>`. The unit document is `case_unit_document` of the narrowed
@@ -62,17 +69,29 @@ and the runtime-versions document.
   The shell refuses a method that loads a trained checkpoint (`rules.py::CheckpointMethodError`)
   and two methods of one name (`DuplicateMethodNameError`); a case that plans no system has no
   compare stage.
+- `report-<case>-<config>`: one stage per case config with a comparison. Deps: its unit, then
+  every input from `report_inputs`: the configs the unit names, every method's result directory
+  (each a compare stage's out, so DVC runs the report after them), `dataset.h5` and `split.json`
+  of each of the unit's datasets and each fit dataset, whose pinned splits `splits.toml` records,
+  and `timings/datasets/<id>.toml` of each fit dataset, whose generation time the fit's offline
+  cost charges a share of; then `pipeline/code/report.toml` and
+  `pipeline/runtime-versions.toml`. It times nothing, so it reads no machine params: a result,
+  dataset, timing, unit or code change reruns it, a new generation timing reruns it and no
+  compare. Out: the cached `reports/<case>/<config>`. The unit document is `case_unit_document`
+  of `report_unit(case)`: every method entry and assignment with its job and dataset, the
+  datasets the systems are drawn from, the report settings and the notation, with the systems
+  and the other compare settings at their defaults.
 - Runtime versions are a dep of every stage: a numerics library upgrade can change the bytes a
   stage generates, and a rerun that writes the same bytes changes no out hash, so nothing
   downstream reruns.
-- Order: families, then datasets, then compare stages, each sorted by name, so the case order
+- Order: families, then datasets, then compare stages, then report stages, each sorted by name, so the case order
   changes no file. Two
   stages sanitized to one name are `DuplicateStageNameError`.
 - Commands: `launcher + ("stage", <unit path>)`. Production uses `PRODUCTION_LAUNCHER`
   (`("neuralls",)`), the console script, which is the same on every machine; a path to the
   interpreter would differ per machine and need quoting.
 - Code deps: each kind's closure starts from the module its runner lives in
-  (`family_stage.py`, `dataset_stage.py`, `compare_stage.py`) and from `stage_start.py`, which every stage runs
+  (`family_stage.py`, `dataset_stage.py`, `compare_stage.py`, `report_stage.py`) and from `stage_start.py`, which every stage runs
   first, each read off the imported module, so renaming one cannot leave a stale entry. The
   dispatch over kinds (`stage_runner.py`) is in neither, so one kind's runner never enters the
   other kind's closure.
@@ -89,7 +108,7 @@ and the runtime-versions document.
   ones, any file under `pipeline/units` or `pipeline/code` the render no longer produces.
 - `checkout_render.py` is the shell: it finds the checkout holding the working directory
   (`find_checkout_root`), loads `configs/cases/**/*.toml` (`load_case`, which also builds each
-  compare unit and resolves its inputs with the sentinel settings) and
+  compare unit and the report unit and resolves their inputs with the sentinel settings) and
   `configs/families/**/*.toml` with sentinel roots, reads `src/neuralls` and `uv.lock`, and writes (`write_rendered_checkout`) or
   checks (`check_rendered_checkout`).
 
@@ -107,13 +126,22 @@ with: its file options replaced by these. No `[source] matrix_path` is
 `MissingMatrixSourceError(dataset_id)`. A family stage reads nothing besides its unit.
 
 `compare_inputs.py::compare_inputs(unit, config_dir, settings) -> CompareInputs(configs,
-dataset_files, raw_vectors, timings)` is the one resolver of what a compare stage reads besides its
+dataset_files, raw_vectors)` is the one resolver of what a compare stage reads besides its
 unit, each path once: the render declares it and the stage checks it before running
 (`require_compare_inputs`, `MissingCompareInputsError(missing)`). A fit dataset is the
 `InlineFit.fit_dataset` of each method the unit solves with, declared or generated from a POD
-recipe assignment; `timings` are those datasets' ids.
+recipe assignment (`fit_dataset_dirs`, from `method_origins`).
 
-## Stage runners (`stage_runner.py`, `stage_start.py`, `family_stage.py`, `dataset_stage.py`, `compare_stage.py`)
+`report_inputs.py::report_inputs(unit, config_dir, settings, *, checkout, target) ->
+ReportInputs(configs, methods, dataset_dirs, timings)` is the one resolver of what a report
+stage reads besides its unit: the render declares `ReportInputs.files` and
+`assignments/comparison_report.py::run_report_unit` reads exactly what it lists. `methods` holds
+one `ReportedMethodInput(name, result, origin)` per method of the case, in case order: its result
+directory and its data origin, which decides the generation share it is charged.
+`dataset_dirs` are the unit's datasets, then each fit dataset not among them; `timings` the
+generation timing file of each fit dataset.
+
+## Stage runners (`stage_runner.py`, `stage_start.py`, `family_stage.py`, `dataset_stage.py`, `compare_stage.py`, `report_stage.py`)
 
 `run_unit(unit, settings) -> StageRun(machine, written)` runs one unit in this process: it reads
 the unit's kind from its path relative to its checkout, runs `start_stage` and dispatches
@@ -126,7 +154,10 @@ a git pin's commit from `direct_url.json`), then enters the machine (below). `ru
 holding the unit. `run_compare_unit_file` loads the unit as a case, checks its inputs and runs its
 one method through `assignments/comparison_batch.py::run_compare_unit` (`neuralls compare`'s core)
 into `results/<case>/<config>/<method>` of the checkout holding the unit; the method's own failure
-is its `[failed]` outcome and the stage exits 0.
+is its `[failed]` outcome and the stage exits 0. `run_report_unit_file` loads the unit as a case
+and writes its report through `assignments/comparison_report.py::run_report_unit`
+(`neuralls report`'s core) from `results/<case>/<config>/*` into `reports/<case>/<config>` of the
+checkout holding the unit.
 
 The family and dataset runners overwrite their outs in place and never delete or rename a previous run's file:
 outs on a data root are `persist: true`, and a share refuses to delete or rename a file a past
