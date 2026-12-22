@@ -69,10 +69,10 @@ unattempted systems and cannot be ranked.
 columns encode closed event variants only in normalized frames; core domain
 objects remain variant-based.
 
-`validate_setup_solve_frame_links` is the shared frame-level reuse check: each
+`validate_setup_solve_frame_links` is the shared frame-level link check: each
 solve links to exactly one completed setup with matching dataset, matrix, and
-method identity. Platform Parquet readers call the same validator before an
-artifact can be reused.
+method identity. Platform Parquet readers call the same validator before a
+stored artifact is read.
 
 The setup and solve Parquet frames are canonical for realized event timing,
 repeat samples, outcomes, per-event memory, and attempted/converged counts.
@@ -321,8 +321,7 @@ figure-form prefix and suffix that name what is drawn or its population (`ecdf_`
 `_bars`, `_scatter`, `_own`, ...) and never a quantity. `tests/architecture/test_cost_vocabulary.py`
 builds the grammar from this table and checks every cost `MetricId` value, every workload-summary
 field, the seconds and break-even columns of the stored workload, break-even, cost-curve and
-full-cost tables, the MLflow cost keys of `platform/tracking/method_sink.py` and every cost-figure
-stem against it.
+full-cost tables and every cost-figure stem against it.
 
 | Keyword | Kind | Quantity | Paper symbol |
 |---|---|---|---|
@@ -350,8 +349,8 @@ matrix and `breakeven_matrix_online_amortized_s` is `matrix_online_amortized_s` 
 both methods. `standalone`, `allocated`, `total` (as a cost), `training` (as a cost stage) and `time` as a
 figure-stem word naming a stage are not cost names.
 
-Where the numbers come from: `generation` and a network's `fit` are `HISTORICAL`, a POD basis's `fit`,
-`setup` and `solve` are `MEASURED` (`measurement-protocol.md`); `offline` is `OfflineStages.combined()`
+Where the numbers come from: `generation` is `HISTORICAL` (the timing its dataset's generation
+kept); a fit inside the comparison, `setup` and `solve` are `MEASURED` (`measurement-protocol.md`); `offline` is `OfflineStages.combined()`
 and `full` is `full_cost_seconds`, derived and never stored.
 
 A stage that does not apply to a method (a classical method has neither offline stage) is
@@ -365,8 +364,8 @@ The fit is not setup: a POD basis is fitted once per method before its timed set
 setup only forms the transfer and coarse matrix from it. `OfflineStages.fit_origin()` states where a
 method's fit happened without a stored field, from the fit stage's provenance: `InlineFit` for a
 `MeasuredFit` (inside the comparison), `FitJob` for a `Known` (always `HISTORICAL`) or `Unavailable`
-one (a training job), `NoFit` when no fit stage applies. What each fit and setup timer includes and
-excludes, including the wall-time span of a network's training run, is in `measurement-protocol.md`.
+one (a fit job outside the comparison), `NoFit` when no fit stage applies. What each fit and setup
+timer includes and excludes is in `measurement-protocol.md`.
 **Online time per pair** is solve time plus that matrix's measured setup.
 
 The **success rate** is converged attempts divided by planned RHS systems;
@@ -605,9 +604,10 @@ Presentation planning (`prepare_presentations`, `reduce_realized_facts`) lives i
 workload. Its domain-owned `MethodWorkload` payload carries the validated
 method configuration and diagnostics as required data alongside canonical
 events; the port
-accepts only `(workload, summary)`. Metric calls are forbidden during event
-emission. MLflow run ownership stays in composition, so the domain port cannot
-create system runs or method grandchildren.
+accepts only `(workload, summary)` through `record_method`, and an implementation writes into the
+one method result it is bound to (`platform/reporting/result_directory.py::FileBenchmarkMethodSink`,
+a result directory); the caller chooses where that is. Metric calls are forbidden during event
+emission.
 
 Composition maps typed configuration and loaded tensors to `torchalg` runtime
 objects. Platform code persists and plots returned domain payloads. Domain code
@@ -631,11 +631,13 @@ two offline stages of a method, `charged_generation()` is the generation as a `S
 `OfflineStages.combined()` adds the charged stages into the `offline` cost: seconds sum, peak memory is
 the largest, and the result is `Unavailable` when either stage is. `composition/comparison/_offline_cost.py` chooses the variants
 from a validated method data origin and the method's measured fit (`resolve_generation_cost`,
-`resolve_fit_cost`, `resolve_offline_cost`); an unverified checkpoint training dataset has unavailable
-generation cost.
+`resolve_fit_cost`, `resolve_offline_cost`): a method with nothing fitted has neither stage, and a
+fit inside the comparison is charged its measured fit and the train-fold share of its dataset's
+generation, which is `Unavailable` without a kept generation timing or a pinned split with train
+rows.
 `recorded_seconds` returns the seconds of a `Known` cost and `None` otherwise.
-`MethodWorkload` also requires the resolved method's path-free data evidence; the artifact writer records it with the scientific presentation so a future reuse decision can compare provenance, not rendered text.
+`MethodWorkload` also requires the resolved method's path-free data evidence; the artifact writer records it with the scientific presentation, so provenance is stored as data, not rendered text.
 
 ## Split records
 
-`models/split_record.py::DatasetSplitRecord` states what a dataset's pinned split held out: the split digest, fold row counts and the matrix ids of the fit (train plus validation) and test folds. `build_split_record` rejects a row in both a fit fold and the test fold and a row outside the dataset. A single-matrix dataset is `SingleMatrixShared`, because its one matrix is in every fold by design and only RHS rows are held out; a multi-matrix dataset must be `MatrixDisjoint`, so a matrix in both folds is rejected on construction.
+`models/split_record.py::DatasetSplitRecord` states what a dataset's pinned split held out: the split digest, fold row counts and the matrix ids of the fit (train plus validation) and test folds; the report reads it from a session's `splits.toml`. A single-matrix dataset is `SingleMatrixShared`, because its one matrix is in every fold by design and only RHS rows are held out; a multi-matrix dataset must be `MatrixDisjoint`, so a matrix in both folds is rejected on construction.

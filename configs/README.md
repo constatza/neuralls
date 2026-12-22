@@ -265,7 +265,7 @@ RHS modes: random (gaussian), masked gaussian
 — the sinusoidal pair uses `rhs_source = { kind = "sinusoidal" }`
 (see `composition/README.md`'s generated-RHS-kinds note), not a generated
 dataset. The companion 45x15
-`default-search.toml` case binds one Optuna search job per network variant. Those
+`default-search.toml` case declares one Optuna search job per network variant. Those
 search jobs tune learning rate, layer count, activation, bias, dropout, and
 scale-equivariant initialization/gain parameters.
 
@@ -328,8 +328,7 @@ never the untouched probe.
 
 The job entries intentionally omit `display_name`: a POD label is built from the
 fitted rank, an energy fit's inner product and its fit dataset's recorded
-provenance, so a static name would duplicate them. (A neural job needs a short `display_name` for its architecture;
-without one it cannot be described and the comparison is rejected before it runs.)
+provenance, so a static name would duplicate them.
 
 POD rank belongs to the POD recipe, so `study-rank.toml` crosses the two baseline
 datasets with one recipe per rank instead of pretending rank is a dataset axis.
@@ -341,8 +340,8 @@ datasets with one recipe per rank instead of pretending rank is a dataset axis.
 path = "../../datasets/train/45x15/gaussian-cg50.toml"  # declares id = "gaussian-cg50-45x15"
 
 [[jobs]]
-id = "scale-equivariant-constant-width-factorized"
-path = "../../jobs/45x15/scale-equivariant-constant-width-factorized-optuna.toml"
+id = "pod_rank100"
+path = "../../jobs/pod/pod-rank100.toml"
 
 [[comparisons]]
 id = "scaled"
@@ -351,13 +350,20 @@ rhs_source = { kind = "raw_lhs", path = "${NEURALLS_RAW_DIR}/SpectralData/45x15-
 
 [[assignments]]
 dataset = "gaussian-cg50-45x15"
-job = "scale-equivariant-constant-width-factorized"
+job = "pod_rank100"
 ```
 
-A case config has no experiment-name table: its training, evaluation,
-comparison and report runs all go to one MLflow experiment named
-`<case>/<config>` after its path (`cases/spectral-3d-field/default.toml` writes
-to `spectral-3d-field/default`).
+Every compare method is a declared `[[comparison_baseline.preconditioners]]` entry or the
+method an assignment generates. Only a POD recipe assignment generates one: `neuralls compare`
+refuses a case whose compare methods include a `train` or `search` assignment or a
+preconditioner that loads a trained checkpoint (a neural preconditioner, or AMG with a neural
+coarsening or neural transfers), before any method runs.
+
+A case config has no experiment-name table: its training, evaluation and report runs all go
+to one MLflow experiment named `<case>/<config>` after its path
+(`cases/spectral-3d-field/default.toml` writes to `spectral-3d-field/default`). Its compare
+methods write files instead, one result directory per method,
+`results/<case>/<config>/<method>` of the checkout.
 
 ### Sweeping one dataset config across several samples/cg_iters values
 

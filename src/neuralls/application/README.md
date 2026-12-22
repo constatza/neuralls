@@ -26,5 +26,5 @@ shared across multiple layers live in `domain/` or `shared/`, not here.
 The same no-ambient-action rule as `domain/` applies (no logging, clock reads, process-wide
 caches, CUDA calls or device choice), checked by `tests/architecture/test_io_boundary.py`. The
 caller passes the device whose memory is measured. Composition decides that device once at its
-edge (`resolve_device()` in the comparison session and the eval command) and builds the DLKit
+edge (`resolve_device()` in a compare unit and in the eval command) and builds the DLKit
 predictor on the same device, so the device measured is the device the model runs on.

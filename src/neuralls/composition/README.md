@@ -4,14 +4,14 @@ The composition package owns wiring and config-driven assembly.
 
 ## Package Map
 
-- `assignments/`: registry loading, assignment wiring, training, eval, comparison, inference. Training is `training_batch.py` (reuse check and the dlkit multirun sweep) plus `training_metric_report.py` (`write_metric_report`, the sweep's aggregate bar chart and label map uploaded to MLflow). Evaluation is three modules: `evaluation_prepare.py` (`prepare_eval_run_specs` and the `PreparedEvaluation` family: case and assignments to dlkit run specs), `evaluation.py` (`EvaluationRunResult`, `EvaluationBatchResult`, the sweep, child finalization and `eval_batch`) and `evaluation_metric_report.py` (`write_eval_metric_report`). Comparison is a pipeline of modules: `comparison_topology.py` (`ComparisonTopology`, `resolve_comparison_topology`, which takes the loaded `CaseConfig` and so never reads the case file itself, `failure_boundary`, shared with the report workflow), `comparison_resolution.py` (assignment-derived specs, checkpoint resolution and digests), `comparison_prepared.py` (`PreparedComparisonExecution`, `PreparedComparisonBatch`, `partition_pending`), `comparison_prepare.py` (per-entry validation, resolution and presentation), `comparison_schedule.py` (method -> matrix -> RHS schedule, input loading, session reuse check), `comparison_execute.py` (method runs, outcome projection, batch-level sink inputs), and `comparison_batch.py`, whose `run_comparison_batch(path, ...)` loads the case config from disk and delegates to `run_loaded_comparison_batch(case_cfg, path, ...)`, the thin orchestrator that opens the session run; `case_pipeline` and tests that hold an in-memory `CaseConfig` call the loaded variant directly, so the case file is read once per command
+- `assignments/`: registry loading, assignment wiring, training, eval, comparison, inference. Training is `training_batch.py` (reuse check and the dlkit multirun sweep) plus `training_metric_report.py` (`write_metric_report`, the sweep's aggregate bar chart and label map uploaded to MLflow). Evaluation is three modules: `evaluation_prepare.py` (`prepare_eval_run_specs` and the `PreparedEvaluation` family: case and assignments to dlkit run specs), `evaluation.py` (`EvaluationRunResult`, `EvaluationBatchResult`, the sweep, child finalization and `eval_batch`) and `evaluation_metric_report.py` (`write_eval_metric_report`). Comparison runs as per-method compare units, a pipeline of modules: `compare_units.py` (`CompareUnit(name, case)`: the case narrowed to one compare method, named by the method's result identifier; `compare_units(case, config_dir, settings)` returns one per method in method order, refusing a checkpoint-bearing method first and two methods of one name with `DuplicateMethodNameError(name, methods)`), `comparison_resolution.py` (the method specs assignments generate), `comparison_prepared.py` (`PreparedComparisonExecution`, `PreparedComparisonBatch`), `comparison_prepare.py` (per-system validation, data origins and presentation), `comparison_schedule.py` (method -> matrix -> RHS schedule and input loading), `comparison_execute.py` (`execute_unit`, the unit's one method run into its `MethodSinks(results, failures)`, plus the unit's fit device, dataset presentations and solver timing contexts), and `comparison_batch.py`: `run_compare_unit(unit, unit_path, settings, *, result_dir, timings) -> MethodOutcome` runs one unit into its result directory, and `run_comparison_batch(path, ...)` loads the case config from disk and delegates to `run_loaded_comparison_batch(case_cfg, path, ...)`, which runs every unit in turn and returns one `ComparedMethod(name, directory, outcome)` per method; `case_pipeline` and tests that hold an in-memory `CaseConfig` call the loaded variant directly, so the case file is read once per command. The report workflow alone uses `comparison_topology.py` (`ComparisonTopology`, `resolve_comparison_topology`: the store and experiment it reads and writes) and `failure_boundary.py` (records a blocking failure into the sink of its scope, keeping the exception)
 - `comparison/`: single-run comparison assembly around application/domain logic
 - `generation/`: config-driven dataset orchestration, dataset persistence wiring, and default services (`default_services.py` holds the final-iterate CG solver and `FS_ARCHIVE_SOURCE`, the production `ArchiveSource` that `domain/generation` reads archive files through; each streamed generation run wraps it in its own `CachingArchiveSource`). `family_generation.py::generate_family(config)` builds and writes every member of a family config, replacing existing files, and returns the written paths in order. A dataset's generation takes every source path from `pipeline/inputs.py::dataset_inputs` (`DataGenerationContext.inputs`): the matrices, parameter files, solution bindings and RHS stream, each archive strategy's files (its own glob, else the generation-level or `[source]` fallback) and each synthetic strategy's own `solutions_glob` and `rhs_glob`, so it reads exactly what its stage declares. A build rewrites its dataset in place: before the store opens it replaces `manifest.json` with `GenerationInProgress`, which every reader refuses, and the final manifest replaces that once the dataset is written
-- `pipeline/`: the DVC pipeline. `inputs.py::dataset_inputs(config)` is what a dataset stage reads besides its unit (`DatasetInputs`: each source a `domain/generation/sample_ids.py::SourcePath`, `GlobPath` or `FilePath`, absolute under sentinel roots at render and the machine's roots at run time, synthetic strategies' own globs included; no `[source] matrix_path` is `MissingMatrixSourceError(dataset_id)`); a family stage reads nothing besides its unit; `rules.py::require_hdf5(config)` raises `NonHdf5DatasetError(dataset_id, dataset_format)` for a dataset not stored as HDF5, since a dataset stage's outs are the fixed files `dataset.h5`, `split.json` and `manifest.json`; `render.py` renders the `family-*` and `dataset-*` stages, `workspace.py` writes or checks them, and `stage_runner.py` runs one unit (`neuralls stage`) after `stage_start.py` checks its runtime versions and machine; see `pipeline/README.md`
+- `pipeline/`: the DVC pipeline. `inputs.py::dataset_inputs(config)` is what a dataset stage reads besides its unit (`DatasetInputs`: each source a `domain/generation/sample_ids.py::SourcePath`, `GlobPath` or `FilePath`, absolute under sentinel roots at render and the machine's roots at run time, synthetic strategies' own globs included; no `[source] matrix_path` is `MissingMatrixSourceError(dataset_id)`); a family stage reads nothing besides its unit; `rules.py::require_hdf5(config)` raises `NonHdf5DatasetError(dataset_id, dataset_format)` for a dataset not stored as HDF5, since a dataset stage's outs are the fixed files `dataset.h5`, `split.json` and `manifest.json`; `render.py` renders the `family-*`, `dataset-*` and `compare-*` stages (one `compare-<case>-<config>-<method>` stage per compare unit, its unit `pipeline/units/compare/<case>/<config>/<method>.toml`, run by `compare_stage.py` and its inputs resolved by `compare_inputs.py`), `workspace.py` writes or checks them, and `stage_runner.py` runs one unit (`neuralls stage`) after `stage_start.py` checks its runtime versions and machine; see `pipeline/README.md`
 - `inference/`: inference data-loading composition helpers
 - `preconditioners/`: config-to-`torchalg` preconditioner factory wiring; one `(PreconditionerType, MatrixFormat)` table selects the dense or sparse CSR builder (Identity, Jacobi, ILU, IC0, AMG, ADAPTIVE_SA_AMG, BOOTSTRAP_AMG, NeuralAMG, Neural)
 - `solvers/`: config/workflow-to-`torchalg` solver runner adapters; `solve_pcg_block` accepts a dense ndarray or a `csr_array`, converts CSR once per block of right-hand sides into a sparse CSR tensor and solves the block in one torchalg `BatchedPCGSolver().solve` call, in the generating process, keeping only the final iterate
-- `tracking/`: tracking tag and run-spec assembly; `tracking/services.py` holds the `TrackingServices` port (clients, identity stores, artifact lease managers, comparison runs) and the `MLFLOW_TRACKING` default; `tracking/comparison_runs.py` holds the `ComparisonRuns` port (`session` yields a `SessionRun`, whose `method_run` yields a `MethodRun`; each run carries its own `failures` sink)
+- `tracking/`: tracking tag and run-spec assembly; `tracking/services.py` holds the `TrackingServices` port (clients, identity stores, artifact lease managers) and the `MLFLOW_TRACKING` default
 
 ## Semantic Difference
 
@@ -24,8 +24,7 @@ owning concrete IO or MLflow mechanics, that code belongs in `platform`.
 Comparison references are explicit configuration that only the report reads. The case
 `[comparison_baseline].reference_preconditioner` parses into `CaseConfig.report`
 (`ReportSettings`) and is the reference of every entry; no entry overrides it. Compare
-never reads it, so it is in no comparison identity and a reference that names no compared
-method never stops a compare batch. The report resolves it on each system from the
+never reads it, so a reference that names no compared method never stops a compare. The report resolves it on each system from the
 session's method runs (`postprocessing/report_inputs.py::system_references`): a reference
 that names no method child of the session, whatever its status, raises
 `ReferenceNotInSessionError` with the session's method names. On a system planned by a
@@ -53,9 +52,10 @@ because a stem only needs to be unique within one run directory. One `MLflowRepo
 finalizes `figure_index.toml` exactly once on the root report run, after checking that every
 uploaded figure has its PNG file and its card, and uploads the session's `splits.toml` beside it (`run_comparison_report` downloads it first, so a session that predates it is refused before any report run exists); reports with no figures still receive an empty index.
 
-`compare` is compute-only: it times solves and persists each method's raw tables
-(`platform/reporting/benchmark_events.py::MethodBenchmarkArtifacts`) under the
-case config's experiment. `neuralls report` (`assignments/comparison_report.py::run_comparison_report`, returning `ReportReused | ReportCreated`; the notation and report-settings digests are `canonical_digest` prefixes, the latter of `ReportSettings` (reference and figure style, which compare never reads, so editing them draws a new report of the same session), and the schema version tag, `REPORT_SCHEMA_VERSION`, changes with card keys, table schemas, metric keys, index fields or human-readable scope semantics, so a report written by older code is not reused)
+`compare` is compute-only: it times solves and writes each method's raw tables
+(`platform/reporting/benchmark_events.py::MethodBenchmarkArtifacts`) into that method's result
+directory, `results/<case>/<config>/<method>` of the checkout holding the case config
+(`platform/reporting/result_directory.py`); it opens no tracking store. `neuralls report` (`assignments/comparison_report.py::run_comparison_report`, returning `ReportReused | ReportCreated`; the notation and report-settings digests are `canonical_digest` prefixes, the latter of `ReportSettings` (reference and figure style, which compare never reads, so editing them draws a new report of the same session), and the schema version tag, `REPORT_SCHEMA_VERSION`, changes with card keys, table schemas, metric keys, index fields or human-readable scope semantics, so a report written by older code is not reused)
 reads the newest finished session in the case config's experiment (or the session `--session-run-id` names) back through
 `platform/reporting/stored_benchmark.py::read_stored_benchmark`, rebuilds typed events
 (`comparison/postprocessing/report_inputs.py`), draws every figure and logs every metric
@@ -75,7 +75,7 @@ takes the system's `StagedFigure`s (a `FigurePlan` plus the drawn file) so syste
 through the `ReportSink` Protocol (`postprocessing/ports.py`: `register_method_figures`, `report`, `report_system`, `finalize`); `MLflowReportSink` maps a
 scope to its run through `ScopeRunTree`, creating a scope's ancestors first, and writes nothing after `finalize()`. Re-running without `--force` reuses
 a finished report with the same tags and a valid `figure_index.toml`; a report failure never touches the compute session.
-`run` chains `report` after `compare`.
+`run` stops after `compare`; it never reports.
 
 ## Matrix format dispatch
 
@@ -254,7 +254,10 @@ point every dlkit stage loads through. In a comparison,
 `assignments/assignment_subjects.py::pod_spec_from_assignment` turns the recipe and the
 assignment's dataset into an `AMGPreconditionerConfig` with a `PODCoarseningConfig`
 (`dataset_dir`, `rank`, `inner_product`, `n_snapshots`), which the comparison fits once per
-method; it references no checkpoint, so it needs no model resolution. The recipe's inner
+method; it references no checkpoint. A `train` or `search` assignment's method would load a
+trained checkpoint, which compare does not build: `neural_specs_from_assignments` raises
+`composition/pipeline/rules.py::CheckpointMethodError` for it, and compare refuses such a case
+before any work (see the checkpoint refusal below). The recipe's inner
 product reaches `PODCoarseningConfig.inner_product`, so an energy fit is labelled `W=Ā` and
 has its own slug, and two fits that differ only in inner product are distinct methods.
 Euclidean labels and slugs carry nothing. A POD rank is a mode count (the coarse
@@ -346,15 +349,15 @@ tensor-level runtime behavior.
 For MLflow naming, composition propagates one experiment name per case config:
 `CaseConfigPath.experiment_name`, `<case>/<config>` from the config's path.
 
-Every entry point takes `NeurallsSettings` as a required argument: only the CLI loads settings, and composition never builds settings of its own. The case config path is a `CaseConfigPath` (`platform/config/case_path.py`, re-exported by `composition/config.py`): its constructor rejects a relative path, and the CLI builds it once with `CaseConfigPath.resolve(config)`. `run_case_pipeline`, `run_comparison_batch`, `run_loaded_comparison_batch`, `run_assignment_sweep`, `run_comparison_report` and `eval_batch` take it instead of a `Path`, unwrap `.path` (or `.config_dir`) for the planning, preparation and identity code below them, and never resolve anything themselves. The session tag `case_config_path` therefore always carries the absolute spelling, and no new entry point can forget to resolve it; the tag is informational only, since `report` finds sessions by experiment and phase and an absolute path differs between machines. Dataset input digests memoize on the path as given; the digest itself is path-independent.
+Every entry point takes `NeurallsSettings` as a required argument: only the CLI loads settings, and composition never builds settings of its own. The case config path is a `CaseConfigPath` (`platform/config/case_path.py`, re-exported by `composition/config.py`): its constructor rejects a relative path, and the CLI builds it once with `CaseConfigPath.resolve(config)`. `run_case_pipeline`, `run_comparison_batch`, `run_loaded_comparison_batch`, `run_assignment_sweep`, `run_comparison_report` and `eval_batch` take it instead of a `Path`, unwrap `.path` (or `.config_dir`) for the planning, preparation and identity code below them, and never resolve anything themselves. The session tag `case_config_path` therefore always carries the absolute spelling, and no new entry point can forget to resolve it; the tag is informational only, since `report` finds sessions by experiment and phase and an absolute path differs between machines. A dataset input digest is path-independent.
 
-Training, evaluation, comparison and report of one case config all write to that
-experiment; the entry points derive it once from their `CaseConfigPath` and pass the
-name down to checkpoint lookups (`TrainingLookup`, `neural_specs_from_assignments`)
-and to `resolve_comparison_topology`, so no case config declares experiment names.
+Training, evaluation and report of one case config all write to that experiment; the
+entry points derive it once from their `CaseConfigPath` (the report through
+`resolve_comparison_topology`), so no case config declares experiment names. Compare writes
+no experiment: its results are files.
 
 That experiment lives in the machine's one MLflow store. Each training, evaluation and
-comparison session resolves it once through
+report session resolves it once through
 `platform/tracking/mlflow.py::resolve_session_tracking(settings)`: `MLFLOW_TRACKING_URI`,
 else the profile's `tracking_uri`, else `<output_dir>/mlruns/mlflow.db`, a fallback it logs
 as a warning. The `TrackingStore` then travels down as a value; training and evaluation
@@ -372,28 +375,28 @@ same file, because dlkit reports the resolved path; a server and a sqlite databa
 
 Batch training adds one session-scoped parent run per case-config invocation.
 That parent is named by its stage, launch time and code revision (see MLflow run
-naming below) and exists only to group the per-assignment child runs. Evaluation and comparison open the
-same kind of session root: a comparison session parents one run per method, and each
-`neuralls report` of it adds a report root beneath it. Method discovery and the compare
-reuse gate select children by `phase = comparison_method`, so a report child, finished or
-failed, never makes a session look complete or incomplete.
+naming below) and exists only to group the per-assignment child runs. Evaluation opens the
+same kind of session root. A report reads a comparison session, which parents one run per
+method, and adds a report root beneath it; method discovery selects the session's children by
+`phase = comparison_method`, so a report child, finished or failed, never makes a session look
+complete or incomplete.
 
-Comparison parent-run summary metrics sanitize each preconditioner label into an
-MLflow-safe metric-key segment before appending it under namespaced keys such as
-`iterations/<preconditioner>`. Composition does not implement that MLflow policy
-itself: it delegates metric-key sanitization, comparison-run metric logging, and
-child-run writes to `platform.tracking` through the `ComparisonRuns` port, while
-only assembling child tag payloads and deciding when the logging happens.
+The report's per-system metrics sanitize each method name into an MLflow-safe metric-key
+segment (`platform/tracking/metrics_logging.py::parent_run_metric_key`) under namespaced keys
+such as `iterations/<method>`. Composition does not implement that MLflow policy itself; it
+only decides which metrics are logged and when.
 
-**Realized facts through execution.** `_execute_method_run` passes the method's `PreparedMethodPresentation` (looked up in the first execution's `PreparedComparisonPresentation` by method id) to `execute_method_workload`. Facts only the built object knows are read once per matrix right after its single setup and kept as plain `SystemRealization`s on the returned `CompletedMethodWorkload`, so no preconditioner outlives its matrix for the sake of labeling. Group reporting asks `reduce_realized_facts` for the facts invariant over each group; the `CompletedMethodWorkload` carries an `ExecutedMethod` (prepared method plus its realizations, empty when no setup succeeded) and refuses one that belongs to another method or that realizes a system it did not plan.
+**Realized facts through execution.** `comparison_execute.py::execute_unit` passes the method's `PreparedMethodPresentation` (looked up in the first execution's `PreparedComparisonPresentation` by method id) to `execute_method_workload`. Facts only the built object knows are read once per matrix right after its single setup and kept as plain `SystemRealization`s on the returned `CompletedMethodWorkload`, so no preconditioner outlives its matrix for the sake of labeling. Group reporting asks `reduce_realized_facts` for the facts invariant over each group; the `CompletedMethodWorkload` carries an `ExecutedMethod` (prepared method plus its realizations, empty when no setup succeeded) and refuses one that belongs to another method or that realizes a system it did not plan.
 
-**Presentation preflight.** `comparison_prepare.py::prepare_comparison_entry` resolves each method's data origin from its checkpoint training-run identity and current dataset digest before presentation, method-child reuse, or execution, and carries the origin on `PreparedComparisonExecution`. A recorded training-dataset digest mismatch blocks preparation. A checkpoint is verified only while its dataset's pinned split (`method_data_origin.py::read_pinned_split` over `FS_SPLIT_STORE`) has the split digest its training run recorded: re-pinning with other ratios keeps the dataset digest, so a differing or missing split leaves the training data unavailable ("training split differs from the pinned split") rather than charging a share of rows the checkpoint never read. A verified origin carries that `PinnedSplit` and the `FitFolds` its job read (`train_and_validation`: every checkpoint is a neural training or search job's; a POD basis is fitted in the comparison and is always an inline fit). `assignments/presentation_preflight.py` builds each comparison's typed scientific presentation inside `comparison_prepare.py::prepare_comparison_entry`, after checkpoint resolution and before the session reuse gate, the session run, or any execution. `describe_method` describes a resolved config through `composition/preconditioners/descriptions.py` and qualifies it only for an inline fit dataset or a verified checkpoint training dataset, with the rows that fit read (`fit_rows`, the POD label's `N`): an inline POD fit's train fold of the split pinned now (`SplitStore` port, `split_pinning.py::pinned_train_rows`), cut to `n_snapshots` by the same `PODCoarseningConfig.inline_fit_rows` the inline fit slices with, and a verified checkpoint's `FitFolds` of its `PinnedSplit` (`method_data_origin.py::fold_rows`, which also sizes the generation share). An unverified checkpoint stays a standalone method without `N`. The injected `DatasetPresentationLoader` (`Path -> DatasetPresentation`; the batch runners wire `platform/storage/manifest_io.py::load_dataset_presentation`, tests pass an in-memory mapping), so the dataset appears exactly once and the assignment id never does. `prepare_comparison_presentation` runs the cohort through `domain/presentation/planner.py`, and `compose_comparison_title` yields an explicit `EditorialPresentation` or, absent one, the matrix dataset's presentation, never a registry id. Each `PreparedComparisonExecution` carries the resulting `PreparedComparisonPresentation` and title and, on construction, proves that the presentation's methods are exactly the resolved specs' names in the same order and that a scope title is the presentation's own scope. `prepare_comparison_batch` returns a `PreparedComparisonBatch` (items are the closed union `PendingComparison = ComparisonOutcome | PreparedComparisonExecution`; item `i` must be the state of planned system `i`), the only type session orchestration and `comparison_execute.py::execute_all` accept. A missing dataset provenance, a neural method without an `architecture` name, or two indistinguishable methods raises out of `prepare_comparison_batch`, so no MLflow run opens and no method executes. A neural stub made from an assignment takes its architecture name from the job registry entry's explicit `architecture`, never its `display_name` title; registry-id fallbacks do not exist anywhere (a missing `display_name` stays absent, and `effective_display_name`/`resolve_display_name` are gone).
+**Checkpoint refusal.** Compare reads no training run and resolves no model, so it builds no method from a trained checkpoint. `composition/pipeline/rules.py::require_checkpoint_free_methods(case, config_dir, settings)` raises `CheckpointMethodError(method)` for the first compare method that bears a checkpoint ref (a neural preconditioner, an AMG method with a neural coarsening or neural transfers, or the method of a `train` or `search` assignment); `compare_units` and `run_compare_unit` call it before anything else, and the pipeline renderer refuses such a case the same way. The `train`/`search` branch of `comparison_resolution.py::neural_specs_from_assignments` raises the same error, while a POD recipe assignment still becomes an `AMGPreconditionerConfig` on its dataset. `assignment_subjects.py::assignment_dataset_dir` resolves an assignment's dataset directory for both the comparison and the training identity.
 
-Prepared executions key each resolved data origin by method name and require the keys to match the resolved methods. The method-major schedule rejects conflicting origins for one method across comparison entries before execution or reuse.
+**Presentation preflight.** `comparison_prepare.py::prepare_comparison_entry` resolves each method's data origin from its config (`method_data_origin.py::resolve_method_data_origin`, the closed `NoFitData | InlineFit`) before presentation or execution, and carries the origins on `PreparedComparisonExecution`. `assignments/presentation_preflight.py` builds each system's typed scientific presentation inside `prepare_comparison_entry`, before any method executes. `describe_method` describes a config through `composition/preconditioners/descriptions.py`: a `NoFitData` method stays a standalone method, and an `InlineFit` method is qualified by its fit dataset (read through the injected `DatasetPresentationLoader`, `Path -> DatasetPresentation`; the batch runners wire `platform/storage/manifest_io.py::load_dataset_presentation`, tests pass an in-memory mapping) and the rows that fit read: a POD fit's train fold of the split pinned now (`SplitStore` port, `split_pinning.py::pinned_train_rows`), cut to `n_snapshots` by the same `PODCoarseningConfig.inline_fit_rows` the inline fit slices with (the POD label's `N`), and a learned local prolongator's count of distinct train-fold matrices (`reference_matrix.train_matrix_count`). So the dataset appears exactly once and the assignment id never does. `prepare_comparison_presentation` runs the cohort through `domain/presentation/planner.py`. Each `PreparedComparisonExecution` carries the resulting `PreparedComparisonPresentation` and, on construction, proves that the presentation's methods are exactly the specs' names in the same order. `prepare_comparison_batch` returns a `PreparedComparisonBatch` (one item per planned system, in plan order, and the generation timing of every dataset a fit reads), the only type `execute_unit` accepts. A missing dataset provenance or two indistinguishable methods raises out of `prepare_comparison_batch`, so no method executes and no result is written. A missing `display_name` stays absent; no registry id is ever used as a name.
 
-**CLI, log and summary text.** Results carry typed presentations, never display strings: `AssignmentSucceeded.presentation`/`AssignmentFailed.presentation` (the closed `AssignmentResult` union) and `EvaluationRunResult.presentation` are `TrainingPresentation`s, and `ComparisonCompleted`/`ComparisonReused` carry the `NamedRun` MLflow opens for the system (`ComparisonCompleted` also carries the text `summary` the CLI logs) (`PreparedComparisonExecution.run_name`, built by `tracking/run_specs.py::comparison_run`). `ComparisonEntryFailed.run` is that `NamedRun`, or `UndescribedComparison` when the failure came before the methods and dataset resolved (no title exists yet). `composition/display.py` is the only place the CLI turns these into text (`comparison_label`, `assignment_label`, `generation_label`), so a printed line is the plain text of the run name MLflow shows. Training and evaluation batches log `render_training_label(presentation)`; the bar charts they upload label each bar with `training_legend` and the label-map JSON stores `assignment_label` beside the machine `assignment_id`. `training_presentations` rejects two assignments that render alike (`IndistinguishableTrainingError`) before any run opens. Comparison summaries (`format_results_summary`) head each line with the method's description; per-method and per-matrix log lines in `execute_method_workload` name the method and dataset by their presentations (`datasets` and `notation` are explicit arguments), and a skipped report group is named by its scope. `GenerationResult` carries the dataset's stamped presentation. The remaining id-bearing log lines (pre-title comparison preparation, checkpoint hashing, checkpoint resolution, solver algorithm names) are listed with reasons in the `cli-and-logs` scope of `tests/architecture/test_human_facing_text_contract.py`.
+Prepared executions key each resolved data origin by method name and require the keys to match the resolved methods. The method-major schedule rejects conflicting origins for one method across planned systems before execution.
 
-**MLflow run naming.** `tracking/run_specs.py` builds every run spec from typed presentations and returns a `NamedRun` (never text): every session root run (training, evaluation, comparison, and the report root under a comparison session) is `SessionRunName(stage, started, revision)`, rendered `"{stage} · {YYYY-MM-DD HH:MM} · {revision}"` (e.g. `compare · 2026-11-18 07:26 · d5d807fe`): `session_stage` maps the `phase` tag value to the stage word (`train`, `eval`, `compare`, `report`), and the revision is the neuralls checkout's `git describe` (`platform/tracking/runtime_environment.py::neuralls_revision`, the same reader `collect_runtime_environment` uses; a comparison passes its collected environment's `revision`) cut to 8 characters with any `-dirty` suffix kept, or left out when unreported. Sessions of one config share an experiment, so stage, start and revision tell them apart; what a session ran on is its scientific title, `summarized_session_title(titles, session_counts(planned))` for comparisons and `session_title` for training and evaluation, which `SessionRunTags` renders into the `title` tag and the run description (`mlflow.note.content`) beside `neuralls.config` (the config key's experiment name), `neuralls.stage`, the unchanged `phase` lookup tag and the ISO `started_at`; only a comparison session labels its dataset title as a comparison matrix set. A comparison parent is `ComparisonRunName` (the comparison title plus `system_qualifier(planned)`, which adds the held-out matrix and RHS draw that tell sibling systems apart; the planner leaves an editorial display name unqualified), a method child is `MethodRunName(prepared.compact)`, and training and evaluation runs are `TrainingRunName`/`EvaluationRunName` over a `TrainingSubject`. `assignments/assignment_subjects.py::training_subject` describes what an assignment trains exactly as a comparison describes it (its neural architecture, qualified by its dataset and the train and validation rows of its pinned split the job reads; an explicit assignment `display_name` becomes an editorial title beside the dataset; a POD recipe has no training subject, since the comparison fits it), and `training_presentations` builds all of them before the first run opens, so a missing provenance or architecture name aborts the batch. Tags keep `*_id` and `*_label` apart (`BenchmarkMethodRunTags.method_id`/`method_label`). The ad-hoc `run_inference` entry point opens no MLflow run: it has no presentation to name one by.
+**CLI, log and summary text.** Results carry typed presentations, never display strings: `AssignmentSucceeded.presentation`/`AssignmentFailed.presentation` (the closed `AssignmentResult` union) and `EvaluationRunResult.presentation` are `TrainingPresentation`s. A compared method is a `ComparedMethod(name, directory, outcome)`: the CLI prints its result directory, which ends in the method's result identifier, and its `MethodCompleted | MethodFailed` outcome. `composition/display.py` is the only place the CLI turns presentations into text (`assignment_label`, `generation_label`). Training and evaluation batches log `render_training_label(presentation)`; the bar charts they upload label each bar with `training_legend` and the label-map JSON stores `assignment_label` beside the machine `assignment_id`. `training_presentations` rejects two assignments that render alike (`IndistinguishableTrainingError`) before any run opens. Per-method and per-matrix log lines in `execute_method_workload` name the method and dataset by their presentations (`datasets` is an explicit argument), and a skipped report group is named by its scope. `GenerationResult` carries the dataset's stamped presentation. The `cli-and-logs` scope of `tests/architecture/test_human_facing_text_contract.py` allows no id-bearing log line.
+
+**MLflow run naming.** `tracking/run_specs.py` builds every run spec from typed presentations and returns a `NamedRun` (never text): every session root run (training, evaluation, and the report root under a comparison session) is `SessionRunName(stage, started, revision)`, rendered `"{stage} · {YYYY-MM-DD HH:MM} · {revision}"` (e.g. `report · 2026-11-18 07:26 · d5d807fe`): `session_stage` maps the `phase` tag value to the stage word (`train`, `eval`, `compare`, `report`), and the revision is the neuralls checkout's `git describe` (`platform/tracking/runtime_environment.py::neuralls_revision`, the same reader `collect_runtime_environment` uses) cut to 8 characters with any `-dirty` suffix kept, or left out when unreported. Sessions of one config share an experiment, so stage, start and revision tell them apart; what a training or evaluation session ran on is its scientific title, `session_title`, which `SessionRunTags` renders into the `title` tag and the run description (`mlflow.note.content`) beside `neuralls.config` (the config key's experiment name), `neuralls.stage`, the unchanged `phase` lookup tag and the ISO `started_at`; only a comparison session labels its dataset title as a comparison matrix set. Training and evaluation runs are `TrainingRunName`/`EvaluationRunName` over a `TrainingSubject`. `assignments/assignment_subjects.py::training_subject` describes what an assignment trains (its neural architecture, qualified by its dataset and the train and validation rows of its pinned split the job reads; an explicit assignment `display_name` becomes an editorial title beside the dataset; a POD recipe has no training subject, since the comparison fits it), and `training_presentations` builds all of them before the first run opens, so a missing provenance or architecture name aborts the batch. Tags keep `*_id` and `*_label` apart (`TrainingRunTags.assignment_id`/`assignment_label`). The ad-hoc `run_inference` entry point opens no MLflow run: it has no presentation to name one by.
 
 Comparison plot legends are a separate concern from that MLflow metric-key
 policy. `composition.preconditioners.descriptions` builds each display name as a
@@ -404,24 +407,25 @@ controls only when non-default, a neural model's validated `architecture` name, 
 dimension of aggregation, target-dimension and POD-SA AMG and, for aSA/BAMG, the realized level
 count; POD realizes nothing, since its configured rank is its coarse dimension). No fact is dropped for
 length. Figures render the structured objects under the case's
-`notation_policy` (`[comparison_baseline.presentation]`, parsed into `CaseConfig.presentation`, carried to the sinks as
-`ComparisonPresentation.notation` and the sinks' constructor argument), at the
+`notation_policy` (`[comparison_baseline.presentation]`, parsed into `CaseConfig.presentation`,
+which `run_comparison_report` passes to the report sinks' constructors), at the
 final Matplotlib call (`platform/reporting/figure_text.py`). The case's `[comparison_baseline.figure_style]` (`FigureStyleConfig`: x-label rotation, distribution row limits, `show_titles`) is `CaseConfig.report.figure_style`, which `run_comparison_report` passes to `MLflowReportSink` the same way. Composition supplies
-only validated workflow provenance: inline POD carries its fit dataset, and a checkpoint method carries a training dataset only when its digest is verified. The comparison matrix set remains the scope for every method.
-The comparison summary and the figure sinks keep solver results and style metadata keyed by
+only validated workflow provenance: a fit inside the comparison carries its fit dataset. The comparison matrix set remains the scope for every method.
+The figure sinks keep solver results and style metadata keyed by
 their original preconditioner key and pass a typed `Legend`; they never re-key
-results by presentation text. Assignment-generated
-preconditioners use the unique assignment id as that key, never the optional
-display name. The batch boundary rejects duplicate keys before checkpoint
-resolution, and execution rejects missing, duplicate, or unexpected evaluation
-entries as well as a solver result carrying the wrong key. Two methods
-with identical compact structured facts raise `DuplicateMethodPresentationError`
-at preflight, before any run opens; no stable key is ever appended to a label.
+results by presentation text. An assignment-generated
+preconditioner's key is the derived name of the method its job builds, never the optional
+display name. Preparation rejects duplicate keys
+(`result_keys.py::validate_unique_preconditioner_keys`), and execution rejects missing,
+duplicate, or unexpected evaluation entries as well as a solver result carrying the wrong
+key. Two methods with identical compact structured facts raise
+`DuplicateMethodPresentationError` at preflight, before any method executes; no stable key is
+ever appended to a label.
 Group reporting takes the dataset presentations (`report_all_levels(datasets=...)`)
 and states each group's scope as a typed `GroupScope`. This keeps labels
 truthful to what was built, distinguishes equal-rank bases fitted on different
-datasets, and preserves a one-to-one mapping even when generation/training is
-skipped or one model cannot be resolved.
+datasets, and preserves a one-to-one mapping even when generation or training is
+skipped.
 Comparison participants are exactly those declared by the resolved typed
 configuration. Neither composition nor the domain solver injects a baseline or
 infers preconditioner semantics from a config `name`; names are opaque result
@@ -449,9 +453,9 @@ preconditioner feeds the bound matrix to the model on every apply, and torchalg 
 accelerator-resident solve where it is.
 
 Plot *styling* (color, as opposed to the label text above) is a
-further separate concern, driven by `PreconditionerComparisonEntry.color_key`
-alongside `.family`. `comparison_run.py::execute_method_workload`
-populates it via `platform/config/models/preconditioner_family.py::pod_color_key`, which reads the raw (unresolved)
+further separate concern, driven by `domain/solver/models/plot_style.py::PreconditionerPlotStyle.color_key`
+alongside `.family`. `comparison_run.py::execute_method_workload` and the report's
+`postprocessing/report_inputs.py` populate it via `platform/config/models/preconditioner_family.py::pod_color_key`, which reads the raw (unresolved)
 `PreconditionerConfig` — POD's fit dataset (`coarsening.dataset_dir`)
 becomes the color key, so a POD sweep over many fit datasets separates into
 distinct colors instead of shading one family-wide color. Non-POD configs
@@ -518,9 +522,8 @@ external RHS (`raw_rhs` / `raw_lhs`) is applied to that native matrix and must
 match its dimension: the raw handlers' `validate` compares the file's vector
 length (and bounds-checks `sample_index`) with
 `platform.storage.dataset_shape.system_dimension` and raises a `ValueError`
-naming the file, the length found and the size expected. That fails only that
-system, as a failed `ComparisonOutcome` logged at error level and counted by the
-report levels' unmeasured-system warning; the rest of the batch continues.
+naming the file, the length found and the size expected. It raises out of
+`prepare_comparison_batch`, so the compare unit executes no method and writes no outcome.
 
 A shape mismatch raises a `ValueError` naming the dataset and the rule. Only
 same-size systems are compared, so a case whose datasets have different system
@@ -554,11 +557,11 @@ mask makes `RhsSourceModelBase.needs_own_seed` true even for an unseeded kind (`
 `rhs_count` systems get different supports. Masking changes `b`, so a masked `raw_lhs`/`dataset`
 system drops its known solution (`ResolvedComparisonInput.lhs = None`): the Ax = b check against
 `lhs` and the error-vs-time plots, which are skipped when no error history exists, then do not apply.
-The mask is part of the dumped source params, so it is part of the comparison identity.
+The mask is part of the dumped source params and of the system's `RhsRecipe`.
 
 `config_assembler.resolve_comparison_config` is the disk edge of the pure
 `bind_comparison_config`: it refuses a case without `[comparison_baseline]`, resolves the
-matrix dataset directory, then binds the case's `CompareSettings` and notation.
+matrix dataset directory, then binds the case's `CompareSettings` to the planned system.
 `bind_comparison_config` consumes a `PlannedSystem`: it
 builds `ComparisonData(matrix_index=planned.matrix.row, selection_seed=...)` and,
 for the `dataset` kind, injects `sample_index=planned.rhs_row` into the source
@@ -647,9 +650,8 @@ planned/attempted/converged counts and online workload sums. Its `[online]`
 of representative matrix setup and attempted RHS solve-only events, the pair names charging every
 pair its matrix's setup and the `_amortized` names one setup per matrix; they are not per-system
 values or one end-to-end timer. It also records
-workload peak memory. The method's path-free data evidence is in `presentation.toml`; the
-method-child reuse gate requires it to match the current resolution, so older runs without it
-execute again. The method's offline cost is an `OfflineStages` of a `GenerationCost` and a
+workload peak memory. The method's path-free data evidence is in `presentation.toml`. The
+method's offline cost is an `OfflineStages` of a `GenerationCost` and a
 fit `StageCost`, written as
 the `[offline.generation]` and `[offline.fit]` tables (see `platform/README.md`): a stage that does
 not apply stores only its status, a recorded one its seconds and provenance, and an unavailable one
@@ -657,56 +659,47 @@ its reason and no number. `execute_method_workload` resolves it once per method 
 `composition/comparison/_offline_cost.py::resolve_offline_cost` from the already validated method
 origin and the method's measured fit (`_method_fit.fit_cost`): no-fit methods have no generation
 cost, and every fit is charged its dataset's generation (the timing its generation kept, read
-once per dataset before any session or fit by `input_gate.read_generation_timings` through the
+once per dataset before any fit by `input_gate.read_generation_timings` through the
 `GenerationTimingStore` the CLI built for the case's checkout and carried as
 `PreparedComparisonBatch.generation_timings`; a malformed timing aborts the case there, a missing
 one is unavailable with one warning) times the share of the pinned split's rows in
-the folds it read (`TrainShare` with its `FitFolds`): a POD or POD-SA fit inside the comparison reads the train
-fold, a neural training or search job the train and validation folds (validation drives early
-stopping and checkpoint selection). A POD fit takes the split pinned now (`SplitStore`,
-`FS_SPLIT_STORE`), which is also the only split it fits on, and its fit stage is a `MeasuredFit`: a
-measured fit (`domain/solver/measurement-protocol.md`); a checkpoint takes the split carried by its verified origin,
-the one its training run recorded.
+the folds it read (`TrainShare` with its `FitFolds`): a POD or POD-SA fit inside the comparison reads the
+train fold of the split pinned now (`SplitStore`, `FS_SPLIT_STORE`), which is also the only split it
+fits on, and its fit stage is a `MeasuredFit` (`domain/solver/measurement-protocol.md`;
+`_offline_cost.py::resolve_fit_cost(origin, measured_fit=...)`).
 The whole duration, the share and the folds are all stored. A dataset with no generation timing, no
-pinned split or an empty train fold leaves that generation `Unavailable`, never zero. The origin's resolved refs identify the MLflow
-runs the method's checkpoints were trained in (`training_runs`, a client over the case's model
-store that `comparison_batch` builds from its tracking services). Preparation caches each training
-run record once for both provenance and wall-time attribution, outside the timed build.
-checkpoint and data I/O are not serialized as costs or metrics.
+pinned split or an empty train fold leaves that generation `Unavailable`, never zero. Data I/O is
+not serialized as a cost or metric.
 The frames remain canonical for realized setup/solve events and their timing,
 outcomes, repeats, per-event memory, and attempted/converged counts. The
 summary remains canonical for planned membership, missing system IDs, and the
 method-lifetime peak, which are not reconstructible from only those event
 frames.
 
-The comparison batch opens one `session_comparison` parent and one direct
-`comparison_method` child before each method workload executes. Execution and
-persistence happen inside that child, so a blocking method exception leaves a
-failed child with typed context and a traceback instead of only an unexplained
-failed parent. Lazy input-loading failures identify the exact method, dataset,
-and matrix in that child; the method boundary does not overwrite the more
-specific context. The batch, not the platform sink, owns those runs: it opens the
-session through `TrackingServices.comparison_runs` and hands the open `SessionRun`
-to `execute_all`, which opens each `MethodRun` from it. Every failure boundary
-records into the run it belongs to (`session.failures` for a batch phase,
-`method_run.failures` for a method or matrix), never into a process-wide active run.
-A method child owns its
-required configuration, the two canonical Parquet event files, `summary.toml`,
-method histories, and method diagnostic figures; the session parent owns shared
-provenance and cross-method figures. No matrix/RHS system runs or method
-grandchildren are created. The session
-run also logs the runtime environment of its timings once, as the `env.*` params
-`env.device`, `env.cpu_model`, `env.cpu_logical_count`, `env.torch_threads`,
-`env.torch_version`, `env.torchalg_version` and `env.python_version`
-(`comparison_batch.py::_run_session` collects it on the device it then warms and
-logs `environment_params`; see `platform/README.md`). They describe the whole
-session, so they are never written per row or into a parquet table. Method reuse is accepted only for children
-whose identity contains the method config/checkpoint digest and complete
-workload membership and whose required raw artifacts pass schema/link and
-summary validation. Reuse also compares the canonical method config (checkpoint
-inputs are content digests, not lease-local paths), checks
-diagnostic membership and event-frame methods, and reconciles summary totals
-with the frames; an older no-schema comparison run is not a cache hit.
+A compare unit runs in one process and writes one result directory.
+`comparison_batch.py::run_compare_unit` empties the directory, prepares the unit's systems
+(`prepare_comparison_batch`), resolves the solver device and the fit device
+(`comparison_execute.py::batch_fit_device`), warms both, and hands
+`comparison_execute.py::execute_unit(batch, *, sinks, device, fit_device)` a
+`MethodSinks(results, failures)`: `platform/reporting/result_directory.py::FileBenchmarkMethodSink`
+for the completed workload and `FileWorkflowFailureSink` for a failure, both bound to that
+directory. `execute_unit` requires the unit's systems to solve with exactly one method
+(`UnitMethodCountError` otherwise), streams its matrix workloads and runs
+`execute_method_workload`. An exception of the method itself while it executes is recorded as the
+`[failed]` outcome (phase `execution`, the method, its `config_digest`, which is
+`benchmark_events.method_config_digest` of its canonical method config, and the planned system
+ids) and raised as `MethodExecutionFailed`, which `run_compare_unit` logs before returning the
+outcome the directory records. A `MatrixInputError` (a matrix's systems could not be read), any
+other `OSError` and a persistence failure raise and record nothing, so a rerun reads the inputs
+again; so does every error before execution (a config that does not load, a dataset not
+generated). A completed method writes its artifact set, `environment.toml` (the runtime
+environment collected on the solver device, see `platform/README.md`) and, last, the
+`[completed]` outcome. No tracking store is opened.
+
+`neuralls compare` runs every unit of a case in turn (`run_loaded_comparison_batch`); the DVC
+pipeline runs each unit as its own `compare-*` stage through `neuralls stage` (see
+`pipeline/README.md`). Both call `run_compare_unit`, so a method's result directory is the
+same whichever ran it.
 
 **Checkpoint loading and device wiring.** Loading a checkpoint is file I/O that a
 deployment pays once, not algorithmic setup cost, so no kind's measured setup
@@ -721,12 +714,12 @@ loaded object. Which checkpoints a config needs comes from the
 predictors, neural POD's inference predictor) through the method's
 `CheckpointLoaders` (`checkpoint_store.py`: the predictor adapter, the batch-inference factory
 and the device both load on). `CheckpointLoaders.dlkit(device)` is the only place composition
-builds DLKit loaders; the comparison session resolves the model device once (`comparison_batch.py`),
-passes it through `execute_all` to `execute_method_workload`, and every method's loaders, memory
+builds DLKit loaders; `comparison_batch.py::run_compare_unit` resolves the model device once and
+passes it through `execute_unit` to `execute_method_workload`, and every method's loaders, memory
 observer and neural POD prediction use it; it decides no classical solve's device. The POD fit runs
 on the separate fit device, which `assignments/comparison_execute.py::batch_fit_device` resolves once
-per batch. `comparison_batch.py::_run_session` warms the solver device and, when it differs, the
-fit device once before the first method. A builder never builds a default loader: a
+per unit. `run_compare_unit` warms the solver device and, when it differs, the fit device once
+before the method runs. A builder never builds a default loader: a
 checkpoint-backed preconditioner built without loaders raises `MissingCheckpointLoadersError`,
 and a build that loads no checkpoint needs none. A POD basis does not depend on the
 matrix (only the coarse operator `Phi^T (A Phi)` does), so `comparison/_method_fit.py` fits it
@@ -751,11 +744,10 @@ state are dropped after its last RHS; the checkpoint store is released before
 the next method starts. `WorkloadMemoryObserver` combines the operation peaks of a method's
 lifetime (`domain/solver/measurement-protocol.md`, "Memory").
 
-One check runs before anything executes:
-`spec_consistency.validate_dataset_specs_consistent` rejects a dataset whose
-systems define the same preconditioner name with different configs (the derived
-name ignores scheduling fields such as `start_iter`, yet a cached,
-schedule-wrapped build would be wrongly served to the other system).
+One check runs before anything executes: `compare_units` refuses two compare methods with one
+result identifier (`DuplicateMethodNameError(name, methods)`), since both would write one result
+directory, and `method_major_schedule` rejects one method name with differing data origins or
+matrix and solver semantics across the unit's systems.
 
 Multi-matrix and single-matrix cases answer genuinely different questions;
 `[[comparison_sweeps]]` addresses the former and `[[comparisons]]` the latter,
@@ -773,55 +765,20 @@ Likewise, enriched infrastructure failures from storage and tracking propagate
 through composition unchanged; composition does not reformat low-level I/O
 errors into user-facing strings.
 
-Resolved comparison inputs are treated as first-class artifacts. Composition
-stages the final `(A, b)` pair plus provenance metadata and delegates MLflow
-logging of those artifacts to platform tracking helpers so future runs can
-reconstruct the exact system that was compared.
-
-Auto-generated comparison stubs for an assignment reference its model through
-`TrainedAssignmentRefConfig`, resolved by `_resolve_trained_assignment_ref`
-(`assignments/model_resolution.py`) — never a tag search. It asks the single
-MLflow `IdentityStore` (`platform/tracking/mlflow_store.py`) for the newest
-run in the case's training experiment that is FINISHED, holds a real
-checkpoint, and carries exactly the assignment's derived *training identity*
-(`identity/training.py::training_identity`: dataset content and effective job
-settings; `AssignmentModelContext.training`, a `TrainingLookup`). There is
-no fallback to an older or differently-trained
-run: no match raises, and the comparison skips only that model (with a logged
-warning) while the rest run.
-
 Composition never constructs MLflow objects: every client, identity store and
 artifact lease manager comes from one injected `TrackingServices`
 (`tracking/services.py`, implemented by `platform/tracking/services.py::MlflowTrackingServices`).
-The CLI passes `MLFLOW_TRACKING` explicitly to each batch entry point
-(`run_assignment_sweep`, `eval_batch`, `run_comparison_batch`,
-`run_comparison_report`, `run_case_pipeline`); tests substitute a services object
-built over a fake client factory, and `tests/fakes/comparison_runs.py::RecordingTrackingServices`
-records the comparison runs instead of writing them. Every MLflow lookup in
-`assignments/model_resolution.py` (registered models, versions, aliases, logged-run
-search, the identity store) goes through the `tracking` taken by `resolve_model_ref`
-and `resolve_preconditioner_models*`. `identity/gate.py::reuse_lookup` is the one
-helper that builds an experiment's identity store and runs the reuse decision on it.
+The CLI passes `MLFLOW_TRACKING` explicitly to each tracking entry point
+(`run_assignment_sweep`, `eval_batch`, `run_comparison_report`, `run_case_pipeline`); tests
+substitute a services object built over a fake client factory. `identity/gate.py::reuse_lookup`
+is the one helper that builds an experiment's identity store and runs the reuse decision on it.
 The helper lookups take the resulting client, not a tracking URI.
 
-Comparison model resolution treats one resolved MLflow `run_id` as the hard
-boundary for checkpoint discovery — but that scan-and-select contract applies
-to run references (`LoggedModelRefConfig` and the strict assignment ref above,
-which both end in `_resolve_checkpoint_for_run`). When resolved run artifacts contain multiple
-`.ckpt` files, composition canonicalizes byte-identical duplicate copies,
-prefers a unique `best.ckpt`, and raises on remaining ambiguity instead of
-silently picking the first path.
-
-Registered model versions (`RegisteredModelRefConfig`) do not go through that
-scan: `register_logged_model` (`platform/tracking/model_registry.py`) pins one
-unambiguous checkpoint file once, at registration time, recording it in the
-`checkpoint_artifact_path` version tag alongside the version's `source`.
-Resolution then leases that exact artifact directly — an O(1) lookup with
-no scanning, deduping, or best-checkpoint fallback. A version registered
-before this pinning existed has no `checkpoint_artifact_path` tag and cannot
-be resolved; it must be re-registered. Registration itself is a deliberate,
-manual action (e.g. called ad hoc or via the MLflow UI for alias management)
-— not an automatic side effect of training.
+Registered model versions (`RegisteredModelRefConfig`) pin their checkpoint at registration:
+`register_logged_model` (`platform/tracking/model_registry.py`) selects one unambiguous
+checkpoint file once and records it in the `checkpoint_artifact_path` version tag alongside the
+version's `source`. Registration is a deliberate, manual action (e.g. called ad hoc or via the
+MLflow UI for alias management), not an automatic side effect of training.
 
 ## Benchmark timing and references
 
@@ -855,9 +812,8 @@ several sets, both joined by "; " for several of each): each pair counts once, w
 logged as metrics only on class-level runs, since pooled they depend on the mixture's weights.
 The class level also emits a full-cost figure (`full_cost_breakdown`): each method's offline generation and
 fit, read from the offline block of its stored `summary.toml` and paid once per artifact, stacked on
-the pair setup and solve seconds of that group's workload. A report never recomputes the fit from MLflow, so
-a session stored without the offline block cannot be reported; `compare` runs such methods again because
-the reuse gate requires the block. A method whose offline stage has no recorded number is drawn without
+the pair setup and solve seconds of that group's workload. A report never recomputes the fit, so
+a session stored without the offline block cannot be reported. A method whose offline stage has no recorded number is drawn without
 that segment and labelled as having an unknown full cost.
 The class level also emits the offline break-even figure and table (`breakeven_full`): for every method
 whose offline cost (generation plus fit, the same `summary.toml` block) is known, against every other
@@ -888,16 +844,14 @@ orchestrator itself:
    `neuralls generate-single` calls, replacing existing datasets; it keeps no
    identity and never skips, because deciding staleness is DVC's job. Each
    generation's timing goes to the `GenerationTimingStore` the pipeline was
-   given, which the comparison stage reads back, before its session, for the offline cost.
+   given, which the comparison stage reads back, before any method runs, for the offline cost.
 2. **Train** — `assignments/training_batch.py::run_assignment_sweep()`, also
-   called directly by `neuralls train` (renamed from `run_assignment_matrix`
-   since it dispatches dlkit's own "multirun"/sweep mechanism, not a 2D
-   matrix). This is the *only* training implementation — the older,
-   generate-and-train-in-one `multi_training.py::train_batch` was retired in
-   favor of this shared function.
+   called directly by `neuralls train`; it dispatches dlkit's own
+   "multirun"/sweep mechanism. This is the *only* training implementation.
 3. **Compare** — `assignments/comparison_batch.py::run_loaded_comparison_batch()`,
    also called directly by `neuralls compare`, only when the case config
-   declares `[[comparisons]]` or `[[comparison_sweeps]]`.
+   declares `[[comparisons]]` or `[[comparison_sweeps]]`. It runs every compare
+   unit and rewrites each method's result directory; `run` never reports.
 
 All three stages, and every child within the training sweep, run
 sequentially in one process with no CUDA context reset between them —
@@ -917,69 +871,31 @@ itself — it only resolves the already-generated dataset's directory
 constraint, not just tidiness: it's what makes stage 1 the single place
 dataset generation happens, so `neuralls train`'s original "assumes data
 already generated" contract holds whether you call it standalone or through
-`run`. Training and comparison each keep their own independent force switch (the
-frozen `ForcePolicy` of `train`/`compare`, resolved once at the CLI from the blanket
-`--force` and the per-stage flags) and their own MLflow-backed reuse check.
+`run`. Training keeps its own force switch (`neuralls train --force`,
+`neuralls run --force-train`) and its MLflow-backed reuse check. Comparison has
+neither: every compare reruns its methods, and deciding whether a method's result is
+current is DVC's job, through the `compare-*` stages.
 
-Two reuse checks compose into one cascade, so rerunning `run` after any
-change only retrains and recompares the affected work:
-
-1. Training's reuse check (`run_assignment`, inside `run_assignment_sweep`)
-   derives the assignment's training identity
-   (`identity/training.py::training_identity`) from three inputs: the
-   dataset's *content* digest (`platform.storage.dataset_digest
-   .dataset_content_digest`, recomputed from the logical arrays) and the job hashed after DLKit loads it (defaults
-   filled, data profile inlined, minus the `tracking`/`plots`/`experiment`
-   sections). `MlflowIdentityStore` then looks for a FINISHED run with a real
-   checkpoint carrying that key. The key is tagged on the new run, so a
-   changed hyperparameter or a dataset whose content changed since the last
-   training run never reads as "already trained" — retraining happens
-   automatically the next time `run_assignment_sweep` is invoked (via `run` or
-   standalone `train`). After training, the dataset is re-checked against the
-   digest the key was built from; a dataset that changed mid-training marks
-   the run FAILED. There is no CLI override for job config content (e.g.
-   epochs) — a smoke test points at its own job TOML instead, so the identity
-   never needs to reconcile a config value with a flag that silently replaced it.
-2. Comparison's identity mirrors this one level up
-   (`identity/comparison.py::comparison_identity`): the key covers the
-   resolved solver/data/RHS config, every preconditioner's settings, the
-   matrix/RHS data and the *content digest of each resolved checkpoint* — so
-   a static-only comparison is keyed too, a retrained model with different
-   weights invalidates exactly the comparisons that used it, and an identical
-   rerun does not. A sweep's entries differ in matrix data, not in which
-   checkpoints they use, so `ComparisonResolutionContext.resolved_specs`
-   caches `resolve_comparison_specs` per batch, keyed by the entry's
-   preconditioner specs and dataset alias (`resolution_key`): the MLflow run
-   lookup, the artifact lease and the checkpoint hash happen once per distinct
-   preconditioner set, and later entries reuse the resolved specs and digests.
-   INFO logs mark only that first resolution (one "Resolved checkpoint
-   artifact" line and one "Hashing checkpoint" line per checkpoint), then
-   matrix/dataset identity construction and the session-level MLflow reuse
-   lookup, so normal log timestamps expose slow preparation phases without a
-   separate timing mechanism. `run_comparison_batch` also wraps the batch in
-   `shared.digest.digest_memo()`, so a checkpoint file shared by differently
-   keyed resolutions and each dataset's input digest are hashed once per
-   `(resolved path, size, mtime_ns)` (the memo ends with the batch, so a file
-   rewritten between runs is never served stale). All entries
-   of a batch also share one `MlflowArtifactLeaseManager`
-   (`ComparisonResolutionContext.artifact_leases`): one download per run id,
-   kept until the batch ends. Download and hashing happen in the prepare phase,
-   outside every measured walltime, and so is checkpoint *loading* for every
-   checkpoint-backed kind (see "Checkpoint loading and device wiring" above), so setup
-   costs stay comparable across kinds.
-
-   Per-system comparison identity hits are never accepted as cache hits: old runs
-   have no method artifact in which to validate training provenance. Completed
-   method children do not by themselves complete the user workflow:
-   the reuse gate also requires that all current method runs share one
-   `FINISHED` comparison-session parent with a readable session figure
-   index. If reporting or index upload failed after method persistence,
-   the next non-forced invocation runs the bounded workflow again and repairs
-   the missing session report instead of returning a bare method cache hit.
+Training's reuse check (`run_assignment`, inside `run_assignment_sweep`)
+derives the assignment's training identity
+(`identity/training.py::training_identity`) from three inputs: the
+dataset's *content* digest (`platform.storage.dataset_digest
+.dataset_content_digest`, recomputed from the logical arrays) and the job hashed after DLKit loads it (defaults
+filled, data profile inlined, minus the `tracking`/`plots`/`experiment`
+sections). `MlflowIdentityStore` then looks for a FINISHED run with a real
+checkpoint carrying that key. The key is tagged on the new run, so a
+changed hyperparameter or a dataset whose content changed since the last
+training run never reads as "already trained": retraining happens
+automatically the next time `run_assignment_sweep` is invoked (via `run` or
+standalone `train`). After training, the dataset is re-checked against the
+digest the key was built from; a dataset that changed mid-training marks
+the run FAILED. There is no CLI override for job config content (e.g.
+epochs) — a smoke test points at its own job TOML instead, so the identity
+never needs to reconcile a config value with a flag that silently replaced it.
 
 Every key is derived by the pipeline from the inputs themselves (never
-authored in a config or bumped by hand), and user ids stay pure labels. Both
-checks share `shared/digest.py` (canonical digests, `array_digest` over
+authored in a config or bumped by hand), and user ids stay pure labels. The
+check uses `shared/digest.py` (canonical digests, `array_digest` over
 logical array content, `Cosmetic`/`InputData`/`InputConfig` field markers) and
 one lookup, `platform/tracking/mlflow_store.py::MlflowIdentityStore`; tags are
 written through `StageIdentity.tags()` (`domain/identity.py`).

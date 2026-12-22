@@ -15,7 +15,7 @@ The platform package isolates external integrations and side-effecting helpers.
 - `process_threads.py`: `apply_threads(threads)` caps torch's intra-op pool and every BLAS/OpenMP pool (`threadpoolctl.threadpool_limits`) at `threads` and, on Linux and Windows, pins the process (psutil `cpu_affinity`) to the first `threads` CPUs it may already run on, returning `Pinned(cpus)`; fewer allowed CPUs than `threads` is `InsufficientCpusError(threads, available)`, raised before anything is applied. On another OS (macOS) it returns `Unpinned()`. `neuralls stage` calls it once at startup.
 - `installed_packages.py`: `installed_version(distribution)` and `installed_commit(distribution)` (the VCS commit in its `direct_url.json`), each None when there is none; the stage's runtime-version check and the session environment read installs only through them.
 - `storage/matrix_readers.py`: suffix-keyed registry `MATRIX_READERS` (`.npy`, `.txt`, `.npz`, `.mtx`, `.mtx.gz`) returning `SystemMatrix` via `read_matrix`; `to_dense` is the explicit densify helper. Unknown suffixes raise; `.npz` must hold a sparse matrix.
-- `tracking/`: MLflow run helpers, naming/query policy, workflow topology resolution, client adapters, and best-effort blocking-failure diagnostics (`failure_reporting.py`). Every tracking write goes through `run_writer.py`: `MlflowRunWriter` (the `RunWriter` Protocol's MLflow adapter) writes on a client bound to one store into a run named by id, and `open_run` creates a run and finishes it, as failed when its block raises. The package never imports the top-level `mlflow` module, whose fluent API reads the process-wide active run and tracking URI and, with neither set, starts a run on `./mlflow.db`; `tests/architecture/test_io_boundary.py` enforces it. Comparison tracking is split by concern: `comparison_runs.py` (`MlflowComparisonRuns`, the adapter of composition's `ComparisonRuns` port: a session run whose `MlflowSessionRun` records splits and environment and opens one `MlflowMethodRun` child per method, each with its own failure sink), `report_sink.py` (`MLflowReportSink`, the `ReportSink` adapter over an `OpenReport` that `finalize()` turns into a `FinalizedReport`; it writes every metric and artifact into the run of its scope through a `RunWriter`, a system's into its RHS type's run under `systems/<system_key>/` and `system/<system_key>/` metric keys, `system_key` being its planned system id made MLflow-safe, since a system has no run), `scope_run_tree.py` (`ScopeRunTree`: scope to nested run, ancestors first; `RunTree` Protocol with the `MlflowRunTree` adapter creating children in the report's experiment), `figure_uploader.py` (`FigureUploader`: staging under a directory the caller owns and removes, the report's own temporary directory, so a failed report leaves nothing behind; per-run stem collision rule, card/table upload, uploaded-record list, index write into the root run; `ArtifactSink` Protocol, which `MlflowRunWriter` implements), `method_sink.py` (`MLflowBenchmarkMethodSink`: one method workload's events and scalars, into its method run), `metrics_logging.py` (parent-run metric keys; the pure `convergence_metrics` and `comparison_metrics`). `runtime_environment.py` (`RuntimeEnvironment`, `collect_runtime_environment`, `environment_params`: the execution environment every timing of a session depends on). The matplotlib drawing and figure planning they call live in `reporting/` (`figure_recipes.py`, `figure_summaries.py`, `figure_planning.py`, `group_plots.py`, `method_figures.py`) and never import `tracking/`. Failure diagnostics record typed context and the exact traceback in the run of the scope that failed, without replacing the workflow exception.
+- `tracking/`: MLflow run helpers, naming/query policy, workflow topology resolution, client adapters, and best-effort blocking-failure diagnostics (`failure_reporting.py`). Every tracking write goes through `run_writer.py`: `MlflowRunWriter` (the `RunWriter` Protocol's MLflow adapter) writes on a client bound to one store into a run named by id, and `open_run` creates a run and finishes it, as failed when its block raises. The package never imports the top-level `mlflow` module, whose fluent API reads the process-wide active run and tracking URI and, with neither set, starts a run on `./mlflow.db`; `tests/architecture/test_io_boundary.py` enforces it. Report tracking is split by concern: `report_sink.py` (`MLflowReportSink`, the `ReportSink` adapter over an `OpenReport` that `finalize()` turns into a `FinalizedReport`; it writes every metric and artifact into the run of its scope through a `RunWriter`, a system's into its RHS type's run under `systems/<system_key>/` and `system/<system_key>/` metric keys, `system_key` being its planned system id made MLflow-safe, since a system has no run), `scope_run_tree.py` (`ScopeRunTree`: scope to nested run, ancestors first; `RunTree` Protocol with the `MlflowRunTree` adapter creating children in the report's experiment), `figure_uploader.py` (`FigureUploader`: staging under a directory the caller owns and removes, the report's own temporary directory, so a failed report leaves nothing behind; per-run stem collision rule, card/table upload, uploaded-record list, index write into the root run; `ArtifactSink` Protocol, which `MlflowRunWriter` implements), `metrics_logging.py` (parent-run metric keys; the pure `convergence_metrics` and `comparison_metrics`). `runtime_environment.py` (`collect_runtime_environment`, `read_environment_params`: the execution environment every timing depends on). The matplotlib drawing and figure planning they call live in `reporting/` (`figure_recipes.py`, `figure_summaries.py`, `figure_planning.py`, `group_plots.py`, `method_figures.py`) and never import `tracking/`. Failure diagnostics record typed context and the exact traceback in the run of the scope that failed, without replacing the workflow exception.
 - `reporting/`: plotting, artifact staging, versioned benchmark-event Parquet
   and summary artifacts, and inference output adapters
 - `dlkit/`: DLKit-backed adapters for solver preconditioners and batch inference
@@ -379,7 +379,7 @@ the persistence source of truth; the removed scaling-law TOML is not emitted.
 | `full_cost_breakdown` | online plus offline generation and fit | own | pair workload sum per method, offline stages stacked on setup and solve | none: failed attempts keep their time |
 | `breakeven_full` | offline difference over the online saving per pair, every ordered method pair | common to the pair | $N^\star$ with a two-level bootstrap interval | omitted |
 
-**Full-cost breakdown.** Offline cost is a property of the method artifact, so the figure reads it from each method's stored `summary.toml` (`StoredMethod.offline`, passed to `figure_summaries`, which the offline break-even reads too) and the online segments from the report group's workload summaries; at a sub-workload level the full offline cost stands beside only that level's online seconds, which is the cost of serving that workload from a fresh artifact. The figure is stacked vertical bars where colour encodes the stage, not the method: one fixed Okabe-Ito colour per stage (`cost_breakdown_plot.segment_color`; dataset generation, offline fit, matrix setup charged to each pair, solves), no hatches, and the method is the rotated x tick label; one legend of stages (`stacked_segments.segment_key` with the stage colour) sits inside the axes. The text above each bar is the full cost (or "full cost unknown: ...") and, on a second line, the fit origin from `OfflineStages.fit_origin()`: "fit job" (a historical or unavailable fit stage: the wall time of the MLflow run that produced the checkpoint), "fit in comparison, measured" (a POD basis fitted once inside the comparison before the timed setups; its measured seconds are the offline fit segment) or nothing (no fit at all). The table states the same in its `fit_origin` column (`none`, `inline`, `job`). Fit seconds are the measured POD fit or the wall time of the whole training job; `tracking/run_duration.py::run_wall_seconds_from_run` reads a record already fetched during method preparation, so cost attribution does not fetch the same run again (see `domain/solver/README.md`, "Cost vocabulary").
+**Full-cost breakdown.** Offline cost is a property of the method artifact, so the figure reads it from each method's stored `summary.toml` (`StoredMethod.offline`, passed to `figure_summaries`, which the offline break-even reads too) and the online segments from the report group's workload summaries; at a sub-workload level the full offline cost stands beside only that level's online seconds, which is the cost of serving that workload from a fresh artifact. The figure is stacked vertical bars where colour encodes the stage, not the method: one fixed Okabe-Ito colour per stage (`cost_breakdown_plot.segment_color`; dataset generation, offline fit, matrix setup charged to each pair, solves), no hatches, and the method is the rotated x tick label; one legend of stages (`stacked_segments.segment_key` with the stage colour) sits inside the axes. The text above each bar is the full cost (or "full cost unknown: ...") and, on a second line, the fit origin from `OfflineStages.fit_origin()`: "fit job" (a `Known` or `Unavailable` fit stage: a fit job run outside the comparison), "fit in comparison, measured" (a POD basis or learned local prolongator fitted once inside the comparison before the timed setups; its measured seconds are the offline fit segment) or nothing (no fit at all). The table states the same in its `fit_origin` column (`none`, `inline`, `job`). Fit seconds are the measured fit inside the comparison (see `domain/solver/README.md`, "Cost vocabulary").
 
 **Memory scope.** Peak memory is an operation- or method-lifetime reading, never a comparison across platforms; what each reading means on CUDA and on the CPU is in `domain/solver/measurement-protocol.md`, "Memory". `shared/device.py` holds both readings.
 
@@ -388,25 +388,21 @@ the persistence source of truth; the removed scaling-law TOML is not emitted.
 notation, one line, no wrapping. `MlflowRunConfig` carries a `NamedRun`; the
 text is produced where MLflow (or dlkit, which opens the training and evaluation runs) is
 handed a name (`run_name_text`), so a run cannot be named from an id, a slug, a path or a
-class name. `ComparisonRunName` renders its dataset as "Comparison matrix set: ..."
-after any editorial title. A session root run renders as
+class name. A session root run renders as
 `"{stage} · {YYYY-MM-DD HH:MM} · {revision}"`, the revision cut to 8 characters with
 any `-dirty` suffix kept and omitted when unreported; a report root (`tracking/report_run.py::root_report_run`, opened under its session) renders the same with stage `report`; `render_session_title` renders
 its scientific title for the `title` tag and run description, applying the
 "Comparison matrix set: ..." prefix to a dataset title only for a comparison
-session. Method-child names and assignment training/evaluation subjects keep
-their own typed labels. Tags keep machine ids in `*_id` fields (`method_id`, `assignment_id`,
-`comparison_id`) and rendered text in `*_label` fields (`method_label`,
-`assignment_label`, `comparison_label`, and the `dataset` tag/param holding the rendered dataset beside the machine `dataset_id` lookup tag); metric keys stay machine-safe and are never labels.
-The method-child tag `method_id` is what reuse queries.
+session. Assignment training/evaluation subjects keep their own typed labels. Tags keep
+machine ids in `*_id` fields (`assignment_id`, `dataset_id`, `job_id`) and rendered text in
+`*_label` fields (`assignment_label`); metric keys stay machine-safe and are never labels.
+The report reads a method child's name from its `method_id` tag
+(`tracking/session_artifacts.py::METHOD_ID_TAG`).
 
-**Fact logging.** `facts_codec.encode_method_parameters` turns a prepared method's configured
-facts into stable parameter names (`method.<field key>`, `training_dataset.strategy_<n>.<field
-key>`) with typed values and no rendered text; `log_configured_method_facts` logs them when
-the method child opens, before it executes. Facts known only after setup are written by
-`MLflowBenchmarkMethodSink` into `method_workload/presentation.toml`, one entry per system,
-because a realized fact can differ between matrices and must never become a run-wide
-parameter.
+**Fact storage.** A method's configured facts and the facts known only after setup are stored
+in its `presentation.toml` through `facts_codec`, as keys and typed values with no rendered
+text. Realized facts are one entry per system, because a realized fact can differ between
+matrices and must never become a method-wide value.
 
 **Artifact format rule.** Parquet holds tabular, row-per-entity numerical or categorical data
 that polars aggregates; TOML holds nested per-run documents (identity, configuration,
@@ -414,10 +410,10 @@ presentation); JSON is not used for new artifacts; nothing rendering-specific (c
 markers, labels, rendered text) is persisted. Strings in Parquet are identifiers or closed
 categories only.
 
-`MLflowBenchmarkMethodSink` persists one completed method workload into the
-already-active method child. The artifact set is defined once by
-`benchmark_events.MethodBenchmarkArtifacts`; the writer, the reuse gate and the child's
-`required_artifacts` tag all derive from it:
+A completed method workload is persisted as one artifact set, defined once by
+`benchmark_events.MethodBenchmarkArtifacts`; the writer
+(`benchmark_events.write_method_benchmark_artifacts`) and the report's completeness check
+(`tracking/session_artifacts.py::REQUIRED_METHOD_ARTIFACTS`) both derive from it:
 
 - `setup_events.parquet` (`setup_s` and `samples_s` are the fresh-memo timing; `memo_warm_setup_s`
   and `memo_warm_samples_s` the warm-memo timing of the same build, both null exactly for failed
@@ -434,7 +430,7 @@ already-active method child. The artifact set is defined once by
   counts are set only for `diverged`). `setup_events.parquet` carries the same agreement of
   each setup's timed repeats as `repeat_status` with `repeat_first_fingerprint` and
   `repeat_other_fingerprint` (the built preconditioner's fingerprint, set only for
-  `diverged`). A table without them is rejected, so the reuse gate recomputes such a run.
+  `diverged`). A table without them is rejected.
 - `planned_systems.parquet`: one row per planned system, including systems whose setup
   failed, with its dataset, recipe key, matrix and RHS ordinal, the solver and timing
   settings it ran under. These are compute provenance: a case config edited later would
@@ -449,34 +445,24 @@ already-active method child. The artifact set is defined once by
   of them charged and the `fit_folds` (`train` or `train_and_validation`) that share covers, in
   place of `seconds`; `offline_cost_codec.py` is the one reader
   and writer, so a missing block or a known generation without its folds is an error and an
-  unavailable stage is never a zero), `method_config.toml` (the reuse identity), and
+  unavailable stage is never a zero), `method_config.toml` (the canonical method config), and
   `presentation.toml` (the
   method's configured presentation, compact fact selection, per-system realized facts, and
   the presentation of each comparison matrix set it ran on, all through `facts_codec`: keys and typed values
   only). Its `[data_origin]` table records one closed status: `no_fit_data`, `inline_fit`,
   `checkpoint_verified` with the attested training-dataset digest, or
-  `checkpoint_unavailable` with a reason. The strict reader rejects old or malformed evidence;
-  method reuse compares it with the newly resolved origin before accepting a run.
+  `checkpoint_unavailable` with a reason; compare writes only the first two. The strict
+  reader rejects old or malformed evidence.
 
-It also draws the method's residual and energy figures, then logs reducer-owned scalars
-(including the five workload sums under their `summary.toml` names, `iterations_total`, and
-`generation_s`, `fit_s` and `offline_s` only for the stages whose cost is recorded) exactly once. The sink never opens an MLflow run;
-`comparison_batch` owns the session parent and its one direct child per method.
-The parent receives only shared provenance and cross-method reports, while raw
-method artifacts remain on the child. Reuse requires phase
-`comparison_method`, the method config/checkpoint
-digest, complete workload membership, and all canonical raw artifacts; legacy
-per-system runs are executed again. Reuse parses the required
-configuration, planned systems, presentation and convergence tables and reconciles event
-methods, membership, and summary totals before accepting a hit, and requires the `[offline]`
-block with a known generation's charge, so a run stored without either is executed again; the session's figure
-figure index is not part of the gate. The persisted configuration is the
-canonical identity representation: checkpoint inputs are content digests and
-runtime lease paths are omitted.
+The writer refuses a summary that does not reconcile with the workload's events and system
+provenance that is not the planned systems in plan order. The persisted configuration is
+`composition/comparison/models.py::canonical_method_config`: cosmetic and runtime fields are
+omitted and a dataset source keeps its TOML form, so the report can parse it back into a
+config.
 
-**Runtime environment.** `shared/runtime_environment.py` holds the frozen `RuntimeEnvironment` and its string codec (`encode_environment`, `decode_environment`), shared by the MLflow layer and the figure cards. `tracking/runtime_environment.py::collect_runtime_environment(device)` is the one impure reader (platform, os, torch, `importlib.metadata`, `git describe --always --dirty --exclude=*` of the neuralls checkout (a commit hash, never a tag name) and the commit in torchalg's `direct_url.json`; the CPU model comes from `/proc/cpuinfo`, then `platform.processor()`, and any fact the platform cannot report is the explicit `Unreported.UNKNOWN`, never a raise); `environment_params` flattens it to the stable `env.*` MLflow params `env.device` (CUDA device name or `cpu`), `env.cpu_model`, `env.cpu_logical_count`, `env.torch_threads`, `env.torch_version`, `env.torchalg_version`, `env.python_version`, `env.revision` and `env.torchalg_revision`; `read_environment_params` reads them back, with any missing key unknown, so a session stored before a fact was recorded stays reportable. `neuralls report` reads the session run's params and every figure card cites them in `[source.environment]`. `collect_machine_facts(device, threads)` reads the same host, CPU and device facts, without revision and versions, for `pipeline/machine.yaml`; unlike the session environment it raises `UnreportedMachineFactError(fact)` for a fact it cannot read, since every timing is keyed on it. They are constant for a session, so the comparison session run logs them once and no parquet table or per-row record repeats them. No dtype is recorded: the stored datasets are pinned to float64 by the readers and no session-level dtype setting exists.
+**Runtime environment.** `shared/runtime_environment.py` holds the frozen `RuntimeEnvironment` and its string codec (`encode_environment`, `decode_environment`), shared by the MLflow layer and the figure cards. `tracking/runtime_environment.py::collect_runtime_environment(device)` is the one impure reader (platform, os, torch, `importlib.metadata`, `git describe --always --dirty --exclude=*` of the neuralls checkout (a commit hash, never a tag name) and the commit in torchalg's `direct_url.json`; the CPU model comes from `/proc/cpuinfo`, then `platform.processor()`, and any fact the platform cannot report is the explicit `Unreported.UNKNOWN`, never a raise); `encode_environment` flattens it to the stable string fields `device` (CUDA device name or `cpu`), `cpu_model`, `cpu_logical_count`, `torch_threads`, `torch_version`, `torchalg_version`, `python_version`, `revision` and `torchalg_revision`, which a compare method's result directory stores as `environment.toml`. `read_environment_params` reads the same fields back from a session run's `env.*` params, with any missing key unknown, so a session stored before a fact was recorded stays reportable; `neuralls report` reads the session run's params and every figure card cites them in `[source.environment]`. `collect_machine_facts(device, threads)` reads the same host, CPU and device facts, without revision and versions, for `pipeline/machine.yaml`; unlike the session environment it raises `UnreportedMachineFactError(fact)` for a fact it cannot read, since every timing is keyed on it. They are constant for one method's process, so its result directory stores them once and no parquet table or per-row record repeats them. No dtype is recorded: the stored datasets are pinned to float64 by the readers and no session-level dtype setting exists.
 
-The comparison session run also carries `splits.toml` (`tracking/split_records.py`): one table per dataset id with the pinned split's content digest, train/validation/test row counts, the matrix ids of the fit (train and validation) and test folds, and the separation (`single_matrix_shared`, whose one matrix is in every fold by design, or `matrix_disjoint`). `download_session_splits` reads it back and rejects a session that predates it. The session run writes it (`MlflowSessionRun.record_splits`); `neuralls report` reads it with `download_session_splits` and the report sink copies it to the root report run beside `figure_index.toml`.
+A comparison session run carries `splits.toml` (`tracking/split_records.py`): one table per dataset id with the pinned split's content digest, train/validation/test row counts, the matrix ids of the fit (train and validation) and test folds, and the separation (`single_matrix_shared`, whose one matrix is in every fold by design, or `matrix_disjoint`). `neuralls report` reads it with `download_session_splits`, which rejects a session without one, and the report sink copies it to the root report run beside `figure_index.toml`.
 
 **Result directory.** A compare method run as its own process writes its result directory
 (`results/<case>/<config>/<method>/`) with no tracking store, through
@@ -499,14 +485,13 @@ newest FINISHED `session_comparison` run of the config's experiment (`latest_ses
 path tag: the experiment already is the config) and finds
 the session's FINISHED `comparison_method` children (by `mlflow.parentRunId`; the report root,
 also a child of the session, has phase `report` and is never among them), checks each
-holds the full artifact set, and downloads it; the reuse gate lists artifacts through the
-same helper, so run discovery exists once. `reporting/stored_benchmark.py::read_stored_benchmark`
+holds the full artifact set, and downloads it. `reporting/stored_benchmark.py::read_stored_benchmark`
 reads one `MethodDirectory` (local path, the method child run id and its `method_config_digest` tag, as `download_session_methods` returns them) per method into a `StoredBenchmark` of `StoredMethod`s (a `MethodResult` plus its run id: config digest, parsed method
 config, presentation, offline cost, planned systems, and the setup, solve and convergence tables) and
 rejects anything inconsistent: a presentation of another method, events for systems that
 were not planned, a summary whose digest differs from the run's tag, a method stored twice, or datasets presented differently by two methods.
-The stored config holds content digests for checkpoint and dataset inputs, so a report-time
-`pod_color_key` colour key groups methods by fit-dataset content, not by path.
+The stored config keeps each dataset source in its TOML form, so a report-time
+`pod_color_key` colour key groups methods by their fit dataset.
 
 The DLKit dataset bridge stays generic. Platform helpers construct and patch
 DLKit-native dataset entries with the names supplied by composition, but
@@ -596,7 +581,7 @@ ambiguous.
 
 MLflow-specific policy also belongs here: safe metric-key sanitization, search
 filter escaping, workflow tracking-environment resolution, artifact path
-selection, lease-backed artifact access, and comparison-run metric logging all
+selection, lease-backed artifact access, and report metric keys all
 stay under `platform.tracking` so orchestration code does not reimplement
 third-party rules.
 Reuse lookup lives here too: `mlflow_store.py::MlflowIdentityStore` (the
@@ -605,7 +590,7 @@ FINISHED run in one experiment carrying a `StageIdentity`'s stage and key tags
 (escaped filters, deterministic newest-first order, paginated, optional
 real-checkpoint check via dlkit). Its client comes from an injectable
 `mlflow_client.py::MlflowClientFactory` (default: the real `MlflowClient`), the
-same factory shape model resolution and evaluation take. Composition derives the identities and tags
+same factory shape evaluation takes. Composition derives the identities and tags
 the runs (`StageIdentity.tags()`); platform only owns the MLflow filter/search
 mechanics. Dataset identity lives in `storage/dataset_digest.py`
 (`dataset_content_digest`: a recompute of the logical array content).
@@ -628,7 +613,7 @@ pure precedence: `MLFLOW_TRACKING_URI`, else the active profile's `tracking_uri`
 `NeurallsSettings.tracking_store`, which only the profile sets), else
 `<output root>/mlruns/mlflow.db`; its `ResolvedTracking(store, source)` names which. A case
 config has no tracking table (`CaseConfig` forbids unknown keys), and `configs/tracking.toml`
-holds only the dlkit `backend`. Each train, eval, compare and report session resolves once
+holds only the dlkit `backend`. Each train, eval and report session resolves once
 through `mlflow.resolve_session_tracking`, which logs the store and its source, as a warning
 for the sqlite fallback, and hands the store down as a value. dlkit reads only its job
 settings' `tracking.uri`, which training and evaluation patch from that store;
