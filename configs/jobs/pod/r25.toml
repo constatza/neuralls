@@ -1,5 +1,0 @@
-[run]
-type = "pod"
-
-[pod]
-rank = 25
