@@ -6,10 +6,10 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Annotated, Final, cast
 from urllib.parse import unquote, urlsplit
 
-from pydantic import ValidationInfo
+from pydantic import BeforeValidator, ValidationInfo
 
 from neuralls.platform.config.resolution import (
     is_windows_absolute_path,
@@ -370,3 +370,29 @@ def expand_config_glob(value: str, ctx: ConfigContext) -> str:
             anchored = expand_config_path(directory, ctx) if directory else str(ctx.config_dir)
             return _join_glob_suffix(anchored, name + suffix)
     return expand_config_path(value, ctx)
+
+
+@dataclass(frozen=True, slots=True)
+class PathTextMarker:
+    """Marks a text config field whose value is a path or a glob, anchored at validation.
+
+    Such a field holds text rather than a `Path` because a glob is not a path, but a writer
+    that turns a loaded config back into TOML must still write it as a path (relative to the
+    repository, or under a ``${NEURALLS_*}`` root), never verbatim. The marker sits in the
+    field's metadata (``FieldInfo.metadata``) and covers every text leaf of the field's value.
+    """
+
+
+PATH_TEXT: Final = PathTextMarker()
+"""The one `PathTextMarker`; a writer tests ``PATH_TEXT in field_info.metadata``."""
+
+
+def _anchor_path_text(value: object, info: ValidationInfo) -> object:
+    """Anchor a path or glob text as `expand_config_glob` does; anything else unchanged."""
+    if info.context is None or not isinstance(value, str):
+        return value
+    return expand_config_glob(value, ConfigContext.from_pydantic_context(info.context))
+
+
+OptionalPathText = Annotated[str | None, BeforeValidator(_anchor_path_text), PATH_TEXT]
+"""A text field holding a path or glob, anchored at validation; None when unset."""

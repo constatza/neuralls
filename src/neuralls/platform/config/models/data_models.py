@@ -7,7 +7,7 @@ These models validate the structure of data generation/collection configuration 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -30,7 +30,13 @@ from neuralls.domain.generation.strategy_configs import (
     EIGENVECTOR_STRATEGY_NAMES,
     require_which_supported_by_format,
 )
-from neuralls.platform.config.context import ConfigContext, expand_config_glob, expand_config_path
+from neuralls.platform.config.context import (
+    PATH_TEXT,
+    ConfigContext,
+    OptionalPathText,
+    expand_config_glob,
+    expand_config_path,
+)
 from neuralls.shared.constants import (
     DEFAULT_SPLIT_SEED,
     DEFAULT_SPLIT_TEST_RATIO,
@@ -58,7 +64,7 @@ class SourceConfig(BaseModel):
         default=None,
         description="Source data type",
     )
-    matrix_path: str | None = Field(
+    matrix_path: OptionalPathText = Field(
         default=None,
         description=(
             "Full path to one matrix file, or a glob pattern matching many. The glob may "
@@ -76,18 +82,18 @@ class SourceConfig(BaseModel):
             "in labels; never derived from paths. Letters, digits, spaces, and hyphens only."
         ),
     )
-    rhs_path: str | None = Field(
+    rhs_path: OptionalPathText = Field(
         default=None,
         description=(
             "Path to RHS vector files, or a glob pattern (same multi-segment/recursive "
             "support as matrix_path)."
         ),
     )
-    solutions_path: str | None = Field(
+    solutions_path: OptionalPathText = Field(
         default=None,
         description="Path or glob pattern for solution vectors",
     )
-    solution_path: str | None = Field(
+    solution_path: OptionalPathText = Field(
         default=None,
         description=(
             "Path or glob pattern for per-matrix solution vectors used for solution binding "
@@ -116,7 +122,7 @@ class SourceConfig(BaseModel):
             "Mutually exclusive with sample_id_regex."
         ),
     )
-    parameters_paths: tuple[str, ...] = Field(
+    parameters_paths: Annotated[tuple[str, ...], PATH_TEXT] = Field(
         default=(),
         max_length=2,
         description=(
@@ -173,24 +179,6 @@ class SourceConfig(BaseModel):
             )
         return self
 
-    @field_validator("rhs_path", "solutions_path", "matrix_path", "solution_path", mode="before")
-    @classmethod
-    def _expand_glob_paths(cls, v: str | None, info: ValidationInfo) -> str | None:
-        """Expand glob path placeholders, preserving wildcard characters.
-
-        Also handles plain paths without wildcards via fallback to expand_config_path.
-
-        Args:
-            v: Raw string value or glob expression from config field.
-            info: Pydantic validation info carrying context.
-
-        Returns:
-            Anchored path or glob expression, or None if v is None.
-        """
-        if v is None or info.context is None:
-            return v
-        return expand_config_glob(v, ConfigContext.from_pydantic_context(info.context))
-
     @field_validator("parameters_paths", mode="before")
     @classmethod
     def _expand_parameters_paths(cls, v: object, info: ValidationInfo) -> tuple[str, ...]:
@@ -234,46 +222,24 @@ class StrategyConfig(BaseModel):
         description="Number of residual iterations for residual-based strategies",
         ge=1,
     )
-    solutions_glob: str | None = Field(
+    solutions_glob: OptionalPathText = Field(
         default=None,
         description="Glob pattern for solution vector files",
     )
-    rhs_glob: str | None = Field(
+    rhs_glob: OptionalPathText = Field(
         default=None,
         description="Glob pattern for RHS vector files",
     )
+    solutions_path: OptionalPathText = Field(
+        default=None,
+        description="An archive strategy's solution files, read when solutions_glob is unset",
+    )
+    rhs_path: OptionalPathText = Field(
+        default=None,
+        description="An archive strategy's RHS files, read when rhs_glob is unset",
+    )
 
     model_config = ConfigDict(extra="allow", frozen=True)  # Allow strategy-specific parameters
-
-    @field_validator("solutions_glob", "rhs_glob", mode="before")
-    @classmethod
-    def _expand_globs(cls, v: str | None, info: ValidationInfo) -> str | None:
-        """Expand glob path placeholders, preserving wildcard characters.
-
-        Args:
-            v: Raw glob expression from config field.
-            info: Pydantic validation info carrying context.
-
-        Returns:
-            Glob expression with prefix resolved to absolute path, or None if v is None.
-        """
-        if v is None or info.context is None:
-            return v
-        return expand_config_glob(v, ConfigContext.from_pydantic_context(info.context))
-
-    @model_validator(mode="before")
-    @classmethod
-    def _expand_extra_archive_paths(cls, data: object, info: ValidationInfo) -> object:
-        """Expand extra rhs_path / solutions_path keys when strategy extras use them."""
-        if not isinstance(data, dict) or info.context is None:
-            return data
-        expanded = dict(data)
-        ctx = ConfigContext.from_pydantic_context(info.context)
-        for key in ("rhs_path", "solutions_path"):
-            value = expanded.get(key)
-            if isinstance(value, str):
-                expanded[key] = expand_config_glob(value, ctx)
-        return expanded
 
 
 class GenerationConfig(BaseModel):
@@ -297,7 +263,7 @@ class GenerationConfig(BaseModel):
             "archive strategies never reuse files, so replacement = true is rejected."
         ),
     )
-    rhs_archive_glob: str | None = Field(
+    rhs_archive_glob: OptionalPathText = Field(
         default=None,
         description="Optional generation-level RHS archive glob",
     )
@@ -334,14 +300,6 @@ class GenerationConfig(BaseModel):
                 "files. Remove the replacement setting."
             )
         return v
-
-    @field_validator("rhs_archive_glob", mode="before")
-    @classmethod
-    def _expand_rhs_archive_glob(cls, v: str | None, info: ValidationInfo) -> str | None:
-        """Expand generation-level RHS archive globs."""
-        if v is None or info.context is None:
-            return v
-        return expand_config_glob(v, ConfigContext.from_pydantic_context(info.context))
 
     def plan(self) -> GenerationPlan:
         """The generation plan the ``[[generation.strategy]]`` entries declare.

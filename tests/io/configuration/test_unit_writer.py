@@ -16,8 +16,15 @@ from neuralls.platform.config.loaders import (
     load_symbolic_data_config,
     load_symbolic_family_config,
 )
+from neuralls.platform.config.models.data_models import (
+    DataConfigFile,
+    GenerationConfig,
+    SourceConfig,
+    StrategyConfig,
+)
 from neuralls.platform.config.models.dataset_source import DatasetFile, DatasetSource, SweepMember
 from neuralls.platform.config.models.experiments import CaseConfig, CompareSettings, ReportSettings
+from neuralls.platform.config.settings import RootVariable
 from neuralls.platform.config.unit_writer import (
     StrayAbsolutePathError,
     TomlValue,
@@ -395,3 +402,34 @@ def test_a_written_dataset_or_family_unit_loads_back_equal(
     assert load_back() == config
     assert [leaf for leaf in _string_leaves(document) if _is_absolute(leaf)] == []
     assert _at(document, keys) == expected
+
+
+def test_only_a_marked_text_field_is_written_as_a_path(
+    symbolic_roots: SymbolicRoots, unit_location: UnitLocation
+) -> None:
+    raw = symbolic_roots.sentinels[RootVariable.RAW_DIR]
+    config = DataConfigFile(
+        id="ds",
+        source=SourceConfig(matrix_path=str(raw / "a.mtx")),
+        generation=GenerationConfig(
+            strategy=[
+                StrategyConfig.model_validate(
+                    {
+                        "name": "scaled_solutions",
+                        "samples": 1,
+                        "solutions_glob": str(raw / "sols" / "*.npy"),
+                        "note": "/text/that/only/looks/like/a/path",
+                    }
+                )
+            ]
+        ),
+    )
+
+    strategy = _at(data_unit_document(config, unit_location), ("generation", "strategy", 0))
+
+    assert strategy == {
+        "name": "scaled_solutions",
+        "samples": 1,
+        "solutions_glob": "${NEURALLS_RAW_DIR}/sols/*.npy",
+        "note": "/text/that/only/looks/like/a/path",
+    }

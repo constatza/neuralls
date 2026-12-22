@@ -9,8 +9,9 @@ the config model, so the written unit reads back to an equal config and is the s
 every machine. A path under a sentinel is written as its ``${NEURALLS_*}`` placeholder, a path
 in the repository relative to the unit file's directory, and any other absolute path (a home
 directory, a machine's own directory) is an error, since another machine could not read it.
-A path a model holds as text (a glob, or a path field typed as text) is anchored like any
-other, so an absolute text leaf is written the same way.
+A path a model holds as text (a glob, or a path field typed as text) is marked by
+`PATH_TEXT` in its field's metadata and written like any other path; unmarked text is written
+verbatim, so whether a text is a path never depends on how the running OS parses it.
 
 A dataset unit of a sweep member is the member's whole rendered dataset config, so the
 stage that builds it reads one file.
@@ -24,13 +25,13 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, auto
 from functools import partial
 from pathlib import Path
 
 from pydantic import BaseModel
 
-from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.context import PATH_TEXT, SymbolicRoots
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import (
     DatasetFile,
@@ -61,6 +62,13 @@ the one ``[comparison_baseline]`` table the compare, report and notation parts s
 _DATASET_ENTRY_FIELDS_WRITTEN_APART = frozenset({"id", "source"})
 """A ``[[datasets]]`` entry writes its source as flat keys and no ``id``: the loader reads the
 id from the dataset config, and rejects an entry that sets one."""
+
+
+class _Text(Enum):
+    """How a field's text leaves are written: verbatim, or as paths (`PATH_TEXT`)."""
+
+    VERBATIM = auto()
+    PATH = auto()
 
 
 class StrayAbsolutePathError(ValueError):
@@ -256,8 +264,9 @@ def _fields_document(
 
     The dump carries each field's alias and custom serializer; the model itself is walked
     beside it to find the dataset sources, whose serializer writes a path as plain text, and
-    the paths, which every serializer must dump as paths. The extra fields a model allows
-    (a generation strategy's own options) follow its declared ones.
+    the paths, which every serializer must dump as paths. A field marked `PATH_TEXT` writes
+    its text leaves as paths. The extra fields a model allows (a generation strategy's own
+    options) follow its declared ones, their text verbatim.
 
     Raises:
         UnwritableNullError: A field dumps as None but does not hold its default.
@@ -268,7 +277,8 @@ def _fields_document(
             continue
         key = info.serialization_alias or name
         held = getattr(model, name)
-        value = _document(held, dumped[key], location, _member(field, key))
+        text = _Text.PATH if PATH_TEXT in info.metadata else _Text.VERBATIM
+        value = _document(held, dumped[key], location, _member(field, key), text)
         if value is not None:
             document[key] = value
         elif held != info.get_default(call_default_factory=True, validated_data={}):
@@ -276,7 +286,7 @@ def _fields_document(
     extras = model.model_extra or {}
     document.update(
         _table(
-            (key, _document(held, dumped[key], location, _member(field, key)))
+            (key, _document(held, dumped[key], location, _member(field, key), _Text.VERBATIM))
             for key, held in extras.items()
         )
     )
@@ -284,9 +294,13 @@ def _fields_document(
 
 
 def _document(
-    value: object, dumped: object, location: UnitLocation, field: str
+    value: object, dumped: object, location: UnitLocation, field: str, text: _Text
 ) -> TomlValue | None:
-    """The TOML form of one field ``value`` whose dump is ``dumped``; None for an unset one."""
+    """The TOML form of one field ``value`` whose dump is ``dumped``; None for an unset one.
+
+    ``text`` says how the field's text leaves are written; a nested model's fields say it
+    for themselves.
+    """
     match value, dumped:
         case DatasetFile() | SweepMember(), _:
             return _source_document(value, location, field)
@@ -299,28 +313,31 @@ def _document(
         case list() | tuple(), list() | tuple():
             return _array(
                 [
-                    _document(item, item_dumped, location, f"{field}[{index}]")
+                    _document(item, item_dumped, location, f"{field}[{index}]", text)
                     for index, (item, item_dumped) in enumerate(zip(value, dumped, strict=True))
                 ],
                 field,
             )
         case dict(), dict():
             return _table(
-                (str(key), _document(item, item_dumped, location, _member(field, str(key))))
+                (
+                    str(key),
+                    _document(item, item_dumped, location, _member(field, str(key)), text),
+                )
                 for (_, item), (key, item_dumped) in zip(value.items(), dumped.items(), strict=True)
             )
         case _, dict() | list() | tuple():
             # A value its serializer dumps as a container (a pydantic dataclass): the dump
             # is the whole TOML form.
-            return _document(dumped, dumped, location, field)
+            return _document(dumped, dumped, location, field, text)
         case _:
-            return _scalar(dumped, location, field)
+            return _scalar(dumped, location, field, text)
 
 
-def _scalar(dumped: object, location: UnitLocation, field: str) -> TomlValue | None:
+def _scalar(dumped: object, location: UnitLocation, field: str, text: _Text) -> TomlValue | None:
     """A dumped leaf: a path written for the unit, an enum as its value, None as unset.
 
-    Text that is an absolute path is a path its validator anchored (a glob, or a path field
+    Text of a `PATH_TEXT` field is a path its validator anchored (a glob, or a path field
     typed as text), so it is written like a path.
     """
     match dumped:
@@ -329,8 +346,8 @@ def _scalar(dumped: object, location: UnitLocation, field: str) -> TomlValue | N
         case Path():
             return location.path_text(dumped, field)
         case Enum():
-            return _scalar(dumped.value, location, field)
-        case str() if Path(dumped).is_absolute():
+            return _scalar(dumped.value, location, field, _Text.VERBATIM)
+        case str() if text is _Text.PATH:
             return location.path_text(Path(dumped), field)
         case bool() | int() | float() | str():
             return dumped
