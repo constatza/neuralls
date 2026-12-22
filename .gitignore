@@ -3,6 +3,7 @@
 !.github/
 !.github/**
 !.gitignore
+!/.gitattributes
 !.pre-commit-config.yaml
 !/.dvc
 !/.dvcignore
