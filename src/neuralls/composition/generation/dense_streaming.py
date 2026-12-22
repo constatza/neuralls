@@ -10,7 +10,6 @@ from scipy.sparse import csr_array
 
 from neuralls.composition.generation.generation_log import logged_batches, logged_scale_summary
 from neuralls.composition.generation.streamed_write import (
-    commit_with_rows,
     manifest_facts,
     open_prepared_stream,
     release_after_failure,
@@ -30,18 +29,19 @@ def write_dense_streamed(
     dataset_dir: Path,
     dataset_format: DatasetFormat,
 ) -> tuple[StrategyRowCount, ...]:
-    """Generate a dense dataset batch by batch and commit it to ``dataset_dir``.
+    """Generate a dense dataset batch by batch into ``dataset_dir``.
 
     Memory is bounded by ``spec.write_batch_size`` rows plus one matrix, not by the dataset.
-    Everything is written into a staging directory that is renamed to ``dataset_dir`` only
-    after the manifest is written, so ``dataset_dir`` never holds a partial dataset. If
-    generation fails part-way, the error propagates and the staging directory is left for
-    the next run to replace.
+    Every file is written in place in ``dataset_dir`` (created if missing), overwriting the
+    previous generation's: a data-root share refuses to delete or rename a file a past run
+    opened, while it allows an in-place rewrite. If generation fails part-way, the error
+    propagates and the next run overwrites the partial dataset; under DVC a stage that did not
+    finish always reruns.
 
     Args:
         source: Where the run reads its samples from.
         spec: Strategy budgets, RNG controls, scaling and batch size.
-        dataset_dir: Final directory of the dataset; it is created only at commit.
+        dataset_dir: Directory of the dataset.
         dataset_format: ``zarr`` or ``hdf5``.
 
     Returns:
@@ -49,22 +49,9 @@ def write_dense_streamed(
 
     Raises:
         ValueError: If the written rows differ from the plan.
-        OSError: If the commit rename fails.
     """
-    return commit_with_rows(
-        dataset_dir,
-        lambda staging: _write_into(source, spec, staging, dataset_format),
-    )
-
-
-def _write_into(
-    source: SourceSpec,
-    spec: DatasetSpec,
-    staging_dir: Path,
-    dataset_format: DatasetFormat,
-) -> tuple[StrategyRowCount, ...]:
     stream = open_prepared_stream(source, spec)
-    store = open_dense_array_store(staging_dir, dataset_format)
+    store = open_dense_array_store(dataset_dir, dataset_format)
     try:
         writer = SampleWriter(
             store,
@@ -80,7 +67,7 @@ def _write_into(
         raise
     layout = LayoutType.BROADCAST_SINGLE if stream.single_matrix else LayoutType.MANY_MATRICES
     save_dense_stream_manifest(
-        staging_dir,
+        dataset_dir,
         dataset_format,
         artifacts,
         manifest_facts(spec, logged_scale_summary(stream), layout),

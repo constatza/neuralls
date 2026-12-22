@@ -15,6 +15,7 @@ import pytest
 from neuralls.composition.generation.csr_streaming import write_csr_streamed
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
+from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.system_scaling import GershgorinScaling
 from neuralls.shared.types import DatasetFormat, LayoutType, SparsityPattern
 
@@ -116,7 +117,7 @@ def test_the_requested_sparsity_pattern_sets_the_stored_layout(
     assert _layout_of(dataset) is layout
 
 
-def test_shared_with_differing_patterns_raises_naming_the_sample_and_commits_nothing(
+def test_shared_with_differing_patterns_raises_before_writing_a_manifest(
     mismatched_source: SourceSpec, spec: DatasetSpec, dataset_format: DatasetFormat, tmp_path: Path
 ) -> None:
     dataset = tmp_path / "shared_mismatch"
@@ -128,4 +129,4 @@ def test_shared_with_differing_patterns_raises_naming_the_sample_and_commits_not
             dataset_format,
             sparsity_pattern=SparsityPattern.SHARED,
         )
-    assert not dataset.exists()
+    assert not (dataset / DATASET_MANIFEST_FILENAME).exists()

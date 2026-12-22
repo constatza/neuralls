@@ -8,7 +8,10 @@ import numpy as np
 import pytest
 from scipy.sparse import csr_array
 
-from neuralls.composition.generation.family_generation import generate_family
+from neuralls.composition.generation.family_generation import (
+    StaleFamilyMembersError,
+    generate_family,
+)
 from neuralls.domain.generation.families import build_member
 from neuralls.domain.generation.file_sources import MatrixReaders
 from neuralls.domain.generation.source_streams import open_matrix_stream
@@ -78,3 +81,25 @@ def test_members_round_trip_with_seed_ids(family_config: FamilyConfigFile, tmp_p
     for seed in CONSTRUCTION_SEEDS:
         stored = read_matrix(root / "construction" / f"member-{seed:03d}.npz")
         assert _identical(stored, build_member(family, seed))
+
+
+def test_a_shrunk_family_fails_listing_its_stale_members(
+    family_config: FamilyConfigFile,
+) -> None:
+    generate_family(family_config)
+    members = family_config.members.model_copy(
+        update={"construction_seeds": CONSTRUCTION_SEEDS[:1], "held_out_seeds": HELD_OUT_SEEDS}
+    )
+    shrunk = family_config.model_copy(update={"members": members})
+    root = family_config.output.dir
+    before = {path: path.read_bytes() for path in root.rglob("*.npz")}
+
+    with pytest.raises(StaleFamilyMembersError) as raised:
+        generate_family(shrunk)
+
+    assert raised.value.output_dir == root
+    assert raised.value.stale == (
+        Path("construction/member-001.npz"),
+        Path("construction/member-002.npz"),
+    )
+    assert {path: path.read_bytes() for path in root.rglob("*.npz")} == before

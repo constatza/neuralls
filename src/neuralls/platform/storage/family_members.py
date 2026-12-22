@@ -10,7 +10,6 @@ I/O actions - ``write_member`` writes to disk.
 
 from __future__ import annotations
 
-import os
 import zipfile
 from enum import StrEnum
 from pathlib import Path
@@ -24,9 +23,6 @@ from neuralls.platform.storage.matrix_readers import NPZ_SUFFIX
 
 MEMBER_STEM_PREFIX = "member-"
 """Leading part of a member file name, before its zero-padded seed."""
-
-PARTIAL_SUFFIX = ".partial"
-"""Suffix of the file a member is written to before it is renamed into place."""
 
 ZIP_ENTRY_DATE_TIME: Final = (1980, 1, 1, 0, 0, 0)
 """Timestamp of every archive entry: the zip epoch, so equal matrices give equal bytes."""
@@ -78,15 +74,19 @@ def write_member(path: Path, matrix: sp.csr_array) -> None:
     numpy's archive writer picks, so writing the same matrix twice gives the same bytes
     and a content-addressed cache sees an unchanged member as unchanged.
 
-    The archive is written beside ``path`` and renamed into place, so ``path`` either
-    does not exist or holds a complete matrix even after an interrupted run.
+    An existing file is overwritten in place, never deleted or renamed over: a data-root
+    share refuses both for a file a past run opened, while it allows an in-place rewrite.
+    An interrupted run can leave a partial member, which the next run overwrites.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    staging = path.with_name(path.name + PARTIAL_SUFFIX)
-    with zipfile.ZipFile(staging, mode="w", compression=zipfile.ZIP_STORED) as archive:
+    with zipfile.ZipFile(path, mode="w", compression=zipfile.ZIP_STORED) as archive:
         for name, values in _npz_entries(matrix).items():
             entry = zipfile.ZipInfo(name + NPY_SUFFIX, date_time=ZIP_ENTRY_DATE_TIME)
             entry.external_attr = ZIP_ENTRY_EXTERNAL_ATTR
             with archive.open(entry, mode="w", force_zip64=True) as stream:
                 np.lib.format.write_array(stream, np.asanyarray(values), allow_pickle=False)
-    os.replace(staging, path)
+
+
+def files_under(output_dir: Path) -> tuple[Path, ...]:
+    """Every file below ``output_dir``, sorted; empty when it does not exist."""
+    return tuple(sorted(file for file in output_dir.rglob("*") if file.is_file()))

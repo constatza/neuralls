@@ -2,8 +2,8 @@
 
 The dense arrays (rhs, solutions, row kind, matrix sample index, parameters) go through
 SampleWriter into the same store the dense streamed path uses. The CSR matrix goes through
-the CSR stream at the manifest's matrix address. Both are written into one staging directory
-that is renamed to the dataset directory only after the manifest is written.
+the CSR stream at the manifest's matrix address. Both are written in place into the dataset
+directory, the manifest last.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from scipy.sparse import csr_array
 
 from neuralls.composition.generation.generation_log import logged_batches, logged_scale_summary
 from neuralls.composition.generation.streamed_write import (
-    commit_with_rows,
     manifest_facts,
     open_prepared_stream,
     release_after_failure,
@@ -48,15 +47,15 @@ def write_csr_streamed(
     sparsity_pattern: SparsityPattern,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
 ) -> tuple[StrategyRowCount, ...]:
-    """Generate a CSR dataset batch by batch and commit it to ``dataset_dir``.
+    """Generate a CSR dataset batch by batch into ``dataset_dir``.
 
-    Same staging and commit as ``write_dense_streamed``: ``dataset_dir`` is created only at
-    commit, and a failed run leaves only the staging directory for the next run to replace.
+    Written in place like ``write_dense_streamed``: a failed run leaves a partial dataset that
+    the next run overwrites.
 
     Args:
         source: Where the run reads its samples from.
         spec: Strategy budgets, RNG controls, scaling and batch size.
-        dataset_dir: Final directory of the dataset; it is created only at commit.
+        dataset_dir: Directory of the dataset.
         dataset_format: ``zarr`` or ``hdf5``.
         sparsity_pattern: ``[output].sparsity_pattern``. ``shared`` stores one pattern and
             raises if a matrix's pattern differs from the first; ``ragged`` stores each
@@ -70,31 +69,14 @@ def write_csr_streamed(
 
     Raises:
         ValueError: If the written rows differ from the plan.
-        OSError: If the commit rename fails.
     """
-    return commit_with_rows(
-        dataset_dir,
-        lambda staging: _write_into(
-            source, spec, staging, dataset_format, sparsity_pattern, matrix_replication
-        ),
-    )
-
-
-def _write_into(
-    source: SourceSpec,
-    spec: DatasetSpec,
-    staging_dir: Path,
-    dataset_format: DatasetFormat,
-    sparsity_pattern: SparsityPattern,
-    matrix_replication: MatrixReplication,
-) -> tuple[StrategyRowCount, ...]:
     stream = open_prepared_stream(source, spec, matrix_format=MatrixFormat.CSR)
     per_row = _stores_one_matrix_per_row(stream, matrix_replication)
-    store = open_dense_array_store(staging_dir, dataset_format)
+    store = open_dense_array_store(dataset_dir, dataset_format)
     try:
         csr_writer = open_csr_matrix_stream(
             dataset_format,
-            csr_matrix_container(staging_dir, dataset_format),
+            csr_matrix_container(dataset_dir, dataset_format),
             planned_samples=stream.plan.total_rows if per_row else len(stream.matrix_sample_ids),
             layout=_layout_for(sparsity_pattern),
         )
@@ -116,7 +98,7 @@ def _write_into(
         _close_after_failure(csr_writer)
         raise
     save_csr_stream_manifest(
-        staging_dir,
+        dataset_dir,
         dataset_format,
         artifacts,
         manifest_facts(spec, logged_scale_summary(stream), summary.layout),

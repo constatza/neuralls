@@ -1,4 +1,4 @@
-"""Fixtures for the dataset commit/staging and CSR build tests."""
+"""Fixtures for the dataset overwrite and CSR build tests."""
 
 from __future__ import annotations
 

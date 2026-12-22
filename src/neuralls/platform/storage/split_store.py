@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from dlkit.infrastructure.io.index import load_split_indices, save_split_indices
+from dlkit.infrastructure.io.index import load_split_indices
 from dlkit.infrastructure.types.split import IndexSplit
 
 from neuralls.shared.constants import SPLIT_FILENAME
@@ -21,8 +22,13 @@ class FsSplitStore:
         return load_split_indices(split_path) if split_path.exists() else None
 
     def write(self, dataset_dir: Path, split: IndexSplit) -> Path:
+        """Write ``split`` in place, in the JSON dlkit's split reader takes.
+
+        Not through dlkit's writer, which renames a temporary file over the split: a
+        data-root share refuses to rename over a file a past run opened.
+        """
         split_path = dataset_dir / SPLIT_FILENAME
-        save_split_indices(split, split_path)
+        split_path.write_text(json.dumps(split.model_dump(exclude_none=True)), encoding="utf-8")
         return split_path
 
     def require(self, dataset_dir: Path) -> Path:
