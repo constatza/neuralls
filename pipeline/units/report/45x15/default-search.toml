@@ -1,8 +1,39 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
-jobs = []
 comparisons = []
 comparison_sweeps = []
-assignments = []
+
+[[jobs]]
+id = "scale-equivariant-constant-width-factorized-optuna"
+path = "../../../../configs/jobs/45x15/scale-equivariant-constant-width-factorized-optuna.toml"
+display_name = "Scale Equivariant Constant Width FFNN Optuna Search"
+architecture = "Constant-Width Scale-Equivariant FFNN"
+
+[[jobs]]
+id = "scale-equivariant-constant-width-factorized-relu-optuna"
+path = "../../../../configs/jobs/45x15/scale-equivariant-constant-width-factorized-relu-optuna.toml"
+display_name = "Scale Equivariant Constant Width FFNN Optuna Search (ReLU)"
+architecture = "Constant-Width Scale-Equivariant FFNN ReLU"
+
+[[jobs]]
+id = "scale-equivariant-embedded-factorized-optuna"
+path = "../../../../configs/jobs/45x15/scale-equivariant-embedded-factorized-optuna.toml"
+display_name = "Scale Equivariant Embedded FFNN Optuna Search (GELU, bias)"
+architecture = "Embedded Scale-Equivariant FFNN"
+
+[[assignments]]
+id = "scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15"
+dataset = "gaussian-cg50-45x15"
+job = "scale-equivariant-constant-width-factorized-optuna"
+
+[[assignments]]
+id = "scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15"
+dataset = "gaussian-cg50-45x15"
+job = "scale-equivariant-constant-width-factorized-relu-optuna"
+
+[[assignments]]
+id = "scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15"
+dataset = "gaussian-cg50-45x15"
+job = "scale-equivariant-embedded-factorized-optuna"
 
 [[datasets]]
 path = "../../../../configs/datasets/train/45x15/gaussian-cg50.toml"

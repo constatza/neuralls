@@ -66,3 +66,14 @@ rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
 matrix_dataset = "gaussian-cg50-45x15"
 rhs_source = { kind = "raw_lhs", path = "${NEURALLS_RAW_DIR}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt", row_kind = "standard", scale = 1.0 }
 
+[[assignments]]
+dataset = "gaussian-cg50-45x15"
+job = "scale-equivariant-constant-width-factorized-optuna"
+
+[[assignments]]
+dataset = "gaussian-cg50-45x15"
+job = "scale-equivariant-constant-width-factorized-relu-optuna"
+
+[[assignments]]
+dataset = "gaussian-cg50-45x15"
+job = "scale-equivariant-embedded-factorized-optuna"

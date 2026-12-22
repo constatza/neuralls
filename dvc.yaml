@@ -1664,6 +1664,78 @@ stages:
         cache: false
         persist: true
     - timings/datasets/smoother-filtered-probes-spheres-50x.toml
+  train-45x15-default-search-scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/units/train/45x15/default-search/scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15.toml
+    deps:
+    - pipeline/units/train/45x15/default-search/scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15.toml
+    - configs/jobs/45x15/scale-equivariant-constant-width-factorized-optuna.toml
+    - configs/profiles/model/scale-equivariant-constant-width-factorized.toml
+    - configs/profiles/data/array-small-batch.toml
+    - configs/profiles/training/conservative-plateau.toml
+    - configs/profiles/plots/default.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/tracking.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - pipeline/code/train.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - ? ${roots.output}/models/45x15/default-search/scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15/model.ckpt
+      : cache: false
+        persist: true
+    - fits/45x15/default-search/scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15.toml
+  train-45x15-default-search-scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/units/train/45x15/default-search/scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15.toml
+    deps:
+    - pipeline/units/train/45x15/default-search/scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15.toml
+    - configs/jobs/45x15/scale-equivariant-constant-width-factorized-relu-optuna.toml
+    - configs/profiles/model/scale-equivariant-constant-width-factorized-relu.toml
+    - configs/profiles/data/array-small-batch.toml
+    - configs/profiles/training/conservative-plateau.toml
+    - configs/profiles/plots/default.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/tracking.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - pipeline/code/train.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - ? ${roots.output}/models/45x15/default-search/scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15/model.ckpt
+      : cache: false
+        persist: true
+    - fits/45x15/default-search/scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15.toml
+  train-45x15-default-search-scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/units/train/45x15/default-search/scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15.toml
+    deps:
+    - pipeline/units/train/45x15/default-search/scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15.toml
+    - configs/jobs/45x15/scale-equivariant-embedded-factorized-optuna.toml
+    - configs/profiles/model/scale-equivariant-embedded-factorized.toml
+    - configs/profiles/data/array-default.toml
+    - configs/profiles/training/extended-conservative-plateau.toml
+    - configs/profiles/plots/default.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/tracking.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - pipeline/code/train.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - ${roots.output}/models/45x15/default-search/scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15/model.ckpt:
+        cache: false
+        persist: true
+    - fits/45x15/default-search/scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15.toml
   compare-45x15-coarse-dim-search-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-gaussian-cg50-45x15:
     cmd: neuralls stage pipeline/units/compare/45x15/coarse-dim-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_45x15.toml
     deps:
@@ -2048,6 +2120,63 @@ stages:
       - machine
     outs:
     - results/45x15/default-search/jacobi
+  compare-45x15-default-search-neural-assignment-scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/units/compare/45x15/default-search/neural_assignment_scale_equivariant_constant_width_factorized_optuna_gaussian_cg50_45x15.toml
+    deps:
+    - pipeline/units/compare/45x15/default-search/neural_assignment_scale_equivariant_constant_width_factorized_optuna_gaussian_cg50_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/45x15/scale-equivariant-constant-width-factorized-optuna.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.output}/models/45x15/default-search/scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15/model.ckpt
+    - fits/45x15/default-search/scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15.toml
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default-search/neural_assignment_scale_equivariant_constant_width_factorized_optuna_gaussian_cg50_45x15
+  compare-45x15-default-search-neural-assignment-scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/units/compare/45x15/default-search/neural_assignment_scale_equivariant_constant_width_factorized_relu_optuna_gaussian_cg50_45x15.toml
+    deps:
+    - pipeline/units/compare/45x15/default-search/neural_assignment_scale_equivariant_constant_width_factorized_relu_optuna_gaussian_cg50_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/45x15/scale-equivariant-constant-width-factorized-relu-optuna.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.output}/models/45x15/default-search/scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15/model.ckpt
+    - fits/45x15/default-search/scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15.toml
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default-search/neural_assignment_scale_equivariant_constant_width_factorized_relu_optuna_gaussian_cg50_45x15
+  compare-45x15-default-search-neural-assignment-scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/units/compare/45x15/default-search/neural_assignment_scale_equivariant_embedded_factorized_optuna_gaussian_cg50_45x15.toml
+    deps:
+    - pipeline/units/compare/45x15/default-search/neural_assignment_scale_equivariant_embedded_factorized_optuna_gaussian_cg50_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/45x15/scale-equivariant-embedded-factorized-optuna.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.output}/models/45x15/default-search/scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15/model.ckpt
+    - fits/45x15/default-search/scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15.toml
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default-search/neural_assignment_scale_equivariant_embedded_factorized_optuna_gaussian_cg50_45x15
   compare-45x15-stop-search-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg0-45x15:
     cmd: neuralls stage pipeline/units/compare/45x15/stop-search/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg0_45x15.toml
     deps:
@@ -7504,12 +7633,23 @@ stages:
     deps:
     - pipeline/units/report/45x15/default-search.toml
     - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/45x15/scale-equivariant-constant-width-factorized-optuna.toml
+    - configs/jobs/45x15/scale-equivariant-constant-width-factorized-relu-optuna.toml
+    - configs/jobs/45x15/scale-equivariant-embedded-factorized-optuna.toml
     - results/45x15/default-search/identity
     - results/45x15/default-search/jacobi
     - results/45x15/default-search/ic0
     - results/45x15/default-search/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p25_omegaauto
+    - results/45x15/default-search/neural_assignment_scale_equivariant_constant_width_factorized_optuna_gaussian_cg50_45x15
+    - results/45x15/default-search/neural_assignment_scale_equivariant_constant_width_factorized_relu_optuna_gaussian_cg50_45x15
+    - results/45x15/default-search/neural_assignment_scale_equivariant_embedded_factorized_optuna_gaussian_cg50_45x15
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - timings/datasets/gaussian-cg50-45x15.toml
+    - fits/45x15/default-search/scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15.toml
+    - fits/45x15/default-search/scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15.toml
+    - fits/45x15/default-search/scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15.toml
     - pipeline/code/report.toml
     - pipeline/runtime-versions.toml
     outs:
