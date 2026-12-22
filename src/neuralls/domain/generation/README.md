@@ -204,7 +204,8 @@ Import generation internals when you need to extend strategy behavior:
 
 ```python
 from neuralls.composition.generation.dataset_builder import build_dataset
-from neuralls.domain.generation import open_batch_stream, run_generation
+from neuralls.domain.generation.orchestration import open_batch_stream
+from neuralls.domain.generation.runner import run_generation
 ```
 
 ## Strategy Progression

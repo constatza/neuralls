@@ -82,8 +82,7 @@ and the runtime-versions document.
   it carries, so a result computed from an older model still finds that model after a retrain. The unit document is `train_unit_document` of the
   narrowed case: only the assignment (its `display_name` titles the runs), its job (path and
   `architecture`), its dataset source and the case's notation, which the run names render; the
-  systems, the compare and report settings and the job's and dataset's `display_name` are not
-  written, so retuning a solve or restyling a report never retrains. The shell refuses to
+  systems and the compare and report settings are not written, so retuning a solve or restyling a report never retrains. The shell refuses to
   render or train with a dlkit job patch variable (`DLKIT_<SECTION>__<key>`) set (`DlkitOverridesError`), since dlkit
   would merge it into every job.
 - `compare-<case>-<config>-<method>`: one stage per compare unit, `<case>` the case config's

@@ -41,6 +41,10 @@ YAML.
   `lock_commit_of(head, tracked, lock_status)` is the `LockCommit` a publish tags: `LockAt(head)`
   when git tracks `dvc.lock` and the working one is the commit's, `LockModified()` when it
   differs (changed, staged or deleted), `NoTrackedLock()` when git tracks none.
+- `lock.py`: what a `dvc.lock` records. `LockedFile(path, md5)` is a dep or out as the lock
+  spells it, `LockedStage(deps, outs)` one stage's entry, `DvcLock(stages)` the entries by
+  `StageName`; `restricted_to(names)` keeps the entries of `names` it records. `NoLockFile()` is
+  a checkout without one; `CheckoutLock` is either. A publish logs its case's entries.
 - `machine.py`: the git-ignored `pipeline/machine.yaml`.
   - `RootSpelling(text)`: one root as `dvc.yaml` reads it, non-empty and forward slashes only
     (`InvalidRootSpellingError(text)`); `RootSpelling.of(path)` is `path.as_posix()`.

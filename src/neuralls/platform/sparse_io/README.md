@@ -45,10 +45,6 @@ directories, artifact resolution) stay in `platform/storage/`.
   layout without reading any sample data.
 - `SparseReader.read_sample(location, sample_index) -> CsrComponents` reads one sample
   and touches only that sample's slices. An out-of-range index raises `IndexError`.
-- `SparseReader.iter_samples(location) -> Iterator[CsrComponents]` yields every sample
-  in order through one opened container; each item equals `read_sample` at its index.
-  A whole-dataset pass (the content digest) uses it instead of reopening the container
-  and rereading the shape table once per sample.
 - `SparseLocation(path, key)`: zarr treats `path` as the group directory and ignores
   `key`. hdf5 treats `path` as the file and `key` as the group name, defaulting to
   `HDF5_GROUP_KEY` (`"matrix"`).

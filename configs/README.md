@@ -326,7 +326,7 @@ generated twice under two ids. Every dataset keeps one row per probe, the
 state after `stop` steps, so `stop = 1` keeps the iterate after one step and
 never the untouched probe.
 
-The job entries intentionally omit `display_name`: a POD label is built from the
+A job entry carries no title: a POD label is built from the
 fitted rank, an energy fit's inner product and its fit dataset's recorded
 provenance, so a static name would duplicate them.
 
