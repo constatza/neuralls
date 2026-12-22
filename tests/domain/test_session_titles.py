@@ -12,10 +12,10 @@ from neuralls.domain.presentation.titles import (
 )
 
 
-@pytest.mark.parametrize("text", ["", "  ", "two\nlines"])
-def test_a_timestamp_must_be_one_printable_line(text: str) -> None:
-    with pytest.raises(ValueError):
-        RunTimestamp(text)
+def test_a_timestamp_must_be_one_printable_line() -> None:
+    for text in ("", "  ", "two\nlines"):
+        with pytest.raises(ValueError):
+            RunTimestamp(text)
 
 
 def test_a_session_over_one_title_has_that_title(dataset_presentation: DatasetPresentation) -> None:

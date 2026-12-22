@@ -51,37 +51,32 @@ def offline() -> dict[PreconditionerName, OfflineStages]:
     }
 
 
-@pytest.mark.parametrize(
-    ("offline_surplus_s", "saving_s", "expected"),
-    [
-        pytest.param(10.0, 2.0, BreaksEven(5.0), id="dearer-offline-faster-online"),
-        pytest.param(-4.0, 2.0, AlwaysCheaper(), id="cheaper-offline-faster-online"),
-        pytest.param(0.0, 2.0, AlwaysCheaper(), id="same-offline-faster-online"),
-        pytest.param(-4.0, 0.0, AlwaysCheaper(), id="cheaper-offline-same-online"),
-        pytest.param(-6.0, -3.0, CheaperUntil(2.0), id="cheaper-offline-slower-online"),
-        pytest.param(10.0, -2.0, Never(), id="dearer-offline-slower-online"),
-        pytest.param(0.0, 0.0, Never(), id="same-offline-same-online"),
-    ],
-)
-def test_breakeven_count_state_follows_the_signs_of_offline_surplus_and_saving(
-    offline_surplus_s: float, saving_s: float, expected: BreakEvenFull
-) -> None:
-    assert breakeven_count(offline_surplus_s, saving_s) == expected
+def test_breakeven_count_state_follows_the_signs_of_offline_surplus_and_saving() -> None:
+    """Keys are (offline surplus, online saving) in seconds."""
+    expected: dict[tuple[float, float], BreakEvenFull] = {
+        (10.0, 2.0): BreaksEven(5.0),
+        (-4.0, 2.0): AlwaysCheaper(),
+        (0.0, 2.0): AlwaysCheaper(),
+        (-4.0, 0.0): AlwaysCheaper(),
+        (-6.0, -3.0): CheaperUntil(2.0),
+        (10.0, -2.0): Never(),
+        (0.0, 0.0): Never(),
+    }
+    assert {signs: breakeven_count(*signs) for signs in expected} == expected
 
 
-@pytest.mark.parametrize(
-    ("offline_surplus_s", "saving", "expected"),
-    [
-        pytest.param(10.0, (1.0, 2.0), (5.0, 10.0), id="cheaper-from-ends-swap"),
-        pytest.param(10.0, (-1.0, 2.0), (5.0, math.inf), id="cheaper-from-reaching-never"),
-        pytest.param(-10.0, (-2.0, -1.0), (5.0, 10.0), id="cheaper-until-ends-kept"),
-        pytest.param(-10.0, (-2.0, 1.0), (5.0, math.inf), id="cheaper-until-reaching-always"),
-    ],
-)
-def test_count_bounds_map_the_saving_interval_through_the_monotone_count(
-    offline_surplus_s: float, saving: tuple[float, float], expected: tuple[float, float]
-) -> None:
-    assert count_bounds(offline_surplus_s, Interval(*saving, 0.95)) == expected
+def test_count_bounds_map_the_saving_interval_through_the_monotone_count() -> None:
+    """A cheaper-from count swaps the interval ends, a cheaper-until count keeps them."""
+    expected: dict[tuple[float, tuple[float, float]], tuple[float, float]] = {
+        (10.0, (1.0, 2.0)): (5.0, 10.0),
+        (10.0, (-1.0, 2.0)): (5.0, math.inf),
+        (-10.0, (-2.0, -1.0)): (5.0, 10.0),
+        (-10.0, (-2.0, 1.0)): (5.0, math.inf),
+    }
+    assert {
+        (surplus, saving): count_bounds(surplus, Interval(*saving, 0.95))
+        for surplus, saving in expected
+    } == expected
 
 
 def test_breakeven_full_charges_both_offline_costs_and_skips_unknown_ones(

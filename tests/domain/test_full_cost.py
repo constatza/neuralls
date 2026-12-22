@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from neuralls.domain.solver.models.cost import (
     NO_OFFLINE_COST,
     FitFolds,
@@ -33,24 +31,21 @@ def _generated(seconds: float) -> TrainShareOfGeneration:
 
 
 def test_full_cost_is_offline_plus_online() -> None:
+    """A method with no offline stage costs its online time."""
     offline = OfflineStages(generation=_generated(10.0), fit=_known(90.0))
 
-    assert full_cost_seconds(offline, ONLINE_S) == Complete(107.5)
+    assert [full_cost_seconds(o, ONLINE_S) for o in (offline, NO_OFFLINE_COST)] == [
+        Complete(107.5),
+        Complete(ONLINE_S),
+    ]
 
 
-def test_a_method_with_no_offline_stage_costs_its_online_time() -> None:
-    assert full_cost_seconds(NO_OFFLINE_COST, ONLINE_S) == Complete(ONLINE_S)
-
-
-@pytest.mark.parametrize(
-    "offline",
-    [
+def test_an_unavailable_stage_is_never_read_as_zero() -> None:
+    offline = (
         OfflineStages(_generated(10.0), Unavailable("no run id")),
         OfflineStages(Unavailable("no manifest"), _known(90.0)),
         OfflineStages(Unavailable("no manifest"), Unavailable("no run id")),
-    ],
-)
-def test_an_unavailable_stage_is_never_read_as_zero(offline: OfflineStages) -> None:
-    full: FullCost = full_cost_seconds(offline, ONLINE_S)
+    )
+    full: list[FullCost] = [full_cost_seconds(o, ONLINE_S) for o in offline]
 
-    assert full == OfflineUnavailable(online_s=ONLINE_S)
+    assert full == [OfflineUnavailable(online_s=ONLINE_S)] * 3

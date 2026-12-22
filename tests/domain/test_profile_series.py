@@ -145,36 +145,35 @@ def _assert_curves(series: ProfileSeries, expected: CurveValues) -> None:
         }
 
 
-@pytest.mark.parametrize(("metric", "expected"), ECDF_BUDGETS)
 def test_ecdf_series_lists_the_budget_of_every_solved_system(
-    unbalanced_observations: pl.DataFrame, metric: MetricId, expected: CurveValues
+    unbalanced_observations: pl.DataFrame,
 ) -> None:
-    series = ecdf_series(unbalanced_observations, metric)
+    for metric, expected in ECDF_BUDGETS:
+        series = ecdf_series(unbalanced_observations, metric)
 
-    _assert_curves(series, expected)
-    assert series.n_excluded_zero_best == 0
+        _assert_curves(series, expected)
+        assert series.n_excluded_zero_best == 0
 
 
-@pytest.mark.parametrize(("metric", "expected"), PROFILE_RATIOS)
 def test_performance_series_lists_the_factor_to_the_best_method(
-    unbalanced_observations: pl.DataFrame, metric: MetricId, expected: CurveValues
+    unbalanced_observations: pl.DataFrame,
 ) -> None:
-    series = performance_series(unbalanced_observations, metric)
+    for metric, expected in PROFILE_RATIOS:
+        series = performance_series(unbalanced_observations, metric)
 
-    _assert_curves(series, expected)
-    assert series.n_excluded_zero_best == 0
+        _assert_curves(series, expected)
+        assert series.n_excluded_zero_best == 0
 
 
-def test_series_frames_have_the_declared_schemas(unbalanced_observations: pl.DataFrame) -> None:
+def test_series_frames_have_the_declared_schemas_and_reject_a_matrix_unit_metric(
+    unbalanced_observations: pl.DataFrame,
+) -> None:
     for series in (
         ecdf_series(unbalanced_observations, MetricId.SOLVE_S),
         performance_series(unbalanced_observations, MetricId.SOLVE_S),
     ):
         assert series.frame.schema == pl.Schema(PROFILE_SERIES_SCHEMA)
         assert series.planned.schema == pl.Schema(PLANNED_SCHEMA)
-
-
-def test_a_matrix_unit_metric_is_rejected(unbalanced_observations: pl.DataFrame) -> None:
     with pytest.raises(ValueError, match="setup_s"):
         ecdf_series(unbalanced_observations, MetricId.SETUP_S)
     with pytest.raises(ValueError, match="setup_s"):
@@ -201,21 +200,14 @@ def test_a_zero_best_system_leaves_numerator_and_denominator_of_every_method(
     assert _x(series, JACOBI) == pytest.approx([1.0] * 5 + [2.0, 2.4, 14 / 3])
     assert _fractions(series, JACOBI)[-1] == 1.0
 
-
-def test_a_zero_iteration_solve_stays_in_the_absolute_ecdf(
-    zero_iteration_observations: pl.DataFrame,
-) -> None:
-    series = ecdf_series(zero_iteration_observations, MetricId.ITERATIONS)
-
-    assert series.n_excluded_zero_best == 0
-    assert _x(series, AMG)[0] == 0.0
-    assert _planned(series, AMG) == {"method": AMG, "n_planned": 9, "n_solved": 4}
+    # the absolute ECDF has no ratio to the best, so it keeps the zero-iteration solve
+    ecdf = ecdf_series(zero_iteration_observations, MetricId.ITERATIONS)
+    assert ecdf.n_excluded_zero_best == 0
+    assert _x(ecdf, AMG)[0] == 0.0
+    assert _planned(ecdf, AMG) == {"method": AMG, "n_planned": 9, "n_solved": 4}
 
 
-@pytest.mark.parametrize("metric", [MetricId.SOLVE_S, MetricId.ONLINE_AMORTIZED_S])
-def test_a_system_no_method_solved_stays_in_the_performance_denominator(
-    metric: MetricId,
-) -> None:
+def test_a_system_no_method_solved_stays_in_the_performance_denominator() -> None:
     a, b = PreconditionerName("a"), PreconditionerName("b")
     observations = synthetic_observations(
         [
@@ -226,8 +218,9 @@ def test_a_system_no_method_solved_stays_in_the_performance_denominator(
         ]
     )
 
-    series = performance_series(observations, metric)
+    for metric in (MetricId.SOLVE_S, MetricId.ONLINE_AMORTIZED_S):
+        series = performance_series(observations, metric)
 
-    assert _planned(series, a) == {"method": a, "n_planned": 2, "n_solved": 1}
-    assert _planned(series, b) == {"method": b, "n_planned": 2, "n_solved": 1}
-    assert _fractions(series, a) == pytest.approx([0.5])
+        assert _planned(series, a) == {"method": a, "n_planned": 2, "n_solved": 1}
+        assert _planned(series, b) == {"method": b, "n_planned": 2, "n_solved": 1}
+        assert _fractions(series, a) == pytest.approx([0.5])

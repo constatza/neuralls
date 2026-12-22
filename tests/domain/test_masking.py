@@ -16,19 +16,17 @@ def rng() -> np.random.Generator:
     return np.random.default_rng(SEED)
 
 
-@pytest.mark.parametrize(("density", "expected"), [(0.1, 5), (0.5, 25), (0.26, 13)])
-def test_support_size_is_the_rounded_density(
-    rng: np.random.Generator, density: float, expected: int
+def test_support_size_is_the_rounded_density_and_at_least_one(
+    rng: np.random.Generator,
 ) -> None:
-    mask = random_support_mask(DIM, density, rng)
+    sizes = {}
+    for density in (0.1, 0.5, 0.26, 1e-6):
+        mask = random_support_mask(DIM, density, rng)
+        assert mask.dtype == np.bool_
+        assert mask.shape == (DIM,)
+        sizes[density] = int(mask.sum())
 
-    assert mask.dtype == np.bool_
-    assert mask.shape == (DIM,)
-    assert int(mask.sum()) == expected
-
-
-def test_a_tiny_density_still_keeps_one_entry(rng: np.random.Generator) -> None:
-    assert int(random_support_mask(DIM, 1e-6, rng).sum()) == 1
+    assert sizes == {0.1: 5, 0.5: 25, 0.26: 13, 1e-6: 1}
 
 
 def test_apply_mask_zeros_outside_the_support_and_keeps_values_inside() -> None:

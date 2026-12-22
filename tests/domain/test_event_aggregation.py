@@ -449,13 +449,7 @@ def test_event_frames_normalize_variant_payloads(
     assert setups["memory_status"].to_list() == ["measured", "unknown"]
     assert setups["peak_memory_bytes"].to_list() == [100, None]
     assert solves["solve_status"].to_list() == ["converged"] * 6
-
-
-def test_empty_event_frames_retain_exact_schemas(
-    setup_frame_schema: pl.Schema,
-    solve_frame_schema: pl.Schema,
-) -> None:
-    """Empty artifacts must retain the same dtypes as populated artifacts."""
+    # empty artifacts retain the same dtypes as populated ones
     assert build_setup_frame(()).schema == setup_frame_schema
     assert build_solve_frame(()).schema == solve_frame_schema
 
@@ -499,20 +493,15 @@ def test_matrix_bundle_costs_charge_setup_once(
 def test_setup_link_is_validated_before_cost_allocation(
     planned_systems: tuple[SystemTag, ...],
     setup_events: tuple[MatrixSetupEvent, ...],
+    failed_setup_events: tuple[MatrixSetupEvent, ...],
+    solve_attempts: tuple[SolveAttempt, ...],
     invalid_link_attempts: tuple[SolveAttempt, ...],
 ) -> None:
     """Unknown or contradictory setup links must not receive a fabricated allocation."""
     for attempt in invalid_link_attempts:
         with pytest.raises(ValueError):
             build_matrix_bundle_frame(planned_systems, setup_events, (attempt,))
-
-
-def test_failed_setup_cannot_back_a_solve_attempt(
-    planned_systems: tuple[SystemTag, ...],
-    failed_setup_events: tuple[MatrixSetupEvent, ...],
-    solve_attempts: tuple[SolveAttempt, ...],
-) -> None:
-    """A failed setup cannot provide valid prepared state for a solve."""
+    # a failed setup cannot provide valid prepared state for a solve
     with pytest.raises(ValueError):
         build_matrix_bundle_frame(planned_systems, failed_setup_events, solve_attempts)
 
@@ -637,33 +626,19 @@ def test_incomplete_workload_is_visible(
     assert isinstance(summary, IncompleteWorkloadSummary)
     assert (summary.n_planned_rhs, summary.n_attempted_rhs, summary.n_converged) == (6, 4, 3)
     assert summary.missing_system_ids == (SystemId("20-1"), SystemId("20-2"))
-
-
-def test_solve_time_splits_into_converged_systems_and_failed_attempts(
-    method: PreconditionerName,
-    unknown_workload_peak_memory: UnknownPeakMemory,
-    planned_systems: tuple[SystemTag, ...],
-    setup_events: tuple[MatrixSetupEvent, ...],
-    incomplete_attempts: tuple[SolveAttempt, ...],
-) -> None:
-    """A failed attempt's seconds are spent too; only a split keeps them from looking converged."""
-    summary = summarize_method_workload(
-        method,
-        planned_systems,
-        setup_events,
-        incomplete_attempts,
-        unknown_workload_peak_memory,
-    )
-
+    # a failed attempt's seconds are spent too; the split keeps them from looking converged
     assert (summary.workload_converged_solve_s, summary.workload_failed_solve_s) == (7.0, 3.0)
     assert summary.workload_solve_s == 10.0
 
 
-def test_a_failed_time_above_the_solve_total_is_rejected(
+def test_workload_summaries_reject_inconsistent_totals(
     method: PreconditionerName,
     unknown_workload_peak_memory: UnknownPeakMemory,
+    duplicate_missing_summary_factory: Callable[[], IncompleteWorkloadSummary],
+    inconsistent_complete_summary_factory: Callable[[], CompleteWorkloadSummary],
 ) -> None:
-    """Failed attempts are a part of the attempts, so their time cannot exceed the total."""
+    """A failed time above the solve total, a repeated missing system and a total that
+    disagrees beyond the IEEE-754 tolerance are each rejected."""
     with pytest.raises(ValueError):
         CompleteWorkloadSummary(
             method=method,
@@ -678,40 +653,7 @@ def test_a_failed_time_above_the_solve_total_is_rejected(
             workload_online_amortized_s=3.0,
             workload_peak_memory=unknown_workload_peak_memory,
         )
-
-
-def test_unattempted_workload_has_zero_solve_total(
-    method: PreconditionerName,
-    unknown_workload_peak_memory: UnknownPeakMemory,
-    planned_systems: tuple[SystemTag, ...],
-    setup_events: tuple[MatrixSetupEvent, ...],
-    no_attempts: tuple[SolveAttempt, ...],
-) -> None:
-    """An interrupted workload with no attempts has no solve time."""
-    summary = summarize_method_workload(
-        method,
-        planned_systems,
-        setup_events,
-        no_attempts,
-        unknown_workload_peak_memory,
-    )
-
-    assert isinstance(summary, IncompleteWorkloadSummary)
-    assert isinstance(summary.workload_solve_s, float)
-    assert summary.workload_solve_s == 0.0
-
-
-def test_incomplete_summary_rejects_duplicate_missing_system_ids(
-    duplicate_missing_summary_factory: Callable[[], IncompleteWorkloadSummary],
-) -> None:
-    """Missing membership must identify distinct planned systems."""
     with pytest.raises(ValueError):
         duplicate_missing_summary_factory()
-
-
-def test_workload_summary_rejects_material_total_disagreement(
-    inconsistent_complete_summary_factory: Callable[[], CompleteWorkloadSummary],
-) -> None:
-    """The IEEE-754 tolerance must not hide a meaningful timing discrepancy."""
     with pytest.raises(ValueError):
         inconsistent_complete_summary_factory()

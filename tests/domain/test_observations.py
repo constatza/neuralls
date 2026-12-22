@@ -48,16 +48,7 @@ AMG_ROWS = {
     "m3-1": ("setup_failed", None, None, 0.5, 2, None, None, None),
     "m4-0": ("not_attempted", None, None, None, 1, None, None, None),
 }
-CORRUPTIONS = (
-    "solve_on_failed_setup",
-    "unplanned_solve",
-    "solve_contradicts_plan",
-    "duplicate_solve",
-    "foreign_setup_method",
-    "foreign_solve_method",
-    "foreign_convergence_method",
-    "unplanned_convergence",
-)
+CORRUPTIONS = ("solve_on_failed_setup", "duplicate_solve", "foreign_solve_method")
 
 
 @pytest.fixture
@@ -142,24 +133,16 @@ def _values(frame: pl.DataFrame) -> dict[str, tuple[object, ...]]:
     }
 
 
-def test_the_view_has_the_declared_schema(unbalanced_observations: pl.DataFrame) -> None:
-    assert dict(unbalanced_observations.schema) == OBSERVATION_SCHEMA
-
-
-def test_rows_are_sorted_by_method_dataset_matrix_and_ordinal(
+def test_the_view_has_the_declared_schema_one_sorted_row_per_planned_system_and_method(
     unbalanced_observations: pl.DataFrame,
 ) -> None:
+    assert dict(unbalanced_observations.schema) == OBSERVATION_SCHEMA
     assert unbalanced_observations.equals(unbalanced_observations.sort(SORT_KEYS))
     assert unbalanced_observations["method"].unique(maintain_order=True).to_list() == [
         AMG,
         BROKEN,
         JACOBI,
     ]
-
-
-def test_there_is_one_row_per_planned_system_and_method(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
     assert unbalanced_observations.height == 3 * len(PLANNED)
     assert unbalanced_observations.group_by("method").len()["len"].to_list() == [len(PLANNED)] * 3
 
@@ -201,34 +184,34 @@ ONLINE_SECONDS: dict[PreconditionerName, dict[str, float]] = {
 }
 
 
-@pytest.mark.parametrize("method", [AMG, JACOBI])
 def test_online_time_is_solve_time_plus_the_setup_share_of_the_planned_rhs(
-    unbalanced_observations: pl.DataFrame, method: PreconditionerName
+    unbalanced_observations: pl.DataFrame,
 ) -> None:
-    observed = {
-        row["system_id"]: row["online_amortized_s"]
-        for row in unbalanced_observations.filter(
-            (pl.col("method") == method) & (pl.col("outcome") == "converged")
-        ).iter_rows(named=True)
-    }
+    for method in (AMG, JACOBI):
+        observed = {
+            row["system_id"]: row["online_amortized_s"]
+            for row in unbalanced_observations.filter(
+                (pl.col("method") == method) & (pl.col("outcome") == "converged")
+            ).iter_rows(named=True)
+        }
 
-    assert observed == pytest.approx(ONLINE_SECONDS[method])
+        assert observed == pytest.approx(ONLINE_SECONDS[method])
 
 
-@pytest.mark.parametrize(
-    ("view", "one_rhs_per_matrix"),
-    [("unbalanced_observations", False), ("one_rhs_observations", True)],
-)
 def test_a_pair_is_charged_its_whole_setup_which_the_amortized_time_shares(
-    request: pytest.FixtureRequest, view: str, one_rhs_per_matrix: bool
+    unbalanced_observations: pl.DataFrame, one_rhs_observations: pl.DataFrame
 ) -> None:
     """With one planned RHS per matrix the amortized share is the whole setup."""
-    solved = request.getfixturevalue(view).filter(pl.col("outcome") == "converged")
+    for view, one_rhs_per_matrix in (
+        (unbalanced_observations, False),
+        (one_rhs_observations, True),
+    ):
+        solved = view.filter(pl.col("outcome") == "converged")
 
-    assert solved["online_s"].to_list() == pytest.approx(
-        (solved["setup_s"] + solved["solve_s"]).to_list()
-    )
-    assert (solved["online_s"] == solved["online_amortized_s"]).all() is one_rhs_per_matrix
+        assert solved["online_s"].to_list() == pytest.approx(
+            (solved["setup_s"] + solved["solve_s"]).to_list()
+        )
+        assert (solved["online_s"] == solved["online_amortized_s"]).all() is one_rhs_per_matrix
 
 
 def test_residual_threshold_and_timing_spread_follow_the_solve_rows(

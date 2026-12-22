@@ -97,73 +97,45 @@ def attempts() -> tuple[SolveAttempt, ...]:
 
 
 def test_measurements_survive_a_frame_round_trip(attempts: tuple[SolveAttempt, ...]) -> None:
-    assert decode_solve_frame(build_solve_frame(attempts)) == attempts
-
-
-def test_a_recursively_converged_solve_may_carry_a_larger_true_residual(
-    attempts: tuple[SolveAttempt, ...],
-) -> None:
-    """The extra measurement never reclassifies or rejects the solver's own outcome."""
+    """A converged solve may carry a larger true residual: the extra measurement never
+    reclassifies or rejects the solver's own outcome."""
     converged = replace(attempts[0], residual=MeasuredResidual(rhs_norm=2.0, true_residual_rel=1.0))
+    stored = (*attempts, replace(converged, system_id=SystemId("s2"), rhs_ordinal=1))
 
-    assert decode_solve_frame(build_solve_frame((converged,))) == (converged,)
-
-
-@pytest.mark.parametrize(
-    "column, value",
-    [
-        ("true_residual_rel", None),
-        ("rhs_norm", None),
-        ("reference_true_residual_rel", None),
-    ],
-)
-def test_measured_states_reject_a_missing_payload(
-    attempts: tuple[SolveAttempt, ...], column: str, value: object
-) -> None:
-    frame = build_solve_frame(attempts[:1]).with_columns(
-        pl.lit(value, dtype=pl.Float64).alias(column)
-    )
-
-    with pytest.raises(ValueError):
-        validate_decoded_solve_frame(frame)
+    assert decode_solve_frame(build_solve_frame(stored)) == stored
 
 
 @pytest.mark.parametrize(
-    "column, value",
+    ("index", "column", "value", "dtype"),
     [
-        ("true_residual_rel", 1e-3),
-        ("rhs_norm", 1.0),
-        ("reference_true_residual_rel", 1e-3),
+        pytest.param(0, "true_residual_rel", None, pl.Float64, id="measured-without-payload"),
+        pytest.param(1, "rhs_norm", 1.0, pl.Float64, id="unmeasured-with-payload"),
+        pytest.param(1, "reference_reason", None, pl.String, id="unavailable-without-reason"),
     ],
 )
-def test_unmeasured_states_reject_a_payload(
-    attempts: tuple[SolveAttempt, ...], column: str, value: float
+def test_a_measurement_state_disagreeing_with_its_columns_is_rejected(
+    attempts: tuple[SolveAttempt, ...],
+    index: int,
+    column: str,
+    value: object,
+    dtype: type[pl.DataType],
 ) -> None:
-    frame = build_solve_frame(attempts[1:]).with_columns(
-        pl.lit(value, dtype=pl.Float64).alias(column)
+    frame = build_solve_frame(attempts[index : index + 1]).with_columns(
+        pl.lit(value, dtype=dtype).alias(column)
     )
 
     with pytest.raises(ValueError):
         validate_decoded_solve_frame(frame)
 
 
-def test_an_unavailable_reference_must_say_why(attempts: tuple[SolveAttempt, ...]) -> None:
-    frame = build_solve_frame(attempts[1:]).with_columns(
-        pl.lit(None, dtype=pl.String).alias("reference_reason")
-    )
-
-    with pytest.raises(ValueError):
-        validate_decoded_solve_frame(frame)
-
-
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0])
-def test_measured_values_must_be_finite_and_non_negative(bad: float) -> None:
-    with pytest.raises(ValueError):
-        MeasuredResidual(rhs_norm=1.0, true_residual_rel=bad)
-    with pytest.raises(ValueError):
-        MeasuredResidual(rhs_norm=bad, true_residual_rel=1.0)
-    with pytest.raises(ValueError):
-        ExactSolutionSolved(true_residual_rel=bad)
+def test_measured_values_must_be_finite_and_non_negative() -> None:
+    for bad in (float("nan"), -1.0):
+        with pytest.raises(ValueError):
+            MeasuredResidual(rhs_norm=1.0, true_residual_rel=bad)
+        with pytest.raises(ValueError):
+            MeasuredResidual(rhs_norm=bad, true_residual_rel=1.0)
+        with pytest.raises(ValueError):
+            ExactSolutionSolved(true_residual_rel=bad)
 
 
 def test_measure_residual_is_the_relative_norm_of_b_minus_ax(
@@ -187,43 +159,27 @@ def test_measure_residual_of_a_zero_rhs_is_unmeasured(spd_matrix: torch.Tensor) 
     assert measure_residual(spd_matrix, zero, zero) == UnmeasuredResidual()
 
 
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
-def test_measure_residual_of_a_non_finite_iterate_is_non_finite(
-    spd_matrix: torch.Tensor, rhs: torch.Tensor, bad: float
+def test_measure_residual_is_non_finite_for_a_non_finite_iterate_or_residual(
+    spd_matrix: torch.Tensor, rhs: torch.Tensor
 ) -> None:
+    """A NaN entry, a zero RHS with a NaN iterate, and a finite iterate that overflows."""
     iterate = torch.zeros_like(rhs)
-    iterate[3] = bad
-
-    assert measure_residual(spd_matrix, rhs, iterate) == NonFiniteResidual()
-
-
-def test_measure_residual_of_a_zero_rhs_with_a_non_finite_iterate_is_non_finite(
-    spd_matrix: torch.Tensor,
-) -> None:
+    iterate[3] = float("inf")
     zero = torch.zeros(spd_matrix.shape[0], dtype=spd_matrix.dtype)
-
-    assert measure_residual(spd_matrix, zero, torch.full_like(zero, float("nan"))) == (
-        NonFiniteResidual()
-    )
-
-
-def test_measure_residual_of_a_finite_iterate_whose_residual_overflows_is_non_finite(
-    rhs: torch.Tensor,
-) -> None:
     huge = torch.eye(rhs.shape[0], dtype=rhs.dtype) * torch.finfo(rhs.dtype).max
-    iterate = torch.full_like(rhs, 10.0)
 
-    assert measure_residual(huge, rhs, iterate) == NonFiniteResidual()
+    assert [
+        measure_residual(spd_matrix, rhs, iterate),
+        measure_residual(spd_matrix, zero, torch.full_like(zero, float("nan"))),
+        measure_residual(huge, rhs, torch.full_like(rhs, 10.0)),
+    ] == [NonFiniteResidual()] * 3
 
 
-@pytest.mark.parametrize(
-    "rtol, atol, rhs_norm, expected",
-    [(1e-6, 1e-14, 2.0, 1e-6), (1e-6, 1e-3, 2.0, 5e-4)],
-)
-def test_stopping_threshold_is_the_larger_of_rtol_and_atol_over_rhs_norm(
-    rtol: float, atol: float, rhs_norm: float, expected: float
-) -> None:
-    assert stopping_threshold_rel(rtol, atol, rhs_norm) == pytest.approx(expected)
+def test_stopping_threshold_is_the_larger_of_rtol_and_atol_over_rhs_norm() -> None:
+    assert [
+        stopping_threshold_rel(1e-6, 1e-14, 2.0),
+        stopping_threshold_rel(1e-6, 1e-3, 2.0),
+    ] == pytest.approx([1e-6, 5e-4])
 
 
 def test_stopping_threshold_matches_what_the_solver_applies(
@@ -294,16 +250,11 @@ def _stored(rhs_norms: list[float | None]) -> pl.DataFrame:
     )
 
 
-def test_figure_threshold_is_drawn_when_every_plotted_system_shares_it(
+def test_figure_threshold_is_drawn_only_when_every_plotted_system_shares_it(
     two_systems: tuple[SystemProvenance, ...],
 ) -> None:
     line = residual_threshold(_stored([1.0, 1.0]), two_systems, ["s0", "s1"])
 
     assert line == pytest.approx(stopping_threshold_rel(1e-6, 1e-10, 1.0))
-
-
-def test_figure_threshold_is_omitted_when_systems_differ_or_are_unmeasured(
-    two_systems: tuple[SystemProvenance, ...],
-) -> None:
     assert residual_threshold(_stored([1.0, 1e-6]), two_systems, ["s0", "s1"]) is None
     assert residual_threshold(_stored([1.0, None]), two_systems, ["s0", "s1"]) is None

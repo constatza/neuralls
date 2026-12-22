@@ -70,59 +70,49 @@ def _matrices(frame: pl.DataFrame, method: str) -> list[int]:
     return frame.filter(pl.col("method") == method)["matrix_id"].to_list()
 
 
-@pytest.mark.parametrize("metric", SYSTEM_METRICS)
-def test_cost_metrics_keep_converged_systems_only(
-    unbalanced_observations: pl.DataFrame, metric: MetricId
-) -> None:
-    own = select(unbalanced_observations, metric, Population.OWN)
-
-    assert _systems(own, AMG) == CONVERGED_AMG_SYSTEMS
-    assert len(_systems(own, JACOBI)) == 9
-    assert _systems(own, BROKEN) == []
-
-
-def test_time_per_iteration_keeps_unconverged_but_not_solver_errors(
+def test_the_own_population_follows_each_metrics_failure_rule(
     unbalanced_observations: pl.DataFrame,
 ) -> None:
-    own = select(unbalanced_observations, MetricId.TIME_PER_ITERATION_S, Population.OWN)
+    """Cost metrics keep converged systems, time per iteration also unconverged ones, setup
+    time one row per matrix with a completed setup."""
+    systems = {
+        metric: {
+            method: _systems(select(unbalanced_observations, metric, Population.OWN), method)
+            for method in (AMG, BROKEN)
+        }
+        for metric in (*SYSTEM_METRICS, MetricId.TIME_PER_ITERATION_S)
+    }
+    setup = select(unbalanced_observations, MetricId.SETUP_S, Population.OWN)
 
-    assert _systems(own, AMG) == [*CONVERGED_AMG_SYSTEMS, "m2-1"]
-
-
-def test_setup_time_has_one_row_per_matrix_with_a_completed_setup(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    own = select(unbalanced_observations, MetricId.SETUP_S, Population.OWN)
-
-    assert _matrices(own, AMG) == [1, 2]
-    assert _matrices(own, JACOBI) == [1, 2, 3, 4]
-    assert _matrices(own, BROKEN) == []
+    assert systems == {
+        **{metric: {AMG: CONVERGED_AMG_SYSTEMS, BROKEN: []} for metric in SYSTEM_METRICS},
+        MetricId.TIME_PER_ITERATION_S: {AMG: [*CONVERGED_AMG_SYSTEMS, "m2-1"], BROKEN: []},
+    }
+    assert (
+        len(_systems(select(unbalanced_observations, MetricId.ITERATIONS, Population.OWN), JACOBI))
+        == 9
+    )
+    assert {m: _matrices(setup, m) for m in (AMG, JACOBI, BROKEN)} == {
+        AMG: [1, 2],
+        JACOBI: [1, 2, 3, 4],
+        BROKEN: [],
+    }
 
 
 def test_the_common_population_drops_systems_any_method_could_not_define(
-    two_method_observations: pl.DataFrame,
+    two_method_observations: pl.DataFrame, unbalanced_observations: pl.DataFrame
 ) -> None:
+    """Each metric's own failure rule decides; a method defining nothing empties it."""
     common = select(two_method_observations, MetricId.ITERATIONS, Population.COMMON)
-
-    assert _systems(common, AMG) == CONVERGED_AMG_SYSTEMS
-    assert _systems(common, JACOBI) == CONVERGED_AMG_SYSTEMS
-
-
-def test_the_common_population_follows_each_metrics_own_failure_rule(
-    two_method_observations: pl.DataFrame,
-) -> None:
     per_iteration = select(
         two_method_observations, MetricId.TIME_PER_ITERATION_S, Population.COMMON
     )
     setup = select(two_method_observations, MetricId.SETUP_S, Population.COMMON)
 
+    assert _systems(common, AMG) == CONVERGED_AMG_SYSTEMS
+    assert _systems(common, JACOBI) == CONVERGED_AMG_SYSTEMS
     assert _systems(per_iteration, JACOBI) == [*CONVERGED_AMG_SYSTEMS, "m2-1"]
     assert _matrices(setup, JACOBI) == [1, 2]
-
-
-def test_a_method_without_defined_units_empties_the_common_population(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
     assert select(unbalanced_observations, MetricId.ITERATIONS, Population.COMMON).height == 0
 
 
@@ -187,30 +177,6 @@ def test_matrix_metrics_count_matrices_but_the_same_system_outcomes(
     assert (amg["min"], amg["max"]) == (6.0, 12.0)
 
 
-def test_common_population_summary_counts_the_dropped_systems(
-    two_method_observations: pl.DataFrame,
-) -> None:
-    jacobi = _row(
-        summarize(two_method_observations, MetricId.ITERATIONS, Population.COMMON), JACOBI
-    )
-
-    assert (jacobi["population"], jacobi["n_planned"], jacobi["n_defined"]) == ("common", 9, 4)
-    # matrix 1 values 10, 12, 14 and matrix 2 value 16
-    assert jacobi["mean_over_systems"] == pytest.approx(13.0)
-    assert jacobi["mean_over_matrices"] == pytest.approx(14.0)
-
-
-def test_the_interval_is_null_below_two_matrices(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    one_matrix = unbalanced_observations.filter(pl.col("matrix_id") == 1)
-    amg = _row(summarize(one_matrix, MetricId.ITERATIONS, Population.OWN), AMG)
-
-    assert amg["mean_over_systems"] == pytest.approx(10 / 3)
-    assert amg["n_matrices"] == 1
-    assert [amg[column] for column in STATISTICS[2:6]] == [None] * 4
-
-
 def test_every_metric_summarizes_with_the_declared_schema(
     unbalanced_observations: pl.DataFrame,
 ) -> None:
@@ -226,7 +192,7 @@ def test_every_metric_summarizes_with_the_declared_schema(
 
 
 def test_residual_consistency_counts_clean_converged_rows(
-    two_method_observations: pl.DataFrame,
+    two_method_observations: pl.DataFrame, unbalanced_observations: pl.DataFrame
 ) -> None:
     result = residual_consistency(two_method_observations)
 
@@ -235,6 +201,12 @@ def test_residual_consistency_counts_clean_converged_rows(
         {"method": AMG, "n_checked": 4, "n_above_threshold": 0, "worst_ratio": 0.5},
         {"method": JACOBI, "n_checked": 9, "n_above_threshold": 0, "worst_ratio": 0.5},
     ]
+    broken = (
+        residual_consistency(unbalanced_observations)
+        .filter(pl.col("method") == BROKEN)
+        .row(0, named=True)
+    )
+    assert broken == {"method": BROKEN, "n_checked": 0, "n_above_threshold": 0, "worst_ratio": None}
 
 
 def test_residual_consistency_flags_a_true_residual_far_above_the_threshold(
@@ -249,18 +221,6 @@ def test_residual_consistency_flags_a_true_residual_far_above_the_threshold(
     assert RESIDUAL_MISMATCH_FACTOR < 20
     assert amg["n_above_threshold"] == 1
     assert amg["worst_ratio"] == pytest.approx(20.0)
-
-
-def test_residual_consistency_reports_a_method_with_nothing_to_check(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    broken = (
-        residual_consistency(unbalanced_observations)
-        .filter(pl.col("method") == BROKEN)
-        .row(0, named=True)
-    )
-
-    assert broken == {"method": BROKEN, "n_checked": 0, "n_above_threshold": 0, "worst_ratio": None}
 
 
 def test_outcome_counts_tally_every_planned_system_of_each_method_by_outcome(

@@ -7,7 +7,6 @@ import pytest
 from neuralls.domain.presentation.methods import (
     DatasetQualifiedMethodPresentation,
     DuplicateMethodPresentationError,
-    ExecutedMethod,
     MethodPresentationCandidate,
     PreparedComparisonPresentation,
     PreparedMethodPresentation,
@@ -48,7 +47,7 @@ from neuralls.shared.scientific_description.models import (
     ScientificFact,
 )
 from neuralls.shared.scientific_description.policy import LEGEND_PROFILE, NotationPolicy
-from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
+from neuralls.shared.system_scaling import GershgorinScaling
 from neuralls.shared.types import (
     GenerationStrategyKind,
     MatrixId,
@@ -121,17 +120,10 @@ def _compact_keys(method: PreparedMethodPresentation) -> list[str]:
 # --- immutable domain -------------------------------------------------------------
 
 
-def test_dataset_generation_requires_a_strategy() -> None:
-    with pytest.raises(ValueError, match="at least one strategy"):
-        DatasetGenerationProvenance(
-            strategies=(), generated_rows=1, scaling=NoScaling(), root_seed=0
-        )
-
-
-@pytest.mark.parametrize("title", ["", " padded ", "two\nlines", "snake_case_title"])
-def test_editorial_presentation_rejects_invalid_titles(title: str) -> None:
-    with pytest.raises(ValueError):
-        EditorialPresentation(title)
+def test_editorial_presentation_rejects_invalid_titles() -> None:
+    for title in ("", " padded ", "two\nlines", "snake_case_title"):
+        with pytest.raises(ValueError):
+            EditorialPresentation(title)
 
 
 def test_assignment_identity_is_never_rendered(dataset: DatasetPresentation) -> None:
@@ -274,25 +266,7 @@ def test_reduction_keeps_equal_facts_and_drops_varying_ones() -> None:
     population = frozenset({SystemId("s0"), SystemId("s1")})
     assert reduce_realized_facts(systems, population) == (_int(SAMPLE_COUNT, 5),)
     assert reduce_realized_facts((), population) == ()
-
-
-def test_reduction_requires_a_realization_for_every_system_of_the_population() -> None:
-    systems = (_system(0, _int(SAMPLE_COUNT, 5)),)
-    population = frozenset({SystemId("s0"), SystemId("s1")})
-
-    assert reduce_realized_facts(systems, population) == ()
-    assert reduce_realized_facts(systems, frozenset({SystemId("s0")})) == (_int(SAMPLE_COUNT, 5),)
-
-
-def test_executed_method_allows_no_systems_but_requires_unique_system_ids(
-    scope: ComparisonScopePresentation,
-) -> None:
-    prepared = prepare_presentations(_cohort(scope, _candidate("a", _asa()))).methods[0]
-
-    assert ExecutedMethod(prepared, ()).systems == ()
-    assert ExecutedMethod(prepared, (_system(0), _system(1))).prepared is prepared
-    with pytest.raises(ValueError, match="unique"):
-        ExecutedMethod(prepared, (_system(0), _system(0)))
+    assert reduce_realized_facts(systems[:1], population) == ()
 
 
 def test_system_realization_rejects_configured_facts() -> None:

@@ -116,43 +116,43 @@ def solve_attempt(
     )
 
 
-@pytest.mark.parametrize("invalid_value", [float("nan"), float("inf"), float("-inf")])
 def test_canonical_floats_must_be_finite(
-    invalid_value: float, setup_event: MatrixSetupEvent, solve_attempt: SolveAttempt
+    setup_event: MatrixSetupEvent, solve_attempt: SolveAttempt
 ) -> None:
     """Non-finite measurements cannot be canonical benchmark facts."""
-    with pytest.raises(ValueError):
-        replace(setup_event, setup_s=invalid_value)
-    with pytest.raises(ValueError):
-        replace(setup_event, samples_s=(invalid_value,))
-    with pytest.raises(ValueError):
-        replace(solve_attempt, solve_s=invalid_value)
-    with pytest.raises(ValueError):
-        replace(solve_attempt, samples_s=(invalid_value,))
-    with pytest.raises(ValueError):
-        replace(
-            solve_attempt,
-            outcome=SolveConverged(iterations=4, final_relative_residual=invalid_value),
-        )
+    for invalid_value in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError):
+            replace(setup_event, setup_s=invalid_value)
+        with pytest.raises(ValueError):
+            replace(setup_event, samples_s=(invalid_value,))
+        with pytest.raises(ValueError):
+            replace(solve_attempt, solve_s=invalid_value)
+        with pytest.raises(ValueError):
+            replace(solve_attempt, samples_s=(invalid_value,))
+        with pytest.raises(ValueError):
+            replace(
+                solve_attempt,
+                outcome=SolveConverged(iterations=4, final_relative_residual=invalid_value),
+            )
 
 
-@pytest.mark.parametrize(
-    "factory",
-    [
-        lambda: MeasuredPeakMemory(bytes=-1),
-        lambda: SolveConverged(iterations=-1, final_relative_residual=0.0),
-        lambda: SolveConverged(iterations=1, final_relative_residual=-1.0),
-        lambda: SolveFailed(iterations=-1, reason="iteration limit"),
-        lambda: SystemTag(
-            dataset=DatasetId("ds"),
-            recipe=GAUSSIAN,
-            matrix_id=MatrixId(7),
-            rhs_ordinal=-1,
-            system_id=SystemId("ds-7-0"),
-        ),
-    ],
+NEGATIVE_QUANTITIES: tuple[Callable[[], object], ...] = (
+    lambda: MeasuredPeakMemory(bytes=-1),
+    lambda: SolveConverged(iterations=-1, final_relative_residual=0.0),
+    lambda: SolveConverged(iterations=1, final_relative_residual=-1.0),
+    lambda: SolveFailed(iterations=-1, reason="iteration limit"),
+    lambda: SystemTag(
+        dataset=DatasetId("ds"),
+        recipe=GAUSSIAN,
+        matrix_id=MatrixId(7),
+        rhs_ordinal=-1,
+        system_id=SystemId("ds-7-0"),
+    ),
 )
-def test_event_components_reject_negative_quantities(factory: Callable[[], object]) -> None:
+
+
+def test_event_components_reject_negative_quantities() -> None:
     """Negative measurements and ordinals are invalid raw benchmark facts."""
-    with pytest.raises(ValueError):
-        factory()
+    for factory in NEGATIVE_QUANTITIES:
+        with pytest.raises(ValueError):
+            factory()

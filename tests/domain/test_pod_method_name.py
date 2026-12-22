@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import pytest
-
 from neuralls.domain.presentation.methods import PreparedMethodPresentation, qualify_method
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.render import render_method
@@ -34,62 +32,46 @@ def _with_strategies(
 _CG = GenerationStrategyKind.CG_ERRORS
 
 
-@pytest.mark.parametrize(
-    ("kinds", "base_name", "qualified_name", "rendered"),
-    [
-        pytest.param((_CG,), "POD", "POD-CG", "POD-CG (c=100, k=20, N=90)", id="cg-errors"),
-        pytest.param(
-            (GenerationStrategyKind.RESIDUALS,),
-            "POD",
-            "POD-CG",
-            "POD-CG (c=100, k=20, N=90)",
-            id="residuals",
-        ),
-        pytest.param(
-            (GenerationStrategyKind.JACOBI_PROBES,),
-            "POD",
-            "POD-JP",
-            "POD-JP (c=100, k=20, N=90)",
-            id="jacobi-probes",
-        ),
-        pytest.param(
-            (GenerationStrategyKind.GAUSSIAN_FORWARD,),
-            "POD",
-            "POD",
-            "POD (c=100) | Gaussian Solutions (k=20, N=100)",
-            id="gaussian-forward",
-        ),
-        pytest.param(
-            (_CG, GenerationStrategyKind.JACOBI_PROBES),
-            "POD",
+NAMING_CASES: dict[str, tuple[tuple[GenerationStrategyKind, ...], str]] = {
+    "cg-errors": ((_CG,), "POD"),
+    "residuals": ((GenerationStrategyKind.RESIDUALS,), "POD"),
+    "jacobi-probes": ((GenerationStrategyKind.JACOBI_PROBES,), "POD"),
+    "gaussian-forward": ((GenerationStrategyKind.GAUSSIAN_FORWARD,), "POD"),
+    "mixture": ((_CG, GenerationStrategyKind.JACOBI_PROBES), "POD"),
+    "neural": ((_CG,), "Neural"),
+}
+
+
+def test_only_a_source_named_pod_folds_its_strategy_facts_into_its_parenthesis(
+    dataset_presentation: DatasetPresentation,
+) -> None:
+    """A POD method fitted on one snapshot source is named by it; any other keeps its name."""
+    rank = make_fact(RANK, 100)
+    named = {}
+    for case, (kinds, base_name) in NAMING_CASES.items():
+        dataset = _with_strategies(dataset_presentation, kinds)
+        qualified = qualify_method(
+            ScientificDescription(base_name, facts=(rank,)), dataset, FIT_ROWS
+        )
+        assert qualified.method.facts == (rank,)
+        assert qualified.dataset == dataset
+        rendered = render_method(qualified, LEGEND_PROFILE, NotationPolicy.default()).text
+        named[case] = (qualified.method.base_name, rendered)
+
+    assert named == {
+        "cg-errors": ("POD-CG", "POD-CG (c=100, k=20, N=90)"),
+        "residuals": ("POD-CG", "POD-CG (c=100, k=20, N=90)"),
+        "jacobi-probes": ("POD-JP", "POD-JP (c=100, k=20, N=90)"),
+        "gaussian-forward": ("POD", "POD (c=100) | Gaussian Solutions (k=20, N=100)"),
+        "mixture": (
             "POD",
             (
                 "POD (c=100) | Mixture (N=100) + CG Errors (k=20, N=50)"
                 " + Jacobi-Filtered Probes (k=20, N=50)"
             ),
-            id="mixture",
         ),
-        pytest.param(
-            (_CG,), "Neural", "Neural", "Neural (c=100) | CG Errors (k=20, N=100)", id="neural"
-        ),
-    ],
-)
-def test_only_a_source_named_pod_folds_its_strategy_facts_into_its_parenthesis(
-    dataset_presentation: DatasetPresentation,
-    kinds: tuple[GenerationStrategyKind, ...],
-    base_name: str,
-    qualified_name: str,
-    rendered: str,
-) -> None:
-    """A POD method fitted on one snapshot source is named by it; any other keeps its name."""
-    dataset = _with_strategies(dataset_presentation, kinds)
-    rank = make_fact(RANK, 100)
-
-    qualified = qualify_method(ScientificDescription(base_name, facts=(rank,)), dataset, FIT_ROWS)
-
-    assert qualified.method == ScientificDescription(qualified_name, facts=(rank,))
-    assert qualified.dataset == dataset
-    assert render_method(qualified, LEGEND_PROFILE, NotationPolicy.default()).text == rendered
+        "neural": ("Neural", "Neural (c=100) | CG Errors (k=20, N=100)"),
+    }
 
 
 def test_pod_jp_label_states_the_sweeps_as_k(dataset_presentation: DatasetPresentation) -> None:
@@ -123,22 +105,22 @@ def _prepared_pod(
     )
 
 
-@pytest.mark.parametrize(
-    ("first", "second", "same"),
-    [
-        pytest.param((100, 90), (100, 80), False, id="one-dataset-two-split-ratios"),
-        pytest.param((100, 90), (120, 90), True, id="two-datasets-one-fit-size"),
-    ],
-)
 def test_pod_compact_identity_agrees_with_its_rendered_label(
     dataset_presentation: DatasetPresentation,
-    first: tuple[int, int],
-    second: tuple[int, int],
-    same: bool,
 ) -> None:
-    a, b = (_prepared_pod(dataset_presentation, *rows) for rows in (first, second))
+    """Two split ratios of one dataset differ; two datasets of one fit size coincide."""
     policy = NotationPolicy.default()
+    pairs = {
+        "one-dataset-two-split-ratios": ((100, 90), (100, 80)),
+        "two-datasets-one-fit-size": ((100, 90), (120, 90)),
+    }
+    agreement = {}
+    for case, (first, second) in pairs.items():
+        a, b = (_prepared_pod(dataset_presentation, *rows) for rows in (first, second))
+        labels = {render_method(m.compact, LEGEND_PROFILE, policy).text for m in (a, b)}
+        agreement[case] = (a.compact_identity() == b.compact_identity(), len(labels) == 1)
 
-    labels = (render_method(m.compact, LEGEND_PROFILE, policy).text for m in (a, b))
-
-    assert (a.compact_identity() == b.compact_identity(), len(set(labels)) == 1) == (same, same)
+    assert agreement == {
+        "one-dataset-two-split-ratios": (False, False),
+        "two-datasets-one-fit-size": (True, True),
+    }

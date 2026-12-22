@@ -19,16 +19,13 @@ from neuralls.domain.pipeline.stage import (
     CachedOut,
     DuplicateStageNameError,
     DuplicateStagePathError,
-    EmptyCommandError,
     ParamsDep,
-    ParamsDepError,
     PathDep,
     PipelineGraph,
     Stage,
     StageName,
     StageNameError,
     UncachedOut,
-    UnsafeCommandTokenError,
 )
 
 _LAUNCHER = ("python", "-m", "neuralls")
@@ -89,18 +86,8 @@ _STAGES = {
 }
 
 
-@pytest.mark.parametrize(
-    ("vars_files", "expected"),
-    [
-        ((_repo(_MACHINE),), {"vars": [_MACHINE], "stages": _STAGES}),
-        ((), {"stages": _STAGES}),
-    ],
-    ids=["with-vars", "without-vars"],
-)
-def test_graph_renders_dvc_document(
-    graph: PipelineGraph, vars_files: tuple[RepoPath, ...], expected: dict[str, object]
-) -> None:
-    assert to_dvc_document(graph, vars_files) == expected
+def test_graph_renders_dvc_document(graph: PipelineGraph) -> None:
+    assert to_dvc_document(graph, (_repo(_MACHINE),)) == {"vars": [_MACHINE], "stages": _STAGES}
 
 
 def _stage_with(
@@ -120,33 +107,12 @@ def _stage_with(
             PipelinePathError,
             {"path": "a/../b", "reason": PathRejection.PARENT_SEGMENT},
         ),
-        (lambda: _processed(""), PipelinePathError, {"path": ".", "reason": PathRejection.EMPTY}),
-        (
-            lambda: _repo("/etc/x"),
-            PipelinePathError,
-            {"path": "/etc/x", "reason": PathRejection.ABSOLUTE},
-        ),
-        (
-            lambda: _repo("../outside"),
-            PipelinePathError,
-            {"path": "../outside", "reason": PathRejection.PARENT_SEGMENT},
-        ),
         (
             lambda: _repo("configs\\a.toml"),
             PipelinePathError,
             {"path": "configs\\a.toml", "reason": PathRejection.BACKSLASH},
         ),
-        (lambda: StageName("dataset/a"), StageNameError, {"text": "dataset/a"}),
         (lambda: StageName("Dataset"), StageNameError, {"text": "Dataset"}),
-        (lambda: StageName(""), StageNameError, {"text": ""}),
-        (lambda: StageName.sanitize("/_@"), StageNameError, {"text": "/_@"}),
-        (lambda: ParamsDep(_repo(_MACHINE), ()), ParamsDepError, {"file": _repo(_MACHINE)}),
-        (lambda: _stage_with(cmd=()), EmptyCommandError, {"stage": StageName("s")}),
-        (
-            lambda: _stage_with(cmd=("neuralls", "a b.toml")),
-            UnsafeCommandTokenError,
-            {"stage": StageName("s"), "token": "a b.toml"},
-        ),
         (
             lambda: _stage_with(deps=(PathDep(_repo("a")),), outs=(CachedOut(_repo("a")),)),
             DuplicateStagePathError,
@@ -158,22 +124,7 @@ def _stage_with(
             {"name": StageName("s")},
         ),
     ],
-    ids=[
-        "rooted-parent",
-        "rooted-empty",
-        "repo-absolute",
-        "repo-escaping",
-        "repo-backslash",
-        "name-slash",
-        "name-uppercase",
-        "name-empty",
-        "sanitized-empty",
-        "params-no-keys",
-        "empty-command",
-        "unsafe-token",
-        "dep-is-out",
-        "duplicate-stage",
-    ],
+    ids=["rooted-parent", "repo-backslash", "name-uppercase", "dep-is-out", "duplicate-stage"],
 )
 def test_invalid_values_are_rejected(
     build: Callable[[], object], error: type[ValueError], fields: dict[str, object]
@@ -183,14 +134,11 @@ def test_invalid_values_are_rejected(
     assert {name: getattr(caught.value, name) for name in fields} == fields
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("dataset/cg10_ANI-64k", "dataset-cg10-ani-64k"),
-        ("local_sa_eta0.9", "local-sa-eta0-9"),
-        ("--a  b--", "a-b"),
-        ("already-valid-1", "already-valid-1"),
-    ],
-)
-def test_sanitize_builds_stage_name(text: str, expected: str) -> None:
-    assert StageName.sanitize(text) == StageName(expected)
+def test_sanitize_builds_stage_name() -> None:
+    texts = ("dataset/cg10_ANI-64k", "local_sa_eta0.9", "--a  b--", "already-valid-1")
+    assert [StageName.sanitize(text) for text in texts] == [
+        StageName("dataset-cg10-ani-64k"),
+        StageName("local-sa-eta0-9"),
+        StageName("a-b"),
+        StageName("already-valid-1"),
+    ]

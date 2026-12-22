@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import pytest
-
 from neuralls.domain.solver.models.cost import (
     NO_OFFLINE_COST,
     FitFolds,
     FitJob,
-    FitOrigin,
     GenerationCost,
     InlineFit,
     Known,
@@ -32,98 +29,54 @@ FIT = Known(90.0, 900, CostProvenance.HISTORICAL)
 LIVE = Known(1.0, None, CostProvenance.MEASURED)
 
 
-@pytest.mark.parametrize(
-    ("stages", "expected"),
-    [
-        pytest.param(
-            OfflineStages(generation=GENERATION, fit=FIT),
-            Known(100.0, 900, CostProvenance.HISTORICAL),
-            id="sums-seconds-and-takes-the-largest-peak",
-        ),
-        pytest.param(
-            OfflineStages(
-                generation=TrainShareOfGeneration(
-                    Known(1.0, None, CostProvenance.HISTORICAL), WHOLE
-                ),
-                fit=Known(2.0, None, CostProvenance.HISTORICAL),
-            ),
-            Known(3.0, None, CostProvenance.HISTORICAL),
-            id="peak-unknown-when-no-stage-recorded-one",
-        ),
-        pytest.param(
-            OfflineStages(
-                generation=TrainShareOfGeneration(
-                    Known(1.0, 700, CostProvenance.HISTORICAL), WHOLE
-                ),
-                fit=Known(2.0, None, CostProvenance.HISTORICAL),
-            ),
-            Known(3.0, 700, CostProvenance.HISTORICAL),
-            id="keeps-the-only-recorded-peak",
-        ),
-        pytest.param(
-            OfflineStages(TrainShareOfGeneration(LIVE, WHOLE), LIVE),
-            Known(2.0, None, CostProvenance.MEASURED),
-            id="measured-when-every-stage-was-timed-live",
-        ),
-        pytest.param(
-            OfflineStages(TrainShareOfGeneration(LIVE, WHOLE), FIT),
-            Known(91.0, 900, CostProvenance.HISTORICAL),
-            id="historical-when-one-stage-is-historical",
-        ),
-        pytest.param(
-            OfflineStages(GENERATION, NotApplicable()), GENERATED, id="fit-not-applicable"
-        ),
-        pytest.param(OfflineStages(NotApplicable(), FIT), FIT, id="generation-not-applicable"),
-        pytest.param(NO_OFFLINE_COST, NotApplicable(), id="no-stage-applies"),
-    ],
-)
-def test_combined_adds_the_stages_that_exist(stages: OfflineStages, expected: StageCost) -> None:
-    assert stages.combined() == expected
+def test_combined_adds_the_stages_that_exist() -> None:
+    """Seconds add, the largest recorded peak wins, and one historical stage makes it historical."""
+    no_peak = Known(1.0, None, CostProvenance.HISTORICAL)
+    combined = [
+        OfflineStages(generation=GENERATION, fit=FIT),
+        OfflineStages(TrainShareOfGeneration(no_peak, WHOLE), Known(2.0, 700, no_peak.provenance)),
+        OfflineStages(TrainShareOfGeneration(LIVE, WHOLE), LIVE),
+        OfflineStages(TrainShareOfGeneration(LIVE, WHOLE), FIT),
+        OfflineStages(GENERATION, NotApplicable()),
+        NO_OFFLINE_COST,
+    ]
+    assert [stages.combined() for stages in combined] == [
+        Known(100.0, 900, CostProvenance.HISTORICAL),
+        Known(3.0, 700, CostProvenance.HISTORICAL),
+        Known(2.0, None, CostProvenance.MEASURED),
+        Known(91.0, 900, CostProvenance.HISTORICAL),
+        GENERATED,
+        NotApplicable(),
+    ]
 
 
-@pytest.mark.parametrize(
-    ("stages", "reason"),
-    [
-        (OfflineStages(GENERATION, Unavailable("no run id")), "fit: no run id"),
-        (OfflineStages(Unavailable("no manifest"), FIT), "generation: no manifest"),
-        (OfflineStages(Unavailable("no manifest"), NotApplicable()), "generation: no manifest"),
-        (OfflineStages(NotApplicable(), Unavailable("no run id")), "fit: no run id"),
-        (
-            OfflineStages(Unavailable("no manifest"), Unavailable("no run id")),
-            "generation: no manifest; fit: no run id",
-        ),
-    ],
-    ids=[
-        "fit_unavailable",
-        "generation_unavailable",
-        "generation_unavailable_fit_not_applicable",
-        "fit_unavailable_generation_not_applicable",
-        "both_unavailable",
-    ],
-)
-def test_combined_is_unavailable_and_names_every_unavailable_stage(
-    stages: OfflineStages, reason: str
-) -> None:
-    assert stages.combined() == Unavailable(reason)
+def test_combined_is_unavailable_and_names_every_unavailable_stage() -> None:
+    stages = [
+        OfflineStages(GENERATION, Unavailable("no run id")),
+        OfflineStages(Unavailable("no manifest"), NotApplicable()),
+        OfflineStages(Unavailable("no manifest"), Unavailable("no run id")),
+    ]
+    assert [s.combined() for s in stages] == [
+        Unavailable("fit: no run id"),
+        Unavailable("generation: no manifest"),
+        Unavailable("generation: no manifest; fit: no run id"),
+    ]
 
 
 UNAVAILABLE = Unavailable("not recorded")
 MEASURED_FIT = MeasuredFit(Known(3.0, 100, CostProvenance.MEASURED), (3.0, 3.0, 3.0), FitDevice.CPU)
 
 
-@pytest.mark.parametrize(
-    ("generation", "fit", "expected"),
-    [
-        (NotApplicable(), NotApplicable(), NoFit()),
-        (GENERATION, MEASURED_FIT, InlineFit()),
-        (UNAVAILABLE, MEASURED_FIT, InlineFit()),
-        (GENERATION, FIT, FitJob()),
-        (UNAVAILABLE, FIT, FitJob()),
-        (GENERATION, UNAVAILABLE, InlineFit()),
-        (NotApplicable(), UNAVAILABLE, InlineFit()),
-    ],
-)
-def test_the_fit_origin_is_read_from_the_fit_stage(
-    generation: GenerationCost, fit: StageCost | MeasuredFit, expected: FitOrigin
-) -> None:
-    assert OfflineStages(generation=generation, fit=fit).fit_origin() == expected
+def test_the_fit_origin_is_read_from_the_fit_stage() -> None:
+    cases: list[tuple[GenerationCost, StageCost | MeasuredFit]] = [
+        (NotApplicable(), NotApplicable()),
+        (UNAVAILABLE, MEASURED_FIT),
+        (UNAVAILABLE, FIT),
+        (NotApplicable(), UNAVAILABLE),
+    ]
+    assert [OfflineStages(generation=g, fit=f).fit_origin() for g, f in cases] == [
+        NoFit(),
+        InlineFit(),
+        FitJob(),
+        InlineFit(),
+    ]

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from neuralls.domain.solver.models.cost import (
     Known,
     NotApplicable,
@@ -14,16 +12,11 @@ from neuralls.domain.solver.models.cost import (
 from neuralls.shared.types import CostProvenance
 
 
-@pytest.mark.parametrize(
-    ("cost", "expected"),
-    [
-        (Known(5.0, None, CostProvenance.HISTORICAL), 5.0),
-        (Known(0.0, None, CostProvenance.MEASURED), 0.0),
-        (NotApplicable(), None),
-        (Unavailable("no record"), None),
-    ],
-)
-def test_recorded_seconds_exists_only_for_a_known_cost(
-    cost: StageCost, expected: float | None
-) -> None:
-    assert recorded_seconds(cost) == expected
+def test_recorded_seconds_exists_only_for_a_known_cost() -> None:
+    costs: tuple[StageCost, ...] = (
+        Known(5.0, None, CostProvenance.HISTORICAL),
+        Known(0.0, None, CostProvenance.MEASURED),
+        NotApplicable(),
+        Unavailable("no record"),
+    )
+    assert [recorded_seconds(cost) for cost in costs] == [5.0, 0.0, None, None]

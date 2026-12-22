@@ -21,7 +21,6 @@ from neuralls.shared.scientific_description.catalog import (
     make_fact,
 )
 from neuralls.shared.scientific_description.models import (
-    FieldKey,
     ScientificDescription,
 )
 from neuralls.shared.scientific_description.policy import LEGEND_PROFILE, NotationPolicy
@@ -64,23 +63,23 @@ def test_a_strategy_kind_may_appear_once() -> None:
         )
 
 
-@pytest.mark.parametrize("rows", [0, -1])
-def test_a_strategy_must_have_produced_rows(rows: int) -> None:
+def test_a_strategy_must_have_produced_rows() -> None:
     """A strategy that wrote nothing is absent from the provenance, never recorded as 0 or -1."""
-    with pytest.raises(ValueError, match="positive"):
-        _strategy(GenerationStrategyKind.NORMAL, rows)
+    for rows in (0, -1):
+        with pytest.raises(ValueError, match="positive"):
+            _strategy(GenerationStrategyKind.NORMAL, rows)
 
 
-@pytest.mark.parametrize("key", [SAMPLE_COUNT, SEED])
-def test_the_count_and_the_seed_cannot_be_stored_as_parameters(key: FieldKey) -> None:
+def test_the_count_and_the_seed_cannot_be_stored_as_parameters() -> None:
     """Kills: storing N or the seed twice, where the copies could disagree."""
-    with pytest.raises(ValueError, match="must not hold"):
-        StrategyProvenance(
-            GenerationStrategyKind.NORMAL,
-            rows=3,
-            parameters=(make_fact(key, 1),),
-            seed=DerivedSeed(),
-        )
+    for key in (SAMPLE_COUNT, SEED):
+        with pytest.raises(ValueError, match="must not hold"):
+            StrategyProvenance(
+                GenerationStrategyKind.NORMAL,
+                rows=3,
+                parameters=(make_fact(key, 1),),
+                seed=DerivedSeed(),
+            )
 
 
 def test_the_count_fact_is_derived_from_rows_after_the_leading_trajectory_cap() -> None:
@@ -102,24 +101,19 @@ def test_the_count_fact_is_derived_from_rows_after_the_leading_trajectory_cap() 
     assert next(f for f in krylov.facts if f.key == SAMPLE_COUNT).value == 3
 
 
-def test_a_single_strategy_dataset_states_its_total_as_that_strategys_count() -> None:
-    text = render_dataset(
-        _dataset(_strategy(GenerationStrategyKind.NORMAL, 300)), LEGEND_PROFILE, POLICY
-    ).text
-    assert text == "Spectral 3D field | Random Normal Solutions (N=300)"
-
-
-def test_a_mixed_dataset_states_the_total_and_every_strategys_count() -> None:
+def test_a_dataset_states_its_total_and_a_mixture_also_every_strategys_count() -> None:
     """Kills: presenting only per-strategy counts for a mixture."""
-    text = render_dataset(
+    datasets = (
+        _dataset(_strategy(GenerationStrategyKind.NORMAL, 300)),
         _dataset(
             _strategy(GenerationStrategyKind.NORMAL, 300),
             _strategy(GenerationStrategyKind.NEUTRAL_ONES, 100),
         ),
-        LEGEND_PROFILE,
-        POLICY,
-    ).text
-    assert text == (
-        "Spectral 3D field | Mixture (N=400) + Random Normal Solutions (N=300)"
-        " + Ones Solutions (N=100)"
     )
+    assert [render_dataset(d, LEGEND_PROFILE, POLICY).text for d in datasets] == [
+        "Spectral 3D field | Random Normal Solutions (N=300)",
+        (
+            "Spectral 3D field | Mixture (N=400) + Random Normal Solutions (N=300)"
+            " + Ones Solutions (N=100)"
+        ),
+    ]

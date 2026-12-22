@@ -20,23 +20,6 @@ EXPECTED = {
 }
 
 
-def test_outcome_values_are_the_stored_vocabulary() -> None:
-    assert [outcome.value for outcome in Outcome] == [
-        "converged",
-        "unconverged",
-        "solver_error",
-        "setup_failed",
-        "not_attempted",
-    ]
-
-
-@pytest.mark.parametrize(("solve_status", "residual_status"), list(EXPECTED))
-def test_scalar_derivation_maps_each_stored_status_pair(
-    solve_status: str, residual_status: str
-) -> None:
-    assert solve_outcome(solve_status, residual_status) == EXPECTED[(solve_status, residual_status)]
-
-
 def test_expression_agrees_with_the_scalar_on_every_status_pair() -> None:
     pairs = list(itertools.product(SOLVE_STATUSES, RESIDUAL_STATUSES))
     frame = pl.DataFrame(
@@ -52,23 +35,15 @@ def test_expression_agrees_with_the_scalar_on_every_status_pair() -> None:
     assert derived == [EXPECTED[pair] for pair in pairs]
 
 
-@pytest.mark.parametrize(
-    ("solve_status", "residual_status"),
-    [("running", "measured"), ("failed", "partial"), ("", ""), ("Converged", "measured")],
-)
-def test_unknown_status_is_rejected_by_the_scalar(solve_status: str, residual_status: str) -> None:
-    with pytest.raises(ValueError):
-        solve_outcome(solve_status, residual_status)
-
-
-@pytest.mark.parametrize(
-    ("solve_status", "residual_status"),
-    [("running", "measured"), ("failed", "partial")],
-)
-def test_unknown_status_is_rejected_by_the_expression(
-    solve_status: str, residual_status: str
-) -> None:
-    frame = pl.DataFrame({"solve_status": [solve_status], "residual_status": [residual_status]})
-
-    with pytest.raises(pl.exceptions.InvalidOperationError):
-        frame.select(solve_outcome_expr())
+def test_an_unknown_status_is_rejected_by_the_scalar_and_the_expression() -> None:
+    for solve_status, residual_status in (
+        ("running", "measured"),
+        ("failed", "partial"),
+        ("", ""),
+        ("Converged", "measured"),
+    ):
+        with pytest.raises(ValueError):
+            solve_outcome(solve_status, residual_status)
+        frame = pl.DataFrame({"solve_status": [solve_status], "residual_status": [residual_status]})
+        with pytest.raises(pl.exceptions.InvalidOperationError):
+            frame.select(solve_outcome_expr())

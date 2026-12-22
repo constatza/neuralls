@@ -22,7 +22,10 @@ def _curve(frame: pl.DataFrame, method: str, side: CostSide) -> pl.DataFrame:
 def test_each_side_costs_its_mean_setup_plus_n_mean_solves(
     setup_heavy_fast_solver_observations: pl.DataFrame,
 ) -> None:
-    """amg: 9 + 0.25 n; jacobi, on the systems common to the pair: 1.5 + 0.65 n."""
+    """amg: 9 + 0.25 n; jacobi, on the systems common to the pair: 1.5 + 0.65 n.
+
+    n* = 18.75 is beyond the three planned RHS per matrix, so the curves run from 1 to 19.
+    """
     frame = break_even_curves(setup_heavy_fast_solver_observations, JACOBI)
     assert frame.schema == pl.Schema(COST_CURVE_SCHEMA)
 
@@ -36,21 +39,7 @@ def test_each_side_costs_its_mean_setup_plus_n_mean_solves(
     assert reference["matrix_online_amortized_s"].to_list() == pytest.approx(
         [1.5 + 0.65 * k for k in n]
     )
-
-
-def test_the_curves_run_from_one_rhs_past_the_break_even_count(
-    setup_heavy_fast_solver_observations: pl.DataFrame,
-) -> None:
-    """n* = 18.75 is beyond the three planned RHS per matrix, so the curve reaches 19."""
-    frame = break_even_curves(setup_heavy_fast_solver_observations, JACOBI)
-
-    assert _curve(frame, AMG, CostSide.METHOD)["n_rhs"].to_list() == list(range(1, 20))
-
-
-def test_a_method_that_breaks_even_carries_its_count_and_cost_there(
-    setup_heavy_fast_solver_observations: pl.DataFrame,
-) -> None:
-    frame = break_even_curves(setup_heavy_fast_solver_observations, JACOBI)
+    assert n == list(range(1, 20))
 
     marks = frame.select(
         "method", "break_even", "breakeven_online_amortized", "breakeven_matrix_online_amortized_s"
@@ -78,14 +67,7 @@ def test_a_method_not_faster_per_rhs_never_breaks_even_and_keeps_its_curves(
         "break_even", "breakeven_online_amortized", "breakeven_matrix_online_amortized_s"
     ).unique().rows() == [(BreakEvenState.NEVER.value, None, None)]
     assert _curve(frame, AMG, CostSide.METHOD)["matrix_online_amortized_s"].null_count() == 0
-
-
-def test_without_a_break_even_count_the_curves_span_the_planned_rhs_per_matrix(
-    two_method_observations: pl.DataFrame,
-) -> None:
-    """The largest matrix plans three RHS."""
-    frame = break_even_curves(two_method_observations, JACOBI)
-
+    # without a break-even count the curves span the largest matrix's three planned RHS
     assert _curve(frame, AMG, CostSide.METHOD)["n_rhs"].to_list() == [1, 2, 3]
 
 
@@ -100,7 +82,7 @@ def test_a_method_never_costing_more_breaks_even_at_zero(
     ).unique().rows() == [(BreakEvenState.BREAKS_EVEN.value, 0.0, pytest.approx(1.5))]
 
 
-def test_a_method_without_a_common_system_has_no_costs(
+def test_a_method_without_a_common_system_has_curves_without_costs(
     unbalanced_observations: pl.DataFrame,
 ) -> None:
     frame = break_even_curves(unbalanced_observations, JACOBI).filter(pl.col("method") == BROKEN)
@@ -109,14 +91,10 @@ def test_a_method_without_a_common_system_has_no_costs(
         (BreakEvenState.NO_COMMON_SYSTEMS.value, None)
     ]
     assert frame["matrix_online_amortized_s"].null_count() == frame.height
-
-
-def test_every_compared_method_has_a_curve_for_each_side(
-    unbalanced_observations: pl.DataFrame,
-) -> None:
-    frame = break_even_curves(unbalanced_observations, JACOBI)
-
-    assert frame.select("method", "side").unique().sort("method", "side").rows() == [
+    # every compared method, even one without costs, has a curve for each side
+    assert break_even_curves(unbalanced_observations, JACOBI).select(
+        "method", "side"
+    ).unique().sort("method", "side").rows() == [
         (AMG, CostSide.METHOD.value),
         (AMG, CostSide.REFERENCE.value),
         (BROKEN, CostSide.METHOD.value),

@@ -105,76 +105,55 @@ def solver_result_with_no_energy_data() -> SolverResult:
     )
 
 
-def test_relative_exact_error_known_pair(
-    known_solution: torch.Tensor, perturbed_solution: torch.Tensor
+def test_relative_exact_error_falls_back_to_absolute_for_zero_exact(
+    known_solution: torch.Tensor,
+    perturbed_solution: torch.Tensor,
+    zero_reference_solution: torch.Tensor,
 ) -> None:
-    """A fixed offset from x_exact yields the expected relative error."""
+    """A fixed offset yields the relative error; a ~0 x_exact the absolute one, no division."""
     expected = float(torch.linalg.vector_norm(perturbed_solution - known_solution)) / float(
         torch.linalg.vector_norm(known_solution)
     )
     assert relative_exact_error(perturbed_solution, known_solution) == pytest.approx(expected)
-
-
-def test_relative_exact_error_falls_back_to_absolute_for_zero_exact(
-    perturbed_solution: torch.Tensor, zero_reference_solution: torch.Tensor
-) -> None:
-    """A ~0 x_exact falls back to the absolute error instead of dividing by zero."""
-    expected = float(torch.linalg.vector_norm(perturbed_solution))
     assert relative_exact_error(perturbed_solution, zero_reference_solution) == pytest.approx(
-        expected
+        float(torch.linalg.vector_norm(perturbed_solution))
     )
 
 
-def test_normalize_error_history_divides_by_first_entry(
-    decreasing_error_history: list[float],
+def test_normalize_error_history_divides_by_a_nonzero_first_entry(
+    decreasing_error_history: list[float], zero_first_error_history: list[float]
 ) -> None:
-    normalized = normalize_error_history(decreasing_error_history)
-    assert normalized is not None
-    assert normalized[0] == pytest.approx(1.0)
-    assert normalized == [
-        pytest.approx(v / decreasing_error_history[0]) for v in decreasing_error_history
-    ]
+    assert normalize_error_history(decreasing_error_history) == pytest.approx(
+        [1.0, 0.5, 0.25, 0.125]
+    )
+    assert [
+        normalize_error_history(history) for history in (zero_first_error_history, [], None)
+    ] == [None, None, None]
 
 
-def test_normalize_error_history_none_for_zero_first_entry(
-    zero_first_error_history: list[float],
-) -> None:
-    assert normalize_error_history(zero_first_error_history) is None
-
-
-def test_normalize_error_history_none_for_empty() -> None:
-    assert normalize_error_history([]) is None
-    assert normalize_error_history(None) is None
-
-
-def test_extract_energy_error_prefers_exact_history(
+def test_extract_energy_error_prefers_the_exact_history_then_the_gm_bound(
     solver_result_with_exact_energy_history: SolverResult,
+    solver_result_with_decrements_only: SolverResult,
+    solver_result_with_no_energy_data: SolverResult,
 ) -> None:
-    """When error_history_a_norm is populated, it wins over the GM bound."""
+    """A zero initial error cannot normalize a curve, so none is reported."""
     match extract_energy_error(solver_result_with_exact_energy_history):
         case ExactEnergyError(history=history):
             assert history[0] == pytest.approx(1.0)
         case other:
             pytest.fail(f"expected the exact energy error, got {other}")
-
-
-def test_extract_energy_error_falls_back_to_gm_bound(
-    solver_result_with_decrements_only: SolverResult,
-) -> None:
-    """With no exact history but nonempty energy_decrements, the GM bound fills in."""
     match extract_energy_error(solver_result_with_decrements_only):
         case EnergyErrorBound(bound=bound):
             assert bound[0] == pytest.approx(1.0)
         case other:
             pytest.fail(f"expected the Golub-Meurant bound, got {other}")
-
-
-def test_extract_energy_error_unavailable_when_no_data(
-    solver_result_with_no_energy_data: SolverResult,
-) -> None:
-    assert extract_energy_error(solver_result_with_no_energy_data) == EnergyErrorUnavailable(
-        "the solve recorded no energy history"
-    )
+    zero_start = replace(solver_result_with_exact_energy_history, error_history_a_norm=(0.0, 1.0))
+    assert [
+        extract_energy_error(result) for result in (solver_result_with_no_energy_data, zero_start)
+    ] == [
+        EnergyErrorUnavailable("the solve recorded no energy history"),
+        EnergyErrorUnavailable("the initial energy error is zero"),
+    ]
 
 
 def test_reference_precision_margin_is_configurable(
@@ -188,6 +167,17 @@ def test_reference_precision_margin_is_configurable(
         torch.linalg.vector_norm(rhs - spd_matrix @ x) / torch.linalg.vector_norm(rhs)
     )
     assert relative_residual <= rtol * margin
+
+    # a margin * rtol below machine precision is clamped, not asked for literally
+    rtol, margin = 1e-14, 1e-4
+    target = reference_target(rtol, margin)
+    assert target == ReferenceTarget(rtol * margin, MIN_SAFE_RELATIVE_RESIDUAL)
+    assert target.is_clamped
+    x = reference_solver(spd_matrix).solve(rhs, target_rel=target.applied_rel)
+    relative_residual = float(
+        torch.linalg.vector_norm(rhs - spd_matrix @ x) / torch.linalg.vector_norm(rhs)
+    )
+    assert relative_residual <= MIN_SAFE_RELATIVE_RESIDUAL * 10
 
 
 @pytest.fixture
@@ -219,41 +209,12 @@ def test_one_sparse_factorization_serves_every_rhs(
         assert float(residual) <= 1e-6 * REFERENCE_PRECISION_MARGIN
 
 
-def test_singular_sparse_matrix_fails_to_factor(singular_csr_matrix: torch.Tensor) -> None:
+def test_a_singular_matrix_or_a_residual_above_the_target_fails_the_reference(
+    singular_csr_matrix: torch.Tensor, spd_matrix: torch.Tensor, rhs: torch.Tensor
+) -> None:
     with pytest.raises(RuntimeError, match="Reference factorization failed"):
         reference_solver(singular_csr_matrix)
-
-
-def test_reference_rejects_direct_solve_with_excess_residual(
-    spd_matrix: torch.Tensor, rhs: torch.Tensor
-) -> None:
     zero_solver = ReferenceSolver(spd_matrix, lambda b: b * 0.0)
 
     with pytest.raises(RuntimeError, match="could not reach relative residual"):
         zero_solver.solve(rhs, target_rel=1e-9)
-
-
-def test_reference_precision_margin_clamps_to_machine_epsilon(
-    spd_matrix: torch.Tensor, rhs: torch.Tensor
-) -> None:
-    """A margin*rtol below machine precision is clamped, not asked for literally."""
-    rtol, margin = 1e-14, 1e-4  # requested target ~1e-18, below float64 precision
-    target = reference_target(rtol, margin)
-    assert target == ReferenceTarget(rtol * margin, MIN_SAFE_RELATIVE_RESIDUAL)
-    assert target.is_clamped
-    x = reference_solver(spd_matrix).solve(rhs, target_rel=target.applied_rel)
-    relative_residual = float(
-        torch.linalg.vector_norm(rhs - spd_matrix @ x) / torch.linalg.vector_norm(rhs)
-    )
-    assert relative_residual <= MIN_SAFE_RELATIVE_RESIDUAL * 10
-
-
-def test_extract_energy_error_rejects_a_zero_initial_error(
-    solver_result_with_exact_energy_history: SolverResult,
-) -> None:
-    """A curve cannot be normalized by a zero first entry, so none is reported."""
-    zero_start = replace(solver_result_with_exact_energy_history, error_history_a_norm=(0.0, 1.0))
-
-    assert extract_energy_error(zero_start) == EnergyErrorUnavailable(
-        "the initial energy error is zero"
-    )

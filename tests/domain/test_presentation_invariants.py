@@ -55,63 +55,39 @@ def test_compact_facts_may_be_an_ordered_subsequence(amg: StandaloneMethodPresen
     assert _prepared(amg, ()).compact_facts == ()
 
 
-@pytest.mark.parametrize(
-    ("compact", "error", "match"),
-    [
-        pytest.param((THETA, LEVELS), ValueError, "configured order", id="reordered"),
-        pytest.param((ALPHA,), ValueError, "not a configured fact", id="not-configured"),
-        pytest.param(
-            (make_fact(MULTIGRID_LEVELS, 4),),
-            ValueError,
-            "not a configured fact",
-            id="configured-key-other-value",
-        ),
-        pytest.param((LEVELS, LEVELS), DuplicateFactKeyError, None, id="repeated-key"),
-    ],
-)
 def test_compact_facts_outside_the_configured_sequence_are_rejected(
     amg: StandaloneMethodPresentation,
-    compact: tuple[ScientificFact, ...],
-    error: type[Exception],
-    match: str | None,
 ) -> None:
-    with pytest.raises(error, match=match):
-        _prepared(amg, compact)
+    rejected: tuple[tuple[tuple[ScientificFact, ...], type[Exception]], ...] = (
+        ((THETA, LEVELS), ValueError),
+        ((ALPHA,), ValueError),
+        ((make_fact(MULTIGRID_LEVELS, 4),), ValueError),
+        ((LEVELS, LEVELS), DuplicateFactKeyError),
+    )
+    for compact, error in rejected:
+        with pytest.raises(error):
+            _prepared(amg, compact)
 
 
-_REPEATED = make_fact(COARSE_DIMENSION, 12)
-
-
-@pytest.mark.parametrize(
-    "build",
-    [
-        pytest.param(
-            lambda amg: SystemRealization(SystemId("s"), MatrixId("m"), (_REPEATED, _REPEATED)),
-            id="system-realization",
-        ),
-        pytest.param(
-            lambda amg: StrategyProvenance(
-                GenerationStrategyKind.RESIDUALS,
-                rows=10,
-                parameters=(_REPEATED, _REPEATED),
-                seed=DerivedSeed(),
-            ),
-            id="strategy-provenance",
-        ),
-        pytest.param(
-            lambda amg: GroupMethodPresentation(
-                prepared=_prepared(amg, ()), invariant_facts=(_REPEATED, _REPEATED)
-            ),
-            id="group-presentation",
-        ),
-    ],
-)
 def test_presentation_carriers_reject_a_repeated_fact_key(
     amg: StandaloneMethodPresentation,
-    build: Callable[[StandaloneMethodPresentation], object],
 ) -> None:
-    with pytest.raises(DuplicateFactKeyError):
-        build(amg)
+    repeated = make_fact(COARSE_DIMENSION, 12)
+    builds: tuple[Callable[[], object], ...] = (
+        lambda: SystemRealization(SystemId("s"), MatrixId("m"), (repeated, repeated)),
+        lambda: StrategyProvenance(
+            GenerationStrategyKind.RESIDUALS,
+            rows=10,
+            parameters=(repeated, repeated),
+            seed=DerivedSeed(),
+        ),
+        lambda: GroupMethodPresentation(
+            prepared=_prepared(amg, ()), invariant_facts=(repeated, repeated)
+        ),
+    )
+    for build in builds:
+        with pytest.raises(DuplicateFactKeyError):
+            build()
 
 
 def test_cohort_returns_the_prepared_presentation_of_a_known_method(

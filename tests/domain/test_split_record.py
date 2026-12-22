@@ -54,28 +54,22 @@ def test_multi_matrix_dataset_holds_matrices_out() -> None:
     assert record.test_matrix_ids == (MatrixId(3), MatrixId(4))
 
 
-@pytest.mark.parametrize(
-    ("train", "validation", "test", "matrix_sample_index", "match"),
-    [
-        pytest.param((0, 1), (), (1, 2), [0, 0, 0], "rows", id="row-in-fit-and-test"),
-        pytest.param((0,), (1,), (1,), [0, 0], "rows", id="validation-row-in-test"),
-        pytest.param((0, 2), (), (1, 3), [0, 0, 1, 1], "matrix", id="matrix-in-both-folds-of-many"),
-        pytest.param((0,), (), (9,), [0, 0], "outside", id="row-outside-the-dataset"),
-    ],
-)
-def test_an_overlapping_or_out_of_range_split_is_rejected(
-    train: tuple[int, ...],
-    validation: tuple[int, ...],
-    test: tuple[int, ...],
-    matrix_sample_index: list[int],
-    match: str,
-) -> None:
-    with pytest.raises(ValueError, match=match):
-        build_split_record(
-            DATASET,
-            DIGEST,
-            train=train,
-            validation=validation,
-            test=test,
-            matrix_sample_index=np.array(matrix_sample_index, dtype=np.int64),
-        )
+def test_an_overlapping_or_out_of_range_split_is_rejected() -> None:
+    """A row in fit and test, a validation row in test, a matrix in both folds of a
+    multi-matrix dataset, and a row outside the dataset."""
+    splits = (
+        ((0, 1), (), (1, 2), [0, 0, 0]),
+        ((0,), (1,), (1,), [0, 0]),
+        ((0, 2), (), (1, 3), [0, 0, 1, 1]),
+        ((0,), (), (9,), [0, 0]),
+    )
+    for train, validation, test, matrix_sample_index in splits:
+        with pytest.raises(ValueError):
+            build_split_record(
+                DATASET,
+                DIGEST,
+                train=train,
+                validation=validation,
+                test=test,
+                matrix_sample_index=np.array(matrix_sample_index, dtype=np.int64),
+            )

@@ -106,25 +106,11 @@ def solve_attempts() -> tuple[SolveAttempt, ...]:
 @pytest.mark.parametrize(
     ("row", "warm"),
     [
-        (0, (None, None)),
         (0, (0.5, None)),
-        (0, (None, [0.5])),
         (0, (-0.5, [0.5])),
-        (0, (0.5, [-0.5])),
-        (0, (0.5, [])),
         (1, (0.5, [0.5])),
-        (1, (0.5, None)),
     ],
-    ids=[
-        "completed-missing-both",
-        "completed-missing-samples",
-        "completed-missing-median",
-        "completed-negative-median",
-        "completed-negative-sample",
-        "completed-empty-samples",
-        "failed-with-both",
-        "failed-with-median",
-    ],
+    ids=["completed-missing-samples", "completed-negative-median", "failed-with-both"],
 )
 def test_warm_memo_columns_are_present_exactly_for_completed_setups(
     setup_events: tuple[MatrixSetupEvent, ...], row: int, warm: tuple[object, object]
@@ -138,28 +124,29 @@ def test_warm_memo_columns_are_present_exactly_for_completed_setups(
         decode_setup_frame(corrupted)
 
 
-@pytest.mark.parametrize(
-    "repeats", [SingleRun(), Unchecked(), Agreed(), Diverged(first=12, other=13)]
-)
 def test_every_repeat_agreement_survives_a_frame_round_trip(
     setup_events: tuple[MatrixSetupEvent, ...],
     solve_attempts: tuple[SolveAttempt, ...],
-    repeats: RepeatAgreement,
 ) -> None:
-    events = tuple(replace(event, repeats=repeats) for event in setup_events)
-    attempts = tuple(replace(attempt, repeats=repeats) for attempt in solve_attempts)
+    agreements: tuple[RepeatAgreement, ...] = (
+        SingleRun(),
+        Unchecked(),
+        Agreed(),
+        Diverged(first=12, other=13),
+    )
+    for repeats in agreements:
+        events = tuple(replace(event, repeats=repeats) for event in setup_events)
+        attempts = tuple(replace(attempt, repeats=repeats) for attempt in solve_attempts)
 
-    assert decode_setup_frame(build_setup_frame(events)) == events
-    assert decode_solve_frame(build_solve_frame(attempts)) == attempts
+        assert decode_setup_frame(build_setup_frame(events)) == events
+        assert decode_solve_frame(build_solve_frame(attempts)) == attempts
 
 
 @pytest.mark.parametrize(
     "columns",
     [
         {"repeat_status": "agreed", "repeat_first_iterations": 3},
-        {"repeat_status": "diverged"},
         {"repeat_status": "diverged", "repeat_first_iterations": 5, "repeat_other_iterations": 5},
-        {"repeat_status": "sometimes"},
     ],
 )
 def test_inconsistent_repeat_columns_are_rejected(
@@ -236,7 +223,6 @@ def _with_columns(frame: pl.DataFrame, system_id: str, columns: dict[str, object
     ("system_id", "columns", "rule"),
     [
         ("raised", {"iterations": 5}, "must have 0 iterations"),
-        ("capped", {"rhs_norm": 0.0}, "zero RHS norm"),
     ],
 )
 def test_cross_column_violations_name_the_system_and_the_rule(

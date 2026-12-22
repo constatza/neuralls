@@ -6,8 +6,6 @@ never stored and cannot be non-finite.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 import numpy as np
 import pytest
 from scipy.sparse import csr_array
@@ -47,20 +45,14 @@ def _dense_with_an_inf(dense: np.ndarray) -> np.ndarray:
     return poisoned
 
 
-def test_valid_csr_passes(csr_matrix: csr_array) -> None:
-    validate_matrix(csr_matrix)
-
-
-@pytest.mark.parametrize(
-    "poison",
-    [_non_square_csr, _csr_with_a_nan_stored_value, _dense_with_an_inf],
-    ids=["non-square-csr", "non-finite-stored-csr-value", "non-finite-dense-value"],
-)
-def test_an_invalid_matrix_is_rejected(
-    dense_matrix: np.ndarray, poison: Callable[[np.ndarray], csr_array | np.ndarray]
+def test_a_valid_csr_passes_and_an_invalid_matrix_is_rejected(
+    dense_matrix: np.ndarray, csr_matrix: csr_array
 ) -> None:
-    with pytest.raises(ValueError):
-        validate_matrix(poison(dense_matrix))
+    """Invalid: a non-square CSR, a non-finite stored CSR value, a non-finite dense value."""
+    validate_matrix(csr_matrix)
+    for poison in (_non_square_csr, _csr_with_a_nan_stored_value, _dense_with_an_inf):
+        with pytest.raises(ValueError):
+            validate_matrix(poison(dense_matrix))
 
 
 def test_rhs_length_checked_against_csr_shape(csr_matrix: csr_array) -> None:

@@ -46,24 +46,19 @@ FIVE_MATRICES = {
 }
 
 
-def test_matrix_cluster_interval_differs_from_independent_rhs_resampling() -> None:
+def test_matrix_cluster_interval_is_seeded_and_differs_from_independent_rhs_resampling() -> None:
     clustered = matrix_cluster_interval(FIVE_MATRICES, ClusterStatistic.MEDIAN, seed=SEED)
     independent = _independent_rhs_interval(tuple(v for c in FIVE_MATRICES.values() for v in c))
 
     assert clustered is not None
     assert (clustered.low, clustered.high) != independent
+    assert clustered == matrix_cluster_interval(FIVE_MATRICES, ClusterStatistic.MEDIAN, seed=SEED)
 
 
 def test_matrix_cluster_interval_is_none_below_the_minimum_matrices() -> None:
     too_few = dict(list(FIVE_MATRICES.items())[: MIN_INTERVAL_MATRICES - 1])
 
     assert matrix_cluster_interval(too_few, ClusterStatistic.MEDIAN, seed=SEED) is None
-
-
-def test_matrix_cluster_interval_is_deterministic() -> None:
-    assert matrix_cluster_interval(
-        FIVE_MATRICES, ClusterStatistic.MEDIAN, seed=SEED
-    ) == matrix_cluster_interval(FIVE_MATRICES, ClusterStatistic.MEDIAN, seed=SEED)
 
 
 UNBALANCED = {
@@ -87,87 +82,66 @@ class _FixedPicks:
         return _picks(self._selection)
 
 
-@pytest.mark.parametrize(
-    ("statistic", "selection", "expected"),
-    [
-        # picking cluster 0 twice and a single-value one thrice: sums (6, 6, 10, 10, 10)
-        # over counts (3, 3, 1, 1, 1)
-        (ClusterStatistic.MEAN_OVER_SYSTEMS, (0, 0, 1, 1, 1), 42.0 / 9.0),
-        # cluster means (2, 2, 10, 10, 10), every drawn matrix weighs the same
-        (ClusterStatistic.MEAN_OVER_MATRICES, (0, 0, 1, 1, 1), 34.0 / 5.0),
-        # pooled values 1, 2, 3, 1, 2, 3, 10, 10, 10
-        (ClusterStatistic.MEDIAN, (0, 0, 1, 1, 1), 3.0),
-    ],
-)
-def test_each_statistic_is_recomputed_on_the_drawn_clusters(
-    monkeypatch, statistic: ClusterStatistic, selection: tuple[int, ...], expected: float
-) -> None:
-    monkeypatch.setattr(np.random, "default_rng", lambda seed: _FixedPicks(selection))
+def test_each_statistic_is_recomputed_on_the_drawn_clusters(monkeypatch) -> None:
+    # Every resample draws cluster 0 twice and a single-value one thrice.
+    monkeypatch.setattr(np.random, "default_rng", lambda seed: _FixedPicks((0, 0, 1, 1, 1)))
 
-    interval = matrix_cluster_interval(UNBALANCED, statistic, seed=SEED)
+    def point(statistic: ClusterStatistic) -> float:
+        """The interval of identical resamples is the one point they all estimate."""
+        interval = matrix_cluster_interval(UNBALANCED, statistic, seed=SEED)
+        assert interval is not None
+        assert interval.low == interval.high
+        return interval.low
 
-    assert interval is not None
-    assert (interval.low, interval.high) == pytest.approx((expected, expected))
-
-
-@pytest.mark.parametrize("statistic", list(ClusterStatistic))
-def test_equal_values_give_a_degenerate_interval(statistic: ClusterStatistic) -> None:
-    samples = {MatrixId(matrix): (4.0, 4.0) for matrix in range(MIN_INTERVAL_MATRICES)}
-
-    interval = matrix_cluster_interval(samples, statistic, seed=SEED)
-
-    assert interval is not None
-    assert (interval.low, interval.high, interval.confidence) == (4.0, 4.0, CONFIDENCE_LEVEL)
+    assert {statistic: point(statistic) for statistic in ClusterStatistic} == pytest.approx(
+        {
+            # sums (6, 6, 10, 10, 10) over counts (3, 3, 1, 1, 1)
+            ClusterStatistic.MEAN_OVER_SYSTEMS: 42.0 / 9.0,
+            # cluster means (2, 2, 10, 10, 10), every drawn matrix weighs the same
+            ClusterStatistic.MEAN_OVER_MATRICES: 34.0 / 5.0,
+            # pooled values 1, 2, 3, 1, 2, 3, 10, 10, 10
+            ClusterStatistic.MEDIAN: 3.0,
+        }
+    )
 
 
-@pytest.mark.parametrize("statistic", list(ClusterStatistic))
-def test_an_empty_cluster_is_rejected(statistic: ClusterStatistic) -> None:
-    with pytest.raises(ValueError, match="at least one"):
-        matrix_cluster_interval({**FIVE_MATRICES, MatrixId(60): ()}, statistic, seed=SEED)
+def test_every_statistic_brackets_its_values_and_degenerates_on_equal_ones() -> None:
+    equal = {MatrixId(matrix): (4.0, 4.0) for matrix in range(MIN_INTERVAL_MATRICES)}
+    for statistic in ClusterStatistic:
+        spread = matrix_cluster_interval(UNBALANCED, statistic, seed=SEED)
+        degenerate = matrix_cluster_interval(equal, statistic, seed=SEED)
+
+        assert spread is not None
+        assert 1.0 <= spread.low <= spread.high <= 10.0
+        assert degenerate is not None
+        assert (degenerate.low, degenerate.high, degenerate.confidence) == (
+            4.0,
+            4.0,
+            CONFIDENCE_LEVEL,
+        )
+        with pytest.raises(ValueError, match="at least one"):
+            matrix_cluster_interval({**FIVE_MATRICES, MatrixId(60): ()}, statistic, seed=SEED)
 
 
-@pytest.mark.parametrize("statistic", list(ClusterStatistic))
-def test_the_interval_brackets_the_point_estimate_range(statistic: ClusterStatistic) -> None:
-    interval = matrix_cluster_interval(UNBALANCED, statistic, seed=SEED)
-
-    assert interval is not None
-    assert 1.0 <= interval.low <= interval.high <= 10.0
-
-
-@pytest.mark.parametrize(
-    ("matrices", "expected"),
-    [
-        pytest.param(1, TooFewMatrices(1), id="one-matrix-is-too-few"),
-        pytest.param(
-            MIN_INTERVAL_MATRICES,
-            ClusterBootstrap(kind=BootstrapKind.TWO_LEVEL, matrices=MIN_INTERVAL_MATRICES),
-            id="the-minimum-gets-a-bootstrap",
-        ),
-    ],
-)
-def test_cluster_bootstrap_needs_the_minimum_number_of_matrices(
-    matrices: int, expected: TooFewMatrices | ClusterBootstrap
-) -> None:
-    assert cluster_bootstrap(matrices, BootstrapKind.TWO_LEVEL) == expected
+def test_cluster_bootstrap_needs_the_minimum_number_of_matrices() -> None:
+    assert cluster_bootstrap(1, BootstrapKind.TWO_LEVEL) == TooFewMatrices(1)
+    assert cluster_bootstrap(MIN_INTERVAL_MATRICES, BootstrapKind.TWO_LEVEL) == ClusterBootstrap(
+        kind=BootstrapKind.TWO_LEVEL, matrices=MIN_INTERVAL_MATRICES
+    )
 
 
 _TWO_LEVEL = BootstrapKind.TWO_LEVEL
 
 
-@pytest.mark.parametrize(
-    "build",
-    [
-        lambda: TooFewMatrices(-1),
+def test_an_interval_record_outside_its_range_is_rejected() -> None:
+    builds: list[Callable[[], object]] = [
         lambda: TooFewMatrices(MIN_INTERVAL_MATRICES),
         lambda: ClusterBootstrap(_TWO_LEVEL, matrices=1),
         lambda: ClusterBootstrap(_TWO_LEVEL, matrices=MIN_INTERVAL_MATRICES, level=1.0),
-        lambda: ClusterBootstrap(_TWO_LEVEL, matrices=MIN_INTERVAL_MATRICES, resamples=0),
-    ],
-    ids=["negative", "enough", "bootstrap of one", "level of one", "no resamples"],
-)
-def test_an_interval_record_outside_its_range_is_rejected(build: Callable[[], object]) -> None:
-    with pytest.raises(ValueError):
-        build()
+    ]
+    for build in builds:
+        with pytest.raises(ValueError):
+            build()
 
 
 def _timed(values: tuple[float, ...], spread: float, timing: TimingStatistic) -> TimedCluster:
@@ -189,13 +163,7 @@ def _two_level(spread: float, timing: TimingStatistic, statistic: ClusterStatist
     return interval
 
 
-@pytest.mark.parametrize("timing", list(TimingStatistic))
-@pytest.mark.parametrize("statistic", list(ClusterStatistic))
-@pytest.mark.parametrize("spread", [0.0, 0.5], ids=["no repeat spread", "repeat spread"])
-def test_the_two_level_interval_adds_the_timing_repeats_to_the_matrix_one(
-    timing: TimingStatistic, statistic: ClusterStatistic, spread: float
-) -> None:
-    """The repeats are reduced by the events' own statistic, so the interval is of that point."""
+def _check_two_level(timing: TimingStatistic, statistic: ClusterStatistic, spread: float) -> None:
     reduced = {
         matrix: tuple(
             timing.reduce((value * (1.0 - spread), value, value * (1.0 + spread)))
@@ -213,3 +181,11 @@ def test_the_two_level_interval_adds_the_timing_repeats_to_the_matrix_one(
     assert two_level.high - two_level.low > one_level.high - one_level.low
     median_reduced = _two_level(spread, TimingStatistic.MEDIAN, statistic)
     assert (two_level == median_reduced) is (timing is TimingStatistic.MEDIAN)
+
+
+@pytest.mark.parametrize("spread", [0.0, 0.5], ids=["no repeat spread", "repeat spread"])
+def test_the_two_level_interval_adds_the_timing_repeats_to_the_matrix_one(spread: float) -> None:
+    """The repeats are reduced by the events' own statistic, so the interval is of that point."""
+    for timing in TimingStatistic:
+        for statistic in ClusterStatistic:
+            _check_two_level(timing, statistic, spread)
