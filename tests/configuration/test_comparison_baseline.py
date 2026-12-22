@@ -9,8 +9,10 @@ from neuralls.domain.benchmarking.selection import ConfiguredReference, NoRefere
 from neuralls.platform.config.models.experiments import (
     CaseConfig,
     CompareSettings,
+    ComparisonBaselineKeyClashError,
     ReportSettings,
     UnknownComparisonBaselineKeysError,
+    comparison_baseline_table,
 )
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.models.preconditioner import (
@@ -99,6 +101,23 @@ def test_unknown_baseline_keys_are_one_error_naming_every_valid_key() -> None:
         ["bogus"],
         sorted({*CompareSettings.model_fields, *ReportSettings.model_fields, "presentation"}),
     )
+
+
+@pytest.mark.parametrize(
+    ("compare", "report", "shared"),
+    [
+        ({"rtol": 1.0e-4}, {"rtol": 1.0e-3}, ["rtol"]),
+        ({"presentation": {}}, {}, ["presentation"]),
+    ],
+    ids=["compare-and-report", "notation"],
+)
+def test_joining_baseline_parts_that_share_a_key_is_an_error(
+    compare: dict[str, object], report: dict[str, object], shared: list[str]
+) -> None:
+    with pytest.raises(ComparisonBaselineKeyClashError) as raised:
+        comparison_baseline_table(compare, report, {})
+
+    assert raised.value.keys == shared
 
 
 def test_an_absent_reference_is_no_reference_configured() -> None:

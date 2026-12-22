@@ -16,11 +16,15 @@ from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
     CompareSettings,
+    ComparisonRegistryEntry,
+    ComparisonSweepEntry,
     DatasetEntry,
     JobEntry,
+    ReportSettings,
 )
 from neuralls.platform.config.models.preconditioner import referenced_assignment_ids
-from neuralls.shared.types import PreconditionerName
+from neuralls.platform.config.models.presentation import ScientificLabelsConfig
+from neuralls.shared.types import AssignmentId, PreconditionerName
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +38,7 @@ class PreconditionerMethod:
 class AssignmentMethod:
     """A method compare generates from an ``[[assignments]]`` entry no preconditioner claims."""
 
-    assignment_id: str
+    assignment_id: AssignmentId
 
 
 type CompareMethod = PreconditionerMethod | AssignmentMethod
@@ -62,7 +66,11 @@ def compare_methods(case: CaseConfig) -> tuple[CompareMethod, ...]:
     names = dict.fromkeys(PreconditionerName(spec.name) for spec in case.compare.preconditioners)
     return (
         *(PreconditionerMethod(name) for name in names),
-        *(AssignmentMethod(entry.id) for entry in case.assignments if entry.id not in claimed),
+        *(
+            AssignmentMethod(AssignmentId(entry.id))
+            for entry in case.assignments
+            if entry.id not in claimed
+        ),
     )
 
 
@@ -83,7 +91,7 @@ def narrow_to_method(case: CaseConfig, method: CompareMethod) -> CaseConfig:
     match method:
         case PreconditionerMethod(name=name):
             preconditioners = [spec for spec in case.compare.preconditioners if spec.name == name]
-            assignment_ids: Collection[str] = referenced_assignment_ids(preconditioners)
+            assignment_ids: Collection[AssignmentId] = referenced_assignment_ids(preconditioners)
         case AssignmentMethod(assignment_id=assignment_id):
             preconditioners = []
             assignment_ids = (assignment_id,)
@@ -101,6 +109,8 @@ def narrow_to_method(case: CaseConfig, method: CompareMethod) -> CaseConfig:
         comparison_sweeps=case.comparison_sweeps,
         assignments=assignments,
         compare=case.compare.model_copy(update={"preconditioners": preconditioners}),
+        report=ReportSettings(),
+        presentation=ScientificLabelsConfig(),
     )
 
 
@@ -117,6 +127,8 @@ def report_unit(case: CaseConfig) -> CaseConfig:
     return _validated_case(
         datasets=_datasets_named(case.datasets, case.assignments, set()),
         jobs=_jobs_named(case.jobs, case.assignments),
+        comparisons=(),
+        comparison_sweeps=(),
         assignments=case.assignments,
         compare=CompareSettings(preconditioners=case.compare.preconditioners),
         report=case.report,
@@ -140,11 +152,33 @@ def _jobs_named(jobs: Sequence[JobEntry], assignments: Sequence[AssignmentEntry]
     return [entry for entry in jobs if entry.id in named]
 
 
-def _validated_case(**fields: object) -> CaseConfig:
+def _validated_case(
+    *,
+    datasets: Sequence[DatasetEntry],
+    jobs: Sequence[JobEntry],
+    comparisons: Sequence[ComparisonRegistryEntry],
+    comparison_sweeps: Sequence[ComparisonSweepEntry],
+    assignments: Sequence[AssignmentEntry],
+    compare: CompareSettings,
+    report: ReportSettings,
+    presentation: ScientificLabelsConfig,
+) -> CaseConfig:
     """A case built from already validated parts, with every case-level validator rerun.
 
     The parts are the original case's validated entries, so only the case-level checks
     (unique ids, every reference defined) can newly fail; validating by field name reruns
     exactly those, where ``model_copy`` would skip them.
     """
-    return CaseConfig.model_validate(fields, by_name=True)
+    return CaseConfig.model_validate(
+        {
+            "datasets": list(datasets),
+            "jobs": list(jobs),
+            "comparisons": list(comparisons),
+            "comparison_sweeps": list(comparison_sweeps),
+            "assignments": list(assignments),
+            "compare": compare,
+            "report": report,
+            "presentation": presentation,
+        },
+        by_name=True,
+    )

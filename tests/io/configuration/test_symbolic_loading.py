@@ -9,7 +9,10 @@ from pathlib import Path
 import pytest
 
 from neuralls.platform.config.context import SymbolicRoots
-from neuralls.platform.config.loaders import load_symbolic_case_config
+from neuralls.platform.config.loaders import (
+    ConfigOutsideRepositoryError,
+    load_symbolic_case_config,
+)
 from neuralls.platform.config.models.comparison import RawLhsSourceModel
 from neuralls.platform.config.models.dataset_source import DatasetFile, SweepMember
 from neuralls.platform.config.settings import RootVariable
@@ -122,3 +125,56 @@ def test_symbolic_roots_reject_a_repository_that_overlaps_them(
 ) -> None:
     with pytest.raises(ValueError):
         SymbolicRoots(repo_root(tmp_path.anchor))
+
+
+@pytest.mark.parametrize(
+    ("dataset_entry", "expected_path"),
+    [
+        (
+            'path = "${NEURALLS_PROCESSED_DIR}/configs/plain.toml"',
+            lambda roots, tmp_path: (
+                roots.sentinels[RootVariable.PROCESSED_DIR] / "configs" / "plain.toml"
+            ),
+        ),
+        (
+            'sweep = "${NEURALLS_PROCESSED_DIR}/configs/plain.toml"\nvalue = 10',
+            lambda roots, tmp_path: (
+                roots.sentinels[RootVariable.PROCESSED_DIR] / "configs" / "plain.toml"
+            ),
+        ),
+        ('path = "~/plain.toml"', lambda roots, tmp_path: roots.home / "plain.toml"),
+        (
+            'path = "../../../datasets/plain.toml"',
+            lambda roots, tmp_path: tmp_path / "datasets" / "plain.toml",
+        ),
+    ],
+    ids=["dataset-config-under-a-data-root", "sweep-spec-under-a-data-root", "home", "machine"],
+)
+def test_a_symbolic_load_rejects_a_config_outside_the_repository(
+    write_symbolic_case: Callable[[str], Path],
+    symbolic_roots: SymbolicRoots,
+    tmp_path: Path,
+    dataset_entry: str,
+    expected_path: Callable[[SymbolicRoots, Path], Path],
+) -> None:
+    path = write_symbolic_case(f"[[datasets]]\n{dataset_entry}\n")
+
+    with pytest.raises(ConfigOutsideRepositoryError) as error:
+        load_symbolic_case_config(path, symbolic_roots)
+
+    assert (error.value.path, error.value.repo_root) == (
+        expected_path(symbolic_roots, tmp_path.resolve()),
+        symbolic_roots.repo_root,
+    )
+
+
+def test_a_symbolic_load_rejects_a_case_outside_the_repository(
+    symbolic_roots: SymbolicRoots, tmp_path: Path
+) -> None:
+    case = tmp_path / "case.toml"
+    case.write_text("", encoding="utf-8")
+
+    with pytest.raises(ConfigOutsideRepositoryError) as error:
+        load_symbolic_case_config(case, symbolic_roots)
+
+    assert error.value.path == case.resolve()

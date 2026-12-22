@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import tomllib
 from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ from neuralls.platform.config.models.dataset_source import (
 )
 from neuralls.platform.config.models.experiments import CaseConfig, SharedTrackingSettings
 from neuralls.platform.config.models.family import FamilyConfigFile
-from neuralls.platform.config.settings import NeurallsSettings, RootVariable, load_case_settings
+from neuralls.platform.config.settings import NeurallsSettings, load_case_settings
 from neuralls.platform.config.sweep_expansion import sweep_member_raw
 from neuralls.shared.constants import DEFAULT_PROJECT_ROOT
 
@@ -224,13 +225,13 @@ def parse_case_config(
     return CaseConfig.model_validate(raw, context=ctx.as_pydantic_context())
 
 
-def _read_case_config(ctx: ConfigContext, read_dataset_config: DatasetConfigReader) -> CaseConfig:
+def _read_case_config(ctx: ConfigContext, read_config: DatasetConfigReader) -> CaseConfig:
     """Read and validate the case TOML at ``ctx.config_path``: the disk edge of `parse_case_config`.
 
-    Reads the case TOML and, through ``read_dataset_config``, every dataset config and sweep
-    spec it names, and no other file.
+    Reads, through ``read_config``, the case TOML and every dataset config and sweep spec it
+    names, and no other file.
     """
-    return parse_case_config(load_raw_toml(ctx.config_path), ctx, read_dataset_config)
+    return parse_case_config(dict(read_config(ctx.config_path)), ctx, read_config)
 
 
 def load_case_config(path: Path, settings: NeurallsSettings) -> CaseConfig:
@@ -238,44 +239,52 @@ def load_case_config(path: Path, settings: NeurallsSettings) -> CaseConfig:
     return _read_case_config(ConfigContext.for_file(path, settings), load_raw_toml)
 
 
-class ConfigUnderDataRootError(ValueError):
-    """A symbolic load names a dataset config or sweep spec under a data root.
+class ConfigOutsideRepositoryError(ValueError):
+    """A symbolic load would read a config outside the repository.
 
-    Configs are read from the checkout, which every machine shares; a data root differs per
-    machine, and in a symbolic load it is a sentinel no file exists under.
+    Configs are read from the checkout, which every machine shares: a config under a data
+    root, the home directory or a machine's own directory differs per machine, and in a
+    symbolic load a data root and the home are sentinels no file exists under.
+
+    Attributes:
+        path: The config's absolute path.
+        repo_root: The repository it lies outside of.
     """
 
-    def __init__(self, path: Path, variable: RootVariable) -> None:
+    def __init__(self, path: Path, repo_root: Path) -> None:
         self.path = path
-        self.variable = variable
+        self.repo_root = repo_root
         super().__init__(
-            f"The config '{path}' is named under {variable.placeholder}; a case names its "
-            "dataset configs and sweep specs inside the repository."
+            f"The config '{path}' is outside the repository '{repo_root}'; a symbolic load "
+            "reads only the case, dataset configs and sweep specs of the checkout."
         )
 
 
-def _repository_config_reader(roots: SymbolicRoots) -> DatasetConfigReader:
-    """`load_raw_toml` for a symbolic load: a config under a data root is rejected unread."""
+def _read_repository_config(path: Path, roots: SymbolicRoots) -> Mapping[str, Any]:
+    """`load_raw_toml` for a symbolic load: a config outside the repository is rejected unread.
 
-    def read(path: Path) -> Mapping[str, Any]:
-        variable = roots.data_root_of(path)
-        if variable is not None:
-            raise ConfigUnderDataRootError(path, variable)
-        return load_raw_toml(path)
-
-    return read
+    Raises:
+        ConfigOutsideRepositoryError: ``path`` is not inside ``roots.repo_root`` (lexically).
+    """
+    if not path.is_relative_to(roots.repo_root):
+        raise ConfigOutsideRepositoryError(path, roots.repo_root)
+    return load_raw_toml(path)
 
 
 def load_symbolic_case_config(path: Path, roots: SymbolicRoots) -> CaseConfig:
     """Read and validate the top-level case TOML with sentinel roots (`SymbolicRoots`).
 
     Every machine loads the same config: no profile, environment variable, env file or data
-    file is read.
+    file is read, and every config read (the case and each dataset config and sweep spec it
+    names) lies inside ``roots.repo_root``.
 
     Raises:
-        ConfigUnderDataRootError: A dataset config or sweep spec is named under a data root.
+        ConfigOutsideRepositoryError: The case (once resolved), a dataset config or a sweep
+            spec is outside the repository.
     """
-    return _read_case_config(ConfigContext.symbolic(path, roots), _repository_config_reader(roots))
+    return _read_case_config(
+        ConfigContext.symbolic(path, roots), partial(_read_repository_config, roots=roots)
+    )
 
 
 def load_case(path: Path, env_file: Path | None = None) -> tuple[CaseConfig, NeurallsSettings]:

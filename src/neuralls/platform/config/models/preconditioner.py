@@ -71,6 +71,7 @@ from neuralls.shared.scientific_description.catalog import (
     USE_LSR,
 )
 from neuralls.shared.scientific_description.models import ValidatedLabel
+from neuralls.shared.types import AssignmentId
 
 
 class MissingArchitectureNameError(ValueError):
@@ -746,7 +747,7 @@ def iter_checkpoint_refs(
             yield from spec.checkpoint_refs()
 
 
-def referenced_assignment_ids(specs: Sequence[PreconditionerConfig]) -> tuple[str, ...]:
+def referenced_assignment_ids(specs: Sequence[PreconditionerConfig]) -> tuple[AssignmentId, ...]:
     """Assignment ids the specs' checkpoint refs name, first reference first, without repeats.
 
     An assignment one of them names is claimed by that preconditioner: the comparison
@@ -754,6 +755,8 @@ def referenced_assignment_ids(specs: Sequence[PreconditionerConfig]) -> tuple[st
     """
     return tuple(
         dict.fromkeys(
-            ref.assignment for _, ref in iter_checkpoint_refs(specs) if ref.assignment is not None
+            AssignmentId(ref.assignment)
+            for _, ref in iter_checkpoint_refs(specs)
+            if ref.assignment is not None
         )
     )

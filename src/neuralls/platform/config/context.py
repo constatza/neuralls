@@ -15,10 +15,10 @@ from neuralls.platform.config.resolution import (
     is_windows_absolute_path,
     normalize_windows_absolute_path,
 )
-from neuralls.platform.config.settings import NeurallsSettings, RootVariable
+from neuralls.platform.config.settings import NeurallsSettings, RootVariable, root_variable_named
 
 _GRAPH_CG_RE = re.compile(r"\$\{GRAPH_CG_[^}]+\}")
-_NEURALLS_RE = re.compile(r"\$\{NEURALLS_([^}]+)\}")
+_NEURALLS_RE = re.compile(r"\$\{(NEURALLS_[^}]+)\}")
 _GLOB_CHARS = frozenset("*?[]")
 # Two or more scheme characters, so a Windows drive letter (`C:\`) is never a scheme.
 _URI_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
@@ -42,8 +42,12 @@ class SymbolicRoots:
     so it is never under ``repo_root`` and a path under it maps back to its placeholder
     without ambiguity. A home path is machine-specific and has no placeholder.
 
+    A symbolic load resolves the config path it is given, so ``repo_root`` must be resolved
+    too, or a checkout reached through a symlink (or a mapped drive) would hold none of its
+    own configs: `for_checkout` is the disk edge that resolves it.
+
     Attributes:
-        repo_root: Absolute root of the checkout the configs belong to.
+        repo_root: Absolute, resolved root of the checkout the configs belong to.
 
     Raises:
         ValueError: ``repo_root`` is relative, or it contains the sentinel directory or lies
@@ -51,6 +55,11 @@ class SymbolicRoots:
     """
 
     repo_root: Path
+
+    @classmethod
+    def for_checkout(cls, repo_root: Path) -> SymbolicRoots:
+        """Sentinel roots for the checkout at ``repo_root``: the disk edge, which resolves it."""
+        return cls(repo_root.resolve())
 
     def __post_init__(self) -> None:
         """Reject a relative root and one that overlaps the sentinel directory."""
@@ -129,7 +138,9 @@ class ConfigContext:
         """Context for loading the config file at ``path`` with sentinel roots.
 
         The disk edge like `for_file`, but reads no profile, environment variable or home
-        directory: placeholders and ``~`` become the sentinels of ``roots``.
+        directory: placeholders and ``~`` become the sentinels of ``roots``. The config path
+        is resolved like ``roots.repo_root`` (`SymbolicRoots.for_checkout`), so the two agree
+        on a checkout reached through a symlink.
         """
         return cls(config_path=path.resolve(), settings=roots.settings, home_dir=roots.home)
 
@@ -157,8 +168,40 @@ class ConfigContext:
         )
 
 
+class UnknownPlaceholderError(ValueError):
+    """A config names a ``${NEURALLS_*}`` placeholder that is no data root (`RootVariable`).
+
+    Attributes:
+        name: The placeholder's variable name (``NEURALLS_UNKNOWN``).
+    """
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        roots = ", ".join(variable.placeholder for variable in RootVariable)
+        super().__init__(f"Unknown placeholder '${{{name}}}'; the data roots are {roots}.")
+
+
+class RootNotConfiguredError(ValueError):
+    """A config names an optional data root that the settings leave unset.
+
+    Attributes:
+        variable: The unset root.
+    """
+
+    def __init__(self, variable: RootVariable) -> None:
+        self.variable = variable
+        super().__init__(
+            f"A config names {variable.placeholder}, but {variable.value} is not configured."
+        )
+
+
 def substitute_placeholders(value: str, ctx: ConfigContext) -> str:
-    """Replace ${NEURALLS_*} placeholders from settings; reject stale ${GRAPH_CG_*} ones."""
+    """Replace ${NEURALLS_*} placeholders from settings; reject stale ${GRAPH_CG_*} ones.
+
+    Raises:
+        UnknownPlaceholderError: A placeholder names no data root.
+        RootNotConfiguredError: A placeholder names a root the settings leave unset.
+    """
     if m := _GRAPH_CG_RE.search(value):
         raise ValueError(
             f"Stale placeholder '{m.group()}' in config. "
@@ -166,14 +209,13 @@ def substitute_placeholders(value: str, ctx: ConfigContext) -> str:
         )
 
     def _sub(m: re.Match[str]) -> str:
-        attr = m.group(1).lower()
-        val = getattr(ctx.settings, attr, None)
-        if val is None:
-            raise ValueError(
-                f"Unknown placeholder '${{NEURALLS_{m.group(1)}}}'. "
-                "Available: RAW_DIR, PROCESSED_DIR, OUTPUT_DIR."
-            )
-        return str(val)
+        variable = root_variable_named(m.group(1))
+        if variable is None:
+            raise UnknownPlaceholderError(m.group(1))
+        root = ctx.settings.root(variable)
+        if root is None:
+            raise RootNotConfiguredError(variable)
+        return str(root)
 
     return _NEURALLS_RE.sub(_sub, value)
 

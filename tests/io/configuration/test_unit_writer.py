@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-import tomllib
+import os
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 import pytest
 import tomli_w
 
 from neuralls.platform.config.context import SymbolicRoots
-from neuralls.platform.config.loaders import ConfigUnderDataRootError, load_symbolic_case_config
-from neuralls.platform.config.models.experiments import CaseConfig
-from neuralls.platform.config.settings import RootVariable
+from neuralls.platform.config.loaders import load_symbolic_case_config
+from neuralls.platform.config.models.experiments import CaseConfig, CompareSettings, ReportSettings
 from neuralls.platform.config.unit_writer import (
     StrayAbsolutePathError,
     UnitLocation,
@@ -45,12 +44,20 @@ checkpoint_path = "{checkpoint}"
 matrix_dataset = "plain"
 rhs_source = {{ kind = "raw_lhs", path = "${{NEURALLS_RAW_DIR}}/rhs.txt", row_kind = "standard", scale = 1.0 }}
 
+[[comparison_sweeps]]
+matrix_dataset = "sweep-ds-10"
+rhs_source = {{ kind = "gaussian" }}
+selector = {{ kind = "first_n", n = 2 }}
+id_prefix = "family"
+
 [comparison_baseline]
 rtol = 1.0e-4
 reference_preconditioner = "jacobi"
 preconditioners = [
     {{ type = "jacobi" }},
     {{ type = "amg", coarsening = {{ method = "pod", dataset_dir = "${{NEURALLS_PROCESSED_DIR}}", rank = 4 }} }},
+    {{ type = "neural", architecture = "Graph Net", config_path = "../jobs/job.toml", data_source = {{ path = "../datasets/plain.toml" }}, model_ref = {{ source = "run", latest = true, experiment_name = "train", tags = {{ stage = "final" }} }} }},
+    {{ type = "neural", architecture = "Other Net", model_ref = {{ source = "registry", name = "net", latest = true }} }},
 ]
 
 [comparison_baseline.presentation]
@@ -60,13 +67,25 @@ rendering = "plain"
 _UNIT_TO_CONFIGS = "../../../../configs"
 """From the unit directory `pipeline/units/cases/case` up to the repository's `configs`."""
 
+_BASELINE_KEYS = {*CompareSettings.model_fields, *ReportSettings.model_fields, "presentation"}
+"""Every key of the report unit's ``[comparison_baseline]``: a unit states each default it reads."""
+_COMPARE_BASELINE_KEYS = _BASELINE_KEYS - {"reference_preconditioner"}
+"""A compare unit has no report reference, which TOML can only write by leaving it out."""
 
-@pytest.fixture
-def unit_location(symbolic_repo: Path, symbolic_roots: SymbolicRoots) -> UnitLocation:
+_PRECONDITIONERS = ("comparison_baseline", "preconditioners")
+
+
+def _unit_location(roots: SymbolicRoots) -> UnitLocation:
     """A unit file in another directory of the repository than the case."""
     return UnitLocation(
-        symbolic_repo / "pipeline" / "units" / "cases" / "case" / "unit.toml", symbolic_roots
+        roots.repo_root / "pipeline" / "units" / "cases" / "case" / "unit.toml", roots
     )
+
+
+@pytest.fixture
+def unit_location(symbolic_roots: SymbolicRoots) -> UnitLocation:
+    """The unit file of `_unit_location` in `symbolic_roots`."""
+    return _unit_location(symbolic_roots)
 
 
 @pytest.fixture
@@ -82,67 +101,131 @@ def load_case(
     return load
 
 
-def _written(unit: CaseConfig, location: UnitLocation) -> dict[str, Any]:
-    """The unit's document as its TOML file holds it."""
-    return tomllib.loads(tomli_w.dumps(case_unit_document(unit, location)))
+def _compare_unit(index: int) -> Callable[[CaseConfig], CaseConfig]:
+    """The compare unit of the case's ``index``-th method."""
+    return lambda case: narrow_to_method(case, compare_methods(case)[index])
 
 
-@pytest.fixture
-def case(load_case: Callable[[str], CaseConfig]) -> CaseConfig:
-    """The module's case, its checkpoint under the processed-data root."""
-    return load_case("${NEURALLS_PROCESSED_DIR}/runs/a.ckpt")
+def _through_symlink(repo: Path, tmp_path: Path) -> Path:
+    """A symlink to ``repo``, the path the checkout is reached by."""
+    link = tmp_path / "link"
+    link.symlink_to(repo, target_is_directory=True)
+    return link
+
+
+def _string_leaves(value: object) -> list[str]:
+    """Every string leaf of a TOML document."""
+    match value:
+        case str():
+            return [value]
+        case dict():
+            return [leaf for item in value.values() for leaf in _string_leaves(item)]
+        case list():
+            return [leaf for item in value for leaf in _string_leaves(item)]
+        case _:
+            return []
+
+
+def _is_absolute(text: str) -> bool:
+    """Whether ``text`` is an absolute path on any host."""
+    return PurePosixPath(text).is_absolute() or PureWindowsPath(text).is_absolute()
+
+
+def _at(document: dict[str, Any], keys: tuple[str | int, ...]) -> object:
+    """The value at ``keys`` in ``document``."""
+    value: Any = document
+    for key in keys:
+        value = value[key]
+    return value
 
 
 @pytest.mark.parametrize(
-    "unit_of",
+    ("unit_of", "repo_entry", "keys", "expected", "baseline_keys"),
     [
-        *(
-            lambda case, index=index: narrow_to_method(case, compare_methods(case)[index])
-            for index in range(3)
+        pytest.param(
+            _compare_unit(0),
+            lambda repo, tmp_path: repo,
+            ("datasets", 1),
+            {"sweep": f"{_UNIT_TO_CONFIGS}/datasets/gaussian-cg.sweep.toml", "value": 10},
+            _COMPARE_BASELINE_KEYS,
+            id="jacobi",
         ),
-        report_unit,
+        pytest.param(
+            _compare_unit(1),
+            lambda repo, tmp_path: repo,
+            ("datasets", 0),
+            {"path": f"{_UNIT_TO_CONFIGS}/datasets/plain.toml"},
+            _COMPARE_BASELINE_KEYS,
+            id="amg-pod",
+        ),
+        pytest.param(
+            _compare_unit(2),
+            lambda repo, tmp_path: repo,
+            (*_PRECONDITIONERS, 0, "data_source"),
+            {"path": f"{_UNIT_TO_CONFIGS}/datasets/plain.toml"},
+            _COMPARE_BASELINE_KEYS,
+            id="neural-run",
+        ),
+        pytest.param(
+            _compare_unit(3),
+            lambda repo, tmp_path: repo,
+            ("comparison_sweeps", 0, "matrix_dataset"),
+            "sweep-ds-10",
+            _COMPARE_BASELINE_KEYS,
+            id="neural-registry",
+        ),
+        pytest.param(
+            _compare_unit(4),
+            lambda repo, tmp_path: repo,
+            ("jobs", 0, "path"),
+            f"{_UNIT_TO_CONFIGS}/jobs/job.toml",
+            _COMPARE_BASELINE_KEYS,
+            id="assignment",
+        ),
+        pytest.param(
+            report_unit,
+            lambda repo, tmp_path: repo,
+            (*_PRECONDITIONERS, 2, "config_path"),
+            f"{_UNIT_TO_CONFIGS}/jobs/job.toml",
+            _BASELINE_KEYS,
+            id="report",
+        ),
+        pytest.param(
+            report_unit,
+            _through_symlink,
+            ("datasets", 0),
+            {"path": f"{_UNIT_TO_CONFIGS}/datasets/plain.toml"},
+            _BASELINE_KEYS,
+            id="report-of-a-checkout-reached-through-a-symlink",
+            marks=pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges"),
+        ),
     ],
-    ids=["jacobi", "amg-pod", "assignment", "report"],
 )
-def test_a_written_unit_loads_back_equal(
-    case: CaseConfig,
-    unit_location: UnitLocation,
-    symbolic_roots: SymbolicRoots,
+def test_a_written_unit_loads_back_equal_and_names_no_absolute_path(
+    write_symbolic_case: Callable[[str], Path],
+    symbolic_repo: Path,
+    tmp_path: Path,
     unit_of: Callable[[CaseConfig], CaseConfig],
+    repo_entry: Callable[[Path, Path], Path],
+    keys: tuple[str | int, ...],
+    expected: object,
+    baseline_keys: set[str],
 ) -> None:
-    unit = unit_of(case)
-    unit_location.path.parent.mkdir(parents=True)
-    unit_location.path.write_text(
-        tomli_w.dumps(case_unit_document(unit, unit_location)), encoding="utf-8"
+    case_path = write_symbolic_case(
+        _CASE.format(checkpoint="${NEURALLS_PROCESSED_DIR}/runs/a.ckpt")
     )
+    entry = repo_entry(symbolic_repo, tmp_path)
+    roots = SymbolicRoots.for_checkout(entry)
+    unit = unit_of(load_symbolic_case_config(entry / case_path.relative_to(symbolic_repo), roots))
+    location = _unit_location(roots)
+    document = case_unit_document(unit, location)
+    location.path.parent.mkdir(parents=True)
+    location.path.write_text(tomli_w.dumps(document), encoding="utf-8")
 
-    assert load_symbolic_case_config(unit_location.path, symbolic_roots) == unit
-
-
-def test_a_unit_names_roots_by_placeholder_and_repository_paths_relative_to_itself(
-    case: CaseConfig, unit_location: UnitLocation
-) -> None:
-    document = _written(narrow_to_method(case, compare_methods(case)[1]), unit_location)
-
-    assert (
-        document["datasets"],
-        document["comparisons"][0]["rhs_source"]["path"],
-        document["comparison_baseline"]["preconditioners"][0]["coarsening"]["dataset_dir"],
-    ) == (
-        [{"path": f"{_UNIT_TO_CONFIGS}/datasets/plain.toml"}],
-        "${NEURALLS_RAW_DIR}/rhs.txt",
-        "${NEURALLS_PROCESSED_DIR}",
-    )
-    report = _written(report_unit(case), unit_location)
-    assert (
-        report["datasets"],
-        report["jobs"][0]["path"],
-        report["assignments"][0]["checkpoint_path"],
-    ) == (
-        [{"path": f"{_UNIT_TO_CONFIGS}/datasets/plain.toml"}],
-        f"{_UNIT_TO_CONFIGS}/jobs/job.toml",
-        "${NEURALLS_PROCESSED_DIR}/runs/a.ckpt",
-    )
+    assert load_symbolic_case_config(location.path, roots) == unit
+    assert [leaf for leaf in _string_leaves(document) if _is_absolute(leaf)] == []
+    assert _at(document, keys) == expected
+    assert set(document["comparison_baseline"]) == baseline_keys
 
 
 @pytest.mark.parametrize(
@@ -180,27 +263,3 @@ def test_a_unit_outside_the_repository_is_rejected(
         UnitLocation(tmp_path / "elsewhere" / "unit.toml", symbolic_roots)
 
     assert error.value.unit_path == tmp_path / "elsewhere" / "unit.toml"
-
-
-@pytest.mark.parametrize(
-    "dataset_entry",
-    [
-        'path = "${NEURALLS_PROCESSED_DIR}/configs/plain.toml"',
-        'sweep = "${NEURALLS_PROCESSED_DIR}/configs/plain.toml"\nvalue = 10',
-    ],
-    ids=["dataset-config", "sweep-spec"],
-)
-def test_a_symbolic_load_rejects_a_config_under_a_data_root(
-    write_symbolic_case: Callable[[str], Path],
-    symbolic_roots: SymbolicRoots,
-    dataset_entry: str,
-) -> None:
-    path = write_symbolic_case(f"[[datasets]]\n{dataset_entry}\n")
-
-    with pytest.raises(ConfigUnderDataRootError) as error:
-        load_symbolic_case_config(path, symbolic_roots)
-
-    assert (error.value.path, error.value.variable) == (
-        symbolic_roots.sentinels[RootVariable.PROCESSED_DIR] / "configs" / "plain.toml",
-        RootVariable.PROCESSED_DIR,
-    )

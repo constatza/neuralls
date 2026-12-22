@@ -36,6 +36,9 @@ row, so the same id occupies several stored rows. Used as the key of per-matrix 
 DatasetId = NewType("DatasetId", str)
 """A `[[datasets]]` registry id — a dataset reference, never a free-form label."""
 
+AssignmentId = NewType("AssignmentId", str)
+"""An `[[assignments]]` registry id: the dataset-and-job pairing a checkpoint ref may name."""
+
 SystemId = NewType("SystemId", str)
 """A stable logical identifier for one matrix-and-RHS system."""
 

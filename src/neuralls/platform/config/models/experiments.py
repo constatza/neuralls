@@ -317,6 +317,22 @@ def _split_comparison_baseline(table: dict[str, object]) -> dict[str, object]:
     return parts
 
 
+class ComparisonBaselineKeyClashError(ValueError):
+    """Two parts of ``[comparison_baseline]`` would write the same key of the flat table.
+
+    The table is flat, so one key can hold only one part's value: the other would be lost.
+
+    Attributes:
+        keys: The shared keys, sorted.
+    """
+
+    def __init__(self, keys: list[str]) -> None:
+        self.keys = keys
+        super().__init__(
+            f"[{COMPARISON_BASELINE_TABLE}] parts share the keys {keys}; each key belongs to one"
+        )
+
+
 def comparison_baseline_table[V](
     compare: Mapping[str, V], report: Mapping[str, V], presentation: V
 ) -> dict[str, V]:
@@ -324,7 +340,14 @@ def comparison_baseline_table[V](
 
     ``compare`` and ``report`` are the TOML forms of the two settings parts, ``presentation``
     the TOML form of the notation, written as the table's one sub-table.
+
+    Raises:
+        ComparisonBaselineKeyClashError: ``compare`` and ``report`` share a key, or either
+            holds the notation's key.
     """
+    shared = sorted((compare.keys() & report.keys()) | ({*compare, *report} & {_PRESENTATION_KEY}))
+    if shared:
+        raise ComparisonBaselineKeyClashError(shared)
     return {**compare, **report, _PRESENTATION_KEY: presentation}
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from enum import StrEnum
 from pathlib import Path
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
@@ -45,6 +46,11 @@ class RootVariable(StrEnum):
 _ROOT_VARIABLE_OF_NAME = {variable.value: variable for variable in RootVariable}
 
 
+def root_variable_named(name: str) -> RootVariable | None:
+    """The data root set by the variable ``name`` (``NEURALLS_RAW_DIR``); None for no root."""
+    return _ROOT_VARIABLE_OF_NAME.get(name)
+
+
 class NeurallsSettings(BaseModel):
     """Runtime roots for processed and output filesystem state, and the profile's tracking store.
 
@@ -75,6 +81,10 @@ class NeurallsSettings(BaseModel):
         """Figures output directory, derived from output_dir."""
         return self.output_dir / "figures"
 
+    def root(self, variable: RootVariable) -> Path | None:
+        """The directory ``variable`` names here; None for an unset optional root."""
+        return cast("Path | None", getattr(self, variable.field))
+
 
 def _strip_optional_quotes(value: str) -> str:
     """Strip one matching pair of surrounding quotes from an env value."""
@@ -98,7 +108,7 @@ def _read_root_overrides_from_env_file(env_file: Path | None) -> dict[str, str]:
         key, sep, raw_value = line.partition("=")
         if not sep:
             continue
-        variable = _ROOT_VARIABLE_OF_NAME.get(key.strip())
+        variable = root_variable_named(key.strip())
         if variable is None:
             continue
         values[variable.field] = _strip_optional_quotes(raw_value)

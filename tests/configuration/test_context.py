@@ -12,6 +12,8 @@ from yarl import URL
 
 from neuralls.platform.config.context import (
     ConfigContext,
+    RootNotConfiguredError,
+    UnknownPlaceholderError,
     _uri_path,
     anchor,
     expand_config_glob,
@@ -22,7 +24,7 @@ from neuralls.platform.config.models.data_models import (
     SourceConfig,
     StrategyConfig,
 )
-from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.settings import NeurallsSettings, RootVariable
 
 CONFIG_DIR = Path("cfg")
 HOME_DIR = Path("home")
@@ -110,10 +112,6 @@ def test_anchor_keeps_an_absolute_path(ctx: ConfigContext, value: str, expected:
                 "Rename GRAPH_CG_* → NEURALLS_* (NEURALLS_RAW_DIR, NEURALLS_PROCESSED_DIR, NEURALLS_OUTPUT_DIR)."
             ),
         ),
-        (
-            "${NEURALLS_UNKNOWN}/matrix.mtx",
-            "Unknown placeholder '${NEURALLS_UNKNOWN}'. Available: RAW_DIR, PROCESSED_DIR, OUTPUT_DIR.",
-        ),
     ],
 )
 def test_anchor_rejects(ctx: ConfigContext, value: str, message: str) -> None:
@@ -183,12 +181,26 @@ def test_uri_path_matches_the_path_dlkit_extracts(uri: str) -> None:
     assert _uri_path(uri) == extract(url)
 
 
-def test_an_unset_raw_dir_is_an_unknown_placeholder() -> None:
-    message = (
-        "Unknown placeholder '${NEURALLS_RAW_DIR}'. Available: RAW_DIR, PROCESSED_DIR, OUTPUT_DIR."
-    )
-    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
-        anchor("${NEURALLS_RAW_DIR}/matrix.mtx", make_context(raw_dir=None))
+@pytest.mark.parametrize(
+    ("value", "raw_dir", "expected"),
+    [
+        ("${NEURALLS_UNKNOWN}/x", Path("raw"), UnknownPlaceholderError("NEURALLS_UNKNOWN")),
+        (
+            "${NEURALLS_FIGURES_DIR}/x",
+            Path("raw"),
+            UnknownPlaceholderError("NEURALLS_FIGURES_DIR"),
+        ),
+        ("${NEURALLS_RAW_DIR}/x", None, RootNotConfiguredError(RootVariable.RAW_DIR)),
+    ],
+    ids=["unknown", "settings-field-that-is-no-root", "unset-root"],
+)
+def test_a_placeholder_naming_no_configured_root_is_rejected(
+    value: str, raw_dir: Path | None, expected: ValueError
+) -> None:
+    with pytest.raises(type(expected)) as error:
+        anchor(value, make_context(raw_dir=raw_dir))
+
+    assert vars(error.value) == vars(expected)
 
 
 @pytest.mark.parametrize(

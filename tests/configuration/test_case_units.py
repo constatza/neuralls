@@ -11,11 +11,10 @@ from neuralls.platform.config.units import (
     CompareMethod,
     PreconditionerMethod,
     UnknownCompareMethodError,
-    compare_methods,
     narrow_to_method,
     report_unit,
 )
-from neuralls.shared.types import PreconditionerName
+from neuralls.shared.types import AssignmentId, PreconditionerName
 from tests.configuration.conftest import CaseParser
 
 JACOBI = {"type": "jacobi"}
@@ -56,7 +55,7 @@ REPORT = {
 
 JACOBI_METHOD = PreconditionerMethod(PreconditionerName("jacobi"))
 NEURAL_METHOD = PreconditionerMethod(PreconditionerName(parse_preconditioner_config(NEURAL).name))
-POD_METHOD = AssignmentMethod("pod-train")
+POD_METHOD = AssignmentMethod(AssignmentId("pod-train"))
 
 
 def case_payload(
@@ -81,25 +80,24 @@ def case_payload(
     }
 
 
-@pytest.fixture
-def case(parse_case: CaseParser) -> CaseConfig:
-    """Two declared preconditioners, one of them claiming an assignment, and a POD assignment."""
+def full_case(parse_case: CaseParser, preconditioners: list[dict[str, str]]) -> CaseConfig:
+    """Every part of the module's case, with the given declared preconditioners."""
     return parse_case(
         case_payload(
             datasets=("train", "test", "family", "unrelated"),
             jobs=("net", "pod", "unused"),
             assignments=("neural-train", "pod-train"),
-            preconditioners=[JACOBI, NEURAL],
+            preconditioners=preconditioners,
             systems=True,
             solver_and_report=True,
         )
     )
 
 
-def test_compare_methods_are_the_preconditioners_then_the_unclaimed_assignments(
-    case: CaseConfig,
-) -> None:
-    assert compare_methods(case) == (JACOBI_METHOD, NEURAL_METHOD, POD_METHOD)
+@pytest.fixture
+def case(parse_case: CaseParser) -> CaseConfig:
+    """Two declared preconditioners, one of them claiming an assignment, and a POD assignment."""
+    return full_case(parse_case, [JACOBI, NEURAL])
 
 
 def _compare_unit(
@@ -159,15 +157,22 @@ def test_the_report_unit_holds_the_methods_the_report_settings_and_the_notation(
 
 
 @pytest.mark.parametrize(
+    "preconditioners", [[JACOBI, NEURAL], [JACOBI, JACOBI, NEURAL]], ids=["distinct", "shared-name"]
+)
+@pytest.mark.parametrize(
     "method",
-    [PreconditionerMethod(PreconditionerName("ilu")), AssignmentMethod("neural-train")],
+    [
+        PreconditionerMethod(PreconditionerName("ilu")),
+        AssignmentMethod(AssignmentId("neural-train")),
+    ],
     ids=["undeclared-preconditioner", "claimed-assignment"],
 )
 def test_narrowing_to_no_method_of_the_case_names_the_available_ones(
-    case: CaseConfig, method: CompareMethod
+    parse_case: CaseParser, preconditioners: list[dict[str, str]], method: CompareMethod
 ) -> None:
+    """The available methods are the preconditioners, each name once, then the unclaimed assignments."""
     with pytest.raises(UnknownCompareMethodError) as raised:
-        narrow_to_method(case, method)
+        narrow_to_method(full_case(parse_case, preconditioners), method)
 
     assert (raised.value.method, raised.value.available) == (
         method,

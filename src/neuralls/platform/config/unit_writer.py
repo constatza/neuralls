@@ -71,6 +71,40 @@ class StrayAbsolutePathError(ValueError):
         )
 
 
+class PathDumpedAsTextError(TypeError):
+    """A path field's serializer dumps it as something other than a path.
+
+    Every unit path is written by `UnitLocation.path_text`; a dump that is already text
+    would be written verbatim, an absolute path of one machine included.
+
+    Attributes:
+        field: The dotted TOML location of the field.
+        dumped: What its serializer returned.
+    """
+
+    def __init__(self, field: str, dumped: object) -> None:
+        self.field = field
+        self.dumped = dumped
+        super().__init__(f"{field} holds a path its serializer dumps as {dumped!r}, not a path.")
+
+
+class UnwritableNullError(TypeError):
+    """A field dumps as None but holds a value other than its default.
+
+    TOML has no null, so the field would be left out and load back as its default.
+
+    Attributes:
+        field: The dotted TOML location of the field.
+    """
+
+    def __init__(self, field: str) -> None:
+        self.field = field
+        super().__init__(
+            f"{field} dumps as None, which TOML cannot write, and leaving it out loads its "
+            "default, which it does not hold."
+        )
+
+
 class UnitOutsideRepositoryError(ValueError):
     """A unit file is placed outside the repository whose configs it names relative to itself."""
 
@@ -188,16 +222,23 @@ def _fields_document(
     """The fields of ``model`` from its python-mode dump ``dumped``, an unset optional left out.
 
     The dump carries each field's alias and custom serializer; the model itself is walked
-    beside it only to find the dataset sources, whose serializer writes a path as plain text.
+    beside it to find the dataset sources, whose serializer writes a path as plain text, and
+    the paths, which every serializer must dump as paths.
+
+    Raises:
+        UnwritableNullError: A field dumps as None but does not hold its default.
     """
     document: dict[str, TomlValue] = {}
     for name, info in type(model).model_fields.items():
         if name in exclude:
             continue
         key = info.serialization_alias or name
-        value = _document(getattr(model, name), dumped[key], location, _member(field, key))
+        held = getattr(model, name)
+        value = _document(held, dumped[key], location, _member(field, key))
         if value is not None:
             document[key] = value
+        elif held != info.get_default(call_default_factory=True, validated_data={}):
+            raise UnwritableNullError(_member(field, key))
     return document
 
 
@@ -208,6 +249,10 @@ def _document(
     match value, dumped:
         case DatasetFile() | SweepMember(), _:
             return _source_document(value, location, field)
+        case Path(), Path():
+            return location.path_text(dumped, field)
+        case Path(), _:
+            raise PathDumpedAsTextError(field, dumped)
         case BaseModel(), dict():
             return _fields_document(value, dumped, location, field, frozenset())
         case list() | tuple(), list() | tuple():

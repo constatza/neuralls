@@ -97,7 +97,7 @@ def write_symbolic_case(symbolic_repo: Path) -> Callable[[str], Path]:
 @pytest.fixture
 def symbolic_roots(symbolic_repo: Path) -> SymbolicRoots:
     """Sentinel roots for `symbolic_repo`."""
-    return SymbolicRoots(symbolic_repo)
+    return SymbolicRoots.for_checkout(symbolic_repo)
 
 
 @pytest.fixture
