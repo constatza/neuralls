@@ -494,8 +494,10 @@ A report root carries `splits.toml` (`reporting/split_records.py`) beside `figur
 **Result directory.** A compare method run as its own process writes its result directory
 (`results/<case>/<config>/<method>/`) with no tracking store, through
 `reporting/result_directory.py`. `FileBenchmarkMethodSink` (a `BenchmarkMethodSink`) writes the
-`MethodBenchmarkArtifacts` set above, `environment.toml` (the `RuntimeEnvironment` string codec)
-and, last, `outcome.toml` holding an empty `[completed]` table, so a `[completed]` outcome
+`MethodBenchmarkArtifacts` set above, `environment.toml` (`encode_result_environment`: the
+`RuntimeEnvironment` string codec plus `measured_at`, a `MeasuredAt` UTC instant in ISO 8601 with
+its `+00:00` offset, which the caller reads from the clock; DVC's run cache can restore a result
+from an earlier run of the same deps, so the file says when each method was measured) and, last, `outcome.toml` holding an empty `[completed]` table, so a `[completed]` outcome
 implies every other file. `FileWorkflowFailureSink` (a `WorkflowFailureSink`) writes
 `outcome.toml` holding `[failed]`: the failure context's `phase`, `method`, `dataset` and
 `matrix_id`, the `exception_type` and the `reason`
@@ -505,7 +507,10 @@ mapping `method_config.toml` stores, so the reader recomputes it from the direct
 New TOML files sort their keys. `stored_benchmark.read_result_directory` reads a path-only
 `ResultDirectory` back as the `MethodFailed` outcome or a `CompletedResult` (a `MethodResult`,
 its `WorkloadTotals`, the summary's counts, `[online]` sums and peak memory decoded once, its
-dataset presentations and its environment), raising `IncompleteResultError(directory)` when
+dataset presentations, its environment and its `measured_at`, both from `environment.toml`
+through `decode_result_environment`: a missing `measured_at` is `EnvironmentFieldsError`, one
+that is no ISO 8601 time `InvalidMeasuredAtError(text)`, one not at offset zero
+`NonUtcMomentError(moment)`), raising `IncompleteResultError(directory)` when
 it has no `outcome.toml` (its run never finished) and `ConfigDigestMismatchError` when
 `summary.toml`'s digest is not the recomputed one.
 

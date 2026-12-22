@@ -740,8 +740,9 @@ directory records. Every other error (a `MatrixInputError` when a matrix's syste
 read, a fit's unreadable train fold, a persistence failure, a bug) raises and records nothing,
 so a rerun reads the inputs again; so does every error before execution (a config that does not
 load, a dataset not generated). A completed method writes its artifact set, `environment.toml` (the runtime
-environment collected on the solver device, see `platform/README.md`) and, last, the
-`[completed]` outcome. No tracking store is opened.
+environment collected on the solver device, see `platform/README.md`, and `measured_at`, the UTC
+time read just before the method executes) and, last, the `[completed]` outcome. The clock is
+read here, in the shell, and handed to the sink as a `MeasuredAt`. No tracking store is opened.
 
 `neuralls compare` runs every unit of a case in turn (`run_comparison_batch`); the DVC
 pipeline runs each unit as its own `compare-*` stage through `neuralls stage` (see

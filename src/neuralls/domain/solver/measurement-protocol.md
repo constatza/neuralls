@@ -66,16 +66,25 @@ them is timed. The machine facts (host, CPU model, logical CPU count, threads, d
 dep of every compare stage: a method timed on another machine, or with another thread count, is
 another measurement and reruns.
 
-A paper run measures a whole case in one go, every method in a fresh process on the same machine
-and code, then reports it:
+A paper run measures a whole case in one go, every method in a fresh process on the same machine,
+code and current data, then reports it. Its stages are the ancestors of `report-<case>-<config>`
+in `dvc dag --dot`, never a name glob: `compare-<case>-<config>-*` would also match the methods
+of a config named `<config>-<suffix>`. In order:
 
 ```
-dvc repro -f -s --no-run-cache --glob "compare-<case>-<config>-*"
-dvc repro -s report-<case>-<config>
+neuralls pipeline render --check                      # stop on a stale rendered pipeline
+dvc repro --no-run-cache <dataset-*, family-*, train-* ancestors>
+dvc status <the same stages>                          # refuse while one is listed
+dvc repro -f -s -k <compare-* ancestors>
+dvc repro -s --no-run-cache report-<case>-<config>
 ```
 
-`-f` and `--no-run-cache` force every method to be timed now rather than restored from an earlier
-run of the same deps; `-s` reruns no upstream data stage.
+The first repro brings the data the timings read up to date; a repro of the report itself would
+also time every stale method, which the forced step then times again. `-s` alone would time a
+stale `dataset.h5`. `-f` times every method now rather than restoring it from an earlier run of
+the same deps (it skips DVC's run cache); `-s` then reruns nothing upstream, and `-k` times the
+other methods past one method's infrastructure error, after which the report is skipped. Each
+result's `environment.toml` records `measured_at`, the UTC time its method started.
 
 ## Per-process warm-up
 

@@ -291,3 +291,24 @@ collapse every closure to `src/neuralls`, so a stage's code dep is its file-leve
   not match, `installed` an `InstalledPin` (a pin, or `NotInstalled`). A stage run by an
   environment not synced to the lock would otherwise write outs DVC records under the locked
   versions.
+
+## Running the pipeline (run cache, paper runs, `dvc gc`)
+
+- Every non-forced `dvc repro` on the compute machine passes `--no-run-cache`. A compare stage's
+  `results/` out is cached, so DVC's run cache is active for it and would restore an earlier
+  run's result directory whenever the deps match one, for example after a config is reverted;
+  a report would then join a months-old timing with fresh ones. `-f` already skips the run
+  cache. Each result's `environment.toml` records `measured_at`, so a restored one shows.
+- A paper run (`domain/solver/measurement-protocol.md`) first brings the dataset, family and
+  train stages its report depends on up to date, refuses while `dvc status` still lists one
+  of them, then times every compare stage with `-f -s` and reports. Without the first step,
+  `-s` would time a stale `dataset.h5`.
+- Before any `repro` the compute machine runs `neuralls pipeline render --check` and stops
+  if it fails: a stale `pipeline/code/*.toml` would leave changed code unrerun.
+- The run branch commits `dvc.lock` after every repro, and the compute machine's DVC store
+  holds the only copy of every past result and report. `dvc gc` is only ever run with
+  `--all-commits`, which keeps every out any commit's lock names. `dvc gc -w` keeps only the
+  workspace's outs and deletes every earlier lock commit's results.
+- The desktop publishes every lock commit the run branch gained since the last one it
+  published, oldest first, each from its own checkout, so each MLflow session carries the lock
+  commit that recorded it; publishing is idempotent by report digest.
