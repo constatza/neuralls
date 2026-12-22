@@ -20,8 +20,7 @@ class ComparisonTopology:
     """Shared MLflow topology for comparison execution.
 
     Attributes:
-        store: The session's store: its runs are written there and the training runs
-            the methods resolve checkpoints from are read there.
+        store: The session's store: its runs are written there.
         experiment_name: The case config's experiment.
     """
 

@@ -1,8 +1,7 @@
 """Builds the typed scientific presentation of a comparison before anything runs.
 
-Every method is described from its resolved config and validated data origin. A fit or
-verified training dataset is read from its manifest, and the rows the fit read from its
-pinned split. Failures (a dataset without provenance, a neural method without a
+Every method is described from its config and validated data origin. A fit dataset is read
+from its manifest, and the rows the fit read from its pinned split. Failures (a dataset without provenance, a neural method without a
 display name, two indistinguishable methods) are raised here, before any MLflow run is
 opened or any method executes.
 """
@@ -14,13 +13,9 @@ from pathlib import Path
 from typing import assert_never
 
 from neuralls.composition.comparison.method_data_origin import (
-    CheckpointBased,
     InlineFit,
     MethodDataOrigin,
     NoFitData,
-    TrainingDataUnavailable,
-    VerifiedTrainingDataset,
-    fold_rows,
 )
 from neuralls.composition.generation.ports import SplitStore
 from neuralls.composition.generation.split_pinning import pinned_train_rows
@@ -73,11 +68,10 @@ def describe_method(
     *,
     fit_data: FitDataLoader,
 ) -> ConfiguredMethodPresentation:
-    """Describe a comparison method using only validated fit or training data.
+    """Describe a comparison method using only validated fit data.
 
     A fit is qualified by the rows it read: a POD fit inside the comparison the train fold of
-    the split pinned now (cut to its ``n_snapshots``), a verified checkpoint the folds its job
-    read of the split its run recorded. Each row is one snapshot vector, so for a POD basis these
+    the split pinned now (cut to its ``n_snapshots``). Each row is one snapshot vector, so for a POD basis these
     are the columns of its snapshot matrix. A learned local prolongator reads one row per
     distinct train-fold matrix, its construction members, and draws its own snapshots, so it is
     never named after the dataset's snapshot source.
@@ -98,16 +92,6 @@ def describe_method(
                 case LocalPODSACoarseningConfig():
                     members = train_matrix_count(directory, splits, fit_data)
                     return DatasetQualifiedMethodPresentation(method, dataset, members)
-                case unreachable:
-                    assert_never(unreachable)
-        case CheckpointBased(training_data=training_data):
-            match training_data:
-                case VerifiedTrainingDataset(dataset=directory, split=pinned, folds=folds):
-                    return qualify_method(
-                        method, load_dataset(directory), fold_rows(pinned.split, folds)
-                    )
-                case TrainingDataUnavailable():
-                    return StandaloneMethodPresentation(method=method)
                 case unreachable:
                     assert_never(unreachable)
         case NoFitData():
@@ -132,7 +116,7 @@ def prepare_comparison_presentation(
     if set(origins_by_method) != {spec.name for spec in specs} or len(specs) != len(
         origins_by_method
     ):
-        raise ValueError("method origins must match the resolved specs")
+        raise ValueError("method origins must match the specs")
     candidates = tuple(
         MethodPresentationCandidate(
             PreconditionerName(spec.name),

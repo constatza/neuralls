@@ -11,22 +11,14 @@ from unittest.mock import MagicMock
 
 import pytest
 import torch
-from mlflow.tracking import MlflowClient
 
 from neuralls.composition.assignments import (
     comparison_execute,
-    comparison_prepare,
     comparison_schedule,
 )
 from neuralls.composition.assignments.comparison_execute import (
     batch_fit_device,
     execute_all,
-)
-from neuralls.composition.assignments.comparison_prepare import (
-    prepare_comparison_entry,
-)
-from neuralls.composition.assignments.comparison_resolution import (
-    ComparisonResolutionContext,
 )
 from neuralls.composition.comparison.models import (
     CompletedMethodWorkload,
@@ -77,7 +69,7 @@ from tests.fakes.comparison_runs import (
     RecordedSession,
 )
 from tests.loaders_support import CPU
-from tests.presentation_support import NO_DATASET_READS, PreparedMethodFactory
+from tests.presentation_support import PreparedMethodFactory
 
 
 def test_matrix_loader_releases_prepared_system_before_next_matrix_load(
@@ -97,7 +89,7 @@ def test_matrix_loader_releases_prepared_system_before_next_matrix_load(
         system.planned.entry = system.entry
         system.planned.matrix.matrix_id = MatrixId(matrix_id)
         system.planned.rhs_ordinal = 0
-        system.resolved.specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
+        system.specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
 
     prepared_refs: list[weakref.ReferenceType[object]] = []
     load_count = 0
@@ -222,7 +214,6 @@ def events(monkeypatch: pytest.MonkeyPatch, prepared_method: PreparedMethodFacto
 def test_each_method_runs_all_its_matrices_and_releases_before_the_next(
     events: list[str],
     session: _EventSession,
-    training_runs: MlflowClient,
 ) -> None:
     identity = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
     jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
@@ -233,12 +224,11 @@ def test_each_method_runs_all_its_matrices_and_releases_before_the_next(
         prepared_system_stub("b", 0, "b-0-0"),
     ]
     for system in pending:
-        system.resolved.specs = [identity, jacobi]
+        system.specs = [identity, jacobi]
 
     workloads = execute_all(
         prepared_batch_of(pending),
         session=session,
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
     )
@@ -265,7 +255,7 @@ def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basi
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     system = prepared_system_stub("a", 0)
     system.cfg.general.params = replace(system.cfg.general.params, fit_device=FitDeviceSetting.CUDA)
-    system.resolved.specs = [
+    system.specs = [
         AMGPreconditionerConfig(coarsening=PODCoarseningConfig(dataset_dir=Path("pod"), rank=2))
         if fits_pod
         else StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
@@ -280,13 +270,13 @@ def test_an_unavailable_cuda_fit_device_blocks_only_a_batch_that_fits_a_pod_basi
 
 
 def test_method_failure_reraises_original_when_failure_sink_also_fails(
-    events: list[str], monkeypatch: pytest.MonkeyPatch, training_runs: MlflowClient
+    events: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     session = _EventSession(
         run=MagicMock(), tags={}, events=events, method_failures=_FailingFailures()
     )
     pending = [prepared_system_stub("a", 0, "a-0-0")]
-    pending[0].resolved.specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
+    pending[0].specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
     original = RuntimeError("method exploded")
     monkeypatch.setattr(
         comparison_execute, "execute_method_workload", MagicMock(side_effect=original)
@@ -295,7 +285,6 @@ def test_method_failure_reraises_original_when_failure_sink_also_fails(
         execute_all(
             prepared_batch_of(pending),
             session=session,
-            training_runs=training_runs,
             device=CPU,
             fit_device=CPU,
         )
@@ -311,10 +300,9 @@ def test_method_failure_reraises_original_when_failure_sink_also_fails(
 
 def test_matrix_loading_failure_records_exact_matrix_context_once_in_child(
     monkeypatch: pytest.MonkeyPatch,
-    training_runs: MlflowClient,
 ) -> None:
     pending = [prepared_system_stub("dataset-a", 7, "system-7")]
-    pending[0].resolved.specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
+    pending[0].specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
     original = RuntimeError("matrix input broke")
     monkeypatch.setattr(
         comparison_schedule,
@@ -337,7 +325,6 @@ def test_matrix_loading_failure_records_exact_matrix_context_once_in_child(
         execute_all(
             prepared_batch_of(pending),
             session=session,
-            training_runs=training_runs,
             device=CPU,
             fit_device=CPU,
         )
@@ -359,40 +346,10 @@ def test_matrix_loading_failure_records_exact_matrix_context_once_in_child(
     assert session.failures.recorded == []
 
 
-def test_every_entry_of_a_sweep_shares_the_one_lease_manager(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    leases_seen: list[object] = []
-
-    def resolve(cfg: object, context: object, artifact_leases: object) -> None:
-        leases_seen.append(artifact_leases)
-        raise ValueError("stop after resolution")
-
-    monkeypatch.setattr(comparison_prepare, "validate_comparison_sources", lambda cfg: None)
-    monkeypatch.setattr(comparison_prepare, "resolve_comparison_specs", resolve)
-    monkeypatch.setattr(comparison_prepare, "_undescribed_failure", lambda entry, exc: exc)
-    shared_leases = MagicMock()
-    context = ComparisonResolutionContext(
-        topology=MagicMock(),
-        case_config_path=MagicMock(),
-        settings=MagicMock(),
-        load_dataset=NO_DATASET_READS,
-        tracking=MagicMock(),
-        artifact_leases=shared_leases,
-    )
-
-    for _ in range(3):
-        prepare_comparison_entry(MagicMock(), MagicMock(), context)
-
-    assert leases_seen == [shared_leases] * 3
-    shared_leases.__exit__.assert_not_called()
-
-
 def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
     session: _EventSession,
     monkeypatch: pytest.MonkeyPatch,
     dataset_presentation: DatasetPresentation,
-    training_runs: MlflowClient,
 ) -> None:
     cohort = prepare_presentations(
         UnvalidatedComparisonPresentation(
@@ -407,7 +364,7 @@ def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
         )
     )
     system = prepared_system_stub("a", 0, "a-0-0")
-    system.resolved.specs = [
+    system.specs = [
         StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
         StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
     ]
@@ -442,7 +399,6 @@ def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
     execute_all(
         prepared_batch_of([system]),
         session=session,
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
     )
@@ -454,15 +410,14 @@ def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
 
 
 def test_method_child_is_named_by_its_presentation_and_wraps_facts_execution_and_persistence(
-    events: list[str], session: _EventSession, training_runs: MlflowClient
+    events: list[str], session: _EventSession
 ) -> None:
     pending = [prepared_system_stub("a", 0, "a-0-0")]
-    pending[0].resolved.specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
+    pending[0].specs = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
 
     execute_all(
         prepared_batch_of(pending),
         session=session,
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
     )

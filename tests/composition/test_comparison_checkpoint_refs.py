@@ -1,10 +1,9 @@
 """Characterization tests for comparison-batch checkpoint-ref iteration.
 
-Pins the observable behavior of the three helpers that walk every
+Pins the observable behavior of the two helpers that walk every
 ``(label, ref)`` pair exposed by ``CheckpointRefBearing`` preconditioner
-specs — ``needs_model_resolution``, ``referenced_assignment_ids`` and
-``existing_assignment_ids`` — plus which coarsening configs
-``AMGPreconditionerConfig.checkpoint_refs`` opts into resolution.
+specs — ``referenced_assignment_ids`` and ``existing_assignment_ids`` — plus
+which coarsening configs ``AMGPreconditionerConfig.checkpoint_refs`` exposes.
 """
 
 from __future__ import annotations
@@ -16,10 +15,8 @@ import pytest
 
 from neuralls.composition.assignments.comparison_resolution import (
     existing_assignment_ids,
-    needs_model_resolution,
 )
 from neuralls.platform.config.models.checkpoint_refs import (
-    LatestMatching,
     LoggedModelRefConfig,
 )
 from neuralls.platform.config.models.coarsening import (
@@ -31,7 +28,6 @@ from neuralls.platform.config.models.coarsening import (
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     NeuralPreconditionerConfig,
-    PreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
     referenced_assignment_ids,
@@ -89,42 +85,6 @@ def make_pod_amg_spec() -> AmgSpecFactory:
         )
 
     return _build
-
-
-@pytest.fixture
-def logged_ref() -> LoggedModelRefConfig:
-    """A model ref that triggers checkpoint resolution."""
-    return LoggedModelRefConfig(selector=LatestMatching(tags={"assignment_id": "a"}))
-
-
-type SpecOf = Callable[
-    [NeuralSpecFactory, AmgSpecFactory, LoggedModelRefConfig], PreconditionerConfig
-]
-
-
-@pytest.mark.parametrize(
-    ("spec_of", "needed"),
-    [
-        (
-            lambda neural, amg, ref: StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
-            False,
-        ),
-        (lambda neural, amg, ref: neural(assignment="a"), False),
-        (lambda neural, amg, ref: neural(model_ref=ref), True),
-        (lambda neural, amg, ref: amg(model_ref=ref), True),
-    ],
-    ids=["no-checkpoint-ref", "assignment-without-model-ref", "neural-model-ref", "neural-pod"],
-)
-def test_model_resolution_is_needed_only_for_a_model_ref(
-    make_neural_spec: NeuralSpecFactory,
-    make_pod_amg_spec: AmgSpecFactory,
-    logged_ref: LoggedModelRefConfig,
-    spec_of: SpecOf,
-    needed: bool,
-) -> None:
-    """A neural POD's predicting model triggers resolution like a neural spec."""
-    spec = spec_of(make_neural_spec, make_pod_amg_spec, logged_ref)
-    assert needs_model_resolution((spec,)) is needed
 
 
 def test_referenced_assignment_ids_preserves_first_seen_order(

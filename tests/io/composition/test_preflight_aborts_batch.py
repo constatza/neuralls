@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 import tomli_w
@@ -26,24 +26,20 @@ from neuralls.composition.assignments.comparison_prepare import (
 )
 from neuralls.composition.assignments.comparison_resolution import (
     ComparisonResolutionContext,
-    ResolvedComparisonSpecs,
 )
 from neuralls.composition.comparison.models import ComparisonParams
 from neuralls.composition.generation.ports import GenerationTimingStore
-from neuralls.composition.preconditioners.descriptions import MissingArchitectureNameError
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.methods import DuplicateMethodPresentationError
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import CheckoutRoot
-from neuralls.platform.config.models.checkpoint_refs import TrainedAssignmentRefConfig
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
-    NeuralPreconditionerConfig,
     PreconditionerConfig,
 )
 from neuralls.platform.config.settings import NeurallsSettings
@@ -66,7 +62,7 @@ from tests.fakes.comparison_runs import RecordingTrackingServices
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.presentation_support import pod_spec
 
-type ResolvedSpecs = Callable[[list[PreconditionerConfig]], list[int]]
+type MethodSpecs = Callable[[list[PreconditionerConfig]], list[int]]
 
 DATASET_ID = "ds"
 
@@ -90,17 +86,17 @@ def twin_pod_dataset_dirs(
 
 
 @pytest.fixture
-def resolved_specs(monkeypatch: pytest.MonkeyPatch) -> ResolvedSpecs:
-    """Make checkpoint resolution return the given specs; the returned list counts calls."""
+def method_specs(monkeypatch: pytest.MonkeyPatch) -> MethodSpecs:
+    """Make every comparison config carry the given methods; the returned list counts calls."""
 
     def install(specs: list[PreconditionerConfig]) -> list[int]:
         calls: list[int] = []
 
-        def resolve(*_args: object) -> ResolvedComparisonSpecs:
+        def resolve_config(*_args: object) -> MagicMock:
             calls.append(1)
-            return ResolvedComparisonSpecs(specs=specs, warnings=(), checkpoint_digests={})
+            return MagicMock(notation_policy=NotationPolicy.default(), preconditioners=tuple(specs))
 
-        monkeypatch.setattr(comparison_prepare, "resolve_comparison_specs", resolve)
+        monkeypatch.setattr(comparison_prepare, "resolve_comparison_config", resolve_config)
         monkeypatch.setattr(comparison_prepare, "validate_comparison_sources", lambda cfg: None)
         return calls
 
@@ -116,13 +112,7 @@ def _run_expecting_abort[E: Exception](
 ) -> pytest.ExceptionInfo[E]:
     experiments_config = tmp_path / "experiments.toml"
     write_experiments_config(experiments_config, with_comparisons=True)
-    with (
-        patch(
-            "neuralls.composition.assignments.comparison_prepare.resolve_comparison_config",
-            return_value=MagicMock(notation_policy=NotationPolicy.default()),
-        ),
-        pytest.raises(error) as raised,
-    ):
+    with pytest.raises(error) as raised:
         run_comparison_batch(
             CaseConfigPath.resolve(experiments_config),
             ComparisonParams(),
@@ -137,44 +127,18 @@ def _run_expecting_abort[E: Exception](
     "stub_input_gate", "stub_planning", "stub_matrix_scope", "stub_setup_tracking"
 )
 class TestPresentationFailureAbortsTheBatch:
-    def test_a_neural_method_without_an_architecture(
-        self,
-        tmp_path: Path,
-        neuralls_settings: NeurallsSettings,
-        resolved_specs: ResolvedSpecs,
-        fake_tracking: RecordingTrackingServices,
-    ) -> None:
-        calls = resolved_specs(
-            [
-                NeuralPreconditionerConfig(
-                    assignment="a1", model_ref=TrainedAssignmentRefConfig(assignment_id="a1")
-                )
-            ]
-        )
-
-        _run_expecting_abort(
-            tmp_path,
-            neuralls_settings,
-            fake_tracking,
-            MissingArchitectureNameError,
-            InMemoryGenerationTimingStore(),
-        )
-
-        assert calls, "resolution ran, so the failure came from presentation"
-        assert fake_tracking.runs.sessions == []
-
     def test_inline_pod_over_a_dataset_without_provenance_aborts(
         self,
         tmp_path: Path,
         neuralls_settings: NeurallsSettings,
-        resolved_specs: ResolvedSpecs,
+        method_specs: MethodSpecs,
         fake_tracking: RecordingTrackingServices,
         stale_dataset_dir: Path,
     ) -> None:
         spec = AMGPreconditionerConfig(
             coarsening=PODCoarseningConfig(dataset_dir=stale_dataset_dir, rank=10)
         )
-        calls = resolved_specs([spec])
+        calls = method_specs([spec])
 
         _run_expecting_abort(
             tmp_path,
@@ -191,12 +155,12 @@ class TestPresentationFailureAbortsTheBatch:
         self,
         tmp_path: Path,
         neuralls_settings: NeurallsSettings,
-        resolved_specs: ResolvedSpecs,
+        method_specs: MethodSpecs,
         fake_tracking: RecordingTrackingServices,
         twin_pod_dataset_dirs: tuple[Path, Path],
     ) -> None:
         first, second = twin_pod_dataset_dirs
-        calls = resolved_specs([pod_spec(first, 10), pod_spec(second, 10)])
+        calls = method_specs([pod_spec(first, 10), pod_spec(second, 10)])
 
         _run_expecting_abort(
             tmp_path,
@@ -213,13 +177,13 @@ class TestPresentationFailureAbortsTheBatch:
         self,
         tmp_path: Path,
         neuralls_settings: NeurallsSettings,
-        resolved_specs: ResolvedSpecs,
+        method_specs: MethodSpecs,
         fake_tracking: RecordingTrackingServices,
         twin_pod_dataset_dirs: tuple[Path, Path],
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         fit_dir, _ = twin_pod_dataset_dirs
-        resolved_specs([pod_spec(fit_dir, 10)])
+        method_specs([pod_spec(fit_dir, 10)])
         monkeypatch.setattr(comparison_prepare, "comparison_identity", MagicMock())
         checkout = CheckoutRoot(tmp_path / "checkout")
         timing_path = dataset_timing_path(checkout, DatasetId(fit_dir.name))
@@ -279,7 +243,6 @@ def _scope_of(
         case_config_path=case_path,
         settings=settings,
         load_dataset=load_dataset_presentation,
-        tracking=MagicMock(),
         master_cfg=cfg,
     )
     return matrix_scope(_planned(), context)

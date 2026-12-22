@@ -6,7 +6,6 @@ real execution.
 
 from __future__ import annotations
 
-import contextlib
 from unittest.mock import patch
 
 import pytest
@@ -20,7 +19,6 @@ from neuralls.composition.assignments.comparison_prepared import (
 )
 from neuralls.composition.assignments.comparison_resolution import (
     ComparisonResolutionContext,
-    ResolvedComparisonSpecs,
 )
 from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.comparison.models import (
@@ -76,7 +74,9 @@ def test_run_comparison_batch_opens_no_run_when_every_entry_is_a_cache_hit(
         ) as mock_prepare,
         patch(
             "neuralls.composition.assignments.comparison_prepare.resolve_comparison_config",
-            return_value=mock_cfg(),
+            return_value=mock_cfg(
+                preconditioners=[StandardPreconditionerConfig(type=PreconditionerType.JACOBI)]
+            ),
         ),
     ):
         outcomes = run_loaded_comparison_batch(
@@ -118,14 +118,7 @@ def test_run_comparison_batch_opens_a_run_when_one_entry_needs_execution(
             cfg=cfg,
             planned=planned,
             topology=context.topology,
-            cleanup=contextlib.ExitStack(),
-            resolved=ResolvedComparisonSpecs(
-                specs=[StandardPreconditionerConfig(type=PreconditionerType.JACOBI)],
-                warnings=(),
-                checkpoint_digests={},
-            ),
             origins_by_method={"jacobi": NoFitData()},
-            training_run_costs={},
             identity=StageIdentity.build(
                 "comparison", {"entry": canonical_digest(planned.entry.id)}
             ),
@@ -141,7 +134,9 @@ def test_run_comparison_batch_opens_a_run_when_one_entry_needs_execution(
         ),
         patch(
             "neuralls.composition.assignments.comparison_prepare.resolve_comparison_config",
-            return_value=mock_cfg(),
+            return_value=mock_cfg(
+                preconditioners=[StandardPreconditionerConfig(type=PreconditionerType.JACOBI)]
+            ),
         ),
         patch(
             "neuralls.composition.assignments.comparison_batch.has_complete_reusable_session",
@@ -192,14 +187,7 @@ def test_run_comparison_batch_records_and_reraises_blocking_execution_failure(
             cfg=cfg,
             planned=planned,
             topology=context.topology,
-            cleanup=contextlib.ExitStack(),
-            resolved=ResolvedComparisonSpecs(
-                specs=[StandardPreconditionerConfig(type=PreconditionerType.JACOBI)],
-                warnings=(),
-                checkpoint_digests={},
-            ),
             origins_by_method={"jacobi": NoFitData()},
-            training_run_costs={},
             identity=StageIdentity.build(
                 "comparison", {"entry": canonical_digest(planned.entry.id)}
             ),
@@ -215,7 +203,9 @@ def test_run_comparison_batch_records_and_reraises_blocking_execution_failure(
         ),
         patch(
             "neuralls.composition.assignments.comparison_prepare.resolve_comparison_config",
-            return_value=mock_cfg(),
+            return_value=mock_cfg(
+                preconditioners=[StandardPreconditionerConfig(type=PreconditionerType.JACOBI)]
+            ),
         ),
         patch(
             "neuralls.composition.assignments.comparison_batch.has_complete_reusable_session",

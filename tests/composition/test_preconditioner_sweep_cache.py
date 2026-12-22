@@ -15,7 +15,6 @@ import numpy as np
 import pytest
 import torch
 from dlkit.infrastructure.types.split import IndexSplit
-from mlflow.tracking import MlflowClient
 from torchalg.preconditioners.implementations.amg._jacobi_omega import jacobi_spectral_radius
 
 from neuralls.composition.comparison import comparison_run
@@ -96,7 +95,6 @@ def _run_pod(
     settings: NeurallsSettings,
     prepared_method: PreparedMethodFactory,
     datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
     params: SolverParams = _SOLVER_PARAMS,
 ) -> CompletedMethodWorkload:
     pod = PODCoarseningConfig(dataset_dir=POD_FIT_DIR, rank=rank)
@@ -111,7 +109,6 @@ def _run_pod(
         notation=NotationPolicy.default(),
         params=params,
         settings=settings,
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
         timings={},
@@ -123,14 +120,12 @@ def test_a_pod_method_is_fitted_once_and_its_measured_fit_is_its_offline_fit(
     neuralls_settings: NeurallsSettings,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
 ) -> None:
     workload = _run_pod(
         1,
         settings=neuralls_settings,
         prepared_method=prepared_method,
         datasets=group_datasets,
-        training_runs=training_runs,
     )
 
     assert pod_fit_data.dense_reads == [POD_FIT_DIR]
@@ -145,7 +140,6 @@ def test_a_failed_pod_fit_is_a_setup_failure_on_every_matrix(
     neuralls_settings: NeurallsSettings,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
 ) -> None:
     """A rank above the snapshot and dof counts cannot be fitted; the fit is attempted once."""
     workload = _run_pod(
@@ -153,7 +147,6 @@ def test_a_failed_pod_fit_is_a_setup_failure_on_every_matrix(
         settings=neuralls_settings,
         prepared_method=prepared_method,
         datasets=group_datasets,
-        training_runs=training_runs,
     )
 
     assert pod_fit_data.dense_reads == [POD_FIT_DIR]
@@ -167,7 +160,6 @@ def test_the_offline_cost_is_resolved_once_per_method_and_shared_by_every_matrix
     neuralls_settings: NeurallsSettings,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
 ) -> None:
     offline = OfflineStages(
         generation=TrainShareOfGeneration(
@@ -175,18 +167,16 @@ def test_the_offline_cost_is_resolved_once_per_method_and_shared_by_every_matrix
         ),
         fit=Known(90.25, None, CostProvenance.HISTORICAL),
     )
-    resolved: list[MlflowClient] = []
+    resolved: list[NoFitData] = []
 
     def resolve(
         origin: NoFitData,
         *,
-        runs: MlflowClient,
         splits: SplitStore,
         timings: GenerationTimings,
         measured_fit: StageCost,
-        run_costs: dict[str, Known] | None,
     ) -> OfflineStages:
-        resolved.append(runs)
+        resolved.append(origin)
         return offline
 
     monkeypatch.setattr(comparison_run, "resolve_offline_cost", resolve)
@@ -201,13 +191,12 @@ def test_the_offline_cost_is_resolved_once_per_method_and_shared_by_every_matrix
         notation=NotationPolicy.default(),
         params=_SOLVER_PARAMS,
         settings=neuralls_settings,
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
         timings={},
     )
 
-    assert resolved == [training_runs]
+    assert resolved == [NoFitData()]
     assert workload.offline_cost == offline
     assert [result.offline_cost for _, result in workload.diagnostics] == [offline] * 4
 
@@ -250,7 +239,6 @@ def test_every_timed_setup_repeat_pays_its_memoized_work_and_the_warm_run_pays_i
     neuralls_settings: NeurallsSettings,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
 ) -> None:
     """Fresh: warm-up + repeats estimate; warm-memo: only its warm-up does. POD basis: never.
 
@@ -263,7 +251,6 @@ def test_every_timed_setup_repeat_pays_its_memoized_work_and_the_warm_run_pays_i
         settings=neuralls_settings,
         prepared_method=prepared_method,
         datasets=group_datasets,
-        training_runs=training_runs,
         params=replace(_SOLVER_PARAMS, timing=timing),
     )
 

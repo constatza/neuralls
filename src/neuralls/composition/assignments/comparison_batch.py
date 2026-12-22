@@ -40,6 +40,7 @@ from neuralls.composition.comparison.models import (
 )
 from neuralls.composition.comparison.recipes import session_counts
 from neuralls.composition.generation.ports import GenerationTimingStore
+from neuralls.composition.pipeline.rules import require_checkpoint_free_methods
 from neuralls.composition.tracking.run_specs import (
     build_session_run_spec,
 )
@@ -118,7 +119,6 @@ def _run_session(
             workloads = execute_all(
                 batch,
                 session=session,
-                training_runs=tracking.client(topology.store),
                 device=device,
                 fit_device=fit_device,
             )
@@ -157,8 +157,9 @@ def run_loaded_comparison_batch(
 ) -> list[ComparisonOutcome]:
     """Run all comparison entries of an already-loaded case config.
 
-    Every entry is resolved and reuse-checked first, with no MLflow run
-    opened yet. Only if at least one entry genuinely needs execution does
+    A case with a method that loads a trained checkpoint is refused first
+    (`require_checkpoint_free_methods`). Every entry is then prepared and reuse-checked,
+    with no MLflow run opened yet. Only if at least one entry genuinely needs execution does
     this open one MLflow session parent run for the whole batch — named
     ``"<case-name> | <timestamp>"``, mirroring training's session parent —
     with one direct method child per executing workload. If every entry is a
@@ -184,20 +185,13 @@ def run_loaded_comparison_batch(
         )
 
     case_path = case_config_path.path
+    require_checkpoint_free_methods(master_cfg, case_path.parent, settings)
     topology = resolve_comparison_topology(case_config_path, settings)
     experiment_id = ensure_experiment(topology.experiment_name, topology.store)
 
     with contextlib.ExitStack() as stack:
         stack.enter_context(digest_memo())
-        batch = prepare_comparison_batch(
-            master_cfg,
-            topology,
-            case_path,
-            settings,
-            tracking,
-            stack,
-            timings,
-        )
+        batch = prepare_comparison_batch(master_cfg, topology, case_path, settings, timings)
         partition = partition_pending(batch.items)
         if not partition.executions:
             return list(partition.decided)

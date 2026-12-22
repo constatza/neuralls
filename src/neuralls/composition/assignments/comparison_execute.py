@@ -6,7 +6,6 @@ from collections.abc import Iterator, Sequence
 from dataclasses import replace
 
 import torch
-from mlflow.tracking import MlflowClient
 
 from neuralls.composition.assignments.comparison_prepared import (
     PendingComparison,
@@ -104,7 +103,6 @@ def outcomes_from_workloads(
             ComparisonCompleted(
                 comparison_id=item.entry.id,
                 run=item.run_name,
-                warnings=item.resolved.warnings,
                 summary=summary,
             )
         )
@@ -165,7 +163,6 @@ def _execute_method_run(
     matrices: tuple[MatrixGroup, ...],
     *,
     session: SessionRun,
-    training_runs: MlflowClient,
     timings: GenerationTimings,
     device: torch.device,
     fit_device: torch.device,
@@ -213,7 +210,6 @@ def _execute_method_run(
                 ),
                 prepared=prepared_method,
                 origin=first.origins_by_method[method.name],
-                training_run_costs=first.training_run_costs,
                 datasets={
                     dataset: first_of_dataset.presentation.scope.dataset
                     for (dataset, _), systems in matrices
@@ -222,7 +218,6 @@ def _execute_method_run(
                 notation=first.cfg.notation_policy,
                 params=first.cfg.general.params,
                 settings=first.settings,
-                training_runs=training_runs,
                 timings=timings,
                 device=device,
                 fit_device=fit_device,
@@ -261,7 +256,7 @@ def batch_fit_device(
     requested = {
         item.cfg.general.params.fit_device
         for item in partition_pending(batch.items).executions
-        if any(needs_fit_device(config) for config in item.resolved.specs)
+        if any(needs_fit_device(config) for config in item.specs)
     }
     if not requested:
         return solver_device
@@ -275,13 +270,11 @@ def execute_all(
     batch: PreparedComparisonBatch,
     *,
     session: SessionRun,
-    training_runs: MlflowClient,
     device: torch.device,
     fit_device: torch.device,
 ) -> tuple[CompletedMethodWorkload, ...]:
     """Execute a prepared batch in method order, each method inside its own child run of ``session``.
 
-    ``training_runs`` is the store holding the runs the methods' checkpoints were trained in;
     ``device`` is the session's one compute device, which every method runs and is measured on;
     ``fit_device`` is where a POD basis is fitted and measured (see `batch_fit_device`).
     """
@@ -295,7 +288,6 @@ def execute_all(
                     method,
                     matrices,
                     session=session,
-                    training_runs=training_runs,
                     timings=batch.generation_timings,
                     device=device,
                     fit_device=fit_device,

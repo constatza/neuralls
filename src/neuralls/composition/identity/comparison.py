@@ -50,22 +50,17 @@ def _digestible_params(params: Mapping[str, object] | None) -> dict[str, object]
 def comparison_identity(
     cfg: ComparisonConfig,
     specs: Sequence[PreconditionerConfig],
-    checkpoint_digests: Mapping[str, Digest],
 ) -> StageIdentity:
     """Derive the identity of one comparison run.
 
     Args:
         cfg (ComparisonConfig): Resolved comparison config (solver params, data
             selection, RHS source).
-        specs (Sequence[PreconditionerConfig]): The preconditioners that will
-            actually run (after checkpoint resolution).
-        checkpoint_digests (Mapping[str, Digest]): Content digest of every
-            resolved checkpoint the specs depend on.
+        specs (Sequence[PreconditionerConfig]): The preconditioners that will run.
 
     Returns:
         StageIdentity: Changes iff solver/tolerance settings, data selection,
-        RHS source, any preconditioner setting, the matrix/RHS data, or any
-        checkpoint's content changes — static-only comparisons included.
+        RHS source, any preconditioner setting, or the matrix/RHS data changes.
     """
     data = cfg.general.data
     general = replace(
@@ -79,31 +74,19 @@ def comparison_identity(
             "preconditioners": canonical_digest(tuple(specs)),
             "matrix": input_digest(Path(data.matrix_path)),
             "matrix_format": COMPARISON_MATRIX_FORMAT.value,
-            "checkpoints": canonical_digest(dict(checkpoint_digests)),
         },
     )
 
 
-def preconditioner_identities(
-    specs: Sequence[PreconditionerConfig],
-    checkpoint_digests: Mapping[str, Digest],
-) -> dict[str, Digest]:
+def preconditioner_identities(specs: Sequence[PreconditionerConfig]) -> dict[str, Digest]:
     """Identity of each preconditioner, keyed by its (display) name.
 
-    A preconditioner's name is a readable label derived from its config; for a
-    neural one it names the model *reference*, not the model, so two different
-    checkpoints can share it. This is the key that actually decides whether two
-    same-named preconditioners are the same: the config's identity digest
-    (excluding resolved local paths) plus the content digest of every
-    checkpoint it loads. Two specs with equal identity are interchangeable even
-    if their resolved temp paths differ; equal names with different identity are
-    different preconditioners.
+    A preconditioner's name is a readable label derived from its config; this is the key
+    that decides whether two same-named preconditioners are the same: the config's
+    identity digest. Equal names with different identity are different preconditioners.
 
     Args:
-        specs (Sequence[PreconditionerConfig]): Specs after checkpoint resolution.
-        checkpoint_digests (Mapping[str, Digest]): Per-checkpoint content
-            digests keyed ``"<spec index>:<label>"``, as the resolution step
-            produces them.
+        specs (Sequence[PreconditionerConfig]): The preconditioners that will run.
 
     Returns:
         dict[str, Digest]: Preconditioner name -> identity digest.
@@ -113,14 +96,7 @@ def preconditioner_identities(
             {
                 "spec": canonical_digest(spec),
                 "matrix_format": COMPARISON_MATRIX_FORMAT.value,
-                "checkpoints": canonical_digest(
-                    {
-                        key: digest
-                        for key, digest in checkpoint_digests.items()
-                        if key.startswith(f"{index}:")
-                    }
-                ),
             }
         )
-        for index, spec in enumerate(specs)
+        for spec in specs
     }

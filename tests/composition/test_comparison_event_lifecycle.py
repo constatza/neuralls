@@ -8,7 +8,6 @@ from dataclasses import replace
 import numpy as np
 import pytest
 import torch
-from mlflow.tracking import MlflowClient
 
 from neuralls.composition.comparison import comparison_run
 from neuralls.composition.comparison._preconditioner_setup import PreconditionerService
@@ -98,7 +97,6 @@ def test_setup_failure_is_an_incomplete_zero_attempt_workload(
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
     captured_log: CapturedLog,
-    training_runs: MlflowClient,
 ) -> None:
     """The executor must retain a failed setup without inventing solve attempts."""
     from neuralls.composition.comparison import comparison_run
@@ -120,7 +118,6 @@ def test_setup_failure_is_an_incomplete_zero_attempt_workload(
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
         timings={},
@@ -168,7 +165,6 @@ def test_one_setup_per_matrix_reuses_exact_state_only_for_sibling_rhs(
     preconditioner_type: PreconditionerType,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
 ) -> None:
     """Static and matrix-dependent methods both get fresh state per matrix."""
     from neuralls.composition.comparison import comparison_run
@@ -200,7 +196,6 @@ def test_one_setup_per_matrix_reuses_exact_state_only_for_sibling_rhs(
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
         timings={},
@@ -223,7 +218,6 @@ def test_classical_operands_stay_cpu_resident_whatever_the_model_device(
     neuralls_settings: NeurallsSettings,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
 ) -> None:
     """The session device is the neural-model device; a classical method's matrix, RHS and
     preconditioner stay on the CPU so torchalg's placement, not that device, picks the solve's.
@@ -255,7 +249,6 @@ def test_classical_operands_stay_cpu_resident_whatever_the_model_device(
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
-        training_runs=training_runs,
         device=torch.device("meta"),
         fit_device=torch.device("meta"),
         timings={},
@@ -272,7 +265,6 @@ def test_reference_is_factored_once_per_matrix_from_the_stored_matrix(
     neuralls_settings: NeurallsSettings,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
 ) -> None:
     """Each matrix is factored once for all its RHS, from the stored matrix object itself,
     never from the representation a method solves with (neural methods densify theirs)."""
@@ -301,7 +293,6 @@ def test_reference_is_factored_once_per_matrix_from_the_stored_matrix(
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
         timings={},
@@ -320,7 +311,6 @@ def test_repeat_samples_are_retained_but_totals_use_one_representative(
     neuralls_settings: NeurallsSettings,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
 ) -> None:
     from neuralls.composition.comparison import comparison_run
 
@@ -340,7 +330,6 @@ def test_repeat_samples_are_retained_but_totals_use_one_representative(
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
         timings={},
@@ -368,7 +357,6 @@ def test_io_reference_and_reporting_stay_outside_online_timers(
     neuralls_settings: NeurallsSettings,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
 ) -> None:
     """Only preparation/binding and the solver occupy online timer regions."""
     from neuralls.composition.comparison import comparison_run
@@ -427,7 +415,6 @@ def test_io_reference_and_reporting_stay_outside_online_timers(
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
         timings={},
@@ -457,7 +444,6 @@ def test_solver_failure_retains_measured_attempt(
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
     captured_log: CapturedLog,
-    training_runs: MlflowClient,
 ) -> None:
     from neuralls.composition.comparison import comparison_run
     from neuralls.domain.solver import comparison as solver_comparison
@@ -480,7 +466,6 @@ def test_solver_failure_retains_measured_attempt(
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
         timings={},
@@ -539,7 +524,6 @@ def test_a_degraded_exact_metric_is_reported_once_per_its_scope(
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
     captured_log: CapturedLog,
-    training_runs: MlflowClient,
 ) -> None:
     """Every solve still runs; the warning is per matrix, per RHS or per method, as the cause.
 
@@ -563,7 +547,6 @@ def test_a_degraded_exact_metric_is_reported_once_per_its_scope(
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
-        training_runs=training_runs,
         timings={},
         device=CPU,
         fit_device=CPU,
@@ -597,7 +580,6 @@ def test_a_non_finite_iterate_is_stored_as_a_solver_error_beside_a_good_solve(
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
     captured_log: CapturedLog,
-    training_runs: MlflowClient,
 ) -> None:
     """One diverged solve must not abort the matrix: it is stored as a failed attempt."""
     from neuralls.composition.comparison import comparison_run
@@ -614,7 +596,6 @@ def test_a_non_finite_iterate_is_stored_as_a_solver_error_beside_a_good_solve(
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
         timings={},
@@ -662,7 +643,6 @@ def test_unexpected_build_error_is_a_setup_failure_and_later_matrices_still_run(
     neuralls_settings: NeurallsSettings,
     prepared_method: PreparedMethodFactory,
     group_datasets: dict[DatasetId, DatasetPresentation],
-    training_runs: MlflowClient,
 ) -> None:
     method = ResolvedMethod(StandardPreconditionerConfig(type=PreconditionerType.IDENTITY))
     failing_bundle = matrix_bundle(FAILING_MATRIX_ID)
@@ -677,7 +657,6 @@ def test_unexpected_build_error_is_a_setup_failure_and_later_matrices_still_run(
         settings=neuralls_settings,
         prepared=prepared_method(str(method.name)),
         origin=NoFitData(),
-        training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
         timings={},

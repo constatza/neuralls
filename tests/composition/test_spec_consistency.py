@@ -6,8 +6,6 @@ dataset directory or case file is involved.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
@@ -17,7 +15,6 @@ from neuralls.composition.identity.comparison import preconditioner_identities
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, SharedSingleMatrix
 from neuralls.platform.config.models.experiments import ComparisonRegistryEntry
 from neuralls.platform.config.models.preconditioner import (
-    NeuralPreconditionerConfig,
     PreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
@@ -62,9 +59,9 @@ def _jacobi(**overrides: int) -> StandardPreconditionerConfig:
     return StandardPreconditionerConfig(type=PreconditionerType.JACOBI, **overrides)
 
 
-def _identities(spec: PreconditionerConfig, *digests: str) -> dict[str, Digest]:
-    """Identity of one spec whose checkpoint (if any) has the given content digests."""
-    return preconditioner_identities([spec], {f"0:ckpt{i}": d for i, d in enumerate(digests)})
+def _identities(spec: PreconditionerConfig) -> dict[str, Digest]:
+    """Identity of one spec."""
+    return preconditioner_identities([spec])
 
 
 def _two_entries() -> list[PlannedSystem]:
@@ -90,36 +87,6 @@ def test_dataset_whose_systems_define_one_name_differently_is_rejected() -> None
         validate_dataset_specs_consistent(
             planned, {"a": _identities(_jacobi()), "b": _identities(_jacobi(start_iter=5))}
         )
-
-
-def test_same_neural_name_with_different_checkpoint_content_is_rejected() -> None:
-    """Both are `neural_assignment_pod_run`; only the checkpoint bytes differ."""
-    planned = _two_entries()
-    first = NeuralPreconditionerConfig(assignment="pod-run")
-    second = NeuralPreconditionerConfig(assignment="pod-run")
-    assert first.name == second.name
-
-    with pytest.raises(ValueError):
-        validate_dataset_specs_consistent(
-            planned,
-            {"a": _identities(first, "sha256:aaa"), "b": _identities(second, "sha256:bbb")},
-        )
-
-
-def test_same_neural_model_resolved_to_different_local_paths_is_accepted() -> None:
-    """Same bytes at two temp paths is one preconditioner — no false conflict."""
-    planned = _two_entries()
-    at_a = NeuralPreconditionerConfig(
-        assignment="pod-run", resolved_checkpoint_path=Path("tmp/a/model.ckpt")
-    )
-    at_b = NeuralPreconditionerConfig(
-        assignment="pod-run", resolved_checkpoint_path=Path("tmp/b/model.ckpt")
-    )
-    assert at_a != at_b  # why `==` was the wrong comparison
-
-    validate_dataset_specs_consistent(
-        planned, {"a": _identities(at_a, "sha256:same"), "b": _identities(at_b, "sha256:same")}
-    )
 
 
 def test_identical_specs_or_cache_hit_systems_pass() -> None:

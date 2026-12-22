@@ -358,7 +358,6 @@ class ComparisonCompleted:
     comparison_id: str
     run: NamedRun
     summary: str
-    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -367,7 +366,6 @@ class ComparisonReused:
 
     comparison_id: str
     run: NamedRun
-    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -377,7 +375,6 @@ class ComparisonEntryFailed:
     comparison_id: str
     run: NamedRun | UndescribedComparison
     reason: str
-    warnings: tuple[str, ...] = ()
 
 
 type ComparisonOutcome = ComparisonCompleted | ComparisonReused | ComparisonEntryFailed

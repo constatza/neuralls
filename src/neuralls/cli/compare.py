@@ -43,14 +43,11 @@ def _log_outcomes(outcomes: list[ComparisonOutcome]) -> None:
         if isinstance(outcome, (ComparisonCompleted, ComparisonReused))
     ]
     failed = [outcome for outcome in outcomes if isinstance(outcome, ComparisonEntryFailed)]
-    partial = [outcome for outcome in successful if outcome.warnings]
 
     for outcome in outcomes:
         logger.info("=" * 80)
         logger.info(comparison_label(outcome.run))
         logger.info("=" * 80)
-        for warning in outcome.warnings:
-            logger.warning(warning)
         match outcome:
             case ComparisonEntryFailed(reason=reason):
                 logger.error(f"Comparison failed: {reason}")
@@ -72,12 +69,6 @@ def _log_outcomes(outcomes: list[ComparisonOutcome]) -> None:
         for item in failed:
             logger.error(f"  x {comparison_label(item.run)}: {item.reason}")
         raise typer.Exit(code=EXIT_FAILURE)
-    if partial:
-        logger.warning(
-            f"{len(partial)}/{len(successful)} comparisons completed with skipped "
-            "preconditioners — see warnings above for what was dropped."
-        )
-        return
     logger.info(f"{SYMBOL_CHECKMARK} All comparisons completed successfully!")
 
 

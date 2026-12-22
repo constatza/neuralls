@@ -21,7 +21,6 @@ from neuralls.composition.comparison._preconditioner_setup import (
     matrix_key,
 )
 from neuralls.composition.comparison.method_data_origin import (
-    CheckpointBased,
     MethodDataOrigin,
     origin_evidence,
 )
@@ -70,7 +69,7 @@ def method_major_schedule(pending: Sequence[PendingComparison]) -> MethodSchedul
         dict[tuple[DatasetId, MatrixId], list[PreparedComparisonExecution]],
     ] = {}
     for item in partition_pending(pending).executions:
-        method_names = frozenset(config.name for config in item.resolved.specs)
+        method_names = frozenset(config.name for config in item.specs)
         if expected_method_names is None:
             expected_method_names = method_names
         elif method_names != expected_method_names:
@@ -78,19 +77,11 @@ def method_major_schedule(pending: Sequence[PendingComparison]) -> MethodSchedul
                 "comparison entries have different method membership; "
                 "method-major workloads require the same methods for every planned RHS"
             )
-        identities = preconditioner_identities(
-            item.resolved.specs, item.resolved.checkpoint_digests
-        )
-        for config in item.resolved.specs:
+        identities = preconditioner_identities(item.specs)
+        for config in item.specs:
             origin = item.origins_by_method[config.name]
             previous_origin = origins_by_name.setdefault(config.name, origin)
-            if isinstance(previous_origin, CheckpointBased) and isinstance(origin, CheckpointBased):
-                same_origin = origin_evidence(previous_origin) == origin_evidence(origin) and tuple(
-                    ref.resolved_run_id for ref in previous_origin.checkpoint_refs
-                ) == tuple(ref.resolved_run_id for ref in origin.checkpoint_refs)
-            else:
-                same_origin = previous_origin == origin
-            if not same_origin:
+            if previous_origin != origin:
                 raise ValueError(
                     f"method {config.name!r} has different data origins "
                     "within one comparison workload"

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -13,9 +12,6 @@ import pytest
 from neuralls.composition.assignments.comparison_prepared import (
     PreparedComparisonBatch,
     PreparedComparisonExecution,
-)
-from neuralls.composition.assignments.comparison_resolution import (
-    ResolvedComparisonSpecs,
 )
 from neuralls.composition.assignments.comparison_schedule import (
     has_complete_reusable_session,
@@ -82,15 +78,10 @@ def execution(
 ) -> ExecutionFactory:
     def build(planned: PlannedSystem) -> PreparedComparisonExecution:
         return PreparedComparisonExecution(
-            cfg=MagicMock(),
+            cfg=MagicMock(preconditioners=tuple(jacobi_specs)),
             planned=planned,
             topology=MagicMock(),
-            cleanup=contextlib.ExitStack(),
-            resolved=ResolvedComparisonSpecs(
-                specs=jacobi_specs, warnings=(), checkpoint_digests={}
-            ),
             origins_by_method={"jacobi": NoFitData()},
-            training_run_costs={},
             identity=StageIdentity.build(
                 "comparison", {"entry": canonical_digest(planned.entry.id)}
             ),
@@ -163,7 +154,7 @@ def test_batch_rejects_an_outcome_of_a_different_comparison(
         )
 
 
-def test_execution_rejects_a_presentation_whose_methods_differ_from_the_resolved_specs(
+def test_execution_rejects_a_presentation_whose_methods_differ_from_the_specs(
     planned_system: PlannedFactory,
     execution: ExecutionFactory,
 ) -> None:
@@ -171,10 +162,10 @@ def test_execution_rejects_a_presentation_whose_methods_differ_from_the_resolved
     prepared = execution(planned_system("a"))
     identity_only = [StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)]
 
-    with pytest.raises(ValueError, match="differ from the resolved specs"):
+    with pytest.raises(ValueError, match="differ from the specs"):
         replace(
             prepared,
-            resolved=replace(prepared.resolved, specs=identity_only),
+            cfg=MagicMock(preconditioners=identity_only),
             origins_by_method={"identity": NoFitData()},
         )
 
@@ -230,11 +221,11 @@ def test_execution_rejects_specs_in_a_different_order_than_the_presentation(
         StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
     ]
 
-    with pytest.raises(ValueError, match="differ from the resolved specs"):
+    with pytest.raises(ValueError, match="differ from the specs"):
         replace(
             base,
             presentation=cohort,
-            resolved=replace(base.resolved, specs=swapped),
+            cfg=MagicMock(preconditioners=swapped),
             origins_by_method={"identity": NoFitData(), "jacobi": NoFitData()},
         )
 

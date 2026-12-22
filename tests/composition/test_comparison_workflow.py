@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import contextlib
-import json
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -13,9 +11,8 @@ import numpy as np
 import pytest
 import tomli_w
 import torch
-from mlflow.tracking import MlflowClient
 
-from neuralls.composition.assignments import comparison_batch, comparison_prepare
+from neuralls.composition.assignments import comparison_batch
 from neuralls.composition.assignments.comparison_batch import (
     run_comparison_batch,
 )
@@ -28,18 +25,14 @@ from neuralls.composition.assignments.comparison_prepared import (
 )
 from neuralls.composition.assignments.comparison_resolution import (
     ComparisonResolutionContext,
-    ResolvedComparisonSpecs,
 )
 from neuralls.composition.assignments.comparison_topology import (
     resolve_comparison_topology,
 )
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
-from neuralls.composition.comparison._offline_cost import resolve_offline_cost
 from neuralls.composition.comparison.comparison_run import execute_method_workload
 from neuralls.composition.comparison.method_data_origin import (
-    CheckpointBased,
     NoFitData,
-    TrainingDataUnavailable,
 )
 from neuralls.composition.comparison.models import (
     ComparisonCompleted,
@@ -52,27 +45,20 @@ from neuralls.composition.comparison.models import (
     ResolvedMethod,
 )
 from neuralls.composition.generation.ports import GenerationTimings
-from neuralls.domain.identity import IdentityTag, Reused, StageIdentity
+from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.methods import PreparedMethodPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.config import ComparisonData, ComparisonGeneral, SolverParams
-from neuralls.domain.solver.models.cost import Known, NotApplicable, Unavailable
 from neuralls.domain.solver.models.provenance import (
     HeldOutMatrix,
     MatrixProvenance,
 )
 from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.config.models.checkpoint_refs import (
-    ByAlias,
-    RegisteredModelRefConfig,
-)
 from neuralls.platform.config.models.comparison import ComparisonConfig
-from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import (
     ComparisonRegistryEntry,
 )
 from neuralls.platform.config.models.preconditioner import (
-    NeuralPreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
 )
@@ -82,7 +68,6 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
-    CostProvenance,
     DatasetId,
     MatrixId,
     RowKind,
@@ -96,7 +81,6 @@ from tests.comparison_support import (
 from tests.environment_support import SESSION_ENVIRONMENT
 from tests.fakes.comparison_runs import RecordingTrackingServices
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
-from tests.fakes.split_store import InMemorySplitStore
 from tests.presentation_support import NO_DATASET_READS
 from tests.solver_support import SINGLE_TIMED_RUN
 
@@ -106,8 +90,6 @@ pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
 _RESOLVE_COMPARISON_CONFIG = (
     "neuralls.composition.comparison.config_assembler.resolve_comparison_config"
 )
-_RESOLVE_MODELS = "neuralls.composition.assignments.comparison_resolution.resolve_preconditioner_models_with_warnings"
-NO_RUNNABLE_PRECONDITIONERS = "No runnable preconditioners remain after model resolution."
 
 
 def _write_comparison_config(path: Path) -> None:
@@ -162,10 +144,6 @@ def _write_system_inputs(tmp_path: Path) -> tuple[Path, Path]:
     np.save(matrix_path, np.eye(2, dtype=np.float64))
     np.save(rhs_path, np.array([[1.0, 0.0]], dtype=np.float64))
     return matrix_path, rhs_path
-
-
-def _registered_ref(name: str, alias: str) -> RegisteredModelRefConfig:
-    return RegisteredModelRefConfig(name=name, selector=ByAlias(alias=alias))
 
 
 @pytest.fixture(autouse=True)
@@ -280,39 +258,8 @@ def split_pinned_dataset(tmp_path: Path) -> Path:
 @pytest.fixture
 def prepare_entry(
     experiments_config: Path, neuralls_settings: NeurallsSettings
-) -> Iterator[Callable[[ComparisonConfig, PlannedSystem], PendingComparison]]:
-    """Prepare one entry through `prepare_comparison_entry`, releasing its leases afterwards.
-
-    Per-system reuse is off, so preparation never queries MLflow.
-    """
-    with contextlib.ExitStack() as stack:
-
-        def prepare(cfg: ComparisonConfig, planned: PlannedSystem) -> PendingComparison:
-            context = ComparisonResolutionContext(
-                topology=resolve_comparison_topology(
-                    CaseConfigPath(experiments_config),
-                    neuralls_settings,
-                ),
-                case_config_path=experiments_config,
-                settings=neuralls_settings,
-                load_dataset=NO_DATASET_READS,
-                tracking=MagicMock(),
-            )
-            pending = prepare_comparison_entry(cfg, planned, context)
-            if isinstance(pending, PreparedComparisonExecution):
-                stack.enter_context(pending.cleanup)
-            return pending
-
-        yield prepare
-
-
-@pytest.fixture
-def legacy_hit_context(
-    experiments_config: Path, neuralls_settings: NeurallsSettings
-) -> tuple[ComparisonResolutionContext, MagicMock]:
-    """A legacy identity store claiming a per-system comparison hit."""
-    tracking = MagicMock()
-    tracking.identity_store.return_value.find.return_value = Reused(run_id="legacy-comparison")
+) -> Callable[[ComparisonConfig, PlannedSystem], PendingComparison]:
+    """Prepare one entry through `prepare_comparison_entry`; preparation never queries MLflow."""
     context = ComparisonResolutionContext(
         topology=resolve_comparison_topology(
             CaseConfigPath(experiments_config),
@@ -321,23 +268,12 @@ def legacy_hit_context(
         case_config_path=experiments_config,
         settings=neuralls_settings,
         load_dataset=NO_DATASET_READS,
-        tracking=tracking,
     )
-    return context, tracking
 
+    def prepare(cfg: ComparisonConfig, planned: PlannedSystem) -> PendingComparison:
+        return prepare_comparison_entry(cfg, planned, context)
 
-def test_legacy_per_system_identity_hit_cannot_skip_method_provenance_gate(
-    identity_cfg: MagicMock,
-    legacy_hit_context: tuple[ComparisonResolutionContext, MagicMock],
-) -> None:
-    context, tracking = legacy_hit_context
-    prepared = prepare_comparison_entry(identity_cfg, planned_system(_make_entry()), context)
-    try:
-        assert isinstance(prepared, PreparedComparisonExecution)
-        tracking.identity_store.assert_not_called()
-    finally:
-        if isinstance(prepared, PreparedComparisonExecution):
-            prepared.cleanup.close()
+    return prepare
 
 
 def test_prepare_injects_master_topology(
@@ -432,196 +368,6 @@ def test_prepare_does_not_require_split_artifacts(
         pending = prepare_entry(identity_cfg, planned_system(_make_entry()))
 
     assert isinstance(pending, PreparedComparisonExecution)
-
-
-@pytest.fixture
-def unavailable_training_config(tmp_path: Path) -> Path:
-    """A training data config that does not exist; an invalid one raises instead."""
-    return tmp_path / "training-data.toml"
-
-
-def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
-    unavailable_training_config: Path,
-    system_inputs: tuple[Path, Path],
-    experiments_config: Path,
-    neuralls_settings: NeurallsSettings,
-) -> None:
-    matrix_path, rhs_path = system_inputs
-    method = NeuralPreconditionerConfig(
-        type=PreconditionerType.NEURAL,
-        architecture="Test network",
-        checkpoint_path=Path("model.ckpt"),
-        resolved_run_id="training-run",
-        data_source=DatasetFile(unavailable_training_config),
-    )
-    cfg = mock_cfg(matrix_path=matrix_path, rhs_path=rhs_path, preconditioners=[method])
-    tracking = MagicMock()
-    run = MagicMock()
-    run.data.tags = {IdentityTag.COMPONENTS: json.dumps({"dataset": "sha256:" + "a" * 16})}
-    run.info.start_time = 1000
-    run.info.end_time = 4000
-    tracking.client.return_value.get_run.return_value = run
-    context = ComparisonResolutionContext(
-        topology=resolve_comparison_topology(
-            CaseConfigPath(experiments_config),
-            neuralls_settings,
-        ),
-        case_config_path=experiments_config,
-        settings=neuralls_settings,
-        load_dataset=NO_DATASET_READS,
-        tracking=tracking,
-    )
-    with patch.object(
-        comparison_prepare,
-        "resolve_comparison_specs",
-        return_value=ResolvedComparisonSpecs(specs=[method], warnings=(), checkpoint_digests={}),
-    ):
-        prepared = _executing(prepare_comparison_entry(cfg, planned_system(_make_entry()), context))
-        sibling = _executing(prepare_comparison_entry(cfg, planned_system(_make_entry()), context))
-    try:
-        origin = prepared.origins_by_method[method.name]
-        assert isinstance(origin, CheckpointBased)
-        assert origin.training_data == TrainingDataUnavailable(
-            "training dataset config is unavailable"
-        )
-        offline = resolve_offline_cost(
-            origin,
-            runs=tracking.client.return_value,
-            splits=InMemorySplitStore(),
-            measured_fit=NotApplicable(),
-            run_costs=prepared.training_run_costs,
-            timings={},
-        )
-        assert offline.generation == Unavailable("training dataset config is unavailable")
-        assert offline.fit == Known(3.0, None, CostProvenance.HISTORICAL)
-        tracking.client.return_value.get_run.assert_called_once_with("training-run")
-    finally:
-        prepared.cleanup.close()
-        sibling.cleanup.close()
-
-
-def test_prepare_warns_and_continues_when_neural_resolution_fails(
-    system_inputs: tuple[Path, Path],
-    prepare_entry: Callable[[ComparisonConfig, PlannedSystem], PendingComparison],
-) -> None:
-    matrix_path, rhs_path = system_inputs
-    cfg = mock_cfg(
-        matrix_path=matrix_path,
-        rhs_path=rhs_path,
-        preconditioners=[
-            StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
-            NeuralPreconditionerConfig(
-                type=PreconditionerType.NEURAL,
-                model_ref=_registered_ref("MissingFFNN", "solutions"),
-            ),
-        ],
-    )
-    skipped = (
-        "Skipping neural preconditioner 'missing-neural': Registered model 'MissingFFNN' not found",
-    )
-
-    with patch(
-        _RESOLVE_MODELS,
-        return_value=MagicMock(
-            specs=[StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)],
-            warnings=skipped,
-        ),
-    ):
-        prepared = _executing(prepare_entry(cfg, planned_system(_make_entry())))
-
-    assert prepared.resolved.warnings == skipped
-    assert [spec.name for spec in prepared.resolved.specs] == ["identity"]
-
-
-def test_prepare_fails_if_all_preconditioners_are_skipped(
-    system_inputs: tuple[Path, Path],
-    prepare_entry: Callable[[ComparisonConfig, PlannedSystem], PendingComparison],
-) -> None:
-    matrix_path, rhs_path = system_inputs
-    cfg = mock_cfg(
-        matrix_path=matrix_path,
-        rhs_path=rhs_path,
-        preconditioners=[
-            NeuralPreconditionerConfig(
-                type=PreconditionerType.NEURAL,
-                model_ref=_registered_ref("MissingFFNN", "solutions"),
-            ),
-        ],
-    )
-
-    with patch(
-        _RESOLVE_MODELS,
-        return_value=MagicMock(
-            specs=[],
-            warnings=(
-                "Skipping neural preconditioner 'missing-neural': Registered model 'MissingFFNN' not found",
-            ),
-        ),
-    ):
-        pending = prepare_entry(cfg, planned_system(_make_entry()))
-
-    assert isinstance(pending, ComparisonEntryFailed)
-    assert pending.reason == NO_RUNNABLE_PRECONDITIONERS
-
-
-def test_prepare_ignores_unrelated_broken_experiments(
-    tmp_path: Path,
-    system_inputs: tuple[Path, Path],
-    experiments_config: Path,
-    prepare_entry: Callable[[ComparisonConfig, PlannedSystem], PendingComparison],
-) -> None:
-    (tmp_path / "datasets").mkdir()
-    (tmp_path / "models").mkdir()
-    (tmp_path / "jobs").mkdir()
-    (tmp_path / "datasets" / "valid-dataset.toml").write_text(
-        'id = "valid-dataset"\n',
-        encoding="utf-8",
-    )
-    (tmp_path / "models" / "valid-model.toml").write_text(
-        "[model]\nname = 'NormScaledLinearFFNN'\nmodule_path = 'dlkit.nn'\n\n[data]\nname = 'FlexibleDataset'\n\n[data.module]\nname = 'ArrayDataModule'",
-        encoding="utf-8",
-    )
-    (tmp_path / "jobs" / "valid-job.toml").write_text(
-        '[run]\ntype = "train"\nseed = 42\nmodel = "../models/valid-model.toml"\ndata = "../models/valid-model.toml"\n\n[training.trainer]\nmax_epochs = 1\n\n[training.optimizer.default_optimizer]\nname = "AdamW"\nlr = 1e-3',
-        encoding="utf-8",
-    )
-    experiments_config.write_text(
-        """
-[[datasets]]
-path = "datasets/valid-dataset.toml"
-
-[[jobs]]
-id = "valid-job"
-path = "jobs/valid-job.toml"
-
-[[assignments]]
-id = "valid-exp"
-dataset = "valid-dataset"
-job = "valid-job"
-        """.strip(),
-        encoding="utf-8",
-    )
-    matrix_path, rhs_path = system_inputs
-    cfg = mock_cfg(
-        matrix_path=matrix_path,
-        rhs_path=rhs_path,
-        preconditioners=[
-            NeuralPreconditionerConfig(
-                type=PreconditionerType.NEURAL,
-                architecture="Linear Net",
-                model_ref=_registered_ref("NormScaledLinearFFNN", "residuals-100"),
-            ),
-        ],
-    )
-
-    with patch(
-        _RESOLVE_MODELS,
-        return_value=MagicMock(specs=cfg.preconditioners, warnings=()),
-    ) as mock_resolve_specs:
-        pending = prepare_entry(cfg, planned_system(_make_entry()))
-
-    assert isinstance(pending, PreparedComparisonExecution)
-    assert mock_resolve_specs.call_args.kwargs["assignment_contexts"] is None
 
 
 @pytest.mark.parametrize(
@@ -728,12 +474,10 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
         *,
         prepared: PreparedMethodPresentation,
         origin: NoFitData,
-        training_run_costs: Mapping[str, Known | Unavailable],
         datasets: Mapping[DatasetId, DatasetPresentation],
         notation: NotationPolicy,
         params: SolverParams,
         settings: NeurallsSettings,
-        training_runs: MlflowClient,
         timings: GenerationTimings,
         device: torch.device,
         fit_device: torch.device,
@@ -745,12 +489,10 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
             bundle_sequence,
             prepared=prepared,
             origin=origin,
-            training_run_costs=training_run_costs,
             datasets=datasets,
             notation=notation,
             params=params,
             settings=settings,
-            training_runs=training_runs,
             device=device,
             fit_device=device,
             timings=timings,

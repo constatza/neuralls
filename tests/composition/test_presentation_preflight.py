@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -15,12 +14,8 @@ from neuralls.composition.assignments.presentation_preflight import (
     prepare_comparison_presentation,
 )
 from neuralls.composition.comparison.method_data_origin import (
-    CheckpointBased,
     InlineFit,
     NoFitData,
-    PinnedSplit,
-    TrainingDataUnavailable,
-    VerifiedTrainingDataset,
 )
 from neuralls.domain.presentation.methods import (
     DatasetQualifiedMethodPresentation,
@@ -29,11 +24,7 @@ from neuralls.domain.presentation.methods import (
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.render import render_method, render_title
-from neuralls.domain.presentation.run_names import MethodRunName, NamedRun
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, EditorialPresentation
-from neuralls.domain.solver.models.cost import FitFolds
-from neuralls.domain.solver.models.figure_scope import DatasetScope
-from neuralls.platform.config.models.checkpoint_refs import NeuralCheckpointRef
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     LocalPODSACoarseningConfig,
@@ -41,11 +32,8 @@ from neuralls.platform.config.models.coarsening import (
 )
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
-    NeuralPreconditionerConfig,
 )
-from neuralls.platform.reporting.figure_text import method_legend, scope_label
 from neuralls.platform.storage.manifest import MissingDatasetProvenanceError
-from neuralls.platform.tracking.run_names import run_name_text
 from neuralls.shared.scientific_description.policy import LEGEND_PROFILE, NotationPolicy
 from tests.fakes.fit_data import FakeFitData
 from tests.fakes.split_store import InMemorySplitStore
@@ -66,27 +54,14 @@ FIT_SPLIT = IndexSplit(train=(0, 1, 2, 3, 4), validation=(5, 6), test=(7,), pred
 """Five train, two validation and one test row of the eight-row fit dataset."""
 
 
-def _verified(folds: FitFolds) -> CheckpointBased:
-    split = PinnedSplit(FIT_SPLIT, "sha256:split")
-    return CheckpointBased(
-        (NeuralCheckpointRef(checkpoint_path=Path("network.pt")),),
-        VerifiedTrainingDataset(FIT_DIR, "sha256:abcdef0123456789", split, folds),
-    )
-
-
 @pytest.mark.parametrize(
-    ("snapshots", "origin_of", "fit_rows"),
-    [
-        (-1, InlineFit, 5),
-        (3, InlineFit, 3),
-        (-1, lambda _: _verified(FitFolds.TRAIN_AND_VALIDATION), 7),
-    ],
-    ids=["inline-train-fold", "inline-cut-to-n-snapshots", "train-and-validation"],
+    ("snapshots", "fit_rows"),
+    [(-1, 5), (3, 3)],
+    ids=["inline-train-fold", "inline-cut-to-n-snapshots"],
 )
 def test_a_fit_is_qualified_by_the_rows_of_the_folds_it_read(
     pod_fit_presentation: DatasetPresentation,
     snapshots: int,
-    origin_of: Callable[[PODCoarseningConfig], InlineFit | CheckpointBased],
     fit_rows: int,
 ) -> None:
     """One dataset row is one snapshot vector, so the fit folds' rows are the columns of V."""
@@ -94,7 +69,7 @@ def test_a_fit_is_qualified_by_the_rows_of_the_folds_it_read(
 
     presentation = describe_method(
         AMGPreconditionerConfig(coarsening=pod),
-        origin_of(pod),
+        InlineFit(pod),
         datasets_by_dir({FIT_DIR: pod_fit_presentation}),
         InMemorySplitStore({FIT_DIR: FIT_SPLIT}),
         fit_data=FakeFitData(),
@@ -134,61 +109,6 @@ def test_ordinary_methods_are_standalone() -> None:
             cfg, NoFitData(), NO_DATASET_READS, InMemorySplitStore(), fit_data=FakeFitData()
         ),
         StandaloneMethodPresentation,
-    )
-
-
-@pytest.fixture
-def neural_checkpoint() -> NeuralPreconditionerConfig:
-    return NeuralPreconditionerConfig(
-        architecture="Net",
-        resolved_checkpoint_path=Path("network.pt"),
-        resolved_run_id="run-1",
-    )
-
-
-@pytest.mark.parametrize(
-    ("verified", "expected_label"),
-    [
-        (True, "Neural (arch=Net) | Gaussian Solutions (μ=0, σ=1, N=8)"),
-        (False, "Neural (arch=Net)"),
-    ],
-    ids=["verified-training-dataset", "unavailable-training-dataset"],
-)
-def test_neural_method_label_follows_checkpoint_provenance(
-    neural_checkpoint: NeuralPreconditionerConfig,
-    pod_fit_presentation: DatasetPresentation,
-    dataset_presentation: DatasetPresentation,
-    verified: bool,
-    expected_label: str,
-) -> None:
-    ref = tuple(ref for _, ref in neural_checkpoint.checkpoint_refs())
-    training = (
-        VerifiedTrainingDataset(
-            FIT_DIR,
-            "sha256:abcdef0123456789",
-            PinnedSplit(
-                IndexSplit(train=(0,), validation=(), test=(1,), predict=None), "sha256:split"
-            ),
-            FitFolds.TRAIN_AND_VALIDATION,
-        )
-        if verified
-        else TrainingDataUnavailable("training run has no dataset identity")
-    )
-    prepared = prepare_comparison_presentation(
-        [neural_checkpoint],
-        {neural_checkpoint.name: CheckpointBased(ref, training)},
-        ComparisonScopePresentation(dataset_presentation),
-        datasets_by_dir({FIT_DIR: pod_fit_presentation}) if verified else NO_DATASET_READS,
-        InMemorySplitStore(),
-        fit_data=FakeFitData(),
-    )
-    method = prepared.methods[0].compact
-    label = method_legend({neural_checkpoint.name: method}, PLAIN).label(neural_checkpoint.name)
-    assert run_name_text(NamedRun(MethodRunName(method), PLAIN)) == label
-    assert label == expected_label
-    assert (
-        scope_label(DatasetScope(dataset_presentation), PLAIN)
-        == "Comparison matrix set: Test problem | CG Errors (k=20, N=100)"
     )
 
 

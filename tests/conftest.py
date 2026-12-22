@@ -74,7 +74,7 @@ from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
 from neuralls.shared.types import DatasetId, GenerationStrategyKind, PreconditionerName, RowKind
 from tests.comparison_support import SETUP_TRACKING
 from tests.fakes.comparison_runs import RecordingTrackingServices
-from tests.fakes.mlflow_client import FAKE_STORE, FakeMlflowClient
+from tests.fakes.mlflow_client import FakeMlflowClient
 from tests.solver_support import comparison_solver_params
 
 pytest_plugins = ("tests.io_guard", "tests.mlflow_store_fixtures")
@@ -260,13 +260,6 @@ def tracked_settings(
 def solver_params() -> SolverParams:
     """The solver parameters of a comparison run, for tests whose subject is not the solver."""
     return comparison_solver_params()
-
-
-@pytest.fixture
-def training_runs(tmp_path: Path) -> MlflowClient:
-    """An empty in-memory MLflow store: the training runs a method without checkpoints never reads."""
-    fake = FakeMlflowClient(artifact_root=tmp_path / "training-artifacts")
-    return MlflowTrackingServices(client_factory=fake).client(FAKE_STORE)
 
 
 @pytest.fixture

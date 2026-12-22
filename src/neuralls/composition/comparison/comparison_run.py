@@ -8,7 +8,6 @@ from dataclasses import dataclass, replace
 import numpy as np
 import torch
 from loguru import logger
-from mlflow.tracking import MlflowClient
 from torchalg.preconditioners.base import Preconditioner
 from torchalg.utils.weak_cache import fresh_memos
 
@@ -72,7 +71,7 @@ from neuralls.domain.solver.models.benchmark_events import (
 )
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.config import SolverParams
-from neuralls.domain.solver.models.cost import Known, OfflineStages, Unavailable
+from neuralls.domain.solver.models.cost import OfflineStages
 from neuralls.domain.solver.models.energy_error import EnergyErrorFailed, EnergyErrorUnavailable
 from neuralls.domain.solver.models.plot_style import PreconditionerPlotStyle
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig, PreconditionerType
@@ -555,12 +554,10 @@ def execute_method_workload(
     *,
     prepared: PreparedMethodPresentation,
     origin: MethodDataOrigin,
-    training_run_costs: Mapping[str, Known | Unavailable] | None = None,
     datasets: Mapping[DatasetId, DatasetPresentation],
     notation: NotationPolicy,
     params: SolverParams,
     settings: NeurallsSettings,
-    training_runs: MlflowClient,
     timings: GenerationTimings,
     device: torch.device,
     fit_device: torch.device,
@@ -598,11 +595,9 @@ def execute_method_workload(
     realizations: list[SystemRealization] = []
     offline_cost = resolve_offline_cost(
         origin,
-        runs=training_runs,
         splits=FS_SPLIT_STORE,
         timings=timings,
         measured_fit=fit_cost(method_fit),
-        run_costs=training_run_costs,
     )
     method_text = render_method_label(prepared.configured, notation)
     target = reference_target(params.rtol, params.reference_precision_margin)

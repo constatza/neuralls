@@ -1,4 +1,4 @@
-"""Utilities for storing and retrieving extra feature names from MLflow run tags."""
+"""Storing a training run's extra feature names as an MLflow run tag."""
 
 from __future__ import annotations
 
@@ -7,24 +7,6 @@ from collections.abc import Iterable
 from mlflow.tracking import MlflowClient
 
 EXTRA_FEATURE_NAMES_TAG: str = "neuralls.extra_feature_names"
-
-
-def fetch_extra_feature_names(run_id: str, *, client: MlflowClient) -> tuple[str, ...]:
-    """Fetch extra feature names logged during training for a given MLflow run.
-
-    Reads the ``neuralls.extra_feature_names`` tag from the run, splits on
-    comma, filters empty strings, and returns the result as a tuple.
-
-    Args:
-        run_id: MLflow run ID from the training run.
-        client: Configured ``MlflowClient`` pointing at the tracking server.
-
-    Returns:
-        Tuple of extra feature names, or empty tuple if the tag is absent or empty.
-    """
-    run = client.get_run(run_id)
-    raw = run.data.tags.get(EXTRA_FEATURE_NAMES_TAG, "")
-    return tuple(name for name in raw.split(",") if name)
 
 
 def log_extra_feature_names_tag(
@@ -46,6 +28,5 @@ def log_extra_feature_names_tag(
 
 __all__ = [
     "EXTRA_FEATURE_NAMES_TAG",
-    "fetch_extra_feature_names",
     "log_extra_feature_names_tag",
 ]

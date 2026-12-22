@@ -143,25 +143,12 @@ SCOPES: dict[str, SinkScope] = {
                 "scope_run_name for report scope runs",
             ),
             Allowed(
-                RUN_NAME_TEXT,
-                "composition/assignments/model_resolution.py",
-                "search_logged_models",
-                "the run name is a lookup filter for an existing run, supplied by the "
-                "user's checkpoint reference, not a name given to a new run",
-            ),
-            Allowed(
                 FILE_NAME_ID,
                 "platform/tracking/report_sink.py",
                 "system_key",
                 "a system's metric keys and artifact directory inside its RHS-type run need a "
                 "machine key unique per run; only the planned system id is, and the figure "
                 "file names in that directory stay rendered slugs",
-            ),
-            Allowed(
-                RUN_NAME_TEXT,
-                "composition/assignments/model_resolution.py",
-                "_resolve_logged_ref",
-                "forwards the user's configured run-name lookup filter; it names no new run",
             ),
         ),
     ),
@@ -177,29 +164,7 @@ SCOPES: dict[str, SinkScope] = {
             "domain/solver/comparison_summary.py",
         ),
         rules=frozenset({LOG_ID_TEXT, NAME_FALLBACK, LABEL_FALLBACK}),
-        allowed=(
-            Allowed(
-                LOG_ID_TEXT,
-                "composition/assignments/comparison_resolution.py",
-                "checkpoint_digests",
-                "progress lines about hashing a checkpoint file name the preconditioner by its "
-                "configured result key, because they run before any presentation exists",
-            ),
-            Allowed(
-                LOG_ID_TEXT,
-                "composition/assignments/comparison_prepare.py",
-                "prepare_comparison_entry",
-                "the lines before the title exists name the registry entry being prepared; "
-                "a comparison can only be titled after its checkpoints and dataset resolve",
-            ),
-            Allowed(
-                LOG_ID_TEXT,
-                "composition/assignments/model_resolution.py",
-                "_resolve_checkpoint_ref",
-                "checkpoint resolution runs before presentation and a method that fails to "
-                "resolve has no resolved spec to describe, so it is named by its result key",
-            ),
-        ),
+        allowed=(),
     ),
     "config-and-registry": SinkScope(
         roots=("platform/config",),

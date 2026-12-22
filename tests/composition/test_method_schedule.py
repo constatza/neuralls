@@ -2,18 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from neuralls.composition.assignments.comparison_schedule import method_major_schedule
-from neuralls.composition.comparison.method_data_origin import (
-    CheckpointBased,
-    TrainingDataUnavailable,
-)
 from neuralls.domain.solver.models.config import SolverParams
 from neuralls.platform.config.models.preconditioner import (
-    NeuralPreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
 )
@@ -33,7 +26,7 @@ def test_method_major_schedule_nests_matrix_and_rhs_in_plan_order() -> None:
         prepared_system_stub("ds", 2, "m2-r1"),
     ]
     for system in pending:
-        system.resolved.specs = [identity, jacobi]
+        system.specs = [identity, jacobi]
 
     schedule = method_major_schedule(pending)
     trace = [
@@ -53,47 +46,10 @@ def test_method_major_schedule_nests_matrix_and_rhs_in_plan_order() -> None:
 def test_method_schedule_does_not_share_same_name_with_different_identity() -> None:
     first = prepared_system_stub("a", 0, "a-0")
     second = prepared_system_stub("b", 0, "b-0")
-    first.resolved.specs = [StandardPreconditionerConfig(type=PreconditionerType.JACOBI)]
-    second.resolved.specs = [
-        StandardPreconditionerConfig(type=PreconditionerType.JACOBI, start_iter=5)
-    ]
+    first.specs = [StandardPreconditionerConfig(type=PreconditionerType.JACOBI)]
+    second.specs = [StandardPreconditionerConfig(type=PreconditionerType.JACOBI, start_iter=5)]
 
     with pytest.raises(ValueError):
-        method_major_schedule((first, second))
-
-
-def test_method_schedule_ignores_checkpoint_lease_paths_but_checks_training_runs() -> None:
-    first = prepared_system_stub("ds", 0, "r0")
-    second = prepared_system_stub("ds", 0, "r1")
-    at_a = NeuralPreconditionerConfig(
-        assignment="pod-run",
-        resolved_checkpoint_path=Path("tmp/a/model.ckpt"),
-        resolved_run_id="run-one",
-    )
-    at_b = NeuralPreconditionerConfig(
-        assignment="pod-run",
-        resolved_checkpoint_path=Path("tmp/b/model.ckpt"),
-        resolved_run_id="run-one",
-    )
-    for system, config in ((first, at_a), (second, at_b)):
-        system.resolved.specs = [config]
-        system.resolved.checkpoint_digests = {"0:ckpt0": "sha256:same"}
-        system.origins_by_method = {
-            config.name: CheckpointBased(
-                (config,), TrainingDataUnavailable("training run has no dataset identity")
-            )
-        }
-
-    assert len(method_major_schedule((first, second))) == 1
-
-    other_run = at_b.model_copy(update={"resolved_run_id": "run-two"})
-    second.resolved.specs = [other_run]
-    second.origins_by_method = {
-        other_run.name: CheckpointBased(
-            (other_run,), TrainingDataUnavailable("training run has no dataset identity")
-        )
-    }
-    with pytest.raises(ValueError, match="different data origins"):
         method_major_schedule((first, second))
 
 
@@ -102,7 +58,7 @@ def test_method_schedule_rejects_mixed_matrix_and_solver_semantics() -> None:
     second = prepared_system_stub("ds", 0, "r1")
     config = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
     for system in (first, second):
-        system.resolved.specs = [config]
+        system.specs = [config]
         system.cfg.general.params = SolverParams(
             rtol=1e-6,
             atol=1e-10,
@@ -124,8 +80,8 @@ def test_method_schedule_rejects_different_method_membership_on_siblings() -> No
     second = prepared_system_stub("ds", 0, "r1")
     identity = StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)
     jacobi = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
-    first.resolved.specs = [identity, jacobi]
-    second.resolved.specs = [identity]
+    first.specs = [identity, jacobi]
+    second.specs = [identity]
 
     with pytest.raises(ValueError):
         method_major_schedule((first, second))
