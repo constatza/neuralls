@@ -1,0 +1,545 @@
+"""Fixtures shared across test directories, registered by ``tests/conftest.py`` on test processes.
+
+They import the domain, platform and MLflow modules they build from. pytest-xdist's controller
+process runs no test, so ``tests/conftest.py`` registers this plugin only where tests run and
+the controller stays a small scheduler instead of holding the full import graph in memory.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from shutil import copy2
+
+import h5py
+import numpy as np
+import pytest
+from loguru import logger
+from mlflow.tracking import MlflowClient
+from scipy.sparse import csr_array
+
+from neuralls.domain.presentation.methods import (
+    DatasetQualifiedMethodPresentation,
+    MethodPresentationCandidate,
+    PreparedComparisonPresentation,
+    PreparedMethodPresentation,
+    StandaloneMethodPresentation,
+    UnvalidatedComparisonPresentation,
+)
+from neuralls.domain.presentation.planner import prepare_presentations
+from neuralls.domain.presentation.provenance import (
+    DatasetGenerationProvenance,
+    DatasetPresentation,
+    DatasetSourceProvenance,
+    DerivedSeed,
+    StrategyProvenance,
+)
+from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.domain.presentation.titles import ComparisonScopePresentation
+from neuralls.domain.solver.models.config import SolverParams
+from neuralls.domain.solver.models.figure_scope import AllDatasetsScope
+from neuralls.domain.solver.reporting.cohorts import WholeGroup
+from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import parse_tracking_store
+from neuralls.platform.reporting.distribution_mode import RowLimits
+from neuralls.platform.reporting.figure_evidence import NoSharedSetup, SetupSharing
+from neuralls.platform.reporting.figure_text import Legend, method_legend
+from neuralls.platform.reporting.group_style import GroupStyle
+from neuralls.platform.storage.dataset_readers import resolve_dataset_artifacts
+from neuralls.shared.constants import (
+    DEFAULT_LABEL_ROTATION_DEG,
+    DEFAULT_MIN_BOX_SAMPLES,
+    DEFAULT_MIN_VIOLIN_SAMPLES,
+)
+from neuralls.shared.enum_codecs import encode_row_kind_array
+from neuralls.shared.scientific_description.catalog import (
+    ITERATION_COUNT,
+    MEAN,
+    STANDARD_DEVIATION,
+    make_fact,
+)
+from neuralls.shared.scientific_description.models import (
+    ScientificDescription,
+)
+from neuralls.shared.scientific_description.policy import NotationPolicy, RenderTarget
+from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
+from neuralls.shared.types import DatasetId, GenerationStrategyKind, PreconditionerName, RowKind
+from tests.solver_support import comparison_solver_params
+
+
+# Real local MLflow store: migrate the schema once per session, copy it per test.
+@pytest.fixture(scope="session")
+def mlflow_db_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Create the migrated MLflow schema once for isolated per-test copies."""
+    template_dir = tmp_path_factory.mktemp("mlflow-template")
+    template_path = template_dir / "mlflow.db"
+    client = MlflowClient(tracking_uri=f"sqlite:///{template_path.as_posix()}")
+    client.search_experiments()
+    return template_path
+
+
+@pytest.fixture
+def mlflow_tracking_uri(tmp_path: Path, mlflow_db_template: Path) -> str:
+    """Local isolated MLflow store copied from a pre-migrated template.
+
+    Args:
+        tmp_path: Pytest-provided isolated temp directory.
+        mlflow_db_template: Session-scoped database containing only the schema.
+
+    Returns:
+        A ``sqlite:///...`` tracking URI string.
+    """
+    database_path = tmp_path / "mlflow.db"
+    copy2(mlflow_db_template, database_path)
+    return f"sqlite:///{database_path.as_posix()}"
+
+
+@pytest.fixture
+def neuralls_settings(
+    runtime_root: Path, processed_root: Path, output_root: Path
+) -> NeurallsSettings:
+    """Resolved settings fixture backed by per-test temporary roots."""
+    return NeurallsSettings(
+        processed_dir=processed_root,
+        output_dir=output_root,
+    )
+
+
+@pytest.fixture
+def tracked_settings(
+    neuralls_settings: NeurallsSettings, mlflow_tracking_uri: str
+) -> NeurallsSettings:
+    """`neuralls_settings` whose profile names the per-test `mlflow_tracking_uri` store."""
+    return neuralls_settings.model_copy(
+        update={"tracking_store": parse_tracking_store(mlflow_tracking_uri)}
+    )
+
+
+@pytest.fixture
+def solver_params() -> SolverParams:
+    """The solver parameters of a comparison run, for tests whose subject is not the solver."""
+    return comparison_solver_params()
+
+
+@pytest.fixture
+def small_spd_matrix() -> np.ndarray:
+    """Small 2x2 symmetric positive definite test matrix.
+
+    Returns:
+        2x2 SPD matrix with known properties
+    """
+    return np.array([[4.0, 1.0], [1.0, 3.0]], dtype=np.float64)
+
+
+@pytest.fixture
+def archive_solutions() -> np.ndarray:
+    """Pre-computed archive solutions for testing.
+
+    Returns:
+        Array of 3 solution vectors (2D each)
+    """
+    return np.array(
+        [[0.5, 0.3], [0.2, 0.8], [0.1, 0.4]],
+        dtype=np.float64,
+    )
+
+
+@pytest.fixture
+def archive_rhs(small_spd_matrix: np.ndarray, archive_solutions: np.ndarray) -> np.ndarray:
+    """Pre-computed RHS vectors from archive solutions.
+
+    Args:
+        small_spd_matrix: Test matrix A
+        archive_solutions: Archive solution vectors
+
+    Returns:
+        Array of RHS vectors b = A @ x
+    """
+    return np.array(
+        [small_spd_matrix @ x for x in archive_solutions],
+        dtype=np.float64,
+    )
+
+
+@pytest.fixture
+def test_seed() -> int:
+    """Deterministic seed for reproducible tests.
+
+    Returns:
+        Random seed value
+    """
+    return 42
+
+
+@pytest.fixture
+def warning_messages() -> Iterator[list[str]]:
+    """Collect loguru WARNING-level messages emitted during a test."""
+    from loguru import logger
+
+    messages: list[str] = []
+    sink_id = logger.add(
+        lambda message: messages.append(message.record["message"]),
+        level="WARNING",
+    )
+    yield messages
+    logger.remove(sink_id)
+
+
+@pytest.fixture
+def overwrite_row_kind() -> Callable[[Path, list[RowKind]], None]:
+    """Replace a hdf5 dataset's stored row-kind array in place, through the artifact's key."""
+
+    def _overwrite(dataset_dir: Path, kinds: list[RowKind]) -> None:
+        artifact = resolve_dataset_artifacts(dataset_dir).row_kind
+        assert artifact is not None and artifact.key is not None
+        with h5py.File(str(artifact.path), "r+") as f:
+            f[artifact.key][...] = encode_row_kind_array(kinds)
+
+    return _overwrite
+
+
+@pytest.fixture
+def stub_input_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip the generated-and-pinned-inputs gate for tests that hand-build their datasets.
+
+    The gate has its own tests; end-to-end comparison tests that write a tiny
+    dataset directly (no generation stage) would otherwise be refused as stale.
+    """
+    monkeypatch.setattr(
+        "neuralls.composition.assignments.comparison_prepare.require_current_inputs",
+        lambda *_args, **_kwargs: None,
+    )
+
+
+def _build_diag_matrix_dataset(
+    root: Path, matrix_ids: tuple[int, ...], rows: int, dimension: int = 2
+) -> Path:
+    """Build an hdf5 dataset of `rows` rows over one diagonal SPD matrix per id in `matrix_ids`."""
+    from scipy.io import mmwrite
+
+    from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
+    from tests.dataset_support import build_test_dataset
+
+    raw = root / "raw"
+    for matrix_id in matrix_ids:
+        case_dir = raw / str(matrix_id)
+        case_dir.mkdir(parents=True)
+        mmwrite(
+            str(case_dir / "K_ff.mtx"),
+            csr_array(np.diag([float(matrix_id), *([1.0] * (dimension - 1))])),
+        )
+    dataset_dir = root / "dataset"
+    build_test_dataset(
+        SourceSpec(matrix_path=str(raw / "*" / "K_ff.mtx")),
+        DatasetSpec(
+            mixture=MixtureSpec(counts={"neutral_ones": rows}, seed=42),
+            scaling=NoScaling(),
+        ),
+        str(dataset_dir),
+        dataset_format="hdf5",
+    )
+    return dataset_dir
+
+
+@pytest.fixture
+def sparse_id_dataset(tmp_path: Path) -> Path:
+    """Two matrices whose sample ids (5, 9) differ from every physical row position.
+
+    The multi-matrix layout stores one matrix copy per row, so rows 0-1 hold
+    matrix id 5 and rows 2-3 hold matrix id 9; neither id is a valid row.
+    """
+    return _build_diag_matrix_dataset(tmp_path / "multi", (5, 9), rows=4)
+
+
+@pytest.fixture
+def single_matrix_dataset(tmp_path: Path) -> Path:
+    """One matrix (id 7) with four right-hand-side rows."""
+    return _build_diag_matrix_dataset(tmp_path / "single", (7,), rows=4)
+
+
+@pytest.fixture
+def pin_test_fold() -> Callable[[Path, tuple[int, ...]], None]:
+    """Write a `split.json` holding out the given rows, as generation would."""
+    from dlkit.infrastructure.io.index import save_split_indices
+    from dlkit.infrastructure.types.split import IndexSplit
+
+    def _pin(dataset_dir: Path, test_rows: tuple[int, ...]) -> None:
+        save_split_indices(
+            IndexSplit(train=(), validation=(), test=test_rows, predict=None),
+            dataset_dir / "split.json",
+        )
+
+    return _pin
+
+
+@pytest.fixture
+def larger_single_matrix_dataset(tmp_path: Path) -> Path:
+    """A single-matrix dataset of 3x3 systems, to pair with the 2x2 fixtures."""
+    return _build_diag_matrix_dataset(tmp_path / "larger", (3,), rows=4, dimension=3)
+
+
+@pytest.fixture
+def stub_planning(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Plan every `[[comparisons]]` entry onto a shared matrix without reading any dataset.
+
+    For batch tests that drive orchestration with mocked configs and have no
+    generated dataset for the planner to classify; planning has its own tests.
+    """
+    from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
+    from neuralls.domain.solver.models.provenance import SharedSingleMatrix
+    from neuralls.platform.config.models.experiments import CaseConfig
+    from neuralls.shared.types import MatrixId
+
+    def _plan(case_cfg: CaseConfig, *_args: object) -> tuple[PlannedSystem, ...]:
+        return tuple(
+            PlannedSystem(
+                entry=entry,
+                matrix=MatrixRef(matrix_id=MatrixId(0), row=0),
+                rhs_row=None,
+                rhs_ordinal=0,
+                provenance=SharedSingleMatrix(raw_matrix_index=0),
+            )
+            for entry in case_cfg.comparisons
+        )
+
+    monkeypatch.setattr(
+        "neuralls.composition.assignments.comparison_prepare.plan_comparisons", _plan
+    )
+
+
+@pytest.fixture(scope="module")
+def dataset_presentation() -> DatasetPresentation:
+    """A small dataset presentation for tests that need one but not its content."""
+    return DatasetPresentation(
+        source=DatasetSourceProvenance(ScientificDescription("Test problem")),
+        generation=DatasetGenerationProvenance(
+            strategies=(
+                StrategyProvenance(
+                    GenerationStrategyKind.CG_ERRORS,
+                    rows=100,
+                    parameters=(make_fact(ITERATION_COUNT, 20),),
+                    seed=DerivedSeed(),
+                ),
+            ),
+            generated_rows=100,
+            scaling=GershgorinScaling(),
+            root_seed=42,
+        ),
+    )
+
+
+@pytest.fixture
+def pod_fit_presentation() -> DatasetPresentation:
+    """What the manifest of a POD fit dataset (8 Gaussian forward rows) records, in memory."""
+    return DatasetPresentation(
+        source=DatasetSourceProvenance(ScientificDescription("Atomic test")),
+        generation=DatasetGenerationProvenance(
+            strategies=(
+                StrategyProvenance(
+                    GenerationStrategyKind.GAUSSIAN_FORWARD,
+                    rows=8,
+                    parameters=(make_fact(MEAN, 0.0), make_fact(STANDARD_DEVIATION, 1.0)),
+                    seed=DerivedSeed(),
+                ),
+            ),
+            generated_rows=8,
+            scaling=GershgorinScaling(),
+            root_seed=2024,
+        ),
+    )
+
+
+@pytest.fixture
+def prepared_presentation(
+    dataset_presentation: DatasetPresentation,
+) -> PreparedComparisonPresentation:
+    """A validated one-method cohort for tests that build prepared executions directly."""
+    method = ScientificDescription("Jacobi")
+    return prepare_presentations(
+        UnvalidatedComparisonPresentation(
+            methods=(
+                MethodPresentationCandidate(
+                    PreconditionerName("jacobi"), StandaloneMethodPresentation(method)
+                ),
+            ),
+            scope=ComparisonScopePresentation(dataset_presentation),
+        )
+    )
+
+
+@pytest.fixture
+def prepared_method(
+    dataset_presentation: DatasetPresentation,
+) -> Callable[[str], PreparedMethodPresentation]:
+    """Build the validated presentation of a single standalone method by its id."""
+
+    def build(method_id: str) -> PreparedMethodPresentation:
+        cohort = prepare_presentations(
+            UnvalidatedComparisonPresentation(
+                methods=(
+                    MethodPresentationCandidate(
+                        PreconditionerName(method_id),
+                        StandaloneMethodPresentation(ScientificDescription("Jacobi")),
+                    ),
+                ),
+                scope=ComparisonScopePresentation(dataset_presentation),
+            )
+        )
+        return cohort.methods[0]
+
+    return build
+
+
+@pytest.fixture
+def stub_matrix_scope(
+    monkeypatch: pytest.MonkeyPatch, dataset_presentation: DatasetPresentation
+) -> ComparisonScopePresentation:
+    """Resolve every comparison's matrix dataset to a fixed presentation.
+
+    The batch reads a dataset manifest through the case registry; tests that mock
+    the registry and the datasets use this to supply the presentation instead.
+    """
+    scope = ComparisonScopePresentation(dataset_presentation)
+    monkeypatch.setattr(
+        "neuralls.composition.assignments.comparison_prepare.matrix_scope",
+        lambda planned, context: scope,
+    )
+    return scope
+
+
+@pytest.fixture(scope="module")
+def notation() -> NotationPolicy:
+    """The default MathText notation plots render with."""
+    return NotationPolicy.default(RenderTarget.MATHTEXT)
+
+
+@pytest.fixture
+def legend_of(notation: NotationPolicy) -> Callable[..., Legend]:
+    """Build a legend naming each given series ``Method <name>`` (distinct, standalone)."""
+
+    def build(*names: str) -> Legend:
+        return method_legend(
+            {
+                name: StandaloneMethodPresentation(
+                    ScientificDescription(f"Method {name.replace('_', ' ')}")
+                )
+                for name in names
+            },
+            notation,
+        )
+
+    return build
+
+
+@pytest.fixture
+def prepared_cohort(
+    dataset_presentation: DatasetPresentation,
+) -> Callable[..., PreparedComparisonPresentation]:
+    """Build a validated cohort of standalone methods, one per id, each named ``Method <id>``."""
+
+    def build(*method_ids: str) -> PreparedComparisonPresentation:
+        return prepare_presentations(
+            UnvalidatedComparisonPresentation(
+                methods=tuple(
+                    MethodPresentationCandidate(
+                        PreconditionerName(method_id),
+                        StandaloneMethodPresentation(
+                            ScientificDescription(f"Method {method_id.replace('_', ' ')}")
+                        ),
+                    )
+                    for method_id in method_ids
+                ),
+                scope=ComparisonScopePresentation(dataset_presentation),
+            )
+        )
+
+    return build
+
+
+@pytest.fixture
+def group_datasets(
+    dataset_presentation: DatasetPresentation,
+) -> dict[DatasetId, DatasetPresentation]:
+    """The dataset presentations a report batch over dataset ``ds`` supplies."""
+    return {DatasetId("ds"): dataset_presentation}
+
+
+NO_SHARED_SETUP = NoSharedSetup()
+
+
+@pytest.fixture
+def group_style_of(
+    notation: NotationPolicy, legend_of: Callable[..., Legend]
+) -> Callable[..., GroupStyle]:
+    """Build the style of a group figure whose series are the given method names."""
+
+    def build(
+        *names: str, title: str = "group", setup_sharing: SetupSharing = NO_SHARED_SETUP
+    ) -> GroupStyle:
+        return GroupStyle(
+            title=title,
+            scope=AllDatasetsScope(),
+            cohort=WholeGroup(),
+            recipes=(),
+            n_matrix_sets=1,
+            setup_sharing=setup_sharing,
+            notation=notation,
+            legend=legend_of(*names),
+            families={},
+            color_keys={},
+            label_rotation_deg=DEFAULT_LABEL_ROTATION_DEG,
+            row_limits=RowLimits(DEFAULT_MIN_BOX_SAMPLES, DEFAULT_MIN_VIOLIN_SAMPLES),
+            show_titles=True,
+        )
+
+    return build
+
+
+@pytest.fixture
+def training_presentation(dataset_presentation: DatasetPresentation) -> TrainingPresentation:
+    """What a training run trains, for tests that prepare or finalize a training run."""
+    return TrainingPresentation(
+        DatasetQualifiedMethodPresentation(
+            ScientificDescription("POD"),
+            dataset_presentation,
+            dataset_presentation.generation.generated_rows,
+        ),
+        NotationPolicy.default(),
+    )
+
+
+@pytest.fixture
+def training_presentation_of(
+    dataset_presentation: DatasetPresentation,
+) -> Callable[[str], TrainingPresentation]:
+    """Build the training presentation of a model with the given method name."""
+
+    def build(method_name: str) -> TrainingPresentation:
+        return TrainingPresentation(
+            DatasetQualifiedMethodPresentation(
+                ScientificDescription(method_name),
+                dataset_presentation,
+                dataset_presentation.generation.generated_rows,
+            ),
+            NotationPolicy.default(),
+        )
+
+    return build
+
+
+@pytest.fixture
+def captured_log() -> Iterator[Callable[[str], list[str]]]:
+    """Capture loguru messages: ``captured_log("WARNING")`` returns the list they fill.
+
+    Sinks are removed at teardown, so a test only declares the level it asserts on.
+    """
+    sink_ids: list[int] = []
+
+    def capture(level: str) -> list[str]:
+        messages: list[str] = []
+        sink_ids.append(logger.add(lambda m: messages.append(m.record["message"]), level=level))
+        return messages
+
+    yield capture
+    for sink_id in sink_ids:
+        logger.remove(sink_id)
