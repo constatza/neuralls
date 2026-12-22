@@ -30,7 +30,7 @@ directories, artifact resolution) stay in `platform/storage/`.
 - `pattern.py`: `canonicalise_csr` and `csr_pattern_matches`, the sparsity-pattern
   identity used by the shared-pattern stream (see below).
 - `zarr_store.py`: the zarr backend.
-- `hdf5_store.py`: the hdf5 backend.
+- `hdf5_store.py`: the hdf5 backend. Every dataset is created with `track_times=HDF5_TRACK_TIMES` (false): no object header timestamps, so writing the same samples twice gives the same file bytes. `storage/array_store.py` uses the same constant.
 - `registry.py`: `backend_for`, the format-name to backend mapping, and
   `open_stream_writer`, the streamed counterpart.
 - `torch_convert.py`: `to_torch_csr`, a float64 `torch.sparse_csr` tensor built from
