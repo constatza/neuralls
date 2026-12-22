@@ -17,6 +17,7 @@ import zarr
 from numpy.typing import NDArray
 
 from neuralls.domain.generation.ports import ArrayStore
+from neuralls.platform.sparse_io.hdf5_store import HDF5_TRACK_TIMES
 from neuralls.platform.storage.errors import _raise_storage_error
 
 # Chunking mirrors the buffered dense accumulators: one row per chunk along the sample axis.
@@ -159,6 +160,7 @@ class Hdf5ArrayStore:
                 shape=shape,
                 dtype=dtype,
                 chunks=_chunks_for(shape),
+                track_times=HDF5_TRACK_TIMES,
             )
         except OSError as exc:
             _raise_storage_error(f"Creating HDF5 dataset {name!r}", self._path, exc)

@@ -10,7 +10,8 @@ logical schema is one document:
   (N, nnz), and ``shape`` (N, 2). Absence of ``sample_offsets`` marks this layout.
 
 Datasets are uncompressed with default chunking so the stored values are
-bit-identical to the input arrays.
+bit-identical to the input arrays, and carry no creation or modification time
+(``HDF5_TRACK_TIMES``), so writing the same samples twice gives the same file bytes.
 """
 
 from __future__ import annotations
@@ -46,6 +47,13 @@ HDF5_GROUP_KEY: Final = "matrix"
 
 _OPEN_MODE_READ_WRITE: Final = "a"
 
+HDF5_TRACK_TIMES: Final = False
+"""``track_times`` of every dataset neuralls creates: no timestamps in the object header.
+
+Pinned rather than left to h5py's default, so a dataset's bytes depend only on its content
+and a content-addressed cache sees an unchanged dataset as unchanged.
+"""
+
 
 class Hdf5SparseWriter:
     """Writes a batch of CSR samples as one hdf5 group, replacing any existing group."""
@@ -63,7 +71,7 @@ class Hdf5SparseWriter:
                 del file[key]
             group = file.create_group(key)
             for name, values in members.items():
-                group.create_dataset(name, data=values)
+                group.create_dataset(name, data=values, track_times=HDF5_TRACK_TIMES)
         return SparseSummary(sample_count=len(samples), layout=layout)
 
 
@@ -159,7 +167,7 @@ class Hdf5MemberSink:
         self._group = self._file.create_group(key)
 
     def create_fixed(self, name: str, shape: tuple[int, ...], dtype: np.dtype[np.generic]) -> None:
-        self._group.create_dataset(name, shape=shape, dtype=dtype)
+        self._group.create_dataset(name, shape=shape, dtype=dtype, track_times=HDF5_TRACK_TIMES)
 
     def create_growable(self, name: str, dtype: np.dtype[np.generic]) -> None:
         self._group.create_dataset(
@@ -168,6 +176,7 @@ class Hdf5MemberSink:
             maxshape=(None,),
             dtype=dtype,
             chunks=(GROWABLE_CHUNK_ELEMENTS,),
+            track_times=HDF5_TRACK_TIMES,
         )
 
     def write_rows(self, name: str, start: int, values: NDArray[np.generic]) -> None:

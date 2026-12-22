@@ -11,10 +11,14 @@ I/O actions - ``write_member`` writes to disk.
 from __future__ import annotations
 
 import os
+import zipfile
 from enum import StrEnum
 from pathlib import Path
+from typing import Final
 
+import numpy as np
 import scipy.sparse as sp
+from numpy.typing import ArrayLike
 
 from neuralls.platform.storage.matrix_readers import NPZ_SUFFIX
 
@@ -23,6 +27,15 @@ MEMBER_STEM_PREFIX = "member-"
 
 PARTIAL_SUFFIX = ".partial"
 """Suffix of the file a member is written to before it is renamed into place."""
+
+ZIP_ENTRY_DATE_TIME: Final = (1980, 1, 1, 0, 0, 0)
+"""Timestamp of every archive entry: the zip epoch, so equal matrices give equal bytes."""
+
+ZIP_ENTRY_EXTERNAL_ATTR: Final = 0o600 << 16
+"""Unix mode ``rw-------`` of every entry, the one ``zipfile`` gives an entry it names."""
+
+NPY_SUFFIX: Final = ".npy"
+"""Suffix of each array entry inside the archive, as ``numpy.load`` expects it."""
 
 
 class MemberRole(StrEnum):
@@ -40,17 +53,40 @@ def member_path(output_dir: Path, role: MemberRole, seed: int) -> Path:
     return output_dir / role.value / f"{MEMBER_STEM_PREFIX}{seed:03d}{NPZ_SUFFIX}"
 
 
+def _npz_entries(matrix: sp.csr_array) -> dict[str, ArrayLike]:
+    """The arrays ``scipy.sparse.save_npz`` stores for a CSR array, in its order.
+
+    ``scipy.sparse.load_npz`` reads them back, ``_is_array`` making it return a
+    ``csr_array`` rather than a ``csr_matrix``.
+    """
+    return {
+        "indices": matrix.indices,
+        "indptr": matrix.indptr,
+        "format": matrix.format.encode("ascii"),
+        "shape": matrix.shape,
+        "data": matrix.data,
+        "_is_array": True,
+    }
+
+
 def write_member(path: Path, matrix: sp.csr_array) -> None:
     """Write ``matrix`` to ``path`` as an uncompressed scipy sparse archive.
 
     Uncompressed, because floating-point values barely compress and every read would
-    pay for the inflation.
+    pay for the inflation. The archive holds the entries ``scipy.sparse.save_npz`` writes,
+    each stamped with the fixed ``ZIP_ENTRY_DATE_TIME`` here rather than by whatever date
+    numpy's archive writer picks, so writing the same matrix twice gives the same bytes
+    and a content-addressed cache sees an unchanged member as unchanged.
 
     The archive is written beside ``path`` and renamed into place, so ``path`` either
     does not exist or holds a complete matrix even after an interrupted run.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     staging = path.with_name(path.name + PARTIAL_SUFFIX)
-    with staging.open("wb") as stream:
-        sp.save_npz(stream, matrix, compressed=False)
+    with zipfile.ZipFile(staging, mode="w", compression=zipfile.ZIP_STORED) as archive:
+        for name, values in _npz_entries(matrix).items():
+            entry = zipfile.ZipInfo(name + NPY_SUFFIX, date_time=ZIP_ENTRY_DATE_TIME)
+            entry.external_attr = ZIP_ENTRY_EXTERNAL_ATTR
+            with archive.open(entry, mode="w", force_zip64=True) as stream:
+                np.lib.format.write_array(stream, np.asanyarray(values), allow_pickle=False)
     os.replace(staging, path)
