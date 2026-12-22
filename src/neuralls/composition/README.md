@@ -160,15 +160,17 @@ from the spec. `source_provenance` is a required argument, filled from the requi
 from the provenance total.
 
 `build_dataset` measures the build (every strategy and the storage writes, on the CPU) and returns
-a `GeneratedDataset`: the directory and a `platform/storage/generation_timing.py::DatasetGenerationTiming`
-(wall time, peak memory). The timing is never written into the dataset directory: the comparison
+a `GeneratedDataset`: the directory and a `shared/device.py::ResourceUsage` (wall time, peak
+memory). The timing is never written into the dataset directory: the comparison
 depends on `manifest.json`, so the manifest holds only what the config and the generated data
 determine, and two generations of one config write byte-equal datasets, manifest included.
-`process_data_from_config` writes the timing through the `GenerationTimingStore` port
-(`generation/ports.py`) after the split is pinned. The production store,
+`process_data_from_config` keeps the timing through the `GenerationTimingStore` port
+(`generation/ports.py`), keyed by the dataset id (`DataConfigFile.id`): it discards the dataset's
+earlier timing before the build and writes the new one after the split is pinned, so a generation
+that fails part-way leaves no timing, never the previous generation's. The production store,
 `FsGenerationTimingStore`, keeps it at `<checkout>/timings/datasets/<dataset id>.toml`, the
-layout `platform/config/checkout.py::CheckoutRoot` owns; the dataset id is the dataset directory's
-name. `generation/default_services.py::generation_timings_for(config_path)` builds it from the
+layout `platform/storage/generation_timing.py::dataset_timing_path` owns.
+`generation/default_services.py::generation_timings_for(config_path)` builds it from the
 checkout holding a config (`find_checkout_root`: the nearest ancestor with `.git`, else
 `CheckoutNotFoundError`); the CLI calls it once per config and hands the store to generation and
 to the comparison. `timings/` is git-ignored: DVC caches and pushes it from the machine that ran
@@ -270,8 +272,8 @@ dimension), never an energy fraction.
 `comparison/input_gate.py::require_current_inputs` runs before any planning and
 checks that each `matrix_dataset` carries scientific provenance and that its
 `split.json` equals what the dataset's `[split]` config yields now. Either missing
-raises `StageInputsStale` naming the stage to run, and a dataset never generated
-has no manifest (`FileNotFoundError`). Whether a dataset is current with its config
+raises `StageInputsStale` naming the stage to run, as does a dataset never generated
+(no manifest; reason `NOT_GENERATED`, naming `neuralls generate`). Whether a dataset is current with its config
 and sources is DVC's job, not the gate's; comparison never generates, splits or
 trains. A held-out evaluation dataset declares its own fold in its dataset
 TOML (e.g. `test_ratio = 1.0`).
@@ -661,7 +663,10 @@ its reason and no number. `execute_method_workload` resolves it once per method 
 `composition/comparison/_offline_cost.py::resolve_offline_cost` from the already validated method
 origin and the method's measured fit (`_method_fit.fit_cost`): no-fit methods have no generation
 cost, and every fit is charged its dataset's generation (the timing its generation kept, read
-through the `GenerationTimingStore` the CLI built for the case's checkout) times the share of the pinned split's rows in
+once per dataset before any session or fit by `input_gate.read_generation_timings` through the
+`GenerationTimingStore` the CLI built for the case's checkout and carried as
+`PreparedComparisonBatch.generation_timings`; a malformed timing aborts the case there, a missing
+one is unavailable with one warning) times the share of the pinned split's rows in
 the folds it read (`TrainShare` with its `FitFolds`): a POD or POD-SA fit inside the comparison reads the train
 fold, a neural training or search job the train and validation folds (validation drives early
 stopping and checkpoint selection). A POD fit takes the split pinned now (`SplitStore`,
@@ -889,7 +894,7 @@ orchestrator itself:
    `neuralls generate-single` calls, replacing existing datasets; it keeps no
    identity and never skips, because deciding staleness is DVC's job. Each
    generation's timing goes to the `GenerationTimingStore` the pipeline was
-   given, which the comparison stage reads back for the offline cost.
+   given, which the comparison stage reads back, before its session, for the offline cost.
 2. **Train** — `assignments/training_batch.py::run_assignment_sweep()`, also
    called directly by `neuralls train` (renamed from `run_assignment_matrix`
    since it dispatches dlkit's own "multirun"/sweep mechanism, not a 2D
