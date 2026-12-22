@@ -1,0 +1,162 @@
+"""A compare method's result directory: written by the file sinks, read back whole."""
+
+from __future__ import annotations
+
+import tomllib
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+import tomli_w
+from tests.provenance_support import (
+    SOLVER_CONTEXT,
+    datasets_for,
+    provenance_for,
+    workload_summary,
+)
+
+from neuralls.composition.comparison.models import CompletedMethodWorkload
+from neuralls.domain.presentation.provenance import DatasetPresentation
+from neuralls.domain.solver.reporting.event_frames import build_setup_frame, build_solve_frame
+from neuralls.platform.config.models.preconditioner import PreconditionerType
+from neuralls.platform.reporting.benchmark_events import method_config_digest
+from neuralls.platform.reporting.method_outcome import MethodFailed
+from neuralls.platform.reporting.result_directory import (
+    ConfigDigestMismatchError,
+    FileBenchmarkMethodSink,
+    FileWorkflowFailureSink,
+)
+from neuralls.platform.reporting.stored_benchmark import (
+    CompletedResult,
+    ResultDirectory,
+    read_result_directory,
+)
+from neuralls.shared.runtime_environment import RuntimeEnvironment, Unreported
+from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
+from neuralls.shared.workflow_failures import (
+    ComparisonBatchFailureContext,
+    ComparisonBatchPhase,
+    ComparisonMatrixFailureContext,
+    ComparisonMatrixPhase,
+    ComparisonMethodFailureContext,
+    ComparisonMethodPhase,
+    WorkflowFailureContext,
+)
+
+ENVIRONMENT = RuntimeEnvironment(
+    device_name="cpu",
+    cpu_model="Test CPU",
+    cpu_logical_count=16,
+    torch_threads=4,
+    torch_version="2.9.1",
+    torchalg_version="0.5.0",
+    python_version="3.13.1",
+    revision="5132b697",
+    torchalg_revision=Unreported.UNKNOWN,
+)
+OTHER_DIGEST = "sha256:" + "b" * 64
+
+
+@pytest.fixture
+def jacobi(method_workload: Callable[..., CompletedMethodWorkload]) -> CompletedMethodWorkload:
+    """A workload whose config digest is the digest of its method configuration."""
+    workload = method_workload(PreconditionerType.JACOBI)
+    return replace(workload, config_digest=method_config_digest(workload.method_config))
+
+
+@pytest.fixture
+def sink(
+    tmp_path: Path, jacobi: CompletedMethodWorkload, dataset_presentation: DatasetPresentation
+) -> FileBenchmarkMethodSink:
+    return FileBenchmarkMethodSink(
+        directory=tmp_path / "jacobi",
+        datasets=datasets_for(jacobi.planned, dataset_presentation),
+        solver_contexts={tag.system_id: SOLVER_CONTEXT for tag in jacobi.planned},
+        environment=ENVIRONMENT,
+    )
+
+
+def test_a_completed_method_reads_back_from_its_result_directory(
+    sink: FileBenchmarkMethodSink, jacobi: CompletedMethodWorkload
+) -> None:
+    sink.record_method(jacobi, workload_summary(jacobi))
+
+    match read_result_directory(ResultDirectory(sink.directory)):
+        case CompletedResult(method=method, datasets=datasets, environment=environment):
+            pass
+        case failed:
+            pytest.fail(f"expected a completed result, read {failed}")
+    assert {path.name for path in sink.directory.iterdir()} == {
+        "setup_events.parquet",
+        "solve_attempts.parquet",
+        "convergence.parquet",
+        "planned_systems.parquet",
+        "summary.toml",
+        "method_config.toml",
+        "presentation.toml",
+        "environment.toml",
+        "outcome.toml",
+    }
+    assert (environment, datasets) == (ENVIRONMENT, sink.datasets)
+    assert (
+        method.name,
+        method.config_digest,
+        method.presentation,
+        method.offline,
+        method.systems,
+    ) == (
+        jacobi.method,
+        jacobi.config_digest,
+        jacobi.presentation,
+        jacobi.offline_cost,
+        provenance_for(jacobi.planned),
+    )
+    assert method.setup_events.equals(build_setup_frame(jacobi.setup_events))
+    assert method.solve_attempts.equals(build_solve_frame(jacobi.solve_attempts))
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        ComparisonMethodFailureContext(
+            phase=ComparisonMethodPhase.EXECUTION,
+            method=PreconditionerName("jacobi"),
+            config_digest=OTHER_DIGEST,
+            system_ids=(SystemId("jacobi-0"), SystemId("jacobi-1")),
+        ),
+        ComparisonMatrixFailureContext(
+            phase=ComparisonMatrixPhase.INPUT_LOADING,
+            method=PreconditionerName("jacobi"),
+            dataset=DatasetId("ds"),
+            matrix_id=MatrixId(3),
+        ),
+        ComparisonBatchFailureContext(
+            phase=ComparisonBatchPhase.WARMUP, case_config_path=Path("cases/ani/default.toml")
+        ),
+    ],
+    ids=["method", "matrix", "batch"],
+)
+def test_a_failed_method_reads_back_from_its_result_directory(
+    tmp_path: Path, context: WorkflowFailureContext
+) -> None:
+    FileWorkflowFailureSink(tmp_path).record(context, RuntimeError("setup diverged"))
+
+    assert read_result_directory(ResultDirectory(tmp_path)) == MethodFailed(
+        context, "RuntimeError", "setup diverged"
+    )
+
+
+def test_a_summary_digest_that_is_not_the_stored_configs_is_rejected(
+    sink: FileBenchmarkMethodSink, jacobi: CompletedMethodWorkload
+) -> None:
+    sink.record_method(jacobi, workload_summary(jacobi))
+    summary_path = sink.directory / "summary.toml"
+    summary = tomllib.loads(summary_path.read_text(encoding="utf-8"))
+    summary["method"]["config_digest"] = OTHER_DIGEST
+    summary_path.write_text(tomli_w.dumps(summary), encoding="utf-8")
+
+    with pytest.raises(ConfigDigestMismatchError) as raised:
+        read_result_directory(ResultDirectory(sink.directory))
+
+    assert (raised.value.recorded, raised.value.recomputed) == (OTHER_DIGEST, jacobi.config_digest)

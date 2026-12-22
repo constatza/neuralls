@@ -23,7 +23,7 @@ from tests.observation_support import (
     with_second_recipe,
 )
 from tests.presentation_support import PreparedMethodFactory
-from tests.provenance_support import datasets_for, provenance_for
+from tests.provenance_support import datasets_for, provenance_for, workload_summary
 from tests.recipe_support import GAUSSIAN, SINE
 
 from neuralls.composition.comparison.models import (
@@ -109,16 +109,14 @@ type WriteMethod = Callable[..., CompletedMethodWorkload]
 
 
 @pytest.fixture
-def write_method(
-    prepared_method: PreparedMethodFactory, dataset_presentation: DatasetPresentation
-) -> WriteMethod:
-    """Write a complete one-system artifact set for a preconditioner (a bare type is standard)."""
+def method_workload(
+    prepared_method: PreparedMethodFactory,
+) -> Callable[..., CompletedMethodWorkload]:
+    """A complete one-system workload for a preconditioner (a bare type is standard)."""
 
-    def write(
+    def build(
         kind: PreconditionerType | PreconditionerConfig,
-        root: Path,
         *,
-        dataset: DatasetPresentation = dataset_presentation,
         offline: OfflineStages = NO_OFFLINE_COST,
     ) -> CompletedMethodWorkload:
         config = (
@@ -147,7 +145,7 @@ def write_method(
             outcome=SolveConverged(2, 1e-8),
             peak_memory=MeasuredPeakMemory(1),
         )
-        workload = CompletedMethodWorkload(
+        return CompletedMethodWorkload(
             method=method,
             planned=(tag,),
             setup_events=(setup,),
@@ -160,12 +158,28 @@ def write_method(
             data_evidence=NoFitDataEvidence(),
             presentation=ExecutedMethod(prepared_method(str(method)), ()),
         )
-        summary = summarize_method_workload(
-            method, workload.planned, (setup,), (attempt,), workload.workload_peak_memory
-        )
+
+    return build
+
+
+@pytest.fixture
+def write_method(
+    method_workload: Callable[..., CompletedMethodWorkload],
+    dataset_presentation: DatasetPresentation,
+) -> WriteMethod:
+    """Write a complete one-system artifact set for a preconditioner (a bare type is standard)."""
+
+    def write(
+        kind: PreconditionerType | PreconditionerConfig,
+        root: Path,
+        *,
+        dataset: DatasetPresentation = dataset_presentation,
+        offline: OfflineStages = NO_OFFLINE_COST,
+    ) -> CompletedMethodWorkload:
+        workload = method_workload(kind, offline=offline)
         write_method_benchmark_artifacts(
             workload,
-            summary,
+            workload_summary(workload),
             root,
             systems=provenance_for(workload.planned),
             datasets=datasets_for(workload.planned, dataset),

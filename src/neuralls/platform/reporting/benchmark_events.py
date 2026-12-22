@@ -53,7 +53,7 @@ from neuralls.platform.storage.facts_codec import (
     encode_dataset_presentation,
     encode_executed_method,
 )
-from neuralls.shared.digest import Digest, Json, ordered_workload_digest
+from neuralls.shared.digest import Digest, Json, canonical_digest, ordered_workload_digest
 from neuralls.shared.types import (
     DatasetId,
     InlineFitEvidence,
@@ -227,6 +227,16 @@ def _decode_data_evidence(value: object) -> MethodDataEvidence:
         if isinstance(reason, str) and reason:
             return UnavailableCheckpointDataEvidence(reason)
     raise ValueError("invalid data_origin evidence")
+
+
+def method_config_digest(config: Mapping[str, Json]) -> Digest:
+    """The digest of a method configuration as ``method_config.toml`` stores it.
+
+    Unset fields are dropped first, as the writer drops them, so the digest of the mapping a
+    method writes equals the digest of the mapping read back from its ``method_config.toml``:
+    a reader recomputes it from the stored file alone.
+    """
+    return canonical_digest(_exclude_none(config))
 
 
 def _exclude_none(config: Mapping[str, Json]) -> dict[str, Json]:

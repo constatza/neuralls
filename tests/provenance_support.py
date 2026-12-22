@@ -1,4 +1,4 @@
-"""Builders of the system provenance and dataset presentations a method workload persists."""
+"""Builders of the system provenance, dataset presentations and summary a method workload persists."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.benchmark_events import SystemTag
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
 from neuralls.domain.solver.models.system_provenance import SystemProvenance
+from neuralls.domain.solver.models.workload import MethodWorkload, MethodWorkloadSummary
+from neuralls.domain.solver.reporting.aggregation import summarize_method_workload
 from neuralls.shared.system_scaling import GershgorinScaling, NoScaling, RhsScaling
 from neuralls.shared.types import DatasetId
 
@@ -51,3 +53,14 @@ def datasets_for(
 ) -> Mapping[DatasetId, DatasetPresentation]:
     """The one dataset presentation for every dataset a workload ran on."""
     return {tag.dataset: presentation for tag in planned}
+
+
+def workload_summary(workload: MethodWorkload) -> MethodWorkloadSummary:
+    """The canonical summary of ``workload``'s events."""
+    return summarize_method_workload(
+        workload.method,
+        workload.planned,
+        workload.setup_events,
+        workload.solve_attempts,
+        workload.workload_peak_memory,
+    )

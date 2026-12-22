@@ -264,6 +264,12 @@ SCOPES: dict[str, SinkScope] = {
                 "_setup_failed",
                 "exception class names in diagnostic log lines and failure records",
             ),
+            Allowed(
+                CLASS_NAME,
+                "platform/reporting/result_directory.py",
+                "record",
+                "records the exception class of a failed method in its outcome file, never drawn",
+            ),
         ),
     ),
 }
