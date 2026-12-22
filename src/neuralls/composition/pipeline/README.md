@@ -23,7 +23,9 @@ config back from it (else `NOT_A_REPORT_UNIT`), so the
 stage finds every method's result directory, `results/<case>/<config>/<method>`
 (`ReportTarget.result`), and its report directory, `reports/<case>/<config>`
 (`ReportTarget.report`). `ReportTarget.compare_stage(method)` and `ReportTarget.report_stage()`
-own the stage names. Every family writes its members to `family_out(name)`,
+own the stage names. Both targets hold the case config as a
+`platform/config/case_path.py::CaseConfigKey` (case, config), which `CaseConfigPath.key` gives
+for a config file. Every family writes its members to `family_out(name)`,
 `${roots.raw}/families/<name>` under `FAMILIES_DIR`, so the render can tell a source whose family
 config is missing from a hand-placed raw file.
 

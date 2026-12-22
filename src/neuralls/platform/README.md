@@ -15,7 +15,7 @@ The platform package isolates external integrations and side-effecting helpers.
 - `process_threads.py`: `apply_threads(threads)` caps torch's intra-op pool and every BLAS/OpenMP pool (`threadpoolctl.threadpool_limits`) at `threads` and, on Linux and Windows, pins the process (psutil `cpu_affinity`) to the first `threads` CPUs it may already run on, returning `Pinned(cpus)`; fewer allowed CPUs than `threads` is `InsufficientCpusError(threads, available)`, raised before anything is applied. On another OS (macOS) it returns `Unpinned()`. `neuralls stage` calls it once at startup.
 - `installed_packages.py`: `installed_version(distribution)` and `installed_commit(distribution)` (the VCS commit in its `direct_url.json`), each None when there is none; the stage's runtime-version check and a compare method's runtime environment read installs only through them.
 - `storage/matrix_readers.py`: suffix-keyed registry `MATRIX_READERS` (`.npy`, `.txt`, `.npz`, `.mtx`, `.mtx.gz`) returning `SystemMatrix` via `read_matrix`; `to_dense` is the explicit densify helper. Unknown suffixes raise; `.npz` must hold a sparse matrix.
-- `tracking/`: MLflow run helpers, naming/query policy, client adapters and the runtime environment reader. Every tracking write goes through `run_writer.py`: `MlflowRunWriter` (the `RunWriter` Protocol's MLflow adapter) writes on a client bound to one store into a run named by id, and `open_run` creates a run and finishes it, as failed when its block raises. The package never imports the top-level `mlflow` module, whose fluent API reads the process-wide active run and tracking URI and, with neither set, starts a run on `./mlflow.db`; `tests/architecture/test_io_boundary.py` enforces it. `runtime_environment.py` (`collect_runtime_environment`, `collect_machine_facts`) reads the execution environment every timing depends on. Compare and report open no tracking store.
+- `tracking/`: MLflow run helpers, naming/query policy, client adapters and the runtime environment reader. Every tracking write goes through `run_writer.py`: `MlflowRunWriter` (the `RunWriter` Protocol's MLflow adapter) writes on a client bound to one store into a run named by id, and `open_run` creates a run and finishes it with the status it is given (`FINISHED` unless the run records a failure), as `FAILED` when its block raises. Every run it and the session-parent creator make carries `neuralls.project = neuralls` (`shared/constants.py::PROJECT_TAG`). The package never imports the top-level `mlflow` module, whose fluent API reads the process-wide active run and tracking URI and, with neither set, starts a run on `./mlflow.db`; `tests/architecture/test_io_boundary.py` enforces it. `runtime_environment.py` (`collect_runtime_environment`, `collect_machine_facts`) reads the execution environment every timing depends on. Compare and report open no tracking store; `neuralls publish` (`composition/publishing/`) is the only writer of comparison runs. It reads what it logs through `publish_store.py` (`MlflowPublishStore`: `experiment(name)` through `ensure_experiment`, and `published_session(experiment_id, digest)`, the newest FINISHED run tagged `neuralls.report_digest` with that digest; a failed publish's session does not count) and `method_run.py` (a method run's tags `phase = comparison_method`, `method_id`, `neuralls.result_digest`, `neuralls.result_path` and `workload_outcome`; a failed method's `failure.*` tags (`scope`, `phase`, `method`, `dataset`, `matrix_id`, `exception_type`); `method_params`: `method_id`, `method_config_digest`, every configured fact through `facts_codec.encode_method_parameters` and the `env.*` environment; `method_metrics`: the summary's counts, workload sums and peak memory, setup and solve failure counts and `iterations_total` from the event tables, and `fit_s` only for a measured fit; every file of the result directory goes under the `method_workload/` artifact directory). `scope_run_tree.py` (`ScopeRunTree` over `MlflowRunTree`) creates a report's nested scope runs, parents first, with `scope_params.py`'s identity params.
 - `reporting/`: plotting, figure planning, the report's files, versioned benchmark-event Parquet
   and summary artifacts, compare result directories, and inference output adapters. The report
   is written by concern: `report_sink.py` (`FileReportSink`, the `ReportSink` adapter over an
@@ -23,7 +23,12 @@ The platform package isolates external integrations and side-effecting helpers.
   and `metrics.toml` into the scope's directory under `reports/<case>/<config>`, a system's into
   its RHS type's directory under `systems/<system_key>/` and `system/<system_key>/` metric keys,
   `system_key` being its planned system id made MLflow-safe, since a system has no directory,
-  and `methods.toml` into the root), `figure_records.py` (`FigureRecorder`: places each figure's
+  and `methods.toml` and `run_names.toml` into the root; `read_methods_file` reads `methods.toml`
+  back as `ListedResult(method, path, digest)` or `ListedMissing`, `read_metrics_file` a scope's
+  `metrics.toml`), `run_names_file.py` (`RunNames`: the session's rendered title, each completed
+  method's rendered name and the name of every scope below the root with its dataset and recipe;
+  the report renders them because only it holds the case notation, and publishing reads them
+  back instead of the case config), `figure_records.py` (`FigureRecorder`: places each figure's
   files in its directory, copying a figure drawn elsewhere, with its card and plotted table;
   per-directory stem collision rule (`DuplicateFigureNameError`); `write_index` checks every
   figure has its card and writes `splits.toml` and `figure_index.toml` into the root),
@@ -408,7 +413,8 @@ text is produced where MLflow (or dlkit, which opens the training and evaluation
 handed a name (`run_name_text`), so a run cannot be named from an id, a slug, a path or a
 class name. A session root run renders as
 `"{stage} · {YYYY-MM-DD HH:MM} · {revision}"`, the revision cut to 8 characters with
-any `-dirty` suffix kept and omitted when unreported; `render_session_title(title, notation)` renders
+any `-dirty` suffix kept and omitted when unreported, by `render_session_run_name`, which needs no
+notation, so publishing names its session and report roots without the case config; `render_session_title(title, notation)` renders
 its scientific title for the `title` tag and run description. Assignment training/evaluation subjects keep their own typed labels. Tags keep
 machine ids in `*_id` fields (`assignment_id`, `dataset_id`, `job_id`) and rendered text in
 `*_label` fields (`assignment_label`); metric keys stay machine-safe and are never labels.
@@ -642,9 +648,13 @@ through `mlflow.resolve_session_tracking`, which logs the store and its source, 
 for the sqlite fallback, and hands the store down as a value. dlkit reads only its job
 settings' `tracking.uri`, which training and evaluation patch from that store;
 `mlflow_environment` exports `MLFLOW_TRACKING_URI` for library code that opens MLflow without
-a URI. `ensure_experiment(name, store)` gives a new sqlite experiment the store's
-`mlartifacts` directory (`<output root>/mlartifacts` for the fallback) and leaves a server's
-experiment to the server's default artifact root.
+a URI. Every experiment is `neuralls/<case>/<config>` (`config/case_path.py::CaseConfigKey.experiment_name`).
+`ensure_experiment(name, store)` gives a new experiment `experiment_artifact_location(store, name)`:
+a sqlite store's `artifact_root`, `artifacts` beside the database (`<output root>/mlruns/artifacts`
+for the fallback), the root dlkit's sqlite backend derives too, so an experiment keeps one
+artifact root whichever of the two creates it; every `http(s)` server is treated as
+artifact-proxied, so its experiment's artifacts go to `mlflow-artifacts:/<experiment name>`. A
+training experiment dlkit creates first keeps the server's default root.
 
 Storage validation owns concrete dataset-layout checks. Comparison matrix/RHS
 preflight belongs under `platform.storage` because it depends on manifest and
