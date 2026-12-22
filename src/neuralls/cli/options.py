@@ -39,12 +39,3 @@ FamilyConfigsArgument = Annotated[
         show_default=False,
     ),
 ]
-
-ForceOption = Annotated[
-    bool,
-    typer.Option(
-        "--force",
-        "-f",
-        help="Ignore a matching existing result and run again.",
-    ),
-]

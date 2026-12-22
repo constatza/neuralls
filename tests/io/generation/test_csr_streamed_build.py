@@ -12,10 +12,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.dataset_support import build_test_dataset
+from tests.dataset_support import build_test_dataset, dataset_content_digest
 
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
-from neuralls.platform.storage.dataset_digest import dataset_content_digest
 from neuralls.platform.storage.dataset_readers import (
     load_matrix_sparse_sample,
 )

@@ -23,9 +23,7 @@ from neuralls.platform.config.tracking_store import (
     TrackingStore,
     resolve_tracking,
 )
-from neuralls.platform.tracking.run_names import run_name_text
 from neuralls.platform.tracking.run_writer import RunStatus
-from neuralls.shared.constants import PROJECT_NAME, PROJECT_TAG
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,18 +149,13 @@ def _assert_remote_artifact_location(
     )
 
 
-def ensure_experiment(name: str, store: TrackingStore) -> str:
-    """Create or reuse an experiment in *store* and return its id.
+def ensure_experiment_on(client: MlflowClient, name: str, store: TrackingStore) -> str:
+    """Create or reuse an experiment in *store* through ``client``, bound to it; return its id.
 
     A new experiment's artifact location comes from `experiment_artifact_location`: a
     server's proxy keeps them under the experiment's name, a sqlite store in its
     ``artifact_root``.
     """
-    return ensure_experiment_on(MlflowClient(tracking_uri=store.uri), name, store)
-
-
-def ensure_experiment_on(client: MlflowClient, name: str, store: TrackingStore) -> str:
-    """`ensure_experiment` through ``client``, a client bound to ``store``."""
     existing = client.get_experiment_by_name(name)
     if existing:
         _assert_remote_artifact_location(
@@ -184,38 +177,6 @@ def ensure_experiment_on(client: MlflowClient, name: str, store: TrackingStore) 
     return experiment_id
 
 
-def create_session_parent_run(
-    *,
-    store: TrackingStore,
-    run: NamedRun,
-    tags: Mapping[str, str],
-    experiment_name: str,
-) -> str:
-    """Create a non-active MLflow parent run wrapping one batch session.
-
-    Uses a raw ``MlflowClient.create_run`` rather than ``mlflow.start_run`` so the
-    parent never becomes the process's active run — callers that hand off to
-    out-of-process/independent run creators (e.g. dlkit) rely on the parent
-    staying inactive so their own run creation doesn't conflict with it.
-
-    Args:
-        store: Tracking store the experiment and the run live in.
-        run: Typed name of the session parent run, rendered here.
-        tags: MLflow tags to attach to the parent run.
-        experiment_name: Experiment to create the run under.
-
-    Returns:
-        The new parent run's UUID.
-    """
-    experiment_id = ensure_experiment(experiment_name, store)
-    client = MlflowClient(tracking_uri=store.uri)
-    parent_run = client.create_run(
-        experiment_id=experiment_id,
-        tags={"mlflow.runName": run_name_text(run), **tags, PROJECT_TAG: PROJECT_NAME},
-    )
-    return parent_run.info.run_id
-
-
 def finalize_session_parent_run(*, store: TrackingStore, run_id: str, status: RunStatus) -> None:
-    """Terminate a session parent run created via ``create_session_parent_run``."""
+    """Terminate a session parent run, the sweep parent dlkit created."""
     MlflowClient(tracking_uri=store.uri).set_terminated(run_id, status=status)

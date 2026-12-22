@@ -16,9 +16,6 @@ import pytest
 from neuralls.composition.assignments.comparison_resolution import (
     existing_assignment_ids,
 )
-from neuralls.platform.config.models.checkpoint_refs import (
-    LoggedModelRefConfig,
-)
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     NeuralPODCoarseningConfig,
@@ -48,18 +45,10 @@ def identity_spec() -> StandardPreconditionerConfig:
 
 @pytest.fixture
 def make_neural_spec() -> NeuralSpecFactory:
-    """Build a neural preconditioner spec with optional assignment/model_ref."""
+    """Build a neural preconditioner spec with an optional assignment."""
 
-    def _build(
-        *,
-        assignment: str | None = None,
-        model_ref: LoggedModelRefConfig | None = None,
-    ) -> NeuralPreconditionerConfig:
-        return NeuralPreconditionerConfig(
-            type=PreconditionerType.NEURAL,
-            assignment=assignment,
-            model_ref=model_ref,
-        )
+    def _build(*, assignment: str | None = None) -> NeuralPreconditionerConfig:
+        return NeuralPreconditionerConfig(type=PreconditionerType.NEURAL, assignment=assignment)
 
     return _build
 
@@ -68,11 +57,7 @@ def make_neural_spec() -> NeuralSpecFactory:
 def make_pod_amg_spec() -> AmgSpecFactory:
     """Build an AMG spec whose neural POD coarsening carries optional checkpoint identity."""
 
-    def _build(
-        *,
-        assignment: str | None = None,
-        model_ref: LoggedModelRefConfig | None = None,
-    ) -> AMGPreconditionerConfig:
+    def _build(*, assignment: str | None = None) -> AMGPreconditionerConfig:
         return AMGPreconditionerConfig(
             type=PreconditionerType.AMG,
             coarsening=NeuralPODCoarseningConfig(
@@ -80,7 +65,6 @@ def make_pod_amg_spec() -> AmgSpecFactory:
                 input_names=("params",),
                 rank=4,
                 assignment=assignment,
-                model_ref=model_ref,
             ),
         )
 

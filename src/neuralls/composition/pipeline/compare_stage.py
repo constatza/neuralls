@@ -21,6 +21,7 @@ from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.result_directory import result_location
+from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.shared.types import PreconditionerName
 
 
@@ -71,7 +72,8 @@ def run_compare_unit_file(unit: Path, settings: NeurallsSettings) -> tuple[Path,
     """Run the method of the compare unit at ``unit``; return its result directory.
 
     The unit's place, ``pipeline/units/compare/<case>/<config>/<method>.toml``, names the
-    result directory, ``results/<case>/<config>/<method>`` of the same checkout. The method's
+    result directory, ``results/<case>/<config>/<method>`` of the same checkout, and the case
+    config whose trained models the method loads. The method's
     own failure is its ``[failed]`` outcome, not an error.
 
     Raises:
@@ -83,7 +85,8 @@ def run_compare_unit_file(unit: Path, settings: NeurallsSettings) -> tuple[Path,
     checkout = find_checkout_root(unit)
     target = CompareTarget.of_unit(repo_path(unit.resolve(), checkout.path))
     case, config_dir = load_validated_case_config(unit, settings)
-    require_compare_inputs(compare_inputs(case, config_dir, settings))
+    models = TrainedModels(target.key, settings.output_dir, checkout.path)
+    require_compare_inputs(compare_inputs(case, config_dir, settings, models))
     result_dir = checkout.path.joinpath(*target.result.path.parts)
-    run_compare_unit(case, unit, settings, result_dir=result_dir)
+    run_compare_unit(case, unit, settings, models=models, result_dir=result_dir)
     return (result_dir,)

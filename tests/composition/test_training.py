@@ -1,10 +1,9 @@
-"""Tests for training orchestration: tracking backend, settings preparation, finalization."""
+"""Tests for one assignment's training settings and its dlkit result unwrapping."""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -12,22 +11,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 from dlkit.common.results import TrainingResult
 
-from neuralls.composition.assignments._training_artifacts import MlflowCoordinates
 from neuralls.composition.assignments.assembler import AssignmentIdentity
-from neuralls.composition.assignments.runtime_dataset_contract import (
-    default_training_dataset_contract,
-)
-from neuralls.composition.assignments.training import (
-    _finalize_training_run,
-    _TrainingFinalizationContext,
-)
-from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import ServerStore
-from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import run_name_text
 
 TRACKING_STORE = ServerStore(url="http://tracking.test:5000")
@@ -151,12 +140,13 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
     ):
         prepared = prepare_training_settings(
             settings=neuralls_settings,
-            config_path=str(config_path),
+            config_path=config_path,
             data_source=DatasetFile(data_config_path),
             identity=identity,
             presentation=training_presentation,
             experiment_name="CustomTrain",
             tracking_store=TRACKING_STORE,
+            tracking_config=Path("configs/tracking.toml"),
         )
     cleanup_prepared_training(prepared)
     scratch_dir.rmtree.assert_called_once_with(scratch_dir.path, ignore_errors=True)
@@ -167,11 +157,8 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
 
     run_config = prepared.run_config
     assert run_config.experiment_name == "CustomTrain"
-    assert re.match(
-        r"^POD \| CG Errors \(k=20, N=100\) \| "
-        r"[A-Z][a-z]{2} \d{2} [A-Z][a-z]{2} \d{4} - \d{2}:\d{2}:\d{2}$",
-        run_name_text(run_config.name),
-    )
+    # The one child of its session's sweep: the session parent run carries the timestamp.
+    assert run_name_text(run_config.name) == "POD | CG Errors (k=20, N=100)"
     assert run_config.tags == expected_tags
     # The job's dlkit settings track to the session's store, not to one of their own.
     assert mock_patch_model.call_args.args[1] == {
@@ -200,183 +187,3 @@ def test_execute_result_unwraps_optimization_result() -> None:
 
     assert _unwrap_execution_result(training_result) is training_result
     assert _unwrap_execution_result(optimization_result) is training_result
-
-
-# ---------------------------------------------------------------------------
-# _finalize_training_run tests
-#
-# Narrow tests against _finalize_training_run directly (not through the full
-# train_model() mocking harness) — the extraction's whole point is that
-# reaching a Step 6-8 failure path no longer requires mocking the upstream
-# data-loading/execute() machinery.
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def finalize_workspace() -> AssignmentWorkspace:
-    """Assignment workspace for _finalize_training_run tests; nothing exists on disk."""
-    return AssignmentWorkspace(
-        dataset_id="dataset-1",
-        run_id="workspace-run",
-        root_dir=Path("workspace"),
-        data_dir=Path("workspace/data"),
-    )
-
-
-@pytest.fixture
-def finalize_assignment() -> SimpleNamespace:
-    """Minimal assignment collaborator exposing the .spec fields _finalize_training_run reads."""
-    return SimpleNamespace(
-        spec=SimpleNamespace(
-            assignment_id="exp-1",
-            dataset_id="dataset-1",
-            job_id="job-1",
-        )
-    )
-
-
-@pytest.fixture
-def finalize_run_config(training_presentation: TrainingPresentation) -> MlflowRunConfig:
-    """MlflowRunConfig for _finalize_training_run tests."""
-    return MlflowRunConfig(
-        experiment_name="CustomTrain",
-        name=training_run_name(training_presentation, include_timestamp=False),
-        tags={},
-        workspace_root=Path("workspace"),
-    )
-
-
-@pytest.fixture
-def finalize_config_path() -> Path:
-    """Job config TOML path for _finalize_training_run tests; only an identifier."""
-    return Path("configs/model.toml")
-
-
-@pytest.fixture
-def finalize_context(
-    finalize_workspace: AssignmentWorkspace,
-    finalize_assignment: SimpleNamespace,
-    finalize_run_config: MlflowRunConfig,
-    finalize_config_path: Path,
-    training_presentation: TrainingPresentation,
-) -> _TrainingFinalizationContext:
-    """Bundled context for _finalize_training_run tests, with a resolvable run_id."""
-    return _TrainingFinalizationContext(
-        tracking=MagicMock(),
-        training_result=SimpleNamespace(run_id="run-123", metrics={}),
-        run_config=finalize_run_config,
-        workspace=finalize_workspace,
-        assignment=finalize_assignment,
-        assignment_id="exp-1",
-        presentation=training_presentation,
-        dataset_id="dataset-1",
-        workflow_settings=SimpleNamespace(data=None),
-        contract=default_training_dataset_contract(),
-        config_path=finalize_config_path,
-        data_source=DatasetFile(Path("configs/data.toml")),
-        tracking_store=TRACKING_STORE,
-    )
-
-
-def test_finalize_training_run_happy_path_returns_run_coords(
-    finalize_context: _TrainingFinalizationContext,
-) -> None:
-    """All Step 6-8 collaborators succeed: returns the run's coordinates; no failure marking."""
-    resolved_coords = MlflowCoordinates(TRACKING_STORE, "mlflow-exp-1", "run-123")
-    checkpoint_path = finalize_context.workspace.checkpoint_dir / "model.ckpt"
-
-    with (
-        patch(
-            "neuralls.composition.assignments.training._resolve_mlflow_run_ids",
-            return_value=resolved_coords,
-        ),
-        patch(
-            "neuralls.composition.assignments.training._resolve_training_checkpoint",
-            return_value=checkpoint_path,
-        ),
-        patch("neuralls.composition.assignments.training._log_training_context"),
-        patch("neuralls.composition.assignments.training.ensure_checkpoint_artifact"),
-        patch("neuralls.composition.assignments.training._stage_training_artifacts"),
-        patch("neuralls.composition.assignments.training._log_training_evaluation"),
-        patch("neuralls.composition.assignments.training.log_artifacts_to_mlflow"),
-        patch("neuralls.composition.assignments.training.log_extra_feature_names_tag"),
-        patch("neuralls.composition.assignments.training.mark_run_failed") as mock_mark_failed,
-    ):
-        result = _finalize_training_run(finalize_context)
-
-    assert result == MlflowCoordinates(TRACKING_STORE, "mlflow-exp-1", "run-123")
-    mock_mark_failed.assert_not_called()
-
-
-def test_finalize_training_run_marks_run_failed_and_reraises_on_durability_failure(
-    finalize_context: _TrainingFinalizationContext,
-) -> None:
-    """A durability step (ensure_checkpoint_artifact) raising marks the run FAILED and re-raises.
-
-    The exact same exception instance must propagate — mark_run_failed must not
-    swallow or wrap it.
-    """
-    resolved_coords = MlflowCoordinates(TRACKING_STORE, "mlflow-exp-1", "run-123")
-    checkpoint_path = finalize_context.workspace.checkpoint_dir / "model.ckpt"
-    original_exc = RuntimeError("checkpoint upload failed")
-
-    with (
-        patch(
-            "neuralls.composition.assignments.training._resolve_mlflow_run_ids",
-            return_value=resolved_coords,
-        ),
-        patch(
-            "neuralls.composition.assignments.training._resolve_training_checkpoint",
-            return_value=checkpoint_path,
-        ),
-        patch("neuralls.composition.assignments.training._log_training_context"),
-        patch(
-            "neuralls.composition.assignments.training.ensure_checkpoint_artifact",
-            side_effect=original_exc,
-        ),
-        patch("neuralls.composition.assignments.training._stage_training_artifacts"),
-        patch("neuralls.composition.assignments.training._log_training_evaluation"),
-        patch("neuralls.composition.assignments.training.log_artifacts_to_mlflow"),
-        patch("neuralls.composition.assignments.training.log_extra_feature_names_tag"),
-        patch("neuralls.composition.assignments.training.mark_run_failed") as mock_mark_failed,
-        pytest.raises(RuntimeError) as exc_info,
-    ):
-        _finalize_training_run(finalize_context)
-
-    assert exc_info.value is original_exc
-    mock_mark_failed.assert_called_once_with(run_id="run-123", tracking_uri=TRACKING_STORE.uri)
-
-
-def test_finalize_training_run_raises_without_marking_when_no_run_established(
-    finalize_context: _TrainingFinalizationContext,
-) -> None:
-    """No MLflow run at all (no coords, fallback creation also fails): raises RuntimeError.
-
-    mark_run_failed must not be called since no run_id was ever resolved — there
-    is nothing to mark.
-    """
-    context = replace(
-        finalize_context,
-        training_result=SimpleNamespace(metrics={}),  # no run_id/mlflow_run_id attrs
-    )
-    checkpoint_path = context.workspace.checkpoint_dir / "model.ckpt"
-
-    with (
-        patch(
-            "neuralls.composition.assignments.training._resolve_mlflow_run_ids",
-            return_value=None,
-        ),
-        patch(
-            "neuralls.composition.assignments.training._resolve_finalization_checkpoint",
-            return_value=checkpoint_path,
-        ),
-        patch(
-            "neuralls.composition.assignments.training.create_fallback_training_run",
-            side_effect=RuntimeError("no mlflow server reachable"),
-        ),
-        patch("neuralls.composition.assignments.training.mark_run_failed") as mock_mark_failed,
-        pytest.raises(RuntimeError),
-    ):
-        _finalize_training_run(context)
-
-    mock_mark_failed.assert_not_called()

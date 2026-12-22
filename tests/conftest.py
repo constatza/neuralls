@@ -65,7 +65,7 @@ from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
 from neuralls.shared.types import DatasetId, GenerationStrategyKind, PreconditionerName, RowKind
 from tests.solver_support import comparison_solver_params
 
-pytest_plugins = ("tests.io_guard", "tests.mlflow_store_fixtures")
+pytest_plugins = ("tests.io_guard",)
 
 # Tests that draw figures directly (without a report entry point) must not open a GUI window.
 matplotlib.use("Agg", force=True)

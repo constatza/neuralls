@@ -1,11 +1,7 @@
-"""Content digests of generated datasets, and manifests written before system scaling.
-
-Copies, renames and format changes of the *stored* arrays never change the content digest.
-"""
+"""Manifests written before system scaling: rejected on read, rewritten by generation."""
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -13,34 +9,12 @@ import pytest
 
 from neuralls.composition.generation.processing import process_config
 from neuralls.platform.config.models.data_models import DataConfigFile
-from neuralls.platform.storage.dataset_digest import dataset_content_digest
 from neuralls.platform.storage.manifest import InvalidDatasetManifestError
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
-from neuralls.shared.types import DatasetFormat
 
 
 def _generate(config: DataConfigFile) -> Path:
     return process_config(config).directory
-
-
-def test_copied_dataset_has_the_same_content_digest(
-    generated_dataset_dir: Path, tmp_path: Path
-) -> None:
-    copy = tmp_path / "copy"
-    shutil.copytree(generated_dataset_dir, copy, copy_function=shutil.copyfile)
-
-    assert dataset_content_digest(copy) == dataset_content_digest(generated_dataset_dir)
-
-
-def test_content_digest_is_identical_across_formats(
-    tmp_path: Path, build_in: Callable[[Path, DatasetFormat], Path]
-) -> None:
-    digests = {
-        fmt: dataset_content_digest(build_in(tmp_path / f"as_{fmt}", fmt))
-        for fmt in ("hdf5", "zarr")
-    }
-
-    assert len(set(digests.values())) == 1
 
 
 def test_a_pre_scaling_manifest_is_an_invalid_manifest_naming_its_scaling_block(

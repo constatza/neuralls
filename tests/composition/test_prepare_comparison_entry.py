@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -46,6 +45,7 @@ from tests.comparison_support import (
     VIRTUAL_CASE_PATH,
     in_memory_case,
     mock_cfg,
+    no_trained_model,
     planned_system,
 )
 from tests.presentation_support import NO_DATASET_READS
@@ -127,7 +127,7 @@ def system_inputs(tmp_path: Path) -> tuple[Path, Path]:
 
 
 @pytest.fixture
-def identity_cfg(system_inputs: tuple[Path, Path]) -> MagicMock:
+def identity_cfg(system_inputs: tuple[Path, Path]) -> ComparisonConfig:
     """A mocked comparison config over `system_inputs` with the identity preconditioner."""
     matrix_path, rhs_path = system_inputs
     return mock_cfg(
@@ -153,6 +153,7 @@ def prepare_entry(
         settings=neuralls_settings,
         load_dataset=NO_DATASET_READS,
         case_cfg=in_memory_case(),
+        trained=no_trained_model,
     )
 
     def prepare(cfg: ComparisonConfig, planned: PlannedSystem) -> PreparedComparisonExecution:
@@ -163,7 +164,7 @@ def prepare_entry(
 
 def test_prepare_keeps_the_entry_indices_unchanged(
     system_inputs: tuple[Path, Path],
-    identity_cfg: MagicMock,
+    identity_cfg: ComparisonConfig,
     prepare_entry: Callable[[ComparisonConfig, PlannedSystem], PreparedComparisonExecution],
 ) -> None:
     """Case-driven comparison forwards the entry's explicit sample indices unchanged."""

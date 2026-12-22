@@ -55,6 +55,7 @@ from neuralls.platform.storage.facts_codec import (
 )
 from neuralls.shared.digest import Digest, Json, canonical_digest, ordered_workload_digest
 from neuralls.shared.types import (
+    CheckpointEvidence,
     DatasetId,
     InlineFitEvidence,
     MethodDataEvidence,
@@ -103,13 +104,23 @@ class StoredMethodPresentation:
     data_evidence: MethodDataEvidence
 
     def __post_init__(self) -> None:
-        """Keep the stored method label consistent with its resolved data status."""
-        qualified = isinstance(self.data_evidence, InlineFitEvidence)
-        configured = self.method.prepared.configured
-        if qualified and not isinstance(configured, DatasetQualifiedMethodPresentation):
-            raise ValueError("method data origin requires a fit/training dataset presentation")
-        if not qualified and not isinstance(configured, StandaloneMethodPresentation):
-            raise ValueError("method data origin requires a standalone presentation")
+        """Keep the stored method label consistent with its resolved data status.
+
+        A method fitted inside the comparison is qualified by its fit dataset and one built
+        from the matrix alone stands alone. A trained method is qualified by its training
+        dataset when its models share one, and stands alone when they do not.
+        """
+        match (self.data_evidence, self.method.prepared.configured):
+            case (InlineFitEvidence(), DatasetQualifiedMethodPresentation()):
+                pass
+            case (NoFitDataEvidence(), StandaloneMethodPresentation()):
+                pass
+            case (CheckpointEvidence(), _):
+                pass
+            case (InlineFitEvidence(), _):
+                raise ValueError("a fitted method requires a fit dataset presentation")
+            case _:
+                raise ValueError("a method without fit data requires a standalone presentation")
 
 
 def write_method_benchmark_artifacts(
@@ -201,6 +212,8 @@ def _encode_data_evidence(evidence: MethodDataEvidence) -> dict[str, str]:
             return {"status": "no_fit_data"}
         case InlineFitEvidence():
             return {"status": "inline_fit"}
+        case CheckpointEvidence():
+            return {"status": "checkpoint"}
         case _ as unreachable:
             assert_never(unreachable)
 
@@ -214,6 +227,8 @@ def _decode_data_evidence(value: object) -> MethodDataEvidence:
         return NoFitDataEvidence()
     if status == "inline_fit" and set(value) == {"status"}:
         return InlineFitEvidence()
+    if status == "checkpoint" and set(value) == {"status"}:
+        return CheckpointEvidence()
     raise ValueError("invalid data_origin evidence")
 
 

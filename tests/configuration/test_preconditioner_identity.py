@@ -10,13 +10,6 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from neuralls.platform.config.models.checkpoint_refs import (
-    ByAlias,
-    ByRunId,
-    LoggedModelRefConfig,
-    RegisteredModelRefConfig,
-    TrainedAssignmentRefConfig,
-)
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
     LocalPODSACoarseningConfig,
@@ -47,13 +40,9 @@ def _local_pod_sa(dataset: str = "data/family", **fields: object) -> AMGPrecondi
     )
 
 
-def _registered(name: str, alias: str = "best") -> RegisteredModelRefConfig:
-    return RegisteredModelRefConfig(name=name, selector=ByAlias(alias=alias))
-
-
 def _neural_amg(**fields: object) -> NeuralAMGPreconditionerConfig:
     return NeuralAMGPreconditionerConfig.model_validate(
-        {"prolongation": NeuralTransferConfig(model_ref=_registered("ProlongNet")), **fields}
+        {"prolongation": NeuralTransferConfig(assignment="prolong_net"), **fields}
     )
 
 
@@ -102,10 +91,10 @@ def test_slug_number_is_ascii_for_large_and_small_exponents() -> None:
                     dataset_dir="data/params",
                     input_names=("param",),
                     rank=4,
-                    model_ref=_registered("PodNet"),
+                    assignment="pod_net",
                 )
             ),
-            "amg_levels2_pre2_post2_smootheromegaauto_neuralpod_rank4_n-1_registry_podnet_best",
+            "amg_levels2_pre2_post2_smootheromegaauto_neuralpod_rank4_n-1_assignment_pod_net",
         ),
         (
             AdaptiveSAPreconditionerConfig(num_candidates=3, theta=0.05, max_coarse=10),
@@ -119,20 +108,18 @@ def test_slug_number_is_ascii_for_large_and_small_exponents() -> None:
             ),
         ),
         (
-            _neural_amg(restriction=NeuralTransferConfig(model_ref=_registered("RestrictNet"))),
+            _neural_amg(restriction=NeuralTransferConfig(assignment="restrict_net")),
             (
                 "neural_amg_levels2_pre2_post2_smootheromegaauto_aggomegaauto"
-                "_registry_prolongnet_best_registry_restrictnet_best"
+                "_assignment_prolong_net_assignment_restrict_net"
             ),
         ),
         (
             _neural_amg(),
-            "neural_amg_levels2_pre2_post2_smootheromegaauto_aggomegaauto_registry_prolongnet_best",
+            "neural_amg_levels2_pre2_post2_smootheromegaauto_aggomegaauto_assignment_prolong_net",
         ),
         (
-            NeuralPreconditionerConfig(
-                model_ref=TrainedAssignmentRefConfig(assignment_id="ffnn_solutions")
-            ),
+            NeuralPreconditionerConfig(assignment="ffnn_solutions"),
             "neural_assignment_ffnn_solutions",
         ),
     ],
@@ -225,8 +212,8 @@ def test_name_is_the_slug_of_type_and_distinguishing_fields(
             )
         ),
         (
-            NeuralPreconditionerConfig(model_ref=_registered("FFNN", "best")),
-            NeuralPreconditionerConfig(model_ref=_registered("FFNN", "other")),
+            NeuralPreconditionerConfig(assignment="ffnn_best"),
+            NeuralPreconditionerConfig(assignment="ffnn_other"),
         ),
         *(
             (_neural_amg(), _neural_amg(**fields))
@@ -292,19 +279,10 @@ def test_adaptive_sa_slug_names_its_smoothing_sweeps_only_away_from_v11(
     assert cfg.name == f"asa_levels2_k3_iters5_maxcoarse10_theta0_omega1p33333_seed0{suffix}"
 
 
-def test_neural_slug_prefers_logical_ref_over_resolved_local_path() -> None:
-    """A resolved local checkpoint_path never overrides the stable model_ref-based slug.
-
-    Checkpoint resolution (`model_resolution.py`) fills in `checkpoint_path`
-    with a resolved *local* path once a `model_ref` is resolved — a path
-    that can differ run to run for the same logical reference. The slug
-    must stay keyed on the logical reference so the same comparison re-run
-    later gets the same MLflow metric-key segment.
-    """
-    before = NeuralPreconditionerConfig(
-        model_ref=LoggedModelRefConfig(selector=ByRunId(run_id="abc123")),
-    )
-    after = before.model_copy(update={"checkpoint_path": "tmp/some/resolved/path.ckpt"})
+def test_neural_slug_ignores_the_resolved_checkpoint_of_its_assignment() -> None:
+    """The trained checkpoint compare resolves lies at a machine's own path: no rename."""
+    before = NeuralPreconditionerConfig(assignment="abc123")
+    after = before.model_copy(update={"resolved_checkpoint_path": "tmp/models/model.ckpt"})
     assert before.name == after.name
 
 

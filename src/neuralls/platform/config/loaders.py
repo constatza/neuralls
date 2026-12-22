@@ -6,7 +6,7 @@ import itertools
 import tomllib
 from collections.abc import Callable, Mapping
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots, anchor
@@ -29,9 +29,9 @@ from neuralls.platform.config.models.experiments import CaseConfig, SharedTracki
 from neuralls.platform.config.models.family import FamilyConfigFile
 from neuralls.platform.config.settings import NeurallsSettings, load_case_settings
 from neuralls.platform.config.sweep_expansion import sweep_member_raw
-from neuralls.shared.constants import DEFAULT_PROJECT_ROOT
 
-DEFAULT_TRACKING_TOML = DEFAULT_PROJECT_ROOT / "configs" / "tracking.toml"
+TRACKING_CONFIG = PurePosixPath("configs", "tracking.toml")
+"""The shared dlkit tracking config, relative to the checkout: every training job reads it."""
 
 _DATASET_SWEEP_KEYS = frozenset({"label", "sweep", "values"})
 
@@ -337,20 +337,19 @@ def load_case(path: Path, env_file: Path | None = None) -> tuple[CaseConfig, Neu
     return load_case_config(path, settings), settings
 
 
-def load_tracking_config(path: Path | None = None) -> SharedTrackingSettings | None:
-    """Load the shared dlkit tracking config from configs/tracking.toml [tracking] section.
+def load_tracking_config(path: Path) -> SharedTrackingSettings | None:
+    """Load the shared dlkit tracking config's [tracking] section.
 
     Args:
-        path: Optional explicit path. Defaults to ``configs/tracking.toml`` at project root.
+        path: The checkout's `TRACKING_CONFIG`.
 
     Returns:
         Validated ``SharedTrackingSettings`` when the file exists and has a [tracking] section,
         ``None`` if the file is missing or has no [tracking] section.
     """
-    resolved = path or DEFAULT_TRACKING_TOML
-    if not resolved.exists():
+    if not path.exists():
         return None
-    raw = load_raw_toml(resolved)
+    raw = load_raw_toml(path)
     section = raw.get("tracking")
     if not section:
         return None

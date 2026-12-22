@@ -88,7 +88,6 @@ class ComparisonData:
         matrix_path: Path to system matrix file.
         matrix_index: Physical storage row of the matrix to solve on (0 for a
             single-matrix dataset, whose one matrix is stored once).
-        dataset_alias: Optional dataset label.
         system_scaling: How the matrix and RHS are scaled; must equal a stored dataset's.
         rhs_scaling: Per-system RHS scaling applied after ``system_scaling``.
     """
@@ -96,7 +95,6 @@ class ComparisonData:
     matrix_path: Annotated[Path, Cosmetic()]
     rhs_path: Annotated[Path | None, Cosmetic()]
     matrix_index: int = 0
-    dataset_alias: str | None = None
     system_scaling: SystemScaling = field(default_factory=GershgorinScaling)
     rhs_scaling: RhsScaling = RhsScaling.NONE
     require_non_residual_rhs: bool = True

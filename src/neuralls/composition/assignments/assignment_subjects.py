@@ -34,7 +34,6 @@ from neuralls.domain.presentation.run_names import (
 )
 from neuralls.domain.presentation.titles import EditorialPresentation
 from neuralls.domain.solver.models.cost import FitFolds
-from neuralls.platform.config.models.checkpoint_refs import TrainedAssignmentRefConfig
 from neuralls.platform.config.models.coarsening import (
     LocalPODSACoarseningConfig,
     PODCoarseningConfig,
@@ -89,23 +88,16 @@ def neural_spec_from_assignment(
     extra_input_names: tuple[str, ...],
     architecture: ValidatedLabel | None,
 ) -> NeuralPreconditionerConfig:
-    """Build an unresolved neural preconditioner stub for a train/search-kind assignment.
+    """Build the neural preconditioner a ``train``/``search`` assignment's model is compared as.
 
-    The result key (`spec.name`) is derived from the config's own fields
-    (each config's `slug()`), not set here — it always
-    embeds `entry.id` via the `assignment` field below, so it stays
-    traceable to the assignment without needing a separately-chosen name.
-    References the assignment's training run through a strict
-    `TrainedAssignmentRefConfig` (same experiment, FINISHED, checkpoint present,
-    current dataset), rather than a registry entry or a tag search — the
-    registry is reserved for deliberate/manual promotion. Also fetches the
-    ``neuralls.extra_feature_names`` tag from the training run so that FiLM
-    models receive their condition tensor during comparison.
+    Its name (`spec.name`) is derived from its own fields (`slug()`) and embeds ``entry.id``
+    through its ``assignment``, which binds it to the model the assignment's ``train-*`` stage
+    writes. Compare fills in that model's checkpoint and extra input names from its files
+    (`composition/comparison/trained_methods.py`) before it builds the method.
     """
     return NeuralPreconditionerConfig(
         type=PreconditionerType.NEURAL,
         assignment=entry.id,
-        model_ref=TrainedAssignmentRefConfig(assignment_id=entry.id),
         extra_input_names=extra_input_names,
         architecture=None if architecture is None else architecture.text,
     )

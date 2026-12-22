@@ -1,4 +1,4 @@
-"""MLflow client helpers: key sanitizing, experiment creation, artifact upload and run lookup."""
+"""MLflow client helpers: key sanitizing, experiment creation and artifact upload."""
 
 from __future__ import annotations
 
@@ -9,36 +9,20 @@ from unittest.mock import patch
 
 import pytest
 from dlkit.infrastructure.io import url_resolver
-from mlflow.tracking import MlflowClient
 
-import neuralls.platform.tracking.mlflow as tracking_mlflow
 from neuralls.platform.config.tracking_store import ServerStore, SqliteStore
 from neuralls.platform.reporting.report_metrics import sanitize_metric_key_segment
 from neuralls.platform.tracking.mlflow import (
-    ensure_experiment,
+    ensure_experiment_on,
     quote_filter_value,
 )
-from neuralls.platform.tracking.mlflow_client import (
-    find_mlflow_run,
-    log_artifacts_to_mlflow,
-    log_batch_artifacts_to_mlflow,
-)
+from neuralls.platform.tracking.mlflow_client import log_batch_artifacts_to_mlflow
 
 SERVER = ServerStore(url="http://localhost:5000")
 
 
-@pytest.fixture
-def same_named_eval_and_training_runs(mlflow_tracking_uri: str) -> str:
-    """A training run, then a newer evaluation run with the same name, in `case/config`."""
-    client = MlflowClient(tracking_uri=mlflow_tracking_uri)
-    experiment_id = client.create_experiment("case/config")
-    training = client.create_run(experiment_id, run_name="mlp", tags={"phase": "training"})
-    client.create_run(experiment_id, run_name="mlp", tags={"phase": "evaluation"})
-    return training.info.run_id
-
-
 class DummyExperimentClient:
-    """The experiment calls ``ensure_experiment`` makes on its client."""
+    """The experiment calls ``ensure_experiment_on`` makes on its client."""
 
     def __init__(self) -> None:
         self.experiments: dict[str, SimpleNamespace] = {}
@@ -59,10 +43,8 @@ class DummyExperimentClient:
 
 
 @pytest.fixture
-def dummy_mlflow(monkeypatch: pytest.MonkeyPatch) -> DummyExperimentClient:
-    stub = DummyExperimentClient()
-    monkeypatch.setattr(tracking_mlflow, "MlflowClient", lambda tracking_uri: stub)
-    return stub
+def dummy_mlflow() -> DummyExperimentClient:
+    return DummyExperimentClient()
 
 
 def test_sanitize_metric_key_segment_replaces_invalid_characters() -> None:
@@ -96,7 +78,7 @@ def test_a_new_experiment_keeps_its_artifacts_where_its_store_puts_them(
 ) -> None:
     """A sqlite experiment keeps them where dlkit's sqlite backend does; a server one under
     ``neuralls/`` of the server's proxied artifact root, never a local path."""
-    exp_id = ensure_experiment(EXPERIMENT, store_of(tmp_path))
+    exp_id = ensure_experiment_on(dummy_mlflow, EXPERIMENT, store_of(tmp_path))
 
     assert (exp_id, dummy_mlflow.experiments[EXPERIMENT].artifact_location) == (
         "exp-0",
@@ -118,27 +100,7 @@ def test_ensure_experiment_raises_for_preexisting_local_artifact_location_under_
         artifact_location="file:///home/archer/projects/dl-experiments",
     )
     with pytest.raises(RuntimeError):
-        ensure_experiment("poisoned", SERVER)
-
-
-def test_log_artifacts_to_mlflow_excludes_checkpoints(tmp_path: Path) -> None:
-    """Workspace upload should not re-log checkpoints already handled by DLKit."""
-    workspace_root = tmp_path / "workspace"
-    for name in ("checkpoints", "figures", "metrics", "predictions", "config"):
-        directory = workspace_root / name
-        directory.mkdir(parents=True)
-        (directory / f"{name}.txt").write_text(name, encoding="utf-8")
-
-    with patch("neuralls.platform.tracking.mlflow_client.MlflowClient") as mock_client_cls:
-        client = mock_client_cls.return_value
-        log_artifacts_to_mlflow(
-            tracking_uri=f"sqlite:///{(tmp_path / 'db.sqlite').as_posix()}",
-            run_id="run-1",
-            workspace_root=workspace_root,
-        )
-
-    logged_paths = [Path(call.args[1]).name for call in client.log_artifacts.call_args_list]
-    assert set(logged_paths) == {"figures", "metrics", "predictions", "config"}
+        ensure_experiment_on(dummy_mlflow, "poisoned", SERVER)
 
 
 def test_log_batch_artifacts_to_mlflow_uploads_only_existing_files(tmp_path: Path) -> None:
@@ -161,15 +123,3 @@ def test_log_batch_artifacts_to_mlflow_uploads_only_existing_files(tmp_path: Pat
 
     logged_paths = [Path(call.args[1]).name for call in client.log_artifact.call_args_list]
     assert logged_paths == ["batch_eval_labels.json"]
-
-
-def test_find_mlflow_run_matches_only_the_training_run(
-    mlflow_tracking_uri: str, same_named_eval_and_training_runs: str
-) -> None:
-    """The experiment is shared with evaluation runs of the same name."""
-    found = find_mlflow_run(
-        tracking_uri=mlflow_tracking_uri, experiment_name="case/config", run_name="mlp"
-    )
-
-    assert found is not None
-    assert found[1] == same_named_eval_and_training_runs

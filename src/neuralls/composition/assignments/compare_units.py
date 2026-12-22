@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
-from neuralls.composition.assignments.checkpoint_methods import require_checkpoint_free_methods
 from neuralls.composition.assignments.comparison_resolution import neural_specs_from_assignments
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
@@ -94,7 +93,7 @@ def case_method_specs(
         settings: Runtime settings, to load an assignment's job and dataset config.
 
     Raises:
-        CheckpointMethodError: An assignment's job is not a POD recipe.
+        TypeError: An assignment's job is an inference job.
         DuplicateMethodNameError: Two methods share a result identifier.
     """
     specs = [
@@ -133,10 +132,9 @@ def compare_units(
         settings: Runtime settings, to load an assignment's job and dataset config.
 
     Raises:
-        CheckpointMethodError: A method loads a trained checkpoint.
+        TypeError: An assignment's job is an inference job.
         DuplicateMethodNameError: Two methods share a result identifier.
     """
-    require_checkpoint_free_methods(case, config_dir, settings)
     return tuple(
         CompareUnit(spec.name, narrow_to_method(case, spec.method))
         for spec in case_method_specs(case, config_dir, settings)

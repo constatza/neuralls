@@ -8,18 +8,26 @@ from unittest.mock import MagicMock
 import numpy as np
 import tomli_w
 
+from neuralls.composition.comparison.method_data_origin import TrainedModel
 from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.context import ConfigContext
 from neuralls.platform.config.loaders import parse_case_config
+from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import CaseConfig, ComparisonRegistryEntry
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.shared.scientific_description.policy import NotationPolicy
+from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
-from neuralls.shared.types import ComparisonRhsSourceKind, ComputeDevice, MatrixId, RowKind
+from neuralls.shared.types import (
+    AssignmentId,
+    ComparisonRhsSourceKind,
+    ComputeDevice,
+    MatrixId,
+    RowKind,
+)
 from tests.fakes.mlflow_client import FAKE_STORE
 
 
@@ -76,6 +84,16 @@ VIRTUAL_CASE_PATH = Path("virtual/case/experiments.toml")
 """Where an in-memory case config pretends to live; nothing is ever read or written there."""
 
 VIRTUAL_CASE = CaseConfigPath.resolve(VIRTUAL_CASE_PATH)
+
+VIRTUAL_MODELS = TrainedModels(VIRTUAL_CASE.key, Path("virtual/output"), Path("virtual"))
+"""Where the in-memory case's trained models would lie; no test here loads one."""
+
+
+def no_trained_model(assignment: AssignmentId) -> TrainedModel:
+    """A `TrainedModelLookup` for systems whose methods load no trained model."""
+    raise AssertionError(f"no method here loads a trained model, asked for {assignment}")
+
+
 """`VIRTUAL_CASE_PATH` as the absolute path the batch entry points take."""
 
 VIRTUAL_HOME = Path("virtual/home")
@@ -120,29 +138,27 @@ def mock_cfg(
     matrix_path: Path | None = None,
     rhs_path: Path | None = None,
     preconditioners: list[PreconditionerConfig] | None = None,
-) -> MagicMock:
-    cfg = MagicMock()
-    cfg.general.data.matrix_path = matrix_path
-    cfg.general.data.rhs_path = rhs_path
-    cfg.general.data.matrix_index = 0
-    cfg.general.data.dataset_alias = None
-    cfg.general.data.system_scaling = GershgorinScaling()
-    cfg.general.data.rhs_scaling = RhsScaling.NONE
-    cfg.general.data.require_non_residual_rhs = True
-    cfg.general.data.selection_seed = None
-    cfg.general.data.rhs_source_kind = (
+) -> ComparisonConfig:
+    """A comparison config whose general section is a mock the test sets fields on."""
+    general = MagicMock()
+    general.data.matrix_path = matrix_path
+    general.data.rhs_path = rhs_path
+    general.data.matrix_index = 0
+    general.data.system_scaling = GershgorinScaling()
+    general.data.rhs_scaling = RhsScaling.NONE
+    general.data.require_non_residual_rhs = True
+    general.data.selection_seed = None
+    general.data.rhs_source_kind = (
         ComparisonRhsSourceKind.RAW_RHS
         if rhs_path is not None
         else ComparisonRhsSourceKind.GAUSSIAN
     )
-    cfg.general.data.rhs_source_params = (
+    general.data.rhs_source_params = (
         {"path": rhs_path, "sample_index": 0, "row_kind": RowKind.STANDARD, "scale": 1.0}
         if rhs_path is not None
         else {"mean": 0.0, "std": 1.0}
     )
-    cfg.preconditioners = tuple(preconditioners or [])
-    cfg.notation_policy = NotationPolicy.default()
-    return cfg
+    return ComparisonConfig(general=general, preconditioners=tuple(preconditioners or []))
 
 
 def identity_cg_result() -> CGComparisonResult:

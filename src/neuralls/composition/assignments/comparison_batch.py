@@ -19,7 +19,6 @@ from pathlib import Path
 from loguru import logger
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
-from neuralls.composition.assignments.checkpoint_methods import require_checkpoint_free_methods
 from neuralls.composition.assignments.compare_units import compare_units
 from neuralls.composition.assignments.comparison_execute import (
     MethodExecutionFailed,
@@ -41,6 +40,7 @@ from neuralls.platform.reporting.result_directory import (
     read_outcome,
     result_location,
 )
+from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.platform.tracking.runtime_environment import collect_runtime_environment
 from neuralls.shared.device import resolve_device, warm_up_device
 from neuralls.shared.types import PreconditionerName
@@ -94,6 +94,7 @@ def run_compare_unit(
     unit_path: Path,
     settings: NeurallsSettings,
     *,
+    models: TrainedModels,
     result_dir: Path,
 ) -> MethodOutcome:
     """Run the one method of ``unit`` and write its result directory ``result_dir``.
@@ -106,6 +107,7 @@ def run_compare_unit(
         unit_path: Where the unit, or the case it was narrowed from, lives; its directory
             anchors the unit's registry paths. It is not read here.
         settings: Runtime settings.
+        models: Where the trained models of the unit's case config lie.
         result_dir: The method's result directory.
 
     Returns:
@@ -113,15 +115,14 @@ def run_compare_unit(
 
     Raises:
         NoComparisonsError: The unit plans no system.
-        CheckpointMethodError: The unit's method loads a trained checkpoint.
+        StaleFitRecordError: A trained model the method loads is not of its current dataset.
         UnitMethodCountError: The unit's systems solve with other than exactly one method.
     """
     if not unit.comparisons and not unit.comparison_sweeps:
         raise NoComparisonsError
-    require_checkpoint_free_methods(unit, unit_path.parent, settings)
     if result_dir.exists():
         shutil.rmtree(result_dir)
-    batch = prepare_comparison_batch(unit, unit_path, settings)
+    batch = prepare_comparison_batch(unit, unit_path, settings, models)
     device = resolve_device()
     fit_device = batch_fit_device(batch, solver_device=device)
     warm_up_device(device)
@@ -150,13 +151,13 @@ def run_comparison_batch(
     """Load the case config from disk and run its compare units, one after another.
 
     Each method writes ``results/<case>/<config>/<method>`` of the checkout holding the case
-    config, in method order. A case with a method that loads a trained checkpoint, or with two
-    methods of one name, is refused before any method runs.
+    config, in method order; a method loading a trained model reads it where the case config's
+    ``train-*`` stages write it. A case with two methods of one name is refused before any
+    method runs.
 
     Raises:
         NoComparisonsError: The case plans no system.
         CheckoutNotFoundError: The case config is in no git checkout.
-        CheckpointMethodError: A method loads a trained checkpoint.
         DuplicateMethodNameError: Two methods share a result identifier.
     """
     master_cfg, _ = load_validated_case_config(case_config_path.path, settings)
@@ -164,6 +165,7 @@ def run_comparison_batch(
         raise NoComparisonsError
     checkout = find_checkout_root(case_config_path.path)
     units = compare_units(master_cfg, case_config_path.config_dir, settings)
+    models = TrainedModels(case_config_path.key, settings.output_dir, checkout.path)
     compared: list[ComparedMethod] = []
     for unit in units:
         directory = result_directory(checkout, case_config_path, unit.name)
@@ -171,6 +173,7 @@ def run_comparison_batch(
             unit.case,
             case_config_path.path,
             settings,
+            models=models,
             result_dir=directory,
         )
         compared.append(ComparedMethod(unit.name, directory, outcome))

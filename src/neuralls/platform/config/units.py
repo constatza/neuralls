@@ -1,9 +1,10 @@
-"""Stage units: a case config narrowed to what one compare method or the report reads.
+"""Stage units: a case config narrowed to what one training, compare method or the report reads.
 
-Compare runs once per method and the report once per case, each on its own unit, so an
-edit to a part of the case a stage never reads leaves that stage's unit, and so its
-result, unchanged. Notation and the report settings live only in the report unit: no
-compare unit carries them, so restyling a report never reruns a compare.
+Training runs once per assignment, compare once per method and the report once per case, each
+on its own unit, so an edit to a part of the case a stage never reads leaves that stage's
+unit, and so its result, unchanged. Notation and the report settings live only in the report
+unit: no train or compare unit carries them, so restyling a report never retrains or reruns a
+compare.
 """
 
 from __future__ import annotations
@@ -52,6 +53,49 @@ class UnknownCompareMethodError(ValueError):
         self.method = method
         self.available = available
         super().__init__(f"{method} is no compare method of the case; its methods are {available}")
+
+
+class UnknownAssignmentError(ValueError):
+    """The assignment is none of the case's ``[[assignments]]``.
+
+    Attributes:
+        assignment: The assignment asked for.
+        available: The case's assignments, in case order.
+    """
+
+    def __init__(self, assignment: AssignmentId, available: tuple[AssignmentId, ...]) -> None:
+        self.assignment = assignment
+        self.available = available
+        super().__init__(
+            f"{assignment!r} is no assignment of the case; its assignments are {available}"
+        )
+
+
+def narrow_to_assignment(case: CaseConfig, assignment: AssignmentId) -> CaseConfig:
+    """The train unit of one assignment: the case with only what training it reads.
+
+    Kept: the assignment, its job and its dataset. Dropped: the systems (``comparisons``,
+    ``comparison_sweeps``); the compare settings, the report settings and the notation are at
+    their defaults, so retuning a solve or restyling a report never retrains.
+
+    Raises:
+        UnknownAssignmentError: ``assignment`` is none of ``case.assignments``.
+    """
+    assignments = [entry for entry in case.assignments if entry.id == assignment]
+    if not assignments:
+        raise UnknownAssignmentError(
+            assignment, tuple(AssignmentId(entry.id) for entry in case.assignments)
+        )
+    return _validated_case(
+        datasets=_datasets_named(case.datasets, assignments, set()),
+        jobs=_jobs_named(case.jobs, assignments),
+        comparisons=(),
+        comparison_sweeps=(),
+        assignments=assignments,
+        compare=CompareSettings(),
+        report=ReportSettings(),
+        presentation=ScientificLabelsConfig(),
+    )
 
 
 def compare_methods(case: CaseConfig) -> tuple[CompareMethod, ...]:

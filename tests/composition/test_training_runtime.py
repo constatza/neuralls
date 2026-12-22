@@ -17,10 +17,6 @@ from neuralls.composition.assignments._dataset_assembly import (
     validate_runtime_dataset_contract,
 )
 from neuralls.composition.assignments._settings_pipeline import _configure_training_pipeline
-from neuralls.composition.assignments._training_artifacts import (
-    _extract_evaluation_arrays,
-    _normalize_training_numpy_payload,
-)
 from neuralls.composition.assignments.runtime_dataset_contract import (
     RuntimeDatasetContract,
     default_training_dataset_contract,
@@ -315,51 +311,6 @@ def test_contract_override_drives_injection_and_validation(
 
     assert [feature.name for feature in updated.data.features] == ["lhs", "matrix"]
     assert [target.name for target in updated.data.targets] == ["rhs"]
-
-
-def test_extract_evaluation_arrays_with_canonical_prediction_key() -> None:
-    contract = default_training_dataset_contract()
-    selected = _extract_evaluation_arrays(
-        {
-            "predictions": {contract.prediction_name: np.array([[1.0], [2.0], [3.0]])},
-            "targets": {contract.target_name: np.array([[1.1], [1.9], [3.2]])},
-        },
-        contract,
-    )
-    assert selected is not None
-    y_pred, y_true = selected
-    np.testing.assert_allclose(y_pred.ravel(), [1.0, 2.0, 3.0])
-    np.testing.assert_allclose(y_true.ravel(), [1.1, 1.9, 3.2])
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {
-            "predictions": {"y_hat": np.array([[1.0], [2.0]])},
-            "targets": {default_training_dataset_contract().target_name: np.array([[0.8], [2.2]])},
-        },
-        {"predictions": np.array([1.0, 2.0])},
-    ],
-    ids=["noncanonical-prediction-key", "missing-keys"],
-)
-def test_extract_evaluation_arrays_returns_none_without_canonical_keys(
-    payload: dict[str, object],
-) -> None:
-    assert _extract_evaluation_arrays(payload, default_training_dataset_contract()) is None
-
-
-def test_normalize_training_numpy_payload_maps_dlkit_output_once() -> None:
-    contract = default_training_dataset_contract()
-    payload = _normalize_training_numpy_payload(
-        {
-            "predictions": {"output": np.array([[1.0], [2.0]])},
-            "targets": {"y": np.array([[0.5], [1.5]])},
-        },
-        contract,
-    )
-    assert payload is not None
-    np.testing.assert_allclose(payload["predictions"][contract.prediction_name], [[1.0], [2.0]])
 
 
 def test_apply_placeholder_metadata_preserves_existing_entry_metadata(tmp_path: Path) -> None:

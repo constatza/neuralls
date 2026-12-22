@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
-from dlkit.common import ChildSuccess
+from dlkit.common import ChildFailure, ChildSuccess
 from dlkit.infrastructure.config.factories import load_job
 from dlkit.infrastructure.config.job_config import InferenceJobConfig, TrainingJobConfig
 
@@ -24,12 +23,12 @@ from neuralls.composition.assignments.evaluation import (
 )
 from neuralls.composition.assignments.evaluation_metric_report import write_eval_metric_report
 from neuralls.composition.assignments.evaluation_prepare import (
-    EvaluationAssignmentContext,
-    EvaluationConfigPaths,
+    EvaluationInputs,
+    MissingEvaluationInputsError,
     PreparedEvaluation,
     _as_inference_job,
-    _materialize_inference_settings,
     _with_eval_runtime_dataset,
+    evaluation_inputs,
     prepare_evaluation_settings,
     to_eval_run_spec,
 )
@@ -42,12 +41,9 @@ from neuralls.platform.config.dataset_entries import entry_from_path
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import AssignmentEntry
-from neuralls.platform.tracking.artifact_access import NoopArtifactLeaseManager
-from neuralls.platform.tracking.evaluation_artifacts import (
-    TrainingConfigArtifacts,
-    TrainingEvaluationArtifacts,
-)
+from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.platform.tracking.run_names import render_training_label
+from neuralls.shared.types import AssignmentId
 from tests.fakes.mlflow_client import FAKE_STORE
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
@@ -83,7 +79,15 @@ def minimal_training_job(tmp_path: Path) -> TrainingJobConfig:
     return job
 
 
-SPLIT_ARTIFACT_PATH = "splits/split.json"
+@pytest.fixture
+def eval_inputs() -> EvaluationInputs:
+    """An assignment's evaluation inputs; only identifiers, nothing is read."""
+    return EvaluationInputs(
+        job_config_path=Path("jobs/ffnn.toml"),
+        data_source=DatasetFile(Path("datasets/test-solutions.toml")),
+        checkpoint=Path("output/models/case/config/a1/model.ckpt"),
+        split_file=Path("processed/test-solutions/split.json"),
+    )
 
 
 def _write_split(path: Path) -> None:
@@ -169,14 +173,14 @@ def test_write_eval_metric_report_accepts_plain_and_prefixed_metric(
             EvaluationRunResult(
                 assignment_id="a1",
                 presentation=training_presentation,
-                training_run_id="train-1",
                 evaluation_run_id="eval-1",
                 metrics={"mae": 0.2, "eval/rmse": 0.4},
+                checkpoint=tmp_path / "model.ckpt",
                 split_file=tmp_path / "split.json",
-                split_artifact_path=SPLIT_ARTIFACT_PATH,
                 figures_dir=tmp_path / "figures",
             )
         ],
+        failed=(),
         label_map={},
         output_dir=tmp_path,
         tracking_store=FAKE_STORE,
@@ -193,104 +197,16 @@ def test_write_eval_metric_report_accepts_plain_and_prefixed_metric(
     assert all(call.args[0] == "parent-run-1" for call in client.log_artifact.call_args_list)
 
 
-def test_materialize_inference_settings_uses_staged_config_paths(
-    monkeypatch,
-    tmp_path: Path,
-    minimal_training_job: TrainingJobConfig,
-) -> None:
-    job = minimal_training_job
-    staged_job = tmp_path / "staged-job.toml"
-    staged_data = tmp_path / "staged-data.toml"
-    current_job = tmp_path / "current-job.toml"
-    current_data = tmp_path / "current-data.toml"
-    split_file = tmp_path / "split.json"
-    checkpoint = tmp_path / "model.ckpt"
-    _write_split(split_file)
-    checkpoint.write_bytes(b"checkpoint")
-    for path in (staged_job, staged_data, current_job, current_data):
-        path.write_text("", encoding="utf-8")
-    load_assignment = MagicMock(
-        return_value=SimpleNamespace(workspace=SimpleNamespace(data_dir=tmp_path))
-    )
-    monkeypatch.setattr(
-        "neuralls.composition.assignments.evaluation_prepare.load_assignment",
-        load_assignment,
-    )
-    monkeypatch.setattr(
-        "neuralls.composition.assignments.evaluation_prepare.load_dlkit_job",
-        lambda path, settings: job,
-    )
-    np.save(tmp_path / "rhs.npy", np.zeros((4, 3)))
-    np.save(tmp_path / "solutions.npy", np.ones((4, 3)))
-    contract = default_training_dataset_contract()
-    features = [
-        entry_from_path(
-            tmp_path / "rhs.npy",
-            name=contract.primary_input_name,
-            model_input=True,
-            role="feature",
-        )
-    ]
-    targets = [
-        entry_from_path(
-            tmp_path / "solutions.npy",
-            name=contract.target_name,
-            model_input=False,
-            role="target",
-        )
-    ]
-    monkeypatch.setattr(
-        "neuralls.composition.assignments.evaluation_prepare._load_and_prepare_data",
-        lambda settings, workspace, contract: (
-            SimpleNamespace(rhs_source=SimpleNamespace(path=Path("rhs.npy"))),
-            features,
-            targets,
-        ),
-    )
-    context = EvaluationAssignmentContext(
-        client=MagicMock(),
-        training_run_id="train-1",
-        artifacts=TrainingEvaluationArtifacts(
-            checkpoint_path=checkpoint,
-            split_file=split_file,
-            split_artifact_path=SPLIT_ARTIFACT_PATH,
-            config_artifacts=TrainingConfigArtifacts(config_dir=None),
-        ),
-        config_paths=EvaluationConfigPaths(
-            job_config_path=current_job,
-            data_source=DatasetFile(current_data),
-            staged_job_config_path=staged_job,
-            staged_data_file=staged_data,
-        ),
-    )
-
-    _materialize_inference_settings(
-        experiment_name="case/config",
-        settings=MagicMock(),
-        assignment=AssignmentEntry(id="a1", dataset="d1", job="j1"),
-        output_root=tmp_path,
-        context=context,
-    )
-
-    assert load_assignment.call_args.kwargs["job_config_path"] == staged_job
-    assert load_assignment.call_args.kwargs["data_source"] == DatasetFile(staged_data)
-
-
 def test_eval_child_settings_track_to_the_session_store(
-    minimal_training_job: TrainingJobConfig, training_presentation: TrainingPresentation
+    minimal_training_job: TrainingJobConfig,
+    training_presentation: TrainingPresentation,
+    eval_inputs: EvaluationInputs,
 ) -> None:
     """Each eval child's dlkit settings name the session's store: dlkit reads no other."""
-    context = SimpleNamespace(
-        training_run_id="train-1",
-        client=MagicMock(),
-        artifacts=SimpleNamespace(
-            split_file=Path("split.json"), split_artifact_path=SPLIT_ARTIFACT_PATH
-        ),
-    )
     with (
         patch(
-            "neuralls.composition.assignments.evaluation_prepare._build_eval_context",
-            return_value=context,
+            "neuralls.composition.assignments.evaluation_prepare.evaluation_inputs",
+            return_value=eval_inputs,
         ),
         patch(
             "neuralls.composition.assignments.evaluation_prepare._materialize_inference_settings",
@@ -308,8 +224,7 @@ def test_eval_child_settings_track_to_the_session_store(
             output_root=Path("output"),
             experiment_name="case/config",
             tracking_store=FAKE_STORE,
-            artifact_leases=NoopArtifactLeaseManager(),
-            tracking=MagicMock(),
+            models=MagicMock(),
         )
 
     tracking = prepared.inference_settings.tracking
@@ -347,7 +262,8 @@ dataset = "test-solutions"
 
 @pytest.fixture
 def two_assignment_case_config(tmp_path: Path) -> Path:
-    """Case config TOML with two eval assignments and a POD one eval leaves out."""
+    """Case config TOML, in a checkout, with two eval assignments and a POD one eval leaves out."""
+    (tmp_path / ".git").mkdir()
     path = tmp_path / "case.toml"
     path.write_text(_TWO_ASSIGNMENT_CASE_TOML, encoding="utf-8")
     (tmp_path / "jobs").mkdir()
@@ -363,42 +279,30 @@ def two_assignment_case_config(tmp_path: Path) -> Path:
 
 
 def _fake_prepared_evaluation(
-    tmp_path: Path, assignment_id: str, presentation: TrainingPresentation
+    tmp_path: Path,
+    assignment_id: str,
+    presentation: TrainingPresentation,
+    inputs: EvaluationInputs,
 ) -> PreparedEvaluation:
-    """Minimal ``PreparedEvaluation`` stand-in for these integration tests.
-
-    Mirrors ``tests/integration/test_training_sweep.py``'s ``_fake_prepared_training``: a real
-    ``PreparedEvaluation`` (needed so ``_finalize_eval_child`` can read its
-    fields) with a duck-typed ``AssignmentEntry`` and a mocked MLflow client —
-    the real settings-resolution pipeline is skipped by mocking
-    ``prepare_evaluation_settings``/``run_multirun_spec``.
-    """
+    """A real ``PreparedEvaluation`` whose settings resolution was skipped."""
     return PreparedEvaluation(
         inference_settings=MagicMock(),
         assignment=AssignmentEntry(id=assignment_id, dataset="d1", job="j1"),
         presentation=presentation,
-        training_run_id="train-1",
-        client=MagicMock(),
-        split_file=tmp_path / "split.json",
-        split_artifact_path=SPLIT_ARTIFACT_PATH,
+        inputs=inputs,
         output_root=tmp_path,
     )
 
 
-def test_eval_batch_continues_after_one_assignment_fails(
+def test_one_failed_evaluation_keeps_the_others_and_fails_the_session(
     two_assignment_case_config: Path,
     tmp_path: Path,
     neuralls_settings,
     training_presentation: TrainingPresentation,
+    eval_inputs: EvaluationInputs,
 ) -> None:
-    """One failing assignment must not discard the rest of the batch's results.
-
-    Mirrors run_assignment_sweep's resilience (training_batch.py): a per-assignment
-    failure is logged and skipped, not allowed to abort the whole batch and
-    lose already-completed reporting.
-    """
+    """A child that fails in the sweep is reported failed; the other's result is kept."""
     cfg = load_case_config(two_assignment_case_config, neuralls_settings)
-    prepared_ok = _fake_prepared_evaluation(tmp_path, "assign-ok", training_presentation)
     fake_result = SimpleNamespace(mlflow_run_id="eval-1", metrics={"mae": 0.1}, figures={})
     sweep_result = SimpleNamespace(
         parent_run_id="parent-run-1",
@@ -406,13 +310,21 @@ def test_eval_batch_continues_after_one_assignment_fails(
             ChildSuccess(
                 child_id="assign-ok", label="assign-ok", run_id="eval-1", result=fake_result
             ),
+            ChildFailure(
+                child_id="assign-fail",
+                label="assign-fail",
+                exception_type="RuntimeError",
+                message="boom",
+                run_id=None,
+                stage=None,
+            ),
         ),
     )
 
     def _fake_prepare(*, assignment, **kwargs):
-        if assignment.id == "assign-fail":
-            raise RuntimeError("checkpoint missing")
-        return prepared_ok
+        return _fake_prepared_evaluation(
+            tmp_path, assignment.id, training_presentation, eval_inputs
+        )
 
     with (
         patch(
@@ -425,77 +337,67 @@ def test_eval_batch_continues_after_one_assignment_fails(
         patch(
             "neuralls.composition.assignments.evaluation_prepare.prepare_evaluation_settings",
             side_effect=_fake_prepare,
-        ) as mock_prepare,
+        ),
         patch(
             "neuralls.composition.assignments.evaluation.run_multirun_spec",
             return_value=sweep_result,
-        ) as mock_sweep,
-        patch("neuralls.composition.assignments.evaluation.finalize_session_parent_run"),
-    ):
-        batch = eval_batch(
-            cfg=cfg,
-            settings=neuralls_settings,
-            case_config_path=CaseConfigPath.resolve(two_assignment_case_config),
-        )
-
-    assert [call.kwargs["assignment"].id for call in mock_prepare.call_args_list] == [
-        "assign-ok",
-        "assign-fail",
-    ]
-    assert mock_sweep.called
-    assert [result.assignment_id for result in batch.results] == ["assign-ok"]
-
-
-def test_eval_batch_falls_back_to_own_parent_run_when_every_assignment_fails(
-    two_assignment_case_config: Path,
-    neuralls_settings,
-    training_presentation: TrainingPresentation,
-) -> None:
-    """No RunSpecs to dispatch still needs one MLflow run for the summary report.
-
-    dlkit rejects an empty sweep, so when every assignment fails in phase 1,
-    eval_batch must fall back to creating its own session-parent run rather
-    than calling run_multirun_spec at all.
-    """
-    cfg = load_case_config(two_assignment_case_config, neuralls_settings)
-
-    with (
-        patch(
-            "neuralls.composition.assignments.evaluation.training_presentations",
-            return_value={
-                "assign-ok": training_presentation,
-                "assign-fail": training_presentation,
-            },
         ),
-        patch(
-            "neuralls.composition.assignments.evaluation_prepare.prepare_evaluation_settings",
-            side_effect=RuntimeError("checkpoint missing"),
-        ),
-        patch("neuralls.composition.assignments.evaluation.run_multirun_spec") as mock_sweep,
-        patch(
-            "neuralls.composition.assignments.evaluation.create_session_parent_run",
-            return_value="fallback-parent-run",
-        ) as mock_create,
         patch(
             "neuralls.composition.assignments.evaluation.finalize_session_parent_run"
-        ) as mock_finalize,
+        ) as finalize,
     ):
         batch = eval_batch(
             cfg=cfg,
             settings=neuralls_settings,
             case_config_path=CaseConfigPath.resolve(two_assignment_case_config),
+            tracking=MagicMock(),
         )
 
-    assert not mock_sweep.called
-    assert mock_create.called
-    assert batch.results == []
-    assert batch.parent_run_id == "fallback-parent-run"
-    assert mock_finalize.call_args.kwargs["status"] == "FAILED"
+    assert ([result.assignment_id for result in batch.results], batch.failed) == (
+        ["assign-ok"],
+        ("assign-fail",),
+    )
+    assert finalize.call_args.kwargs["status"] == "FAILED"
+
+
+def test_an_untrained_assignment_is_refused_naming_its_missing_files(
+    two_assignment_case_config: Path, neuralls_settings
+) -> None:
+    cfg = load_case_config(two_assignment_case_config, neuralls_settings)
+    checkout = two_assignment_case_config.parent
+    models = TrainedModels(
+        CaseConfigPath.resolve(two_assignment_case_config).key,
+        neuralls_settings.output_dir,
+        checkout,
+    )
+    with (
+        patch(
+            "neuralls.composition.assignments.evaluation_prepare.dataset_directory",
+            return_value=neuralls_settings.processed_dir / "test-solutions",
+        ),
+        pytest.raises(MissingEvaluationInputsError) as missing,
+    ):
+        evaluation_inputs(
+            cfg.assignments[0],
+            cfg=cfg,
+            configs_dir=checkout,
+            settings=neuralls_settings,
+            models=models,
+        )
+
+    assert (missing.value.assignment, missing.value.missing) == (
+        "assign-ok",
+        (
+            models.files(AssignmentId("assign-ok")).checkpoint,
+            neuralls_settings.processed_dir / "test-solutions" / "split.json",
+        ),
+    )
 
 
 def test_to_eval_run_spec_builds_run_spec_from_prepared_evaluation(
     tmp_path: Path,
     training_presentation: TrainingPresentation,
+    eval_inputs: EvaluationInputs,
 ) -> None:
     """to_eval_run_spec() carries each child's own resolved settings into the sweep."""
     settings_sentinel = object()
@@ -503,10 +405,7 @@ def test_to_eval_run_spec_builds_run_spec_from_prepared_evaluation(
         inference_settings=settings_sentinel,
         assignment=AssignmentEntry(id="assign-ok", dataset="d1", job="j1"),
         presentation=training_presentation,
-        training_run_id="train-1",
-        client=MagicMock(),
-        split_file=tmp_path / "split.json",
-        split_artifact_path=SPLIT_ARTIFACT_PATH,
+        inputs=eval_inputs,
         output_root=tmp_path,
     )
 
@@ -521,14 +420,14 @@ def test_to_eval_run_spec_builds_run_spec_from_prepared_evaluation(
 def test_finalize_eval_child_saves_outputs_and_tags_run(
     tmp_path: Path,
     training_presentation: TrainingPresentation,
+    eval_inputs: EvaluationInputs,
 ) -> None:
     """_finalize_eval_child saves metrics/figures and tags the child's MLflow run."""
     mock_client = MagicMock()
-    prepared = _fake_prepared_evaluation(tmp_path, "assign-ok", training_presentation)
-    prepared = replace(prepared, client=mock_client)
+    prepared = _fake_prepared_evaluation(tmp_path, "assign-ok", training_presentation, eval_inputs)
     fake_result = SimpleNamespace(mlflow_run_id="eval-1", metrics={"mae": 0.1}, figures={})
 
-    result = _finalize_eval_child(prepared, fake_result)
+    result = _finalize_eval_child(prepared, fake_result, mock_client)
 
     assert result.assignment_id == "assign-ok"
     assert result.evaluation_run_id == "eval-1"
@@ -545,16 +444,16 @@ def test_eval_report_labels_bars_and_label_map_by_training_presentation(
         EvaluationRunResult(
             assignment_id="a-17",
             presentation=training_presentation_of("Alpha"),
-            training_run_id="train-1",
             evaluation_run_id="eval-1",
             metrics={"mae": 0.2},
+            checkpoint=tmp_path / "model.ckpt",
             split_file=tmp_path / "split.json",
-            split_artifact_path=SPLIT_ARTIFACT_PATH,
             figures_dir=tmp_path / "figures",
         )
     ]
     batch = EvaluationBatchResult(
         results=results,
+        failed=(),
         label_map=_make_label_map(results),
         output_dir=tmp_path,
         tracking_store=FAKE_STORE,

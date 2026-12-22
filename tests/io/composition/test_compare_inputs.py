@@ -1,5 +1,5 @@
 """What a compare and a report stage read, from configs on disk, and the check that every compare
-input exists."""
+input exists, trained models included."""
 
 from __future__ import annotations
 
@@ -18,16 +18,36 @@ from neuralls.composition.assignments.report_inputs import (
     ReportTarget,
     report_inputs,
 )
-from neuralls.composition.comparison.method_data_origin import InlineFit, NoFitData
+from neuralls.composition.comparison.method_data_origin import (
+    Checkpoints,
+    InlineFit,
+    NoFitData,
+    TrainedModel,
+)
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import report_unit
-from neuralls.shared.types import PreconditionerName
+from neuralls.platform.storage.trained_model import TrainedModels
+from neuralls.shared.types import AssignmentId
 from tests.comparison_support import write_dataset_config
 from tests.presentation_support import pod_spec
 
 _DATASET_FILES = ("dataset.h5", "split.json", "manifest.json")
+_TRAINING_FILES = ("split.json", "manifest.json")
+_KEY = CaseConfigKey("toy", "default")
+_NET = AssignmentId("net")
+_TRAIN_JOB = {
+    "run": {"type": "train", "seed": 42, "precision": "64"},
+    "model": {
+        "class": "ScaleEquivariantFFNN",
+        "module_path": "dlkit.nn",
+        "hidden_size": 2,
+        "num_layers": 1,
+    },
+    "data": {"class": "FlexibleDataset", "module": {"class": "ArrayDataModule"}},
+    "training": {"trainer": {"max_epochs": 1, "accelerator": "cpu"}},
+}
 
 
 @pytest.fixture
@@ -39,16 +59,19 @@ def settings(tmp_path: Path) -> NeurallsSettings:
 
 @pytest.fixture
 def case_path(tmp_path: Path) -> Path:
-    """A Jacobi and a POD-CG method fitted on ``fit``, solved on ``eval`` with a raw-LHS RHS."""
+    """Jacobi, a POD-CG method fitted on ``fit`` and the network ``net`` trained on ``train``,
+    solved on ``eval`` with a raw-LHS RHS."""
     configs = tmp_path / "configs"
     (configs / "datasets").mkdir(parents=True)
     (configs / "jobs").mkdir()
     (configs / "cases" / "toy").mkdir(parents=True)
     write_dataset_config(configs / "datasets" / "fit.toml", "fit")
     write_dataset_config(configs / "datasets" / "eval.toml", "eval")
+    write_dataset_config(configs / "datasets" / "train.toml", "train")
     (configs / "jobs" / "pod.toml").write_text(
         tomli_w.dumps({"run": {"type": "pod"}, "pod": {"rank": 2}}), encoding="utf-8"
     )
+    (configs / "jobs" / "net.toml").write_text(tomli_w.dumps(_TRAIN_JOB), encoding="utf-8")
     case = configs / "cases" / "toy" / "default.toml"
     raw_lhs = {"kind": "raw_lhs", "path": "${NEURALLS_RAW_DIR}/lhs.txt"}
     case.write_text(
@@ -60,9 +83,16 @@ def case_path(tmp_path: Path) -> Path:
                 "datasets": [
                     {"path": "../../datasets/fit.toml"},
                     {"path": "../../datasets/eval.toml"},
+                    {"path": "../../datasets/train.toml"},
                 ],
-                "jobs": [{"id": "pod", "path": "../../jobs/pod.toml"}],
-                "assignments": [{"dataset": "fit", "job": "pod"}],
+                "jobs": [
+                    {"id": "pod", "path": "../../jobs/pod.toml"},
+                    {"id": "net", "path": "../../jobs/net.toml", "architecture": "Tiny Net"},
+                ],
+                "assignments": [
+                    {"dataset": "fit", "job": "pod"},
+                    {"id": str(_NET), "dataset": "train", "job": "net"},
+                ],
                 "comparisons": [
                     {"matrix_dataset": "eval", "rhs_source": {"kind": "gaussian"}},
                     {"matrix_dataset": "eval", "rhs_source": raw_lhs},
@@ -80,29 +110,41 @@ def test_compare_inputs_name_its_configs_datasets_and_raw_vectors(
     case = load_case_config(case_path, settings)
     processed = tmp_path / "processed"
 
-    inputs = compare_inputs(case, case_path.parent, settings)
+    models = TrainedModels(_KEY, settings.output_dir, tmp_path)
 
+    inputs = compare_inputs(case, case_path.parent, settings, models)
+
+    net = models.files(_NET)
     assert inputs == CompareInputs(
         configs=(
             tmp_path / "configs" / "datasets" / "fit.toml",
             tmp_path / "configs" / "datasets" / "eval.toml",
+            tmp_path / "configs" / "datasets" / "train.toml",
             tmp_path / "configs" / "jobs" / "pod.toml",
+            tmp_path / "configs" / "jobs" / "net.toml",
         ),
         dataset_files=(
             *(processed / "eval" / file for file in _DATASET_FILES),
             *(processed / "fit" / file for file in _DATASET_FILES),
+            *(processed / "train" / file for file in _TRAINING_FILES),
         ),
+        trained_models=(net.checkpoint, net.fit_record),
         raw_vectors=(tmp_path / "raw" / "lhs.txt",),
     )
     with pytest.raises(MissingCompareInputsError) as raised:
         require_compare_inputs(inputs)
-    assert raised.value.missing == (*inputs.dataset_files, *inputs.raw_vectors)
+    assert raised.value.missing == (
+        *inputs.dataset_files,
+        *inputs.trained_models,
+        *inputs.raw_vectors,
+    )
 
 
 def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_timings(
     tmp_path: Path, case_path: Path, settings: NeurallsSettings
 ) -> None:
-    """A fitted method is charged its fit dataset's generation, so its timing is an input."""
+    """A fitted or trained method is charged its dataset's generation, so its timing is an input;
+    a trained one is charged its training wall time, so its fit record is one too."""
     unit = report_unit(load_case_config(case_path, settings))
     processed = tmp_path / "processed"
 
@@ -111,21 +153,32 @@ def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_
         case_path.parent,
         settings,
         checkout=tmp_path,
-        target=ReportTarget(CaseConfigKey("toy", "default")),
+        target=ReportTarget(_KEY),
     )
 
     pod = pod_spec(processed / "fit", 2)
+    net = TrainedModel(
+        _NET, TrainedModels(_KEY, settings.output_dir, tmp_path).files(_NET), processed / "train"
+    )
     results = tmp_path / "results" / "toy" / "default"
-    assert (inputs.configs, inputs.dataset_dirs, inputs.fit_timings) == (
+    timings = tmp_path / "timings" / "datasets"
+    assert (inputs.configs, inputs.dataset_dirs, inputs.fit_timings, inputs.fit_records) == (
         (
             tmp_path / "configs" / "datasets" / "fit.toml",
             tmp_path / "configs" / "datasets" / "eval.toml",
+            tmp_path / "configs" / "datasets" / "train.toml",
             tmp_path / "configs" / "jobs" / "pod.toml",
+            tmp_path / "configs" / "jobs" / "net.toml",
         ),
-        (processed / "fit", processed / "eval"),
-        {processed / "fit": tmp_path / "timings" / "datasets" / "fit.toml"},
+        (processed / "fit", processed / "eval", processed / "train"),
+        {
+            processed / "fit": timings / "fit.toml",
+            processed / "train": timings / "train.toml",
+        },
+        (net.files.fit_record,),
     )
-    assert [(method.name, method.result, method.origin) for method in inputs.methods] == [
-        (PreconditionerName("jacobi"), results / "jacobi", NoFitData()),
-        (PreconditionerName(pod.name), results / pod.name, InlineFit(pod.coarsening)),
+    assert [(method.result, method.source) for method in inputs.methods] == [
+        (results / "jacobi", NoFitData()),
+        (results / pod.name, InlineFit(pod.coarsening)),
+        (results / "neural_assignment_net", Checkpoints((net,))),
     ]

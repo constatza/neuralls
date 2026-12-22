@@ -16,7 +16,7 @@ from neuralls.domain.solver.models.benchmark_events import (
     SystemTag,
 )
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
-from neuralls.domain.solver.models.cost import InlineFitStage
+from neuralls.domain.solver.models.cost import FitStage
 from neuralls.domain.solver.models.plot_style import PreconditionerPlotStyle
 from neuralls.shared.digest import Digest, Json
 from neuralls.shared.types import MethodDataEvidence, PreconditionerName, SystemId
@@ -115,7 +115,7 @@ class MethodWorkload(Protocol):
     def solve_attempts(self) -> tuple[SolveAttempt, ...]: ...
 
     @property
-    def offline_fit(self) -> InlineFitStage: ...
+    def offline_fit(self) -> FitStage: ...
 
     @property
     def workload_peak_memory(self) -> PeakMemory: ...

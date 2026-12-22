@@ -55,14 +55,6 @@ def _case(
     return parse_case_config(raw, context, dataset_config_named_by_stem)
 
 
-@pytest.fixture
-def checkpoint_free(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Skip reading each assignment's job to refuse checkpoints; that check has its own tests."""
-    monkeypatch.setattr(
-        compare_units_module, "require_checkpoint_free_methods", lambda *_args: None
-    )
-
-
 def _generating(monkeypatch: pytest.MonkeyPatch, spec: PreconditionerConfig) -> None:
     """Stand in for loading an assignment's job: every assignment generates ``spec``."""
     monkeypatch.setattr(
@@ -72,7 +64,6 @@ def _generating(monkeypatch: pytest.MonkeyPatch, spec: PreconditionerConfig) -> 
     )
 
 
-@pytest.mark.usefixtures("checkpoint_free")
 def test_every_method_is_one_unit_named_by_its_result_identifier(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -116,7 +107,6 @@ def test_every_method_is_one_unit_named_by_its_result_identifier(
     ],
     ids=["two-assignments", "assignment-and-declared", "two-declared"],
 )
-@pytest.mark.usefixtures("checkpoint_free")
 def test_two_methods_of_one_result_name_are_refused_naming_both(
     monkeypatch: pytest.MonkeyPatch,
     assignment_ids: tuple[str, ...],

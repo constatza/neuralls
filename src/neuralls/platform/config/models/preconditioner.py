@@ -25,7 +25,6 @@ from pydantic import (
 from neuralls.platform.config.models.checkpoint_refs import (
     CheckpointRefBearing,
     NeuralCheckpointRef,
-    RegisteredModelRefConfig,
 )
 from neuralls.platform.config.models.coarsening import (
     CoarseningConfig,
@@ -289,36 +288,6 @@ class NeuralPreconditionerConfig(BasePreconditionerConfig, NeuralCheckpointRef):
         """Resolution replaces this spec's own identity fields."""
         _, ref = resolved[0]
         return cast(NeuralPreconditionerConfig, ref)
-
-    @model_validator(mode="after")
-    def validate_single_model_identity_source(self) -> NeuralPreconditionerConfig:
-        """Reject overlapping registered-model identity sources.
-
-        `assignment` derives the registered model name automatically
-        (`build_registered_model_name(assignment_id)`); `model_ref.name` on a
-        `RegisteredModelRefConfig` names a registered model unrelated to any
-        assignment. Setting both would leave undocumented, silent precedence
-        between two competing identity sources.
-
-        Returns:
-            The validated config instance.
-
-        Raises:
-            ValueError: If both `assignment` and a `RegisteredModelRefConfig`
-                `model_ref.name` are set.
-        """
-        if (
-            self.assignment is not None
-            and isinstance(self.model_ref, RegisteredModelRefConfig)
-            and self.model_ref.name is not None
-        ):
-            raise ValueError(
-                "Set either 'assignment' (which derives the registered model name "
-                "automatically) or 'model_ref.name' (for a registered model unrelated "
-                "to any assignment) — not both; assignment is the single source of "
-                "truth for an assignment's registered model identity."
-            )
-        return self
 
     def slug(self) -> str:
         """Deterministic slug for this config."""

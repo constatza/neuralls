@@ -17,7 +17,7 @@ from neuralls.domain.solver.models.benchmark_events import (
     SystemTag,
 )
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
-from neuralls.domain.solver.models.cost import InlineFitStage
+from neuralls.domain.solver.models.cost import FitStage
 from neuralls.domain.solver.models.plot_style import PreconditionerPlotStyle
 from neuralls.domain.solver.models.provenance import (
     HeldOutMatrix,
@@ -154,8 +154,9 @@ class CompletedMethodWorkload:
     needs the released preconditioner; it has no systems when no setup succeeded. It must
     belong to ``method``.
 
-    ``offline_fit`` is the measured fit of the method's coarse space (`NotApplicable` for a
-    method with nothing to fit); the generation share of its offline cost is the report's to
+    ``offline_fit`` is the measured fit of the method's coarse space, or the recorded training
+    wall time of its trained models (`NotApplicable` for a method with nothing to fit); the
+    generation share of its offline cost is the report's to
     charge, from the dataset timings. Checkpoint and data loading are I/O outside the benchmark
     cost model, and the fit never contributes to setup, solve, or workload-online totals.
     """
@@ -165,7 +166,7 @@ class CompletedMethodWorkload:
     setup_events: tuple[MatrixSetupEvent, ...]
     solve_attempts: tuple[SolveAttempt, ...]
     diagnostics: tuple[tuple[SystemId, CGComparisonResult], ...]
-    offline_fit: InlineFitStage
+    offline_fit: FitStage
     workload_peak_memory: PeakMemory
     config_digest: Digest
     method_config: dict[str, Json]

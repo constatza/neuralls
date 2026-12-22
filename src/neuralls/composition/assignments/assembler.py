@@ -2,25 +2,23 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 from dlkit.infrastructure.config.job_config import SearchJobConfig, TrainingJobConfig
 from loguru import logger
 
 from neuralls.composition.assignments._job_types import DlkitJobConfig, TrainLikeJobConfig
-from neuralls.composition.assignments.job_loader import is_pod_recipe, load_dlkit_job
+from neuralls.composition.assignments.job_loader import load_dlkit_job
 from neuralls.composition.assignments.job_materializer import materialize_inference_job
 from neuralls.composition.assignments.runtime_workspace_patcher import patch_runtime_workspace
 from neuralls.platform.config.loaders import load_case_config, load_data_config
-from neuralls.platform.config.models.dataset_source import DatasetSource, source_file
+from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.workspace import (
-    AssignmentBatch,
     AssignmentSpec,
     RunnableAssignment,
 )
-from neuralls.platform.config.registry import list_assignment_bindings
 from neuralls.platform.config.resolution import resolve_path_context
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.workspaces import WorkspaceFactory
@@ -129,7 +127,7 @@ def load_assignment(
 
     if identity.dataset_registry_id is None:
         raise ValueError(
-            "dataset_registry_id is required. Pass it from the case config via load_assignment_batch()."
+            "dataset_registry_id is required: pass the assignment's case-config dataset key."
         )
     # On-disk paths key off the dataset config's own id (what generation used to
     # name the processed directory), not the case-registry alias, so the two can
@@ -164,70 +162,3 @@ def load_assignment(
         workspace=workspace,
         settings=settings,
     )
-
-
-def load_assignment_batch(
-    case_config_path: Path,
-    neuralls_settings: NeurallsSettings,
-) -> AssignmentBatch:
-    """Load every assignment dlkit trains from one case config file.
-
-    A POD recipe assignment is left out with one log line: the comparison fits it, so
-    training has nothing to run for it. A case of POD assignments only loads an empty
-    batch.
-    """
-    if not case_config_path.exists():
-        raise FileNotFoundError(f"Case config not found: {case_config_path}")
-
-    cfg, config_dir = load_validated_case_config(case_config_path, neuralls_settings)
-    bindings = list_assignment_bindings(cfg, config_dir)
-    if not bindings:
-        raise ValueError(
-            "No assignments defined. Expected [[assignments]] entries with id, dataset, job fields."
-        )
-
-    resolved_assignments: list[RunnableAssignment] = []
-    pod_assignment_ids: list[str] = []
-    for binding in bindings:
-        if not source_file(binding.data_source).exists():
-            raise FileNotFoundError(
-                f"Assignment '{binding.assignment_id}': Dataset config not found: "
-                f"{source_file(binding.data_source)}"
-            )
-        if not binding.job_config_path.exists():
-            raise FileNotFoundError(
-                f"Assignment '{binding.assignment_id}': Job config not found: {binding.job_config_path}"
-            )
-        if is_pod_recipe(binding.job_config_path, neuralls_settings):
-            pod_assignment_ids.append(binding.assignment_id)
-            continue
-
-        assignment = load_assignment(
-            job_config_path=binding.job_config_path,
-            data_source=binding.data_source,
-            neuralls_settings=neuralls_settings,
-            identity=AssignmentIdentity(
-                assignment_id=binding.assignment_id,
-                dataset_registry_id=binding.dataset_id,
-                job_registry_id=binding.job_id,
-            ),
-        )
-
-        if binding.checkpoint_path is not None:
-            if not binding.checkpoint_path.exists():
-                logger.warning("Declared checkpoint not found: {}", binding.checkpoint_path)
-            assignment = replace(
-                assignment,
-                spec=assignment.spec.model_copy(
-                    update={"checkpoint_path": binding.checkpoint_path}
-                ),
-            )
-
-        resolved_assignments.append(assignment)
-
-    if pod_assignment_ids:
-        logger.info(
-            "Not training POD assignments {}: they are fitted inside the comparison.",
-            ", ".join(pod_assignment_ids),
-        )
-    return AssignmentBatch(assignments=resolved_assignments)

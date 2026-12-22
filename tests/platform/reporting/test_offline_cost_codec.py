@@ -1,4 +1,4 @@
-"""A method's measured fit is stored as the ``[fit]`` table of its summary and read back typed."""
+"""A method's fit is stored as the ``[fit]`` table of its summary and read back typed."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import math
 import pytest
 
 from neuralls.domain.solver.models.cost import (
-    InlineFitStage,
+    FitStage,
     Known,
     MeasuredFit,
     NotApplicable,
@@ -38,11 +38,15 @@ MEASURED = MeasuredFit(Known(0.5, 2048, CostProvenance.MEASURED), (0.4, 0.5, 0.6
                 "device": "cpu",
             },
         ),
+        (
+            Known(12.5, None, CostProvenance.HISTORICAL),
+            {"status": "known", "seconds": 12.5, "provenance": "historical"},
+        ),
     ],
-    ids=["not-applicable", "unavailable", "measured"],
+    ids=["not-applicable", "unavailable", "measured", "historical-training-wall-time"],
 )
 def test_a_fit_is_stored_with_only_the_fields_of_its_status_and_read_back(
-    fit: InlineFitStage, payload: dict[str, object]
+    fit: FitStage, payload: dict[str, object]
 ) -> None:
     assert (encode_fit_stage(fit), decode_fit_stage(payload)) == (payload, fit)
 
@@ -54,7 +58,6 @@ def test_a_fit_is_stored_with_only_the_fields_of_its_status_and_read_back(
         {},
         {"status": "free"},
         {"status": "unavailable"},
-        {"status": "known", "seconds": 0.5, "provenance": "historical"},
         {"status": "known", "seconds": 0.5, "provenance": "measured", "device": "cpu"},
         {
             "status": "known",
@@ -90,7 +93,6 @@ def test_a_fit_is_stored_with_only_the_fields_of_its_status_and_read_back(
         "no-status",
         "unknown-status",
         "unavailable-without-reason",
-        "historical-fit",
         "measured-without-samples",
         "measured-without-device",
         "negative-seconds",
@@ -101,3 +103,8 @@ def test_a_fit_is_stored_with_only_the_fields_of_its_status_and_read_back(
 def test_a_malformed_or_missing_fit_table_is_rejected(payload: object) -> None:
     with pytest.raises((TypeError, ValueError)):
         decode_fit_stage(payload)
+
+
+def test_a_bare_measured_fit_is_refused_since_a_live_fit_keeps_its_samples() -> None:
+    with pytest.raises(ValueError):
+        encode_fit_stage(Known(0.5, None, CostProvenance.MEASURED))

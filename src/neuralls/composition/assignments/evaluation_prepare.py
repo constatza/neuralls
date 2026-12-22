@@ -1,4 +1,9 @@
-"""Eval-only preparation: turn a case and its assignments into dlkit run specs."""
+"""Eval-only preparation: turn a case's trained assignments into dlkit run specs.
+
+An assignment is evaluated from the files its ``train-*`` stage wrote: its checkpoint, at the
+place `TrainedModels` names, and its dataset's pinned split. Nothing is looked up in a
+tracking store.
+"""
 
 from __future__ import annotations
 
@@ -9,8 +14,6 @@ from pathlib import Path
 from dlkit.engine.workflows.multi_run import RunSpec
 from dlkit.infrastructure.config.data_entries import DataEntry
 from dlkit.infrastructure.config.job_config import InferenceJobConfig
-from loguru import logger
-from mlflow.tracking import MlflowClient
 
 from neuralls.composition.assignments._dataset_assembly import (
     _load_and_prepare_data,
@@ -25,61 +28,53 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
 )
 from neuralls.composition.assignments.runtime_dataset_patcher import patch_runtime_dataset
 from neuralls.composition.assignments.runtime_workspace_patcher import patch_dataloader_runtime
-from neuralls.composition.identity.training import training_identity
-from neuralls.composition.tracking.run_specs import (
-    build_evaluation_run,
-)
-from neuralls.composition.tracking.services import MLFLOW_TRACKING, TrackingServices
-from neuralls.domain.identity import StageIdentity
+from neuralls.composition.comparison.config_assembler import dataset_directory
+from neuralls.composition.tracking.run_specs import build_evaluation_run
 from neuralls.domain.presentation.run_names import TrainingPresentation
-from neuralls.platform.config.models.dataset_source import (
-    DatasetSource,
-    map_source_file,
-    source_file,
-)
-from neuralls.platform.config.models.experiments import (
-    AssignmentEntry,
-    CaseConfig,
-)
+from neuralls.platform.config.models.dataset_source import DatasetSource
+from neuralls.platform.config.models.experiments import AssignmentEntry, CaseConfig
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
-from neuralls.platform.tracking.artifact_access import ArtifactLeaseManager
-from neuralls.platform.tracking.evaluation_artifacts import (
-    TrainingEvaluationArtifacts,
-    resolve_training_evaluation_artifacts,
-)
+from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.platform.tracking.run_names import render_training_label, run_name_text
+from neuralls.shared.constants import SPLIT_FILENAME
+from neuralls.shared.types import AssignmentId
 
 DEFAULT_EVAL_BATCH_SIZE = 32
 
 
 @dataclass(frozen=True, slots=True)
-class EvaluationConfigPaths:
-    """Resolved case and staged configs for one eval assignment.
+class EvaluationInputs:
+    """What one assignment's evaluation reads.
 
-    ``staged_data_file`` is the file the training run staged under the name of its
-    source's own file (the dataset config or the sweep spec).
+    Attributes:
+        job_config_path: The assignment's job config, from the case.
+        data_source: The assignment's dataset config or sweep member, from the case.
+        checkpoint: The checkpoint its train stage wrote.
+        split_file: The pinned split of its dataset, whose test fold is evaluated.
     """
 
     job_config_path: Path
     data_source: DatasetSource
-    staged_job_config_path: Path
-    staged_data_file: Path
-
-    @property
-    def staged_data_source(self) -> DatasetSource:
-        """The case's dataset source, read from the staged copy of its file."""
-        return map_source_file(self.data_source, lambda _: self.staged_data_file)
+    checkpoint: Path
+    split_file: Path
 
 
-@dataclass(frozen=True, slots=True)
-class EvaluationAssignmentContext:
-    """Runtime context needed to evaluate one assignment."""
+class MissingEvaluationInputsError(FileNotFoundError):
+    """An assignment whose checkpoint or pinned split does not exist: train it first.
 
-    client: MlflowClient
-    training_run_id: str
-    artifacts: TrainingEvaluationArtifacts
-    config_paths: EvaluationConfigPaths
+    Attributes:
+        assignment: The assignment.
+        missing: The missing files.
+    """
+
+    def __init__(self, assignment: AssignmentId, missing: tuple[Path, ...]) -> None:
+        listed = ", ".join(f"'{path}'" for path in missing)
+        super().__init__(
+            f"Assignment '{assignment}' cannot be evaluated: {listed} do not exist; train it first."
+        )
+        self.assignment = assignment
+        self.missing = missing
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,20 +84,43 @@ class PreparedEvaluation:
     inference_settings: InferenceJobConfig
     assignment: AssignmentEntry
     presentation: TrainingPresentation
-    training_run_id: str
-    client: MlflowClient
-    split_file: Path
-    split_artifact_path: str
+    inputs: EvaluationInputs
     output_root: Path
 
 
 @dataclass(frozen=True, slots=True)
 class EvaluationPreparationBatch:
-    """Prepared eval children plus whether any assignment failed during preparation."""
+    """Prepared eval children, one per assignment, and their run specs in assignment order."""
 
     prepared_by_child_id: dict[str, PreparedEvaluation]
     run_specs: list[RunSpec]
-    any_failed: bool
+
+
+def evaluation_inputs(
+    assignment: AssignmentEntry,
+    *,
+    cfg: CaseConfig,
+    configs_dir: Path,
+    settings: NeurallsSettings,
+    models: TrainedModels,
+) -> EvaluationInputs:
+    """The files ``assignment``'s evaluation reads.
+
+    Raises:
+        FileNotFoundError: The job config or the dataset source's file does not exist.
+        MissingEvaluationInputsError: The checkpoint or the pinned split does not exist.
+    """
+    job_config_path, data_source = _resolve_config_paths(assignment, configs_dir, cfg)
+    inputs = EvaluationInputs(
+        job_config_path=job_config_path,
+        data_source=data_source,
+        checkpoint=models.files(AssignmentId(assignment.id)).checkpoint,
+        split_file=dataset_directory(data_source, settings) / SPLIT_FILENAME,
+    )
+    missing = tuple(path for path in (inputs.checkpoint, inputs.split_file) if not path.exists())
+    if missing:
+        raise MissingEvaluationInputsError(AssignmentId(assignment.id), missing)
+    return inputs
 
 
 def _with_eval_runtime_dataset(
@@ -137,129 +155,17 @@ def _with_eval_runtime_dataset(
     )
 
 
-def _resolve_training_run_id(
-    *,
-    tracking: TrackingServices,
-    tracking_store: TrackingStore,
-    experiment_name: str,
-    assignment_id: str,
-    identity: StageIdentity,
-) -> str:
-    """Find the training run carrying this assignment's derived identity.
-
-    Args:
-        tracking: Source of the training-run lookup.
-        tracking_store: MLflow tracking store holding the training runs.
-        experiment_name: Training experiment.
-        assignment_id: Assignment label, for the error message only.
-        identity: The assignment's training identity (dataset content,
-            effective job settings).
-
-    Returns:
-        The producing run's id.
-
-    Raises:
-        RuntimeError: If no FINISHED run with a checkpoint carries the identity.
-    """
-    reused = tracking.identity_store(
-        tracking_store=tracking_store, experiment=experiment_name, require_checkpoint=True
-    ).find(identity)
-    if reused is None or reused.run_id is None:
-        raise RuntimeError(
-            f"No FINISHED training run matching the current dataset and job settings found for "
-            f"assignment '{assignment_id}' in MLflow experiment '{experiment_name}'."
-        )
-    return reused.run_id
-
-
-def _resolve_eval_config_paths(
-    *,
-    assignment: AssignmentEntry,
-    configs_dir: Path,
-    cfg: CaseConfig,
-    artifacts: TrainingEvaluationArtifacts,
-    training_run_id: str,
-) -> EvaluationConfigPaths:
-    job_config_path, data_source = _resolve_config_paths(assignment, configs_dir, cfg)
-    staged_job_config_path = artifacts.config_artifacts.find_named(job_config_path)
-    data_file = source_file(data_source)
-    staged_data_file = artifacts.config_artifacts.find_named(data_file)
-    if staged_job_config_path == job_config_path:
-        logger.warning(
-            "Training run '{}' has no staged job config named '{}'; using case config path.",
-            training_run_id,
-            job_config_path.name,
-        )
-    if staged_data_file == data_file:
-        logger.warning(
-            "Training run '{}' has no staged dataset config named '{}'; using case config path.",
-            training_run_id,
-            data_file.name,
-        )
-    return EvaluationConfigPaths(
-        job_config_path=job_config_path,
-        data_source=data_source,
-        staged_job_config_path=staged_job_config_path,
-        staged_data_file=staged_data_file,
-    )
-
-
-def _build_eval_context(
-    *,
-    cfg: CaseConfig,
-    configs_dir: Path,
-    assignment: AssignmentEntry,
-    experiment_name: str,
-    tracking_store: TrackingStore,
-    tracking: TrackingServices,
-    artifact_leases: ArtifactLeaseManager,
-    settings: NeurallsSettings,
-) -> EvaluationAssignmentContext:
-    job_config_path, data_source = _resolve_config_paths(assignment, configs_dir, cfg)
-    training_run_id = _resolve_training_run_id(
-        tracking=tracking,
-        tracking_store=tracking_store,
-        experiment_name=experiment_name,
-        assignment_id=assignment.id,
-        identity=training_identity(
-            job_config_path=job_config_path,
-            data_source=data_source,
-            settings=settings,
-        ),
-    )
-    client = tracking.client(tracking_store)
-    artifacts = resolve_training_evaluation_artifacts(
-        client=client,
-        run_id=training_run_id,
-        artifact_leases=artifact_leases,
-        assignment_id=assignment.id,
-    )
-    config_paths = _resolve_eval_config_paths(
-        assignment=assignment,
-        configs_dir=configs_dir,
-        cfg=cfg,
-        artifacts=artifacts,
-        training_run_id=training_run_id,
-    )
-    return EvaluationAssignmentContext(
-        client=client,
-        training_run_id=training_run_id,
-        artifacts=artifacts,
-        config_paths=config_paths,
-    )
-
-
 def _materialize_inference_settings(
     *,
     experiment_name: str,
     settings: NeurallsSettings,
     assignment: AssignmentEntry,
     output_root: Path,
-    context: EvaluationAssignmentContext,
+    inputs: EvaluationInputs,
 ) -> InferenceJobConfig:
     runnable = load_assignment(
-        job_config_path=context.config_paths.staged_job_config_path,
-        data_source=context.config_paths.staged_data_source,
+        job_config_path=inputs.job_config_path,
+        data_source=inputs.data_source,
         neuralls_settings=settings,
         output_root=output_root,
         mode="inference",
@@ -269,13 +175,13 @@ def _materialize_inference_settings(
             job_registry_id=assignment.job_id,
         ),
     )
-    job_settings = load_dlkit_job(context.config_paths.staged_job_config_path, settings)
+    job_settings = load_dlkit_job(inputs.job_config_path, settings)
     contract = default_training_dataset_contract()
     arrays, features, targets = _load_and_prepare_data(job_settings, runnable.workspace, contract)
     eval_settings = _with_eval_runtime_dataset(
         job_settings,
-        split_file=context.artifacts.split_file,
-        checkpoint_path=context.artifacts.checkpoint_path,
+        split_file=inputs.split_file,
+        checkpoint_path=inputs.checkpoint,
         features=features,
         targets=targets,
         dataset_format=resolve_dataset_format(arrays),
@@ -307,8 +213,7 @@ def prepare_evaluation_settings(
     output_root: Path,
     experiment_name: str,
     tracking_store: TrackingStore,
-    artifact_leases: ArtifactLeaseManager,
-    tracking: TrackingServices = MLFLOW_TRACKING,
+    models: TrainedModels,
 ) -> PreparedEvaluation:
     """Resolve one assignment's checkpoint, split, and dlkit eval settings.
 
@@ -317,23 +222,19 @@ def prepare_evaluation_settings(
     the dataset it was actually trained on. Each child tracks to ``tracking_store``
     through its settings' ``tracking.uri``, the only store dlkit reads, and the
     sweep's parent run takes its tracking from the first child.
+
+    Raises:
+        Every error of `evaluation_inputs`.
     """
-    context = _build_eval_context(
-        cfg=cfg,
-        configs_dir=configs_dir,
-        assignment=assignment,
-        experiment_name=experiment_name,
-        tracking_store=tracking_store,
-        tracking=tracking,
-        artifact_leases=artifact_leases,
-        settings=settings,
+    inputs = evaluation_inputs(
+        assignment, cfg=cfg, configs_dir=configs_dir, settings=settings, models=models
     )
     inference_settings = _materialize_inference_settings(
         experiment_name=experiment_name,
         settings=settings,
         assignment=assignment,
         output_root=output_root,
-        context=context,
+        inputs=inputs,
     )
     data_settings = inference_settings.data
     batch_size = (
@@ -349,10 +250,7 @@ def prepare_evaluation_settings(
         inference_settings=inference_settings,
         assignment=assignment,
         presentation=presentation,
-        training_run_id=context.training_run_id,
-        client=context.client,
-        split_file=context.artifacts.split_file,
-        split_artifact_path=context.artifacts.split_artifact_path,
+        inputs=inputs,
         output_root=output_root,
     )
 
@@ -376,35 +274,29 @@ def prepare_eval_run_specs(
     settings: NeurallsSettings,
     output_root: Path,
     experiment_name: str,
-    tracking: TrackingServices,
     tracking_store: TrackingStore,
-    artifact_leases: ArtifactLeaseManager,
+    models: TrainedModels,
 ) -> EvaluationPreparationBatch:
-    prepared_by_child_id: dict[str, PreparedEvaluation] = {}
-    run_specs: list[RunSpec] = []
-    any_failed = False
-    for assignment in assignments:
-        try:
-            prepared = prepare_evaluation_settings(
-                cfg=cfg,
-                configs_dir=configs_dir,
-                settings=settings,
-                assignment=assignment,
-                presentation=presentations[assignment.id],
-                output_root=output_root,
-                experiment_name=experiment_name,
-                tracking=tracking,
-                tracking_store=tracking_store,
-                artifact_leases=artifact_leases,
-            )
-        except Exception as exc:  # noqa: BLE001
-            any_failed = True
-            logger.error("{} failed: {}", render_training_label(presentations[assignment.id]), exc)
-            continue
-        prepared_by_child_id[assignment.id] = prepared
-        run_specs.append(to_eval_run_spec(prepared))
+    """Prepare every assignment's evaluation before any runs, so a missing input aborts them all.
+
+    Raises:
+        Every error of `prepare_evaluation_settings`.
+    """
+    prepared = [
+        prepare_evaluation_settings(
+            cfg=cfg,
+            configs_dir=configs_dir,
+            settings=settings,
+            assignment=assignment,
+            presentation=presentations[assignment.id],
+            output_root=output_root,
+            experiment_name=experiment_name,
+            tracking_store=tracking_store,
+            models=models,
+        )
+        for assignment in assignments
+    ]
     return EvaluationPreparationBatch(
-        prepared_by_child_id=prepared_by_child_id,
-        run_specs=run_specs,
-        any_failed=any_failed,
+        prepared_by_child_id={item.assignment.id: item for item in prepared},
+        run_specs=[to_eval_run_spec(item) for item in prepared],
     )

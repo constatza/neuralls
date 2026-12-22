@@ -32,8 +32,7 @@ _FILESYSTEM_METHODS = frozenset(
 )  # fmt: skip
 _ARCHIVE_SOURCE_NAMES = frozenset({"source", "archive_source"})
 _IO_USE = re.compile(
-    r"(?<![.\w])(tmp_path|tmp_path_factory|mlflow_tracking_uri|mlflow_experiment|"
-    r"log_run_with_checkpoint|log_run_with_named_checkpoints|build_test_dataset)\b"
+    r"(?<![.\w])(tmp_path|tmp_path_factory|mlflow_tracking_uri|build_test_dataset)\b"
     r"|\.write_text\(|\.write_bytes\(|np\.save|mmwrite|tomli_w"
 )
 

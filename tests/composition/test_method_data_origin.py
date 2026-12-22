@@ -1,4 +1,4 @@
-"""A comparison method's data origin: fitted inside the comparison, or none."""
+"""A comparison method's data source from its config: fitted inside the comparison, or none."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 from neuralls.composition.comparison.method_data_origin import (
     InlineFit,
     NoFitData,
-    resolve_method_data_origin,
+    method_data_source,
 )
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
@@ -22,6 +22,7 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
+from tests.comparison_support import no_trained_model
 
 
 @pytest.mark.parametrize(
@@ -34,11 +35,11 @@ from neuralls.platform.config.models.preconditioner import (
     ],
 )
 def test_bare_methods_have_no_fit_data(cfg: PreconditionerConfig) -> None:
-    assert isinstance(resolve_method_data_origin(cfg), NoFitData)
+    assert isinstance(method_data_source(cfg, no_trained_model), NoFitData)
 
 
 def test_pod_is_fitted_inline_from_its_snapshot_dataset() -> None:
     cfg = AMGPreconditionerConfig(coarsening=PODCoarseningConfig(dataset_dir=Path("fit-dataset")))
-    assert resolve_method_data_origin(cfg) == InlineFit(
+    assert method_data_source(cfg, no_trained_model) == InlineFit(
         PODCoarseningConfig(dataset_dir=Path("fit-dataset"))
     )

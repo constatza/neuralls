@@ -71,8 +71,8 @@ reference_preconditioner = "jacobi"
 preconditioners = [
     {{ type = "jacobi" }},
     {{ type = "amg", coarsening = {{ method = "pod", dataset_dir = "${{NEURALLS_PROCESSED_DIR}}", rank = 4 }} }},
-    {{ type = "neural", architecture = "Graph Net", config_path = "../jobs/job.toml", data_source = {{ path = "../datasets/plain.toml" }}, model_ref = {{ source = "run", latest = true, experiment_name = "train", tags = {{ stage = "final" }} }} }},
-    {{ type = "neural", architecture = "Other Net", model_ref = {{ source = "registry", name = "net", latest = true }} }},
+    {{ type = "neural", architecture = "Graph Net", config_path = "../jobs/job.toml", data_source = {{ path = "../datasets/plain.toml" }}, assignment = "graph_net" }},
+    {{ type = "neural", architecture = "Other Net", assignment = "other_net" }},
 ]
 
 [comparison_baseline.presentation]
@@ -179,7 +179,7 @@ def _at(document: dict[str, Any], keys: tuple[str | int, ...]) -> object:
             (*_PRECONDITIONERS, 0, "data_source"),
             {"path": f"{_UNIT_TO_CONFIGS}/datasets/plain.toml"},
             _COMPARE_BASELINE_KEYS,
-            id="neural-run",
+            id="neural-with-data-source",
         ),
         pytest.param(
             _compare_unit(3),
@@ -187,7 +187,7 @@ def _at(document: dict[str, Any], keys: tuple[str | int, ...]) -> object:
             ("comparison_sweeps", 0, "matrix_dataset"),
             "sweep-ds-10",
             _COMPARE_BASELINE_KEYS,
-            id="neural-registry",
+            id="neural-without-data-source",
         ),
         pytest.param(
             _compare_unit(4),

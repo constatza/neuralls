@@ -88,14 +88,3 @@ class RunnableAssignment:
     spec: AssignmentSpec
     workspace: AssignmentWorkspace
     settings: Any  # DLKit workflow settings (avoid import)
-
-
-@dataclass(frozen=True, slots=True)
-class AssignmentBatch:
-    """Complete definition of a batch workload.
-
-    Attributes:
-        assignments: List of runnable assignments.
-    """
-
-    assignments: list[RunnableAssignment]

@@ -150,8 +150,8 @@ def test_evaluation_run_and_tags_use_the_same_subject(
     tags = build_evaluation_tags(
         assignment_id="exp-1",
         presentation=presentation,
-        source_training_run_id="run-1",
-        split_artifact="splits/split.json",
+        checkpoint=Path("models/exp-1/model.ckpt"),
+        split_file=Path("processed/dataset/split.json"),
     ).as_mlflow_tags()
 
     assert run_name_text(run) == f"Graph net run | {DATASET_TEXT}"

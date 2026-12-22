@@ -13,6 +13,7 @@ from neuralls.composition.pipeline import (
     family_stage,
     report_stage,
     stage_start,
+    train_stage,
 )
 from neuralls.composition.pipeline.code_closure import (
     ModuleKind,
@@ -67,6 +68,12 @@ def processed(roots: SymbolicRoots) -> Path:
 
 
 @pytest.fixture
+def output(roots: SymbolicRoots) -> Path:
+    """The output root's sentinel."""
+    return roots.sentinels[RootVariable.OUTPUT_DIR]
+
+
+@pytest.fixture
 def family(raw: Path) -> LoadedFamily:
     """Family ``fam`` writing its members under ``${roots.raw}/families/fam``."""
     config = FamilyConfigFile.model_validate(
@@ -113,7 +120,14 @@ def sources() -> SourceTree:
         "neuralls",
         {
             ModuleName(module.__name__): SourceModule(ModuleKind.MODULE, "")
-            for module in (family_stage, dataset_stage, compare_stage, report_stage, stage_start)
+            for module in (
+                family_stage,
+                dataset_stage,
+                train_stage,
+                compare_stage,
+                report_stage,
+                stage_start,
+            )
         },
     )
 

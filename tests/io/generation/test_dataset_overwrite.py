@@ -15,10 +15,9 @@ from pathlib import Path
 
 import pytest
 from scipy.sparse import csr_array
-from tests.dataset_support import build_test_dataset
+from tests.dataset_support import build_test_dataset, dataset_content_digest
 
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.storage.dataset_digest import dataset_content_digest
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import DatasetFormat, LayoutType, MatrixFormat

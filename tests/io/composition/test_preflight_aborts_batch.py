@@ -28,6 +28,7 @@ from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
+from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import (
@@ -39,8 +40,12 @@ from neuralls.platform.storage.manifest import MissingDatasetProvenanceError
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.scientific_description.models import ScientificDescription
-from neuralls.shared.scientific_description.policy import NotationPolicy
-from tests.comparison_support import VIRTUAL_CASE_PATH, in_memory_case
+from tests.comparison_support import (
+    VIRTUAL_CASE_PATH,
+    VIRTUAL_MODELS,
+    in_memory_case,
+    no_trained_model,
+)
 from tests.dataset_support import build_test_dataset, strip_provenance
 
 type MethodSpecs = Callable[[list[PreconditionerConfig]], list[int]]
@@ -71,9 +76,9 @@ def method_specs(monkeypatch: pytest.MonkeyPatch) -> MethodSpecs:
     def install(specs: list[PreconditionerConfig]) -> list[int]:
         calls: list[int] = []
 
-        def resolve_config(*_args: object) -> MagicMock:
+        def resolve_config(*_args: object) -> ComparisonConfig:
             calls.append(1)
-            return MagicMock(notation_policy=NotationPolicy.default(), preconditioners=tuple(specs))
+            return ComparisonConfig(general=MagicMock(), preconditioners=tuple(specs))
 
         monkeypatch.setattr(comparison_prepare, "resolve_comparison_config", resolve_config)
         monkeypatch.setattr(comparison_prepare, "validate_comparison_sources", lambda cfg: None)
@@ -90,6 +95,7 @@ def _prepare_expecting_abort[E: Exception](
             in_memory_case(with_comparisons=True, settings=settings),
             VIRTUAL_CASE_PATH,
             settings,
+            VIRTUAL_MODELS,
         )
     return raised
 
@@ -153,6 +159,7 @@ def _scope_of(
         settings=settings,
         load_dataset=load_dataset_presentation,
         case_cfg=cfg,
+        trained=no_trained_model,
     )
     return matrix_scope(_planned(), context)
 

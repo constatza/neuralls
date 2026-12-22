@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
+from neuralls.composition.assignments.case_models import case_trained_models
 from neuralls.composition.assignments.comparison_prepared import (
     PreparedComparisonBatch,
     PreparedComparisonExecution,
@@ -24,9 +25,7 @@ from neuralls.composition.comparison.config_assembler import (
     resolve_dataset_dir,
 )
 from neuralls.composition.comparison.input_gate import require_current_inputs
-from neuralls.composition.comparison.method_data_origin import (
-    resolve_method_data_origin,
-)
+from neuralls.composition.comparison.method_data_origin import method_data_source
 from neuralls.composition.comparison.models import PlannedSystem
 from neuralls.composition.comparison.plan import plan_comparisons
 from neuralls.composition.comparison.result_keys import validate_unique_preconditioner_keys
@@ -34,6 +33,7 @@ from neuralls.composition.comparison.source_handlers import (
     ComparisonSourceSpec,
     validate_comparison_source,
 )
+from neuralls.composition.comparison.trained_methods import resolve_method
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.domain.presentation.titles import ComparisonScopePresentation
@@ -42,6 +42,7 @@ from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.registry import resolve_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
+from neuralls.platform.storage.trained_model import TrainedModels
 
 
 def matrix_scope(
@@ -62,22 +63,31 @@ def prepare_comparison_entry(
     planned: PlannedSystem,
     context: ComparisonResolutionContext,
 ) -> PreparedComparisonExecution:
-    """Validate and describe one planned system.
+    """Validate, resolve and describe one planned system.
+
+    Each method loading trained models is given their checkpoints and extra inputs from their
+    files (`resolve_method`), so the config it runs and records is the one the report expects.
 
     Args:
-        cfg: Fully resolved ComparisonConfig with injected data paths and preconditioners.
+        cfg: ComparisonConfig with injected data paths and the declared preconditioners.
         planned: The planned system.
-        context: Shared preparation context (case config, settings).
+        context: Shared preparation context (case config, settings, trained models).
 
     Raises:
         FileNotFoundError: An input the system reads does not exist.
+        StaleFitRecordError: A trained model's fit record is not of its current dataset.
         ValueError: An input the system reads does not fit it, or the system has no method.
     """
     validate_comparison_sources(cfg)
-    specs = cfg.preconditioners
-    if not specs:
+    if not cfg.preconditioners:
         raise ValueError(f"Comparison '{planned.entry.id}' has no preconditioners.")
-    origins_by_method = {spec.name: resolve_method_data_origin(spec) for spec in specs}
+    methods = tuple(
+        resolve_method(spec, method_data_source(spec, context.trained))
+        for spec in cfg.preconditioners
+    )
+    cfg = replace(cfg, preconditioners=tuple(method.config for method in methods))
+    specs = cfg.preconditioners
+    origins_by_method = {method.config.name: method.origin for method in methods}
     if len(origins_by_method) != len(specs):
         raise ValueError("method names must be unique")
     presentation = prepare_comparison_presentation(
@@ -134,8 +144,11 @@ def prepare_comparison_batch(
     master_cfg: CaseConfig,
     case_config_path: Path,
     settings: NeurallsSettings,
+    models: TrainedModels,
 ) -> PreparedComparisonBatch:
     """Plan, resolve and presentation-validate every system of the unit.
+
+    ``models`` is where the trained models of the unit's case config lie.
 
     `plan_comparisons` turns every `[[comparisons]]` and `[[comparison_sweeps]]` entry into
     concrete systems first, so each is resolved identically. Any error (a dataset not
@@ -163,6 +176,7 @@ def prepare_comparison_batch(
         settings=settings,
         load_dataset=load_dataset_presentation,
         case_cfg=master_cfg,
+        trained=case_trained_models(master_cfg, config_dir, settings, models),
     )
     items = tuple(
         prepare_comparison_entry(

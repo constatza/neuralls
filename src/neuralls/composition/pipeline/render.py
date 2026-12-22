@@ -19,12 +19,15 @@ from typing import assert_never
 from neuralls.composition.assignments.compare_inputs import CompareInputs
 from neuralls.composition.assignments.compare_units import CompareUnit
 from neuralls.composition.assignments.report_inputs import ReportInputs, ReportTarget
+from neuralls.composition.assignments.train_inputs import TrainInputs
+from neuralls.composition.assignments.train_units import TrainUnit
 from neuralls.composition.pipeline import (
     compare_stage,
     dataset_stage,
     family_stage,
     report_stage,
     stage_start,
+    train_stage,
 )
 from neuralls.composition.pipeline.code_closure import (
     ModuleName,
@@ -50,6 +53,7 @@ from neuralls.composition.pipeline.runtime_versions import (
     RuntimeVersions,
     runtime_versions_document,
 )
+from neuralls.composition.pipeline.train_stage import TrainTarget
 from neuralls.domain.generation.sample_ids import FilePath, GlobPath, SourcePath
 from neuralls.domain.pipeline.machine import MACHINE_KEY
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath, posix_below, repo_path
@@ -110,6 +114,19 @@ class LoadedFamily:
 
 
 @dataclass(frozen=True, slots=True)
+class LoadedTrainUnit:
+    """A train unit loaded with sentinel roots, with what its stage reads.
+
+    Attributes:
+        unit: The assignment and the case narrowed to it.
+        inputs: What its stage reads besides the unit (`train_inputs`).
+    """
+
+    unit: TrainUnit
+    inputs: TrainInputs
+
+
+@dataclass(frozen=True, slots=True)
 class LoadedCompareUnit:
     """A compare unit loaded with sentinel roots, with what its stage reads.
 
@@ -154,7 +171,7 @@ type CaseComparison = LoadedComparison | NoComparison
 
 @dataclass(frozen=True, slots=True)
 class LoadedCase:
-    """A case config's datasets, compare units and report unit, each loaded with sentinel roots.
+    """A case config's datasets, train, compare and report units, each loaded with sentinel roots.
 
     Attributes:
         path: The case config file, relative to the checkout:
@@ -162,11 +179,14 @@ class LoadedCase:
         datasets: The dataset config of each ``[[datasets]]`` entry, sweep members included,
             in entry order.
         comparison: Its compare and report units, or none for a case that plans no system.
+        train: Its train units, one per assignment dlkit trains, in case order; none for a
+            case of POD recipes or no assignments.
     """
 
     path: RepoPath
     datasets: tuple[DataConfigFile, ...]
     comparison: CaseComparison
+    train: tuple[LoadedTrainUnit, ...] = ()
 
     @property
     def target(self) -> ReportTarget:
@@ -179,8 +199,8 @@ class RenderedPipeline:
     """The stage graph and every file it reads that the render writes.
 
     Attributes:
-        graph: The stages: families, then datasets, then compare methods, then reports, each
-            sorted by name.
+        graph: The stages: families, then datasets, then trained assignments, then compare
+            methods, then reports, each sorted by name.
         units: Each stage's unit document by its path.
         code: Each stage kind's ``pipeline/code/<kind>.toml`` document by its path.
         runtime_versions: The ``pipeline/runtime-versions.toml`` document.
@@ -331,6 +351,8 @@ def _runner_module(kind: UnitKind) -> ModuleName:
             return ModuleName(family_stage.__name__)
         case UnitKind.DATASET:
             return ModuleName(dataset_stage.__name__)
+        case UnitKind.TRAIN:
+            return ModuleName(train_stage.__name__)
         case UnitKind.COMPARE:
             return ModuleName(compare_stage.__name__)
         case UnitKind.REPORT:
@@ -495,6 +517,38 @@ def _dataset_stage(
     return stage, document, timing
 
 
+def _train_stage(
+    case: ReportTarget,
+    loaded: LoadedTrainUnit,
+    roots: SymbolicRoots,
+    launcher: Sequence[str],
+) -> tuple[Stage, RepoPath, Mapping[str, TomlValue]]:
+    """One assignment's train stage: its unit, everything it reads, its checkpoint and record.
+
+    The fit record keeps the training's wall time, so the stage reads the machine facts as
+    params like a compare stage: the same unit trained on another machine reruns.
+    """
+    target = TrainTarget(case.key, loaded.unit.assignment)
+    name = target.stage
+    deps: tuple[Dep, ...] = (
+        PathDep(target.unit),
+        *(PathDep(pipeline_path(path, roots, name)) for path in loaded.inputs.files),
+        PathDep(code_path(UnitKind.TRAIN)),
+        PathDep(RUNTIME_VERSIONS_FILE),
+        ParamsDep(MACHINE_VARS_FILE, (MACHINE_KEY,)),
+    )
+    stage = Stage(
+        name=name,
+        cmd=_command(launcher, target.unit),
+        deps=deps,
+        outs=(UncachedOut(target.checkpoint), CachedOut(target.fit_record)),
+    )
+    document = case_unit_document(
+        loaded.unit.case, UnitLocation(_absolute(target.unit, roots), roots)
+    )
+    return stage, target.unit, document
+
+
 def _compare_stage(
     case: ReportTarget,
     loaded: LoadedCompareUnit,
@@ -594,10 +648,10 @@ def render_pipeline(
     launcher: Sequence[str],
     roots: SymbolicRoots,
 ) -> RenderedPipeline:
-    """Render the ``family-*``, ``dataset-*``, ``compare-*`` and ``report-*`` stages.
+    """Render the ``family-*``, ``dataset-*``, ``train-*``, ``compare-*`` and ``report-*`` stages.
 
     Args:
-        cases: Every case config, its datasets and compare units loaded with ``roots``.
+        cases: Every case config, its datasets, train and compare units loaded with ``roots``.
         families: Every family config, loaded with ``roots``.
         sources: The package source the code deps are read from.
         runtime: The locked runtime package versions.
@@ -636,9 +690,11 @@ def render_pipeline(
         stages.append(stage)
         units[unit_path(UnitKind.DATASET, config.id)] = document
         timings.add(timing)
+    train: list[tuple[Stage, RepoPath, Mapping[str, TomlValue]]] = []
     compare: list[tuple[Stage, RepoPath, Mapping[str, TomlValue]]] = []
     reports: list[tuple[Stage, RepoPath, Mapping[str, TomlValue]]] = []
     for case in cases:
+        train.extend(_train_stage(case.target, loaded, roots, launcher) for loaded in case.train)
         match case.comparison:
             case LoadedComparison(compare=methods, report=report):
                 compare.extend(
@@ -653,6 +709,7 @@ def render_pipeline(
             case unreachable:
                 assert_never(unreachable)
     for stage, unit, document in (
+        *sorted(train, key=lambda rendered: rendered[0].name.value),
         *sorted(compare, key=lambda rendered: rendered[0].name.value),
         *sorted(reports, key=lambda rendered: rendered[0].name.value),
     ):

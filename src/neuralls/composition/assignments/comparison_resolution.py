@@ -14,13 +14,14 @@ from dlkit.infrastructure.config.job_config import (
 )
 
 from neuralls.composition.assignments.assignment_subjects import (
+    neural_spec_from_assignment,
     pod_spec_from_assignment,
     resolve_assignment_inputs,
 )
-from neuralls.composition.assignments.checkpoint_methods import CheckpointMethodError
 from neuralls.composition.assignments.presentation_preflight import (
     DatasetPresentationLoader,
 )
+from neuralls.composition.comparison.method_data_origin import TrainedModelLookup
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
@@ -32,8 +33,7 @@ from neuralls.platform.config.models.preconditioner import (
     referenced_assignment_ids,
 )
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.config.units import AssignmentMethod
-from neuralls.shared.types import AssignmentId, ComparisonRhsSourceKind
+from neuralls.shared.types import ComparisonRhsSourceKind
 
 
 def existing_assignment_ids(specs: tuple[PreconditionerConfig, ...]) -> set[str]:
@@ -53,11 +53,10 @@ def neural_specs_from_assignments(
 
     Dispatches on each assignment's declared job kind: a POD recipe
     (`PODJobConfig`) yields a complete `AMGPreconditionerConfig` over the assignment's
-    dataset, which the comparison fits once per method. A `train`/`search` job's method
-    would load a trained checkpoint, which compare does not build; the case is refused
-    before any work (`require_checkpoint_free_methods`), so reaching one here raises the
-    same error. A future job kind adds one more dispatch branch here, not a new isinstance
-    chain elsewhere.
+    dataset, which the comparison fits once per method. A `train`/`search` job yields the
+    neural preconditioner of the model the assignment's ``train-*`` stage writes, bound by
+    its ``assignment``; compare fills in that model's files before it builds the method. A
+    future job kind adds one more dispatch branch here, not a new isinstance chain elsewhere.
 
     Args:
         entries: Assignment entries to convert.
@@ -70,7 +69,7 @@ def neural_specs_from_assignments(
         List of auto-generated preconditioner configs, one per unclaimed entry.
 
     Raises:
-        CheckpointMethodError: An unclaimed assignment's job is not a POD recipe.
+        TypeError: An unclaimed assignment's job is an inference job, which trains no model.
     """
     specs: list[PreconditionerConfig] = []
     for entry in entries:
@@ -80,8 +79,14 @@ def neural_specs_from_assignments(
         match inputs.job:
             case PODJobConfig() as job:
                 specs.append(pod_spec_from_assignment(job, dataset_dir=inputs.dataset_dir))
-            case TrainingJobConfig() | SearchJobConfig() | InferenceJobConfig():
-                raise CheckpointMethodError(AssignmentMethod(AssignmentId(entry.id)))
+            case TrainingJobConfig() | SearchJobConfig():
+                specs.append(
+                    neural_spec_from_assignment(
+                        entry, extra_input_names=(), architecture=inputs.binding.architecture
+                    )
+                )
+            case InferenceJobConfig():
+                raise TypeError(f"Assignment '{entry.id}' is an inference job; it trains no model.")
             case _ as unreachable:
                 assert_never(unreachable)
     return specs
@@ -101,12 +106,14 @@ class ComparisonResolutionContext:
         load_dataset: Reads a dataset's presentation from its directory, so scope and
             POD method descriptions never touch a manifest directly.
         case_cfg: The loaded case config.
+        trained: The trained model of each of its assignments.
     """
 
     case_config_path: Path
     settings: NeurallsSettings
     load_dataset: DatasetPresentationLoader
     case_cfg: CaseConfig
+    trained: TrainedModelLookup
 
 
 def require_rhs_source_kind(cfg: ComparisonConfig) -> ComparisonRhsSourceKind:

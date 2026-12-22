@@ -38,6 +38,7 @@ from neuralls.composition.comparison.postprocessing.report_inputs import (
     report_inputs,
 )
 from neuralls.composition.comparison.postprocessing.system_figures import write_system_figures
+from neuralls.composition.comparison.trained_methods import RunnableMethod
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.split_pinning import require_pinned_split
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
@@ -151,6 +152,7 @@ def run_report_unit(
         ConfigDigestMismatchError: A result's stored configuration is not the one it ran.
         IncompleteResultError: A result directory has no ``outcome.toml``.
         StaleResultError: A result is of another method or configuration than the case's.
+        StaleFitRecordError: A trained model's fit record is not of its current dataset.
     """
     inputs = report_stage_inputs(unit, config_dir, settings, checkout=checkout.path, target=target)
     reads = _read_results(inputs, checkout, target)
@@ -244,7 +246,8 @@ def _read_one(
     if not method.result.exists():
         return ResultMissing(method.name, path)
     digest = content_digest(method.result)
-    expected = (method.name, method_config_digest(canonical_method_config(method.config)))
+    runnable = method.resolved()
+    expected = (method.name, method_config_digest(canonical_method_config(runnable.config)))
     match read_result_directory(ResultDirectory(method.result)):
         case MethodFailed(context=context) as failure:
             if context.method != method.name:
@@ -255,7 +258,7 @@ def _read_one(
                     expected,
                     target.compare_stage(method.name),
                 )
-            return ReadFailed(failure, path, digest, _presentation_alone(method))
+            return ReadFailed(failure, path, digest, _presentation_alone(method.name, runnable))
         case CompletedResult() as result:
             recorded = (result.method.name, result.method.config_digest)
             if recorded != expected:
@@ -266,18 +269,20 @@ def _read_one(
                     expected,
                     target.compare_stage(method.name),
                 )
-            generation = generation_share(method.origin, FS_SPLIT_STORE, timings)
+            generation = generation_share(runnable.origin, FS_SPLIT_STORE, timings)
             return ReadCompleted(result, path, digest, generation)
         case unreachable:
             assert_never(unreachable)
 
 
-def _presentation_alone(method: ReportedMethodInput) -> PreparedMethodPresentation:
+def _presentation_alone(
+    name: PreconditionerName, method: RunnableMethod
+) -> PreparedMethodPresentation:
     """The method as its compare unit, which runs it alone, presents it.
 
     Raises:
-        MissingDatasetProvenanceError: Its fit dataset was written without provenance.
-        StageInputsStale: Its fit dataset has no pinned split.
+        MissingDatasetProvenanceError: Its fit or training dataset was written without provenance.
+        StageInputsStale: Its fit or training dataset has no pinned split.
     """
     configured = describe_method(
         method.config,
@@ -286,7 +291,7 @@ def _presentation_alone(method: ReportedMethodInput) -> PreparedMethodPresentati
         FS_SPLIT_STORE,
         fit_data=FS_FIT_DATA,
     )
-    return prepare_alone(MethodPresentationCandidate(method.name, configured))
+    return prepare_alone(MethodPresentationCandidate(name, configured))
 
 
 def _reference_failures(reads: Sequence[ReadOutcome]) -> dict[PreconditionerName, ReferenceFailed]:

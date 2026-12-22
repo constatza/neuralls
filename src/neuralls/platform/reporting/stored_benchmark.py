@@ -24,7 +24,7 @@ from neuralls.domain.solver.models.benchmark_events import (
     PeakMemory,
     UnknownPeakMemory,
 )
-from neuralls.domain.solver.models.cost import GenerationCost, InlineFitStage, OfflineStages
+from neuralls.domain.solver.models.cost import FitStage, GenerationCost, OfflineStages
 from neuralls.domain.solver.models.system_provenance import SystemProvenance
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
@@ -92,7 +92,7 @@ class MethodResult:
     config_digest: Digest
     config: PreconditionerConfig
     presentation: ExecutedMethod
-    fit: InlineFitStage
+    fit: FitStage
     systems: tuple[SystemProvenance, ...]
     setup_events: pl.DataFrame
     solve_attempts: pl.DataFrame

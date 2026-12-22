@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import h5py
 import numpy as np
@@ -171,84 +169,3 @@ def load_training_arrays(data_dir: Path) -> TrainingArrays:
 def load_array_source_sample(source: ArraySource, sample_index: int) -> np.ndarray:
     """Load one sample from a tagged array source."""
     return source.load_sample(sample_index)
-
-
-def load_array_source_array(source: ArraySource) -> np.ndarray:
-    """Load the full array payload from a tagged source."""
-    match source:
-        case NpyArraySource(path=path):
-            return np.asarray(np.load(path, mmap_mode="r"), dtype=np.float64)
-        case ZarrArraySource(path=path):
-            arr = zarr.open_array(str(path), mode="r")
-            return np.asarray(arr[:], dtype=np.float64)
-        case Hdf5ArraySource(path=path, key=key):
-            with h5py.File(str(path), "r") as f:
-                return np.asarray(f[key][:], dtype=np.float64)
-
-
-def coerce_jsonable(value: Any) -> Any:
-    """Convert runtime values to JSON-compatible primitives."""
-    if isinstance(value, Path):
-        return str(value)
-    if isinstance(value, np.generic):
-        return value.item()
-    if isinstance(value, np.ndarray):
-        return value.tolist()
-    if isinstance(value, dict):
-        return {str(key): coerce_jsonable(val) for key, val in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [coerce_jsonable(item) for item in value]
-    return value
-
-
-def flatten_numpy_payload(
-    payload: Any,
-    prefix: str = "",
-) -> dict[str, np.ndarray]:
-    """Flatten nested numpy payloads into a stable dict of arrays."""
-    if isinstance(payload, Mapping):
-        flattened: dict[str, np.ndarray] = {}
-        for key, value in payload.items():
-            next_prefix = f"{prefix}.{key}" if prefix else str(key)
-            flattened.update(flatten_numpy_payload(value, next_prefix))
-        return flattened
-
-    array = np.asarray(payload)
-    if array.size == 0:
-        return {}
-    key = prefix or "value"
-    return {key: array}
-
-
-def save_training_predictions(
-    training_result: Any,
-    predictions_dir: Path,
-    *,
-    numpy_payload: Mapping[str, Any] | None = None,
-) -> None:
-    """Persist training predictions/targets captured by dlkit."""
-    if numpy_payload is not None:
-        all_numpy = numpy_payload
-    else:
-        to_numpy = getattr(training_result, "to_numpy", None)
-        if not callable(to_numpy):
-            return
-        all_numpy = to_numpy()
-    if not isinstance(all_numpy, Mapping):
-        return
-
-    flattened = flatten_numpy_payload(all_numpy)
-    if not flattened:
-        return
-
-    predictions_dir.mkdir(parents=True, exist_ok=True)
-    manifest: dict[str, str] = {}
-    for index, (key, value) in enumerate(sorted(flattened.items())):
-        filename = f"{index:02d}_{key.replace('.', '__')}.npy"
-        np.save(predictions_dir / filename, value)
-        manifest[key] = filename
-
-    (predictions_dir / "training_predictions_manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True),
-        encoding="utf-8",
-    )

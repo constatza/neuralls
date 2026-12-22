@@ -1,6 +1,7 @@
 """The stored form of an offline stage: a fit in ``summary.toml``, or a cost in ``methods.toml``.
 
-A method's measured fit is the ``[fit]`` table of its ``summary.toml``; a report lists each
+A method's fit stage is the ``[fit]`` table of its ``summary.toml``: the fit measured inside the
+comparison, or a trained model's training wall time read from its fit record; a report lists each
 completed method's charged generation and whole offline cost in ``methods.toml``.
 
 A stage states its ``status`` and carries exactly the fields of that status, so a stage that
@@ -20,8 +21,8 @@ from typing import assert_never
 from neuralls.domain.solver.models.cost import (
     FitJob,
     FitOrigin,
+    FitStage,
     InlineFit,
-    InlineFitStage,
     Known,
     MeasuredFit,
     NoFit,
@@ -76,12 +77,18 @@ def fit_origin_kind(origin: FitOrigin) -> FitOriginKind:
             assert_never(unreachable)
 
 
-def encode_fit_stage(fit: InlineFitStage) -> StagePayload:
-    """The ``[fit]`` table of ``summary.toml`` for the fit measured inside the comparison."""
+def encode_fit_stage(fit: FitStage) -> StagePayload:
+    """The ``[fit]`` table of ``summary.toml``.
+
+    Raises:
+        ValueError: A bare known fit is measured: a live fit keeps its samples (`MeasuredFit`).
+    """
     match fit:
         case MeasuredFit(cost=cost, samples_seconds=samples, device=device):
             return {**encode_stage(cost), "samples_seconds": list(samples), "device": device.value}
-        case NotApplicable() | Unavailable():
+        case Known(provenance=CostProvenance.MEASURED):
+            raise ValueError("a measured fit is stored with its samples, never as a bare cost")
+        case NotApplicable() | Known() | Unavailable():
             return encode_stage(fit)
         case unreachable:
             assert_never(unreachable)
@@ -108,12 +115,12 @@ def encode_stage(cost: StageCost) -> StagePayload:
             assert_never(unreachable)
 
 
-def decode_fit_stage(payload: object) -> InlineFitStage:
+def decode_fit_stage(payload: object) -> FitStage:
     """Read the ``[fit]`` table back: a measured fit states its samples and device.
 
     Raises:
         TypeError: The table is missing or a field has the wrong type.
-        ValueError: A known fit was not measured, or a number is out of range.
+        ValueError: The status or provenance is unknown, or a number is out of range.
     """
     stage = decode_stage(payload, "fit")
     match stage:
@@ -123,9 +130,7 @@ def decode_fit_stage(payload: object) -> InlineFitStage:
                 _samples(payload.get("samples_seconds")),
                 FitDevice(payload.get("device")),
             )
-        case Known():
-            raise ValueError("a stored fit is measured inside the comparison, never historical")
-        case NotApplicable() | Unavailable():
+        case NotApplicable() | Known() | Unavailable():
             return stage
         case unreachable:
             assert_never(unreachable)

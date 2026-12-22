@@ -9,7 +9,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 from tests import atomic_support, densify_support, generation_support
-from tests.dataset_support import build_test_dataset
 
 from neuralls.composition.generation import dense_streaming
 from neuralls.domain.generation.batch import SampleBatch
@@ -103,27 +102,6 @@ def dataset_spec() -> DatasetSpec:
 def dataset_format(request: pytest.FixtureRequest) -> DatasetFormat:
     """Every storage format a dataset can be written in."""
     return request.param
-
-
-@pytest.fixture
-def build_in(
-    source_spec: SourceSpec, dataset_spec: DatasetSpec
-) -> Callable[[Path, DatasetFormat], Path]:
-    """Build the fixture dataset into a directory in the given format."""
-
-    def _build(target: Path, dataset_format: DatasetFormat) -> Path:
-        build_test_dataset(source_spec, dataset_spec, str(target), dataset_format=dataset_format)
-        return target
-
-    return _build
-
-
-@pytest.fixture
-def generated_dataset_dir(
-    tmp_path: Path, build_in: Callable[[Path, DatasetFormat], Path], dataset_format: DatasetFormat
-) -> Path:
-    """A freshly generated dataset, in every generation format."""
-    return build_in(tmp_path / "dataset", dataset_format)
 
 
 @pytest.fixture

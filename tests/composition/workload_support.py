@@ -14,14 +14,12 @@ from neuralls.composition.assignments.comparison_prepared import (
 )
 from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.comparison.models import MatrixWorkload, MatrixWorkloadMember
-from neuralls.domain.identity import StageIdentity
 from neuralls.domain.presentation.methods import (
     PreparedMethodPresentation,
     StandaloneMethodPresentation,
 )
 from neuralls.domain.solver.models import SystemTag
 from neuralls.domain.solver.models.config import SolverParams
-from neuralls.shared.digest import canonical_digest
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
@@ -98,9 +96,6 @@ def prepared_system_stub(dataset: str, matrix: int, entry_id: str = "system") ->
         PreconditionerName(name),
         StandaloneMethodPresentation(ScientificDescription("Jacobi")),
         (),
-    )
-    system.__dict__["identity"] = StageIdentity.build(
-        "comparison", {"entry": canonical_digest(entry_id)}
     )
     return system
 

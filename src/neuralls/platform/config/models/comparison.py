@@ -16,7 +16,6 @@ from neuralls.domain.solver.models.config import (
     SolverParams,
 )
 from neuralls.platform.config.context import ConfigContext, expand_config_path
-from neuralls.platform.config.models.checkpoint_refs import ByAlias, RegisteredModelRefConfig
 from neuralls.platform.config.models.preconditioner import (
     NeuralPreconditionerConfig,
     PreconditionerConfig,
@@ -67,7 +66,6 @@ class ComparisonDataModel(BaseModel):
 
     matrix_path: Annotated[Path | None, Cosmetic()] = None
     rhs_path: Annotated[Path | None, Cosmetic()] = None
-    dataset_alias: str | None = None
     system_scaling: SystemScaling = Field(default_factory=GershgorinScaling)
     rhs_scaling: RhsScaling = RhsScaling.NONE
     require_non_residual_rhs: bool = True
@@ -298,38 +296,15 @@ class ComparisonConfigModel(BaseModel):
         neural_specs = [
             spec for spec in self.preconditioners if isinstance(spec, NeuralPreconditionerConfig)
         ]
-        if not neural_specs:
-            return self
-
         for spec in neural_specs:
-            if spec.model_ref is None:
-                raise ValueError(f"Neural preconditioner '{spec.name}' must define model_ref.")
+            if spec.assignment is None:
+                raise ValueError(
+                    f"Neural preconditioner '{spec.name}' must name the assignment that trains it."
+                )
             if spec.checkpoint_path is not None:
                 raise ValueError(
                     f"Neural preconditioner '{spec.name}' cannot use checkpoint_path in comparison configs."
                 )
-            if (
-                isinstance(spec.model_ref, RegisteredModelRefConfig)
-                and spec.model_ref.name is None
-                and spec.assignment is None
-            ):
-                raise ValueError(
-                    f"Neural preconditioner '{spec.name}' must define assignment when "
-                    "registered model_ref.name is omitted."
-                )
-
-        requires_dataset_alias = any(
-            isinstance(spec.model_ref, RegisteredModelRefConfig)
-            and isinstance(spec.model_ref.selector, ByAlias)
-            and spec.model_ref.selector.alias.strip() == "@dataset"
-            and spec.assignment is None
-            for spec in neural_specs
-        )
-        if requires_dataset_alias and self.general.data.dataset_alias is None:
-            raise ValueError(
-                "general.data.dataset_alias is required when model_ref alias is '@dataset' "
-                "and no neural preconditioner assignment binding is provided."
-            )
         return self
 
 

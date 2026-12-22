@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
+from typing import Final
 
 from dlkit.common.errors import ConfigValidationError
 from dlkit.infrastructure.config.factories import load_job
@@ -17,10 +18,18 @@ from dlkit.infrastructure.config.job_config import (
 )
 
 from neuralls.platform.config.models.pod_job import POD_RUN_TYPE, PODJobConfig
+from neuralls.platform.config.resolution import resolve_registry_path
 from neuralls.platform.config.settings import NeurallsSettings
 
 type DlkitJobSettings = TrainingJobConfig | InferenceJobConfig | SearchJobConfig
 type AnyJobSettings = DlkitJobSettings | PODJobConfig
+
+DLKIT_PROFILE_KEYS: Final = ("model", "data", "training", "tracking", "plots")
+"""The ``[run]`` keys whose string value names a profile file dlkit merges into the job.
+
+The keys dlkit's ``load_job`` reads (``dlkit/infrastructure/config/factories.py``); a profile
+path is relative to the job file's directory.
+"""
 
 
 def load_job_config(path: Path, settings: NeurallsSettings) -> AnyJobSettings:
@@ -60,3 +69,22 @@ def _load_dlkit_job(path: Path) -> DlkitJobSettings:
             "load_job_config() only loads train/predict/search/pod jobs."
         )
     return loaded
+
+
+def job_profile_files(path: Path) -> tuple[Path, ...]:
+    """The profile files the dlkit job at ``path`` merges, in `DLKIT_PROFILE_KEYS` order.
+
+    Each is a ``[run]`` profile key's string value, resolved against the job's directory as
+    dlkit resolves it; a job without a ``[run]`` table merges none.
+    """
+    with path.open("rb") as handle:
+        raw = tomllib.load(handle)
+    match raw:
+        case {"run": dict() as run}:
+            return tuple(
+                resolve_registry_path(path.parent, value)
+                for key in DLKIT_PROFILE_KEYS
+                if isinstance(value := run.get(key), str)
+            )
+        case _:
+            return ()

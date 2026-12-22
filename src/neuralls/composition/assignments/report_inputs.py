@@ -15,16 +15,17 @@ from pathlib import Path, PurePosixPath
 from neuralls.composition.assignments.compare_inputs import (
     DATASET_FILES_READ,
     fit_dataset_dirs,
+    method_sources,
+    trained_models,
     unique,
     unit_configs,
 )
-from neuralls.composition.assignments.compare_units import case_method_specs
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
 from neuralls.composition.comparison.method_data_origin import (
-    MethodDataOrigin,
+    MethodDataSource,
     dataset_id_of,
-    resolve_method_data_origin,
 )
+from neuralls.composition.comparison.trained_methods import RunnableMethod, resolve_method
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.case_path import CaseConfigKey
@@ -35,6 +36,7 @@ from neuralls.platform.reporting.report_sink import report_location
 from neuralls.platform.reporting.result_directory import result_location
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.generation_timing import dataset_timing_location
+from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.types import PreconditionerName
 
@@ -87,12 +89,13 @@ class ReportedMethodInput:
     """One method of a report: the configuration the case declares and where its result lies.
 
     Attributes:
-        config: The method's configuration in the current case; its stored result must have
-            run exactly this (`StaleResultError` otherwise).
+        config: The method's configuration in the current case.
+        source: What it is built from, its trained models' files not yet read.
         result: Its result directory.
     """
 
     config: PreconditionerConfig
+    source: MethodDataSource
     result: Path
 
     @property
@@ -100,10 +103,16 @@ class ReportedMethodInput:
         """The method's result identifier."""
         return PreconditionerName(self.config.name)
 
-    @property
-    def origin(self) -> MethodDataOrigin:
-        """What it fits; a fitted method is charged its fit dataset's generation."""
-        return resolve_method_data_origin(self.config)
+    def resolved(self) -> RunnableMethod:
+        """The method as compare ran it, its trained models' fit records read.
+
+        Its stored result must have run exactly this config (`StaleResultError` otherwise), and
+        its origin is what it is charged for.
+
+        Raises:
+            Every error of `resolve_method`.
+        """
+        return resolve_method(self.config, self.source)
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,14 +125,18 @@ class ReportInputs:
         methods: Every method of the case, in case order.
         dataset_dirs: Every dataset the report records a pinned split of: the unit's
             datasets, then each fit dataset not among them.
-        fit_timings: The generation timing file of each fit dataset directory. A fit
-            dataset is read whole: its files are in its method's configuration digest.
+        fit_timings: The generation timing file of each dataset a method was fitted or
+            trained on, whose generation share the method is charged. A fit dataset is read
+            whole: its files are in its method's configuration digest.
+        fit_records: The fit record of every trained model a method loads, which states the
+            model's training wall time and the folds it read.
     """
 
     configs: tuple[Path, ...]
     methods: tuple[ReportedMethodInput, ...]
     dataset_dirs: tuple[Path, ...]
     fit_timings: Mapping[Path, Path]
+    fit_records: tuple[Path, ...]
 
     @property
     def dataset_files(self) -> tuple[Path, ...]:
@@ -145,13 +158,14 @@ class ReportInputs:
 
     @property
     def files(self) -> tuple[Path, ...]:
-        """Every input path, each once: configs, result directories, dataset files, timings."""
+        """Every input path, each once: configs, results, dataset files, timings, fit records."""
         return unique(
             (
                 *self.configs,
                 *(method.result for method in self.methods),
                 *self.dataset_files,
                 *self.fit_timings.values(),
+                *self.fit_records,
             )
         )
 
@@ -175,27 +189,37 @@ def report_inputs(
 
     Raises:
         DuplicateMethodNameError: Two methods share a result identifier.
+        UnboundCheckpointError: A checkpoint ref names no assignment.
+        UnknownAssignmentError: A checkpoint ref names an assignment the case does not declare.
     """
-    fit_dirs = fit_dataset_dirs(unit, config_dir, settings)
+    sources = method_sources(
+        unit, config_dir, settings, TrainedModels(target.key, settings.output_dir, checkout)
+    )
+    fit_dirs = fit_dataset_dirs(sources)
+    trained = trained_models(sources)
     dataset_dirs = unique(
         (
             *(resolve_dataset_dir(unit, config_dir, entry.id, settings) for entry in unit.datasets),
             *fit_dirs,
         )
     )
+    charged_dirs = unique((*fit_dirs, *(model.dataset_dir for model in trained)))
     return ReportInputs(
         configs=unit_configs(unit, config_dir),
         methods=tuple(
-            ReportedMethodInput(spec.config, _in_checkout(checkout, target.result(spec.name)))
-            for spec in case_method_specs(unit, config_dir, settings)
+            ReportedMethodInput(
+                spec.config, source, _in_checkout(checkout, target.result(spec.name))
+            )
+            for spec, source in sources
         ),
         dataset_dirs=dataset_dirs,
         fit_timings={
             directory: _in_checkout(
                 checkout, RepoPath(dataset_timing_location(dataset_id_of(directory)))
             )
-            for directory in fit_dirs
+            for directory in charged_dirs
         },
+        fit_records=unique(model.files.fit_record for model in trained),
     )
 
 

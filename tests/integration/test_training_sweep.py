@@ -1,57 +1,50 @@
-"""The training sweep driven from case, dataset and job files on disk, with training mocked."""
+"""``neuralls train`` of a case on disk: its one unit's checkpoint and fit record written.
 
+dlkit's sweep is stood in for by one that reports its child through the lifecycle hooks and
+leaves a checkpoint in the job's workspace, as a finished training does; settings preparation is
+stood in for too, so no network is built. Everything neuralls does around them is real: the
+case, dataset and job files, the unit's inputs, the session run spec, finalization.
+"""
+
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from typing import Protocol
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 import tomli_w
-from dlkit.common import ChildSuccess
+from dlkit.common import ChildPlannedEvent, ChildSuccess
+from dlkit.common.results import MultiRunResult
 from dlkit.common.results import TrainingResult as DlkitTrainingResult
+from dlkit.engine.workflows.multi_run import MultiRunSpec
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
-from neuralls.composition.assignments._training_artifacts import MlflowCoordinates
+from neuralls.composition.assignments.runtime_dataset_contract import (
+    default_training_dataset_contract,
+)
 from neuralls.composition.assignments.training import PreparedTraining
-from neuralls.composition.assignments.training_batch import run_assignment_sweep
+from neuralls.composition.assignments.training_batch import Trained, train_case
 from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.domain.solver.models.cost import FitFolds, FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.config.loaders import TRACKING_CONFIG
 from neuralls.platform.config.models.dataset_source import DatasetFile
-from neuralls.platform.config.tracking_store import SqliteStore
+from neuralls.platform.config.models.workspace import AssignmentWorkspace
+from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import parse_tracking_store
+from neuralls.platform.storage.trained_model import TrainedModels, read_fit_record
+from neuralls.platform.tracking.mlflow import MlflowRunConfig
+from neuralls.shared.digest import content_digest
+from neuralls.shared.types import AssignmentId, DatasetId
 
-
-def _fake_prepared_training(
-    tmp_path: Path, assignment_id: str, presentation: TrainingPresentation
-) -> PreparedTraining:
-    """Minimal ``PreparedTraining`` stand-in for these integration tests.
-
-    A real ``PreparedTraining`` instance (needed so `run_assignment_sweep`'s
-    ``match``/``case`` dispatch on it works) with duck-typed ``SimpleNamespace``
-    stand-ins for the nested fields ``to_run_spec()``/``_finalize_assignment_child``
-    actually read — the real training pipeline is skipped by mocking
-    ``prepare_training_settings``/``run_multirun_spec``/``finalize_prepared_training``.
-    """
-    spec = SimpleNamespace(
-        assignment_id=assignment_id,
-        data_source=DatasetFile(tmp_path / f"{assignment_id}-dataset.toml"),
-    )
-    return PreparedTraining(
-        workflow_settings=MagicMock(),
-        run_config=SimpleNamespace(
-            name=training_run_name(presentation, include_timestamp=False), tags={}
-        ),
-        tracking_store=SqliteStore(db=tmp_path / "mlflow.db"),
-        tmp_path=tmp_path / f"{assignment_id}-workspace",
-        workspace=None,
-        assignment=SimpleNamespace(spec=spec),
-        presentation=presentation,
-        dataset_id="ds-1",
-        contract=None,
-        config_path=tmp_path / f"{assignment_id}-job.toml",
-        data_source=DatasetFile(tmp_path / f"{assignment_id}-dataset.toml"),
-    )
+_MODULE = "neuralls.composition.assignments.training_batch"
+ASSIGNMENT = AssignmentId("net")
+DATASET = "test_data_gen"
+CHECKPOINT_BYTES = b"weights"
 
 
 def _write_training_job_config(path: Path, *, experiment_name: str) -> None:
@@ -121,152 +114,170 @@ def _write_training_job_config(path: Path, *, experiment_name: str) -> None:
         tomli_w.dump(job_config, f)
 
 
-def test_run_assignments_full_flow(
-    tmp_path: Path,
-    neuralls_settings,
-    monkeypatch: pytest.MonkeyPatch,
-    training_presentation: TrainingPresentation,
-    mlflow_tracking_uri: str,
-) -> None:
-    """Test workflow orchestration without expensive training.
+@pytest.fixture
+def checkout(tmp_path: Path) -> Path:
+    """A git checkout holding the case configs and the shared tracking config."""
+    root = tmp_path / "checkout"
+    (root / ".git").mkdir(parents=True)
+    tracking_config = root.joinpath(*TRACKING_CONFIG.parts)
+    tracking_config.parent.mkdir(parents=True)
+    tracking_config.write_text('[tracking]\nbackend = "mlflow"\n', encoding="utf-8")
+    return root
 
-    Verifies the complete workflow from configuration loading through
-    result handling, with training mocked to avoid computational overhead.
-    """
-    # Setup directories
-    data_dir = tmp_path / "data"
-    data_dir.mkdir()
-    raw_dir = data_dir / "raw"
+
+@pytest.fixture
+def case_path(
+    checkout: Path, tmp_path: Path, neuralls_settings: NeurallsSettings
+) -> CaseConfigPath:
+    """``cases/train.toml``: one assignment training a tiny network on a generated dataset."""
+    raw_dir = tmp_path / "raw"
     raw_dir.mkdir()
-
-    configs_dir = tmp_path / "configs"
-    configs_dir.mkdir()
-
-    # Create shared config directories (NEW FORMAT)
-    datasets_dir = configs_dir / "datasets"
-    datasets_dir.mkdir()
-    jobs_dir = configs_dir / "jobs"
-    jobs_dir.mkdir()
-
-    # 1. Create Dummy Data
-    matrix_path = raw_dir / "matrix.txt"
-    rhs_path = raw_dir / "rhs.txt"
-
-    N = 3
     rng = np.random.default_rng(0)
-    A = rng.random((N, N))
-    A = A.T @ A + np.eye(N)
-    b = rng.random(N)
-
-    np.savetxt(matrix_path, A)
-    np.savetxt(rhs_path, b)
-
-    # 2. Create Data Config in shared datasets directory (NEW FORMAT)
-    data_config_path = datasets_dir / "test_data_gen.toml"
-    data_config = {
-        "id": "test_data_gen",
-        "source": {
-            "matrix_path": str(matrix_path),
-            "rhs_path": str(rhs_path),
-            "problem": "Test problem",
-        },
-        "generation": {
-            "scaling": {"kind": "none"},
-            "seed": 42,
-            "strategy": [{"name": "random", "samples": 2}],
-        },
-        "output": {
-            "data_dir": str(data_dir / "processed"),
-            "matrix_format": "dense",
-        },
-    }
-    with open(data_config_path, "wb") as f:
-        tomli_w.dump(data_config, f)
-
-    # Dataset generation is now a separate, earlier stage — run_assignment_sweep
-    # never generates a dataset itself, so generate it here first.
+    matrix = rng.random((3, 3))
+    np.savetxt(raw_dir / "matrix.txt", matrix.T @ matrix + np.eye(3))
+    np.savetxt(raw_dir / "rhs.txt", rng.random(3))
+    case_dir = checkout / "cases"
+    (case_dir / "datasets").mkdir(parents=True)
+    (case_dir / "jobs").mkdir()
+    data_config_path = case_dir / "datasets" / f"{DATASET}.toml"
+    data_config_path.write_text(
+        tomli_w.dumps(
+            {
+                "id": DATASET,
+                "source": {
+                    "matrix_path": str(raw_dir / "matrix.txt"),
+                    "rhs_path": str(raw_dir / "rhs.txt"),
+                    "problem": "Test problem",
+                },
+                "generation": {
+                    "scaling": {"kind": "none"},
+                    "seed": 42,
+                    "strategy": [{"name": "random", "samples": 4}],
+                },
+                "output": {"data_dir": str(neuralls_settings.processed_dir)},
+            }
+        ),
+        encoding="utf-8",
+    )
     process_data_from_config(
         DatasetFile(data_config_path), neuralls_settings, InMemoryGenerationTimingStore()
     )
-
-    # 3. Create Job Config in shared jobs directory (NEW FORMAT)
-    exp_name = "test_experiment"
-    job_config_path = jobs_dir / f"{exp_name}_job.toml"
-    _write_training_job_config(job_config_path, experiment_name="test_job")
-
-    # 4. Create master config using [[assignments]] registry entries.
-    master_config_path = configs_dir / "experiments.toml"
-    tracking_uri = mlflow_tracking_uri
-    with open(master_config_path, "w", encoding="utf-8") as f:
-        f.write("[[datasets]]\n")
-        f.write('path = "datasets/test_data_gen.toml"\n\n')
-        f.write("[[jobs]]\n")
-        f.write(f'id = "{exp_name}_job"\n')
-        f.write(f'path = "jobs/{exp_name}_job.toml"\n\n')
-        f.write("[[assignments]]\n")
-        f.write(f'id = "{exp_name}"\n')
-        f.write('dataset = "test_data_gen"\n')
-        f.write(f'job = "{exp_name}_job"\n')
-
-    # Set NEURALLS_OUTPUT_DIR to ensure no contamination
-    monkeypatch.setenv("NEURALLS_OUTPUT_DIR", str(data_dir / "output"))
-
-    # Mock the dlkit sweep dispatch/finalization to avoid expensive training.
-    prepared = _fake_prepared_training(tmp_path, exp_name, training_presentation)
-    sweep_result = SimpleNamespace(
-        parent_run_id="parent-run-1",
-        tracking_uri=tracking_uri,
-        children=(
-            ChildSuccess(
-                child_id=exp_name,
-                label=exp_name,
-                run_id="test-run-id",
-                result=MagicMock(spec=DlkitTrainingResult),
-            ),
+    _write_training_job_config(case_dir / "jobs" / "net.toml", experiment_name="net")
+    path = case_dir / "train.toml"
+    path.write_text(
+        tomli_w.dumps(
+            {
+                "datasets": [{"path": f"datasets/{DATASET}.toml"}],
+                "jobs": [{"id": "net", "path": "jobs/net.toml"}],
+                "assignments": [{"id": str(ASSIGNMENT), "dataset": DATASET, "job": "net"}],
+            }
         ),
+        encoding="utf-8",
+    )
+    return CaseConfigPath.resolve(path)
+
+
+@pytest.fixture
+def prepared(tmp_path: Path, training_presentation: TrainingPresentation) -> PreparedTraining:
+    """The assignment's prepared training, its workspace in ``tmp_path``."""
+    workspace = AssignmentWorkspace(
+        dataset_id=DATASET,
+        run_id="net",
+        root_dir=tmp_path / "workspace",
+        data_dir=tmp_path / "workspace" / "data",
+    )
+    return PreparedTraining(
+        workflow_settings=SimpleNamespace(data=None),
+        run_config=MlflowRunConfig(
+            experiment_name="cases/train",
+            name=training_run_name(training_presentation, include_timestamp=False),
+            tags={},
+            workspace_root=workspace.root_dir,
+        ),
+        tracking_store=parse_tracking_store("http://unused.test:5000"),
+        tmp_path=workspace.root_dir,
+        workspace=workspace,
+        assignment=SimpleNamespace(spec=SimpleNamespace(assignment_id=ASSIGNMENT)),
+        presentation=training_presentation,
+        contract=default_training_dataset_contract(),
     )
 
-    with (
-        patch(
-            "neuralls.composition.assignments.training_batch.training_presentations",
-            return_value={exp_name: training_presentation},
-        ),
-        patch(
-            "neuralls.composition.assignments.training_batch.prepare_training_settings",
-            return_value=prepared,
-        ) as mock_prepare,
-        patch(
-            "neuralls.composition.assignments.training_batch.run_multirun_spec",
-            return_value=sweep_result,
-        ) as mock_sweep,
-        patch(
-            "neuralls.composition.assignments.training_batch.finalize_prepared_training",
-            return_value=MlflowCoordinates(tracking_uri, "0", "test-run-id"),
-        ),
-        patch("neuralls.composition.assignments.training_batch.finalize_session_parent_run"),
-        patch(
-            "neuralls.composition.assignments.training_batch.dataset_unchanged_since",
-            return_value=True,
-        ),
-    ):
-        # 5. Run the flow
-        sweep = run_assignment_sweep(
-            case_config_path=CaseConfigPath.resolve(master_config_path),
-            settings=neuralls_settings,
-            force=True,
-        )
 
-    # Verify workflow behavior
-    assert len(sweep.results) == 1
-    assert sweep.results[0].assignment_id == exp_name
-    assert sweep.results[0].status == "Success"
-    case_path = CaseConfigPath.resolve(master_config_path)
-    prepare_kwargs = mock_prepare.call_args.kwargs
-    assert (
-        prepare_kwargs["config_path"],
-        prepare_kwargs["data_source"],
-        prepare_kwargs["identity"].assignment_id,
-        prepare_kwargs["experiment_name"],
-    ) == (job_config_path, DatasetFile(data_config_path), exp_name, case_path.key.experiment_name)
-    (multirun,) = mock_sweep.call_args.args
-    assert (multirun.experiment_name, len(multirun.children)) == (case_path.key.experiment_name, 1)
+class _ChildHooks(Protocol):
+    """The two hooks `train_unit` reports a sweep child's dispatch and end through."""
+
+    on_child_planned: Callable[[ChildPlannedEvent], None]
+    on_child_completed: Callable[[ChildSuccess], None]
+
+
+def _finished_sweep(prepared: PreparedTraining) -> Callable[..., MultiRunResult]:
+    """A sweep that dispatches its one child through the hooks and leaves its checkpoint."""
+
+    def run(spec: MultiRunSpec, *, hooks: _ChildHooks) -> MultiRunResult:
+        (child,) = spec.children
+        hooks.on_child_planned(
+            ChildPlannedEvent(
+                child_id=child.id,
+                label=child.label,
+                run_name="net",
+                tags={},
+                params={},
+                metadata={},
+            )
+        )
+        prepared.workspace.checkpoint_dir.mkdir(parents=True)
+        (prepared.workspace.checkpoint_dir / "epoch.ckpt").write_bytes(CHECKPOINT_BYTES)
+        success = ChildSuccess(
+            child_id=child.id,
+            label=child.label,
+            run_id=None,
+            result=DlkitTrainingResult(
+                model_state=None, metrics={}, artifacts={}, duration_seconds=0.0
+            ),
+        )
+        hooks.on_child_completed(success)
+        return MultiRunResult(parent_run_id="parent", children=(success,))
+
+    return run
+
+
+def test_training_a_case_writes_each_unit_checkpoint_and_fit_record(
+    checkout: Path,
+    case_path: CaseConfigPath,
+    neuralls_settings: NeurallsSettings,
+    prepared: PreparedTraining,
+    training_presentation: TrainingPresentation,
+    mlflow_tracking_uri: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", mlflow_tracking_uri)
+    with (
+        # The test session's own DLKIT_* isolation variables; their refusal is tested alone.
+        patch(f"{_MODULE}.require_no_dlkit_overrides"),
+        patch(
+            f"{_MODULE}.training_presentations",
+            return_value={ASSIGNMENT: training_presentation},
+        ),
+        patch(f"{_MODULE}.prepare_training_settings", return_value=prepared) as prepare,
+        patch(f"{_MODULE}.run_multirun_spec", side_effect=_finished_sweep(prepared)),
+        patch(f"{_MODULE}.finalize_session_parent_run"),
+    ):
+        (outcome,) = train_case(case_path, neuralls_settings)
+
+    files = TrainedModels(case_path.key, neuralls_settings.output_dir, checkout).files(ASSIGNMENT)
+    dataset_dir = neuralls_settings.processed_dir / DATASET
+    assert isinstance(outcome, Trained)
+    assert outcome.record == FitRecord(
+        wall_time_s=outcome.record.wall_time_s,
+        dataset=DatasetId(DATASET),
+        folds=FitFolds.TRAIN_AND_VALIDATION,
+        split_digest=content_digest(dataset_dir / "split.json"),
+        extra_feature_names=(),
+        tracking=Untracked(),
+    )
+    assert (outcome.files, files.checkpoint.read_bytes(), read_fit_record(files.fit_record)) == (
+        files,
+        CHECKPOINT_BYTES,
+        outcome.record,
+    )
+    assert prepare.call_args.kwargs["experiment_name"] == case_path.key.experiment_name

@@ -26,8 +26,8 @@ def eval_case_batch(
         Path | None,
         typer.Option(
             help=(
-                "Directory for per-assignment local staging (downloaded checkpoints, "
-                "predictions, figures). Defaults to output_dir/eval/. The batch metric "
+                "Directory for per-assignment metrics and figures. Defaults to "
+                "output_dir/eval/. The batch metric "
                 "plot and label map are logged to MLflow, not written here."
             )
         ),
@@ -70,5 +70,10 @@ def eval_case_batch(
             typer.echo(f"No data to plot for metric '{metric}'.", err=True)
 
         typer.echo(f"Logged eval label map to MLflow run {batch.parent_run_id}.")
+        if batch.failed:
+            typer.echo(
+                f"Evaluation of {', '.join(batch.failed)} failed; see the log above.", err=True
+            )
+            raise typer.Exit(code=EXIT_FAILURE)
 
     run_each(expand_case_configs(configs), run_one)

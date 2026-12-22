@@ -16,6 +16,7 @@ from neuralls.composition.assignments.comparison_batch import (
     MethodCompleted,
     MethodFailed,
 )
+from neuralls.composition.assignments.training_batch import Trained, TrainingFailed
 from neuralls.composition.generation.multi_generation import GenerationResult
 from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.domain.presentation.provenance import DatasetPresentation
@@ -23,9 +24,10 @@ from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.storage.generation_timing import FsGenerationTimingStore
+from neuralls.platform.storage.trained_model import TrainedModelFiles
 from neuralls.shared.constants import EXIT_FAILURE
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName
+from neuralls.shared.types import AssignmentId, DatasetId, MatrixId, PreconditionerName
 from neuralls.shared.workflow_failures import (
     ComparisonMatrixFailureContext,
     ComparisonMatrixPhase,
@@ -177,99 +179,65 @@ def test_generate_single_builds_one_dataset_without_a_case_config(
     )
 
 
-@patch("neuralls.cli.train.write_metric_report")
-@patch("neuralls.cli.train.run_assignment_sweep")
+_TRAINED = Trained(
+    AssignmentId("a"),
+    TrainedModelFiles(Path("models/a/model.ckpt"), Path("fits/a.toml")),
+    MagicMock(),
+)
+_FAILED = TrainingFailed(AssignmentId("b"), "diverged")
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "exit_code", "stderr"),
+    [
+        ((_TRAINED,), 0, ""),
+        ((_TRAINED, _FAILED), EXIT_FAILURE, "1 of 2 assignments failed.\n"),
+    ],
+    ids=["trained", "one-failed"],
+)
+@patch("neuralls.cli.train.train_case")
 @patch("neuralls.cli.train.load_case_settings")
-def test_train_invokes_batch_workflow(
+def test_train_trains_each_unit_and_fails_on_any_failure(
     mock_load_settings: MagicMock,
-    mock_run_assignment_sweep: MagicMock,
-    mock_write_metric_report: MagicMock,
+    mock_train_case: MagicMock,
+    outcomes: tuple[Trained | TrainingFailed, ...],
+    exit_code: int,
+    stderr: str,
     tmp_path: Path,
 ) -> None:
     config = tmp_path / "case.toml"
     config.write_text("", encoding="utf-8")
-    settings = MagicMock()
-    sweep_result = MagicMock(results=[], session=MagicMock(parent_run_id="parent-run-1"))
-    mock_load_settings.return_value = settings
-    mock_run_assignment_sweep.return_value = sweep_result
-    mock_write_metric_report.return_value = True
+    mock_train_case.return_value = outcomes
 
     result = runner.invoke(app, ["train", str(config)])
 
-    assert result.exit_code == 0
-    mock_load_settings.assert_called_once_with(None, profile=None)
-    mock_run_assignment_sweep.assert_called_once_with(
-        case_config_path=CaseConfigPath.resolve(config),
-        settings=settings,
-        force=False,
-        tracking=MLFLOW_TRACKING,
-    )
-    mock_write_metric_report.assert_called_once_with(
-        sweep_result.results, sweep_result.session, metric="eval/mae"
+    assert (result.exit_code, result.stderr) == (exit_code, stderr)
+    mock_train_case.assert_called_once_with(
+        CaseConfigPath.resolve(config), mock_load_settings.return_value
     )
 
 
 @pytest.mark.parametrize(
-    ("outcomes", "has_session", "exit_code", "reports", "stdout"),
-    [
-        ((True, True), False, 0, False, "All 2 assignments reused; nothing trained\n"),
-        ((True, False), False, EXIT_FAILURE, False, ""),
-        (
-            (True, False),
-            True,
-            EXIT_FAILURE,
-            True,
-            "Logged batch label map to MLflow run parent-run-1.\n",
-        ),
-    ],
-    ids=["all-reused", "failed-without-session", "failed-in-session"],
+    ("failed", "exit_code"), [((), 0), (("a2",), EXIT_FAILURE)], ids=["evaluated", "one-failed"]
 )
-@patch("neuralls.cli.train.write_metric_report", return_value=False)
-@patch("neuralls.cli.train.run_assignment_sweep")
-@patch("neuralls.cli.train.load_case_settings")
-def test_train_exit_code_and_reuse_message(
-    mock_load_settings: MagicMock,
-    mock_run_assignment_sweep: MagicMock,
-    mock_write_metric_report: MagicMock,
-    outcomes: tuple[bool, ...],
-    has_session: bool,
-    exit_code: int,
-    reports: bool,
-    stdout: str,
-    tmp_path: Path,
-) -> None:
-    config = tmp_path / "case.toml"
-    config.write_text("", encoding="utf-8")
-    mock_run_assignment_sweep.return_value = MagicMock(
-        results=[MagicMock(is_success=success) for success in outcomes],
-        session=MagicMock(parent_run_id="parent-run-1") if has_session else None,
-    )
-
-    result = runner.invoke(app, ["train", str(config)])
-
-    assert (result.exit_code, mock_write_metric_report.called, result.stdout) == (
-        exit_code,
-        reports,
-        stdout,
-    )
-
-
 @patch("neuralls.cli.eval.write_eval_metric_report")
 @patch("neuralls.cli.eval.eval_batch")
 @patch("neuralls.cli.eval.load_validated_case_config")
 @patch("neuralls.cli.eval.load_case_settings")
-def test_eval_invokes_batch_workflow(
+def test_eval_invokes_batch_workflow_and_fails_on_any_failure(
     mock_load_settings: MagicMock,
     mock_load_case_config: MagicMock,
     mock_eval_batch: MagicMock,
     mock_write_metric_report: MagicMock,
+    failed: tuple[str, ...],
+    exit_code: int,
     tmp_path: Path,
 ) -> None:
     config = tmp_path / "case.toml"
     config.write_text("", encoding="utf-8")
     settings = MagicMock()
     cfg = MagicMock()
-    batch = MagicMock()
+    batch = MagicMock(failed=failed)
     mock_load_settings.return_value = settings
     mock_load_case_config.return_value = (cfg, MagicMock())
     mock_eval_batch.return_value = batch
@@ -280,7 +248,7 @@ def test_eval_invokes_batch_workflow(
         ["eval", str(config), "--assignment", "a1", "--assignment", "a2"],
     )
 
-    assert result.exit_code == 0
+    assert result.exit_code == exit_code
     mock_load_settings.assert_called_once_with(None, profile=None)
     mock_load_case_config.assert_called_once_with(config.resolve(), settings)
     mock_eval_batch.assert_called_once_with(

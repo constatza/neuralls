@@ -54,7 +54,12 @@ class InlineFitEvidence:
     """The method fits from a dataset during comparison setup."""
 
 
-type MethodDataEvidence = NoFitDataEvidence | InlineFitEvidence
+@dataclass(frozen=True, slots=True)
+class CheckpointEvidence:
+    """The method loads trained models, each with the fit record its training wrote."""
+
+
+type MethodDataEvidence = NoFitDataEvidence | InlineFitEvidence | CheckpointEvidence
 
 SetupEventId = NewType("SetupEventId", str)
 """A stable identity for one method setup against one matrix."""

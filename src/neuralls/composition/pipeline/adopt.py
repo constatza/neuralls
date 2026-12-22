@@ -3,10 +3,15 @@
 A machine that generated its families and datasets before DVC ran them holds the data but no
 ``dvc.lock`` entry and no ``timings/datasets/<id>.toml``, the dataset stage's cached out. Adopt
 writes that timing from the files alone (the dataset's old ``manifest.json`` timing fields,
-never an earlier identity) and names the ``family-*`` and ``dataset-*`` stages whose outs all
-exist, for ``dvc commit -f`` to record their hashes without a rerun. A family counts as
-generated only when every member file its config writes exists and its directory holds no
-other file, the check ``neuralls generate-family`` runs before it writes.
+never an earlier identity) and names the ``family-*``, ``dataset-*`` and ``train-*`` stages
+whose outs all exist, for ``dvc commit -f`` to record their hashes without a rerun. A family
+counts as generated only when every member file its config writes exists and its directory
+holds no other file, the check ``neuralls generate-family`` runs before it writes.
+
+A trained model is adopted only with both its checkpoint and its fit record in place, the
+record read back whole. Adopt writes no fit record: the wall time, split and features it keeps
+are known only to the training that wrote the checkpoint, so a checkpoint without one is left
+for ``dvc repro`` to train again.
 """
 
 from __future__ import annotations
@@ -41,6 +46,7 @@ from neuralls.platform.storage.generation_timing import (
     read_dataset_timing,
     write_dataset_timing,
 )
+from neuralls.platform.storage.trained_model import read_fit_record
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.errors import ReasonedError
@@ -78,12 +84,43 @@ class DatasetStage:
     timing: RepoPath
 
 
-type DataStage = FamilyStage | DatasetStage
+@dataclass(frozen=True, slots=True)
+class TrainStage:
+    """A ``train-*`` stage, as adopt reads it.
+
+    Attributes:
+        name: The stage.
+        checkpoint: The trained checkpoint, under the output data root.
+        fit_record: The fit record, relative to the checkout.
+    """
+
+    name: StageName
+    checkpoint: RootedPath
+    fit_record: RepoPath
+
+    @property
+    def outs(self) -> tuple[RootedPath, ...]:
+        """Its data-root outs: the checkpoint."""
+        return (self.checkpoint,)
+
+
+type AdoptableStage = FamilyStage | DatasetStage | TrainStage
 
 
 @dataclass(frozen=True, slots=True)
 class FamilyAdopted:
     """A family every member file of which exists, and nothing else under its directory.
+
+    Attributes:
+        stage: Its stage.
+    """
+
+    stage: StageName
+
+
+@dataclass(frozen=True, slots=True)
+class ModelAdopted:
+    """A trained model whose checkpoint and fit record both exist, the record valid.
 
     Attributes:
         stage: Its stage.
@@ -133,13 +170,13 @@ class NotGenerated:
     missing: tuple[Path, ...]
 
 
-type StageAdoption = FamilyAdopted | TimingWritten | TimingKept | NotGenerated
-"""What adopt did for one ``family-*`` or ``dataset-*`` stage."""
+type StageAdoption = FamilyAdopted | TimingWritten | TimingKept | ModelAdopted | NotGenerated
+"""What adopt did for one ``family-*``, ``dataset-*`` or ``train-*`` stage."""
 
 
 @dataclass(frozen=True, slots=True)
 class Adoption:
-    """What adopt did for every ``family-*`` and ``dataset-*`` stage, in render order.
+    """What adopt did for every ``family-*``, ``dataset-*`` and ``train-*`` stage, in render order.
 
     Attributes:
         stages: One entry per stage.
@@ -155,7 +192,7 @@ class Adoption:
 
 
 class DataStageShapeReason(StrEnum):
-    """What a rendered ``family-*`` or ``dataset-*`` stage lacks that adopt reads."""
+    """What a rendered ``family-*``, ``dataset-*`` or ``train-*`` stage lacks that adopt reads."""
 
     NO_UNIT = "no_unit"
     """The stage has no ``pipeline/units/`` dep."""
@@ -163,6 +200,10 @@ class DataStageShapeReason(StrEnum):
     """A dataset stage has not exactly one ``manifest.json`` out."""
     TIMING_COUNT = "timing_count"
     """A dataset stage has not exactly one cached out, its generation timing."""
+    CHECKPOINT_COUNT = "checkpoint_count"
+    """A train stage has not exactly one data-root out, its checkpoint."""
+    FIT_RECORD_COUNT = "fit_record_count"
+    """A train stage has not exactly one cached out, its fit record."""
 
 
 class DataStageShapeError(ReasonedError[DataStageShapeReason], ValueError):
@@ -199,13 +240,15 @@ def _only[T](items: tuple[T, ...], reason: DataStageShapeReason, stage: StageNam
             raise DataStageShapeError(reason, stage)
 
 
-def _data_stage(stage: Stage) -> DataStage | None:
-    """``stage`` as a family or dataset stage; ``None`` for a compare or report stage.
+def _adoptable_stage(stage: Stage) -> AdoptableStage | None:
+    """``stage`` as a family, dataset or train stage; ``None`` for a compare or report stage.
 
     Raises:
-        DataStageShapeError: A dataset stage without one manifest and one timing out.
+        DataStageShapeError: A dataset stage without one manifest and one timing out, or a
+            train stage without one checkpoint and one fit record out.
     """
     rooted = tuple(out.path for out in stage.outs if isinstance(out, UncachedOut))
+    cached = tuple(out.path for out in stage.outs if isinstance(out, CachedOut))
     unit = _unit(stage)
     if unit is None:
         return None
@@ -214,12 +257,17 @@ def _data_stage(stage: Stage) -> DataStage | None:
             return FamilyStage(stage.name, rooted, unit)
         case UnitKind.DATASET:
             manifests = tuple(o for o in rooted if o.relative.name == DATASET_MANIFEST_FILENAME)
-            timings = tuple(out.path for out in stage.outs if isinstance(out, CachedOut))
             return DatasetStage(
                 stage.name,
                 rooted,
                 _only(manifests, DataStageShapeReason.MANIFEST_COUNT, stage.name),
-                _only(timings, DataStageShapeReason.TIMING_COUNT, stage.name),
+                _only(cached, DataStageShapeReason.TIMING_COUNT, stage.name),
+            )
+        case UnitKind.TRAIN:
+            return TrainStage(
+                stage.name,
+                _only(rooted, DataStageShapeReason.CHECKPOINT_COUNT, stage.name),
+                _only(cached, DataStageShapeReason.FIT_RECORD_COUNT, stage.name),
             )
         case UnitKind.COMPARE | UnitKind.REPORT:
             return None
@@ -227,10 +275,12 @@ def _data_stage(stage: Stage) -> DataStage | None:
             assert_never(unreachable)
 
 
-def data_stages(graph: PipelineGraph) -> tuple[DataStage, ...]:
-    """The ``family-*`` and ``dataset-*`` stages of ``graph``, in graph order."""
+def adoptable_stages(graph: PipelineGraph) -> tuple[AdoptableStage, ...]:
+    """The ``family-*``, ``dataset-*`` and ``train-*`` stages of ``graph``, in graph order."""
     return tuple(
-        data for data in (_data_stage(stage) for stage in graph.stages) if data is not None
+        adoptable
+        for adoptable in (_adoptable_stage(stage) for stage in graph.stages)
+        if adoptable is not None
     )
 
 
@@ -258,8 +308,19 @@ def _adopt_family(
     return NotGenerated(stage.name, missing) if missing else FamilyAdopted(stage.name)
 
 
+def _adopt_model(stage: TrainStage, checkout: CheckoutRoot) -> ModelAdopted | NotGenerated:
+    record = checkout.path.joinpath(*stage.fit_record.path.parts)
+    if not record.exists():
+        return NotGenerated(stage.name, (record,))
+    read_fit_record(record)
+    return ModelAdopted(stage.name)
+
+
 def _adopt(
-    stage: DataStage, checkout: CheckoutRoot, roots: MachineRoots, settings: NeurallsSettings
+    stage: AdoptableStage,
+    checkout: CheckoutRoot,
+    roots: MachineRoots,
+    settings: NeurallsSettings,
 ) -> StageAdoption:
     missing = tuple(
         path for path in (_on_machine(out, roots) for out in stage.outs) if not path.exists()
@@ -271,12 +332,14 @@ def _adopt(
             return _adopt_family(stage, checkout, settings)
         case DatasetStage():
             return _adopt_dataset(stage, checkout, roots)
+        case TrainStage():
+            return _adopt_model(stage, checkout)
         case unreachable:
             assert_never(unreachable)
 
 
 def adopt_stages(
-    stages: tuple[DataStage, ...],
+    stages: tuple[AdoptableStage, ...],
     checkout: CheckoutRoot,
     roots: MachineRoots,
     settings: NeurallsSettings,
@@ -286,18 +349,20 @@ def adopt_stages(
     A family is adopted when every member file its unit (loaded with ``settings``) writes
     exists. A dataset that has no timing file gets one from its manifest: the duration and
     peak memory the manifest's old fields hold, else `UnrecordedGeneration`, never a zero. A
-    timing file that exists is kept.
+    timing file that exists is kept. A trained model is adopted when its fit record exists
+    and reads back.
 
     Raises:
         StaleFamilyMembersError: A family's directory holds a file none of its members is.
         InvalidManifestTimingError: A manifest holds a malformed timing.
         InvalidGenerationTimingError: A kept timing file is malformed.
+        InvalidFitRecordError: A trained model's fit record is malformed.
     """
     return Adoption(tuple(_adopt(stage, checkout, roots, settings) for stage in stages))
 
 
 def adopt_checkout(checkout: CheckoutRoot, settings: NeurallsSettings) -> Adoption:
-    """Render the checkout's pipeline and adopt its data stages on this machine.
+    """Render the checkout's pipeline and adopt its data and train stages on this machine.
 
     Raises:
         DataStageShapeError: A rendered data stage lacks what adopt reads.
@@ -305,7 +370,7 @@ def adopt_checkout(checkout: CheckoutRoot, settings: NeurallsSettings) -> Adopti
     """
     roots = checked_machine_vars(checkout, settings).roots
     graph = render_checkout(SymbolicRoots.for_checkout(checkout.path)).graph
-    return adopt_stages(data_stages(graph), checkout, roots, settings)
+    return adopt_stages(adoptable_stages(graph), checkout, roots, settings)
 
 
 def _timing_text(timing: GenerationTiming) -> str:
@@ -323,6 +388,8 @@ def describe_adoption(adoption: StageAdoption) -> str:
     match adoption:
         case FamilyAdopted(stage=stage):
             return f"{stage.value}: generated"
+        case ModelAdopted(stage=stage):
+            return f"{stage.value}: trained"
         case TimingKept(stage=stage, file=file):
             return f"{stage.value}: kept {file.render()}"
         case TimingWritten(stage=stage, file=file, timing=timing):

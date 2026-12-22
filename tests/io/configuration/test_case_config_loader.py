@@ -7,12 +7,9 @@ from pathlib import Path
 import pytest
 
 from neuralls.composition.assignments.assembler import (
-    load_assignment_batch,
     load_validated_case_config,
 )
 from neuralls.composition.assignments.comparison_prepare import pod_fit_dataset_ids
-from neuralls.platform.config.models.dataset_source import DatasetFile
-from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
 
 
@@ -136,92 +133,6 @@ def temp_config_structure(tmp_path: Path) -> Path:
         f.write('name = "exp2_job"\n')
 
     return project_root
-
-
-def test_load_assignments_success(
-    temp_config_structure: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    neuralls_settings: NeurallsSettings,
-):
-    """Test that load_assignment_batch correctly loads assignments with NEW format."""
-    monkeypatch.chdir(temp_config_structure)
-
-    batch = load_assignment_batch(
-        case_config_path=temp_config_structure / "configs" / "experiments.toml",
-        neuralls_settings=neuralls_settings,
-    )
-
-    assert [assignment.spec.assignment_id for assignment in batch.assignments] == ["exp1", "exp2"]
-
-    exp1 = batch.assignments[0]
-    exp2 = batch.assignments[1]
-    configs = temp_config_structure / "configs"
-
-    # --- Check Assignment 1 (with checkpoint) ---
-    # spec.assignment_id preserves the master registry assignment id.
-    assert exp1.spec.assignment_id == "exp1"
-    assert isinstance(exp1.workspace, AssignmentWorkspace)
-
-    # Check paths resolve to shared directories
-    assert exp1.spec.job_config_path == configs / "jobs" / "exp1_job.toml"
-    assert exp1.spec.data_source == DatasetFile(configs / "datasets" / "exp1_data.toml")
-
-    # Check checkpoint path
-    assert exp1.spec.checkpoint_path == temp_config_structure / "checkpoints" / "exp1.ckpt"
-
-    # --- Check Assignment 2 (without checkpoint) ---
-    assert exp2.spec.assignment_id == "exp2"
-
-    # Check paths resolve to shared directories
-    assert exp2.spec.job_config_path == configs / "jobs" / "exp2_job.toml"
-    assert exp2.spec.data_source == DatasetFile(configs / "datasets" / "exp2_data.toml")
-
-    # No checkpoint for exp2
-    assert exp2.spec.checkpoint_path is None
-
-
-def test_load_assignments_missing_registry_id(
-    temp_config_structure: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    neuralls_settings: NeurallsSettings,
-):
-    """Missing registry ids fail before any guessed-path lookup."""
-    monkeypatch.chdir(temp_config_structure)
-
-    # Create experiments.toml with reference to non-existent dataset
-    with open(temp_config_structure / "configs" / "experiments.toml", "w", encoding="utf-8") as f:
-        f.write("[[jobs]]\n")
-        f.write('id = "exp1_job"\n')
-        f.write('path = "jobs/exp1_job.toml"\n\n')
-        f.write("[[assignments]]\n")
-        f.write('id = "exp_missing"\n')
-        f.write('dataset = "missing_dataset"\n')
-        f.write('job = "exp1_job"\n')
-
-    with pytest.raises(ValueError):
-        load_assignment_batch(
-            case_config_path=temp_config_structure / "configs" / "experiments.toml",
-            neuralls_settings=neuralls_settings,
-        )
-
-
-def test_load_assignments_no_assignments(
-    temp_config_structure: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    neuralls_settings: NeurallsSettings,
-):
-    """Test that ValueError is raised when no assignments defined."""
-    monkeypatch.chdir(temp_config_structure)
-
-    # Create empty experiments.toml
-    with open(temp_config_structure / "configs" / "experiments.toml", "w", encoding="utf-8") as f:
-        f.write("")
-
-    with pytest.raises(ValueError):
-        load_assignment_batch(
-            case_config_path=temp_config_structure / "configs" / "experiments.toml",
-            neuralls_settings=neuralls_settings,
-        )
 
 
 def test_the_comparison_gates_the_fit_dataset_of_every_pod_recipe(

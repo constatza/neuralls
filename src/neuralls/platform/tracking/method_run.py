@@ -14,6 +14,7 @@ from neuralls.domain.solver.models.benchmark_events import (
     UnknownPeakMemory,
 )
 from neuralls.domain.solver.models.cost import (
+    Known,
     MeasuredFit,
     NotApplicable,
     Unavailable,
@@ -156,7 +157,7 @@ def _workload_metrics(result: CompletedResult) -> dict[str, float]:
 
 
 def _offline_metrics(result: CompletedResult, listed: ListedCompleted) -> dict[str, float]:
-    """The fit's measured seconds, and the generation and offline seconds the report charged.
+    """The fit's seconds, and the generation and offline seconds the report charged.
 
     Each is logged only when known: an unavailable or inapplicable stage has no number, and
     ``methods.toml`` states which it is.
@@ -166,7 +167,7 @@ def _offline_metrics(result: CompletedResult, listed: ListedCompleted) -> dict[s
         "offline_s": recorded_seconds(listed.offline),
     }
     match result.method.fit:
-        case MeasuredFit(cost=cost):
+        case MeasuredFit(cost=cost) | (Known() as cost):
             stages["fit_s"] = cost.wall_time_seconds
         case NotApplicable() | Unavailable():
             pass

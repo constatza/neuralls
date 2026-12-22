@@ -1,7 +1,7 @@
 """Builds the typed scientific presentation of a comparison before anything runs.
 
-Every method is described from its config and validated data origin. A fit dataset is read
-from its manifest, and the rows the fit read from its pinned split. Failures (a dataset without provenance, a neural method without a
+Every method is described from its config and validated data origin. A fit or training
+dataset is read from its manifest, and the rows the fit read from its pinned split. Failures (a dataset without provenance, a neural method without a
 display name, two indistinguishable methods) are raised here, before any MLflow run is
 opened or any method executes.
 """
@@ -13,12 +13,19 @@ from pathlib import Path
 from typing import assert_never
 
 from neuralls.composition.comparison.method_data_origin import (
+    CheckpointBased,
     InlineFit,
     MethodDataOrigin,
     NoFitData,
+    TrainedOn,
+    TrainedOnSeveral,
+    fold_rows,
 )
 from neuralls.composition.generation.ports import SplitStore
-from neuralls.composition.generation.split_pinning import pinned_train_rows
+from neuralls.composition.generation.split_pinning import (
+    pinned_train_rows,
+    require_pinned_split,
+)
 from neuralls.composition.preconditioners.descriptions import describe_configured_preconditioner
 from neuralls.composition.preconditioners.ports import FitDataLoader
 from neuralls.composition.preconditioners.reference_matrix import train_matrix_count
@@ -68,7 +75,9 @@ def describe_method(
     """Describe a comparison method using only validated fit data.
 
     A fit is qualified by the rows it read: a POD fit inside the comparison the train fold of
-    the split pinned now (cut to its ``n_snapshots``). Each row is one snapshot vector, so for a POD basis these
+    the split pinned now (cut to its ``n_snapshots``), a trained model the folds its training
+    read of that split, which its fit record pins. Models fit on different datasets or folds
+    qualify no single dataset, so such a method stands alone. Each row is one snapshot vector, so for a POD basis these
     are the columns of its snapshot matrix. A learned local prolongator reads one row per
     distinct train-fold matrix, its construction members, and draws its own snapshots, so it is
     never named after the dataset's snapshot source.
@@ -89,6 +98,16 @@ def describe_method(
                 case LocalPODSACoarseningConfig():
                     members = train_matrix_count(directory, splits, fit_data)
                     return DatasetQualifiedMethodPresentation(method, dataset, members)
+                case unreachable:
+                    assert_never(unreachable)
+        case CheckpointBased() as trained:
+            match trained.training_data():
+                case TrainedOn(dataset_dir=directory, folds=folds):
+                    dataset = load_dataset(directory)
+                    split = require_pinned_split(directory, splits)
+                    return qualify_method(method, dataset, fold_rows(split, folds))
+                case TrainedOnSeveral():
+                    return StandaloneMethodPresentation(method=method)
                 case unreachable:
                     assert_never(unreachable)
         case NoFitData():

@@ -1,4 +1,9 @@
-"""Eval-only assignment workflow backed by DLKit checkpoint evaluation."""
+"""Eval-only assignment workflow backed by DLKit checkpoint evaluation.
+
+Each trained assignment is evaluated from its ``train-*`` stage's checkpoint on its dataset's
+pinned split, as one dlkit multirun sweep logged to the session's tracking store. There is no
+``eval-*`` stage: evaluation is a view, and any assignment that fails fails the batch.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +12,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 from dlkit.common import ChildFailure, ChildSuccess
 from dlkit.common.results import EvaluationResult
@@ -35,6 +40,7 @@ from neuralls.composition.tracking.services import MLFLOW_TRACKING, TrackingServ
 from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation, training_dataset
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, session_title
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
@@ -43,9 +49,9 @@ from neuralls.platform.config.registry import resolve_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
+from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.platform.tracking.environment import scoped_mlflow_environment
 from neuralls.platform.tracking.mlflow import (
-    create_session_parent_run,
     finalize_session_parent_run,
     mlflow_environment,
     resolve_session_tracking,
@@ -62,19 +68,37 @@ class EvaluationRunResult:
 
     assignment_id: str
     presentation: TrainingPresentation
-    training_run_id: str
     evaluation_run_id: str | None
     metrics: dict[str, float]
+    checkpoint: Path
     split_file: Path
-    split_artifact_path: str
     figures_dir: Path
 
 
 @dataclass(frozen=True, slots=True)
+class _EvaluationSweep:
+    """What one eval sweep left: its parent run, each child evaluated and each that failed."""
+
+    parent_run_id: str
+    results: list[EvaluationRunResult]
+    failed: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class EvaluationBatchResult:
-    """Immutable result for a completed eval-only batch."""
+    """Immutable result for a completed eval-only batch.
+
+    Attributes:
+        results: Each assignment evaluated, in assignment order.
+        failed: Each assignment whose evaluation failed.
+        label_map: What each result's label and files are, logged with the batch.
+        output_dir: Where each assignment's metrics and figures were saved.
+        tracking_store: The session's tracking store.
+        parent_run_id: The session's parent run.
+    """
 
     results: list[EvaluationRunResult]
+    failed: tuple[str, ...]
     label_map: dict[str, dict[str, str | None]]
     output_dir: Path
     tracking_store: TrackingStore
@@ -93,9 +117,9 @@ def _make_label_map(
         result.assignment_id: {
             "assignment_id": result.assignment_id,
             "assignment_label": render_training_label(result.presentation),
-            "training_run_id": result.training_run_id,
             "evaluation_run_id": result.evaluation_run_id,
-            "split_artifact_path": result.split_artifact_path,
+            "checkpoint": str(result.checkpoint),
+            "split_file": str(result.split_file),
         }
         for result in results
     }
@@ -125,29 +149,25 @@ def _tag_evaluation_run(
     *,
     client: MlflowClient,
     run_id: str | None,
-    assignment_id: str,
-    presentation: TrainingPresentation,
-    training_run_id: str,
-    split_artifact_path: str,
+    prepared: PreparedEvaluation,
 ) -> None:
-    """Set bookkeeping tags/params dlkit has no concept of on a completed eval run."""
+    """Set bookkeeping tags dlkit has no concept of on a completed eval run."""
     if run_id is None:
         return
     tags = build_evaluation_tags(
-        assignment_id=assignment_id,
-        presentation=presentation,
-        source_training_run_id=training_run_id,
-        split_artifact=split_artifact_path,
+        assignment_id=prepared.assignment.id,
+        presentation=prepared.presentation,
+        checkpoint=prepared.inputs.checkpoint,
+        split_file=prepared.inputs.split_file,
     ).as_mlflow_tags()
     for key, value in tags.items():
         client.set_tag(run_id, key, value)
-    client.log_param(run_id, "source_training_run_id", training_run_id)
-    client.log_param(run_id, "split_artifact_path", split_artifact_path)
 
 
 def _finalize_eval_child(
     prepared: PreparedEvaluation,
     execution_result: object,
+    client: MlflowClient,
 ) -> EvaluationRunResult:
     """Finalize one successful multirun child: save outputs, tag, and build the result."""
     result = cast(EvaluationResult, execution_result)
@@ -155,22 +175,14 @@ def _finalize_eval_child(
         prepared.output_root / EVAL_OUTPUT_DIR_NAME / _sanitize_path_part(prepared.assignment.id)
     )
     figures_dir = _save_eval_outputs(result, assignment_dir=assignment_dir)
-    _tag_evaluation_run(
-        client=prepared.client,
-        run_id=result.mlflow_run_id,
-        assignment_id=prepared.assignment.id,
-        presentation=prepared.presentation,
-        training_run_id=prepared.training_run_id,
-        split_artifact_path=prepared.split_artifact_path,
-    )
+    _tag_evaluation_run(client=client, run_id=result.mlflow_run_id, prepared=prepared)
     return EvaluationRunResult(
         assignment_id=prepared.assignment.id,
         presentation=prepared.presentation,
-        training_run_id=prepared.training_run_id,
         evaluation_run_id=result.mlflow_run_id,
         metrics=dict(result.metrics),
-        split_file=prepared.split_file,
-        split_artifact_path=prepared.split_artifact_path,
+        checkpoint=prepared.inputs.checkpoint,
+        split_file=prepared.inputs.split_file,
         figures_dir=figures_dir,
     )
 
@@ -181,9 +193,9 @@ def _run_prepared_eval_sweep(
     experiment_name: str,
     parent_run: NamedRun,
     parent_tags: dict[str, str],
-) -> tuple[Any | None, list[EvaluationRunResult], bool]:
-    if not preparation.run_specs:
-        return None, [], preparation.any_failed
+    client: MlflowClient,
+) -> _EvaluationSweep:
+    """Run every prepared child as one dlkit sweep; ``preparation`` holds at least one."""
     sweep_result = run_multirun_spec(
         MultiRunSpec(
             experiment_name=experiment_name,
@@ -194,41 +206,20 @@ def _run_prepared_eval_sweep(
         )
     )
     results: list[EvaluationRunResult] = []
-    any_failed = preparation.any_failed
+    failed: list[str] = []
     for child_outcome in sweep_result.children:
         prepared = preparation.prepared_by_child_id[child_outcome.child_id]
         match child_outcome:
             case ChildSuccess():
-                results.append(_finalize_eval_child(prepared, child_outcome.result))
+                results.append(_finalize_eval_child(prepared, child_outcome.result, client))
             case ChildFailure():
-                any_failed = True
+                failed.append(prepared.assignment.id)
                 logger.error(
                     "{} failed: {}",
                     render_training_label(prepared.presentation),
                     child_outcome.message,
                 )
-    return sweep_result, results, any_failed
-
-
-def _resolve_eval_parent_run(
-    *,
-    sweep_result: Any | None,
-    store: TrackingStore,
-    run: NamedRun,
-    tags: dict[str, str],
-    experiment_name: str,
-) -> str:
-    """The session's parent run: the sweep's, else one created in the session's store."""
-    match sweep_result:
-        case None:
-            return create_session_parent_run(
-                store=store,
-                run=run,
-                tags=tags,
-                experiment_name=experiment_name,
-            )
-        case _:
-            return sweep_result.parent_run_id
+    return _EvaluationSweep(sweep_result.parent_run_id, results, tuple(failed))
 
 
 def _trained_assignments(
@@ -269,7 +260,13 @@ def eval_batch(
     assignment_ids: Sequence[str] | None = None,
     tracking: TrackingServices = MLFLOW_TRACKING,
 ) -> EvaluationBatchResult:
-    """Evaluate selected assignments from one case config as one dlkit multirun sweep."""
+    """Evaluate selected assignments from one case config as one dlkit multirun sweep.
+
+    Raises:
+        CheckoutNotFoundError: The case config is in no git checkout.
+        ValueError: An assignment id is unknown, or no selected assignment is trained.
+        Every error of `prepare_eval_run_specs`: a checkpoint or split does not exist.
+    """
     configs_dir = case_config_path.config_dir
     selected_ids = set(assignment_ids or ())
     assignments = [
@@ -295,6 +292,9 @@ def eval_batch(
         splits=FS_SPLIT_STORE,
     )
     base_output = output_root or settings.output_dir
+    models = TrainedModels(
+        case_config_path.key, settings.output_dir, find_checkout_root(case_config_path.path).path
+    )
     store = resolve_session_tracking(settings).store
     experiment_name = case_config_path.key.experiment_name
 
@@ -314,44 +314,35 @@ def eval_batch(
         )
         session_tag_map = dict(session_tags.as_mlflow_tags())
 
-        with tracking.lease_manager(store) as artifact_leases:
-            preparation = prepare_eval_run_specs(
-                assignments=assignments,
-                presentations=presentations,
-                cfg=cfg,
-                configs_dir=configs_dir,
-                settings=settings,
-                output_root=base_output,
-                experiment_name=experiment_name,
-                tracking=tracking,
-                tracking_store=store,
-                artifact_leases=artifact_leases,
-            )
-            sweep_result, results, any_failed = _run_prepared_eval_sweep(
-                preparation=preparation,
-                experiment_name=experiment_name,
-                parent_run=session_run,
-                parent_tags=session_tag_map,
-            )
-
-        parent_run_id = _resolve_eval_parent_run(
-            sweep_result=sweep_result,
-            store=store,
-            run=session_run,
-            tags=session_tag_map,
+        preparation = prepare_eval_run_specs(
+            assignments=assignments,
+            presentations=presentations,
+            cfg=cfg,
+            configs_dir=configs_dir,
+            settings=settings,
+            output_root=base_output,
             experiment_name=experiment_name,
+            tracking_store=store,
+            models=models,
         )
-
+        sweep = _run_prepared_eval_sweep(
+            preparation=preparation,
+            experiment_name=experiment_name,
+            parent_run=session_run,
+            parent_tags=session_tag_map,
+            client=tracking.client(store),
+        )
         finalize_session_parent_run(
             store=store,
-            run_id=parent_run_id,
-            status="FAILED" if any_failed else "FINISHED",
+            run_id=sweep.parent_run_id,
+            status="FAILED" if sweep.failed else "FINISHED",
         )
 
     return EvaluationBatchResult(
-        results=results,
-        label_map=_make_label_map(results),
+        results=sweep.results,
+        failed=sweep.failed,
+        label_map=_make_label_map(sweep.results),
         output_dir=base_output / EVAL_OUTPUT_DIR_NAME,
         tracking_store=store,
-        parent_run_id=parent_run_id,
+        parent_run_id=sweep.parent_run_id,
     )

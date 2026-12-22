@@ -1,5 +1,5 @@
-"""The rendered ``family-*``, ``dataset-*``, ``compare-*`` and ``report-*`` stages of in-memory
-configs, and the render errors."""
+"""The rendered ``family-*``, ``dataset-*``, ``train-*``, ``compare-*`` and ``report-*`` stages of
+in-memory configs, and the render errors."""
 
 from __future__ import annotations
 
@@ -13,6 +13,9 @@ import pytest
 from neuralls.composition.assignments.compare_inputs import CompareInputs
 from neuralls.composition.assignments.compare_units import CompareUnit
 from neuralls.composition.assignments.report_inputs import ReportedMethodInput, ReportInputs
+from neuralls.composition.assignments.train_inputs import TrainInputs
+from neuralls.composition.assignments.train_units import TrainUnit
+from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.pipeline.code_closure import SourceTree
 from neuralls.composition.pipeline.render import (
     ConflictingDatasetConfigError,
@@ -24,6 +27,7 @@ from neuralls.composition.pipeline.render import (
     LoadedComparison,
     LoadedFamily,
     LoadedReport,
+    LoadedTrainUnit,
     NoComparison,
     RenderedPipeline,
     UnlinkedGlobRootError,
@@ -40,12 +44,14 @@ from neuralls.domain.pipeline.stage import (
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots
 from neuralls.platform.config.loaders import parse_case_config
 from neuralls.platform.config.models.data_models import DataConfigFile, StrategyConfig
+from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
+from neuralls.platform.config.registry import ResolvedAssignmentBinding
 from neuralls.platform.config.units import report_unit
-from neuralls.shared.types import PreconditionerName
+from neuralls.shared.types import AssignmentId, PreconditionerName
 
 type DatasetFactory = Callable[..., DataConfigFile]
 type Render = Callable[..., RenderedPipeline]
@@ -149,6 +155,7 @@ def test_render_links_a_family_glob_to_the_family_out(
     assert {path.render() for path in rendered.code} == {
         "pipeline/code/family.toml",
         "pipeline/code/dataset.toml",
+        "pipeline/code/train.toml",
         "pipeline/code/compare.toml",
         "pipeline/code/report.toml",
     }
@@ -303,11 +310,9 @@ _REPORT_UNIT = "pipeline/units/report/toy/default.toml"
 
 
 @pytest.fixture
-def compare_case(
-    roots: SymbolicRoots, processed: Path, raw: Path, dataset: DatasetFactory
-) -> LoadedCase:
-    """Case ``toy/default`` with one method, Jacobi, its report, the inputs each stage reads, and
-    the dataset ``fit`` whose generation the report charges."""
+def comparison(roots: SymbolicRoots, processed: Path, raw: Path) -> LoadedComparison:
+    """The comparison of case ``toy/default``: one method, Jacobi, its report, and the inputs
+    each stage reads, the dataset ``fit`` among them, whose generation the report charges."""
     config_path = roots.repo_root / "configs" / "cases" / "toy" / "default.toml"
     unit = parse_case_config(
         copy.deepcopy(_COMPARE_CASE),
@@ -318,6 +323,7 @@ def compare_case(
     compare_inputs = CompareInputs(
         configs=(eval_config,),
         dataset_files=(processed / "eval" / "dataset.h5", processed / "fit" / "split.json"),
+        trained_models=(),
         raw_vectors=(raw / "rhs.txt",),
     )
     report_inputs = ReportInputs(
@@ -325,21 +331,29 @@ def compare_case(
         methods=(
             ReportedMethodInput(
                 StandardPreconditionerConfig(type=PreconditionerType.JACOBI),
+                NoFitData(),
                 roots.repo_root / "results" / "toy" / "default" / "jacobi",
             ),
         ),
         dataset_dirs=(processed / "eval", processed / "fit"),
         fit_timings={processed / "fit": roots.repo_root / "timings" / "datasets" / "fit.toml"},
+        fit_records=(),
     )
+    return LoadedComparison(
+        compare=(
+            LoadedCompareUnit(CompareUnit(PreconditionerName("jacobi"), unit), compare_inputs),
+        ),
+        report=LoadedReport(report_unit(unit), report_inputs),
+    )
+
+
+@pytest.fixture
+def compare_case(comparison: LoadedComparison, raw: Path, dataset: DatasetFactory) -> LoadedCase:
+    """Case ``toy/default`` with `comparison`, over the dataset ``fit``."""
     return LoadedCase(
         RepoPath(PurePosixPath("configs/cases/toy/default.toml")),
         (dataset("fit", raw / "a.mtx"),),
-        LoadedComparison(
-            compare=(
-                LoadedCompareUnit(CompareUnit(PreconditionerName("jacobi"), unit), compare_inputs),
-            ),
-            report=LoadedReport(report_unit(unit), report_inputs),
-        ),
+        comparison,
     )
 
 
@@ -409,3 +423,95 @@ def test_a_report_charging_a_fit_dataset_no_stage_writes_is_a_render_error(
         StageName("report-toy-default"),
         RepoPath(PurePosixPath("timings/datasets/fit.toml")),
     )
+
+
+_TRAIN_UNIT = "pipeline/units/train/toy/default/net.toml"
+_NEURAL_UNIT = "pipeline/units/compare/toy/default/neural_assignment_net.toml"
+_CHECKPOINT = "${roots.output}/models/toy/default/net/model.ckpt"
+_FIT_RECORD = "fits/toy/default/net.toml"
+
+
+@pytest.fixture
+def trained_case(
+    compare_case: LoadedCase,
+    comparison: LoadedComparison,
+    roots: SymbolicRoots,
+    processed: Path,
+    output: Path,
+) -> LoadedCase:
+    """``compare_case`` whose assignment ``net`` trains on ``fit`` and one method loads it."""
+    [jacobi] = comparison.compare
+    configs = roots.repo_root / "configs"
+    train = LoadedTrainUnit(
+        TrainUnit(AssignmentId("net"), jacobi.unit.case),
+        TrainInputs(
+            binding=ResolvedAssignmentBinding(
+                assignment_id="net",
+                dataset_id="fit",
+                job_id="job",
+                data_source=DatasetFile(configs / "datasets" / "fit.toml"),
+                job_config_path=configs / "jobs" / "net.toml",
+            ),
+            profiles=(),
+            tracking_config=configs / "tracking.toml",
+            dataset_dir=processed / "fit",
+        ),
+    )
+    neural = LoadedCompareUnit(
+        CompareUnit(PreconditionerName("neural_assignment_net"), jacobi.unit.case),
+        CompareInputs(
+            configs=(configs / "jobs" / "net.toml",),
+            dataset_files=(processed / "fit" / "split.json",),
+            trained_models=(
+                output / "models" / "toy" / "default" / "net" / "model.ckpt",
+                roots.repo_root / "fits" / "toy" / "default" / "net.toml",
+            ),
+            raw_vectors=(),
+        ),
+    )
+    return replace(
+        compare_case,
+        comparison=replace(comparison, compare=(jacobi, neural)),
+        train=(train,),
+    )
+
+
+def test_a_neural_compare_stage_reads_the_checkpoint_and_record_its_train_stage_writes(
+    render: Render, trained_case: LoadedCase
+) -> None:
+    """The train stage reads the machine (its record keeps a wall time) and writes both files;
+    the compare stage of the method that loads the model depends on both, so DVC orders it after
+    the training."""
+    rendered = render(trained_case)
+    stages = {stage[0]: stage for stage in _stage_tuples(rendered)}
+
+    assert stages["train-toy-default-net"] == (
+        "train-toy-default-net",
+        f"python -m neuralls stage {_TRAIN_UNIT}",
+        (
+            _TRAIN_UNIT,
+            "configs/jobs/net.toml",
+            "configs/datasets/fit.toml",
+            "configs/tracking.toml",
+            "${roots.processed}/fit/dataset.h5",
+            "${roots.processed}/fit/split.json",
+            "${roots.processed}/fit/manifest.json",
+            "pipeline/code/train.toml",
+            _RUNTIME_VERSIONS,
+        ),
+        ((_UNCACHED, _CHECKPOINT), (_CACHED, _FIT_RECORD)),
+    )
+    assert stages["compare-toy-default-neural-assignment-net"][2] == (
+        _NEURAL_UNIT,
+        "configs/jobs/net.toml",
+        "${roots.processed}/fit/split.json",
+        _CHECKPOINT,
+        _FIT_RECORD,
+        "pipeline/code/compare.toml",
+        _RUNTIME_VERSIONS,
+    )
+    [train] = (stage for stage in rendered.graph.stages if stage.name.value.startswith("train"))
+    assert [dep for dep in train.deps if isinstance(dep, ParamsDep)] == [
+        ParamsDep(RepoPath(PurePosixPath("pipeline/machine.yaml")), ("machine",))
+    ]
+    assert RepoPath(PurePosixPath(_TRAIN_UNIT)) in rendered.units

@@ -98,17 +98,6 @@ DEFAULT_SHUFFLE = True
 # =============================================================================
 DEFAULT_TEST_SAMPLE_INDEX = 0  # Which sample to extract for single-sample comparison tasks
 
-# MLflow metric keys logged on every training/fit multirun sweep child (any
-# job kind — dlkit hardcodes `duration_seconds=0.0` for every executor, so
-# these are measured from outside dlkit at the sweep-orchestration boundary
-# instead; see `composition/assignments/training_batch.py`). Diagnostic
-# metrics on the training run itself — a comparison run's own `setup_cost`
-# is now always freshly measured around every preconditioner's `.setup()`
-# call (every `torchalg.Preconditioner` requires one), so it no longer reads
-# these back as a historical charge-back the way an earlier design did.
-TRAINING_CHILD_DURATION_METRIC_KEY = "training_child_duration_seconds"
-TRAINING_CHILD_PEAK_MEMORY_METRIC_KEY = "training_child_peak_memory_bytes"
-
 
 # =============================================================================
 # Matrix Norm Types (for dataset metadata)

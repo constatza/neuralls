@@ -2,8 +2,9 @@
 
 Generation produced every row of the dataset, but a fit inside the comparison reads only the
 train fold of the pinned split, so the method is charged that fold's share of the generation's
-wall time. The held-out test rows are generated for evaluation and never charged to the fitted
-artifact. The report charges it, not compare, so a new generation timing reruns only the report.
+wall time. A trained model is charged the share of the folds its training read, as its fit
+record names them. The held-out test rows are generated for evaluation and never charged to the
+fitted artifact. The report charges it, not compare, so a new generation timing reruns only the report.
 """
 
 from __future__ import annotations
@@ -13,9 +14,12 @@ from typing import Final, assert_never
 from dlkit.infrastructure.types.split import IndexSplit
 
 from neuralls.composition.comparison.method_data_origin import (
+    CheckpointBased,
     InlineFit,
     MethodDataOrigin,
     NoFitData,
+    TrainedOn,
+    TrainedOnSeveral,
     dataset_id_of,
     fold_rows,
 )
@@ -59,6 +63,16 @@ def generation_share(
             return _share_of_generation(
                 timings.read(dataset_id_of(dataset_dir)), splits.read(dataset_dir), FitFolds.TRAIN
             )
+        case CheckpointBased() as trained:
+            match trained.training_data():
+                case TrainedOn(dataset_dir=dataset_dir, folds=folds):
+                    return _share_of_generation(
+                        timings.read(dataset_id_of(dataset_dir)), splits.read(dataset_dir), folds
+                    )
+                case TrainedOnSeveral(reason=reason):
+                    return Unavailable(reason)
+                case unreachable:
+                    assert_never(unreachable)
         case unreachable:
             assert_never(unreachable)
 

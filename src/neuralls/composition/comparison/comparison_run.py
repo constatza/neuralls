@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
+from typing import assert_never
 
 import numpy as np
 import torch
@@ -29,7 +30,13 @@ from neuralls.composition.comparison._preconditioner_setup import (
     setup_config_for_matrix,
     setup_fingerprint,
 )
-from neuralls.composition.comparison.method_data_origin import MethodDataOrigin, origin_evidence
+from neuralls.composition.comparison.method_data_origin import (
+    CheckpointBased,
+    InlineFit,
+    MethodDataOrigin,
+    NoFitData,
+    origin_evidence,
+)
 from neuralls.composition.comparison.models import (
     CompletedMethodWorkload,
     MatrixWorkload,
@@ -67,6 +74,7 @@ from neuralls.domain.solver.models.benchmark_events import (
 )
 from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.config import SolverParams
+from neuralls.domain.solver.models.cost import FitStage
 from neuralls.domain.solver.models.energy_error import EnergyErrorFailed, EnergyErrorUnavailable
 from neuralls.domain.solver.models.plot_style import PreconditionerPlotStyle
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig, PreconditionerType
@@ -624,7 +632,7 @@ def execute_method_workload(
         setup_events=tuple(setup_events),
         solve_attempts=tuple(attempts),
         diagnostics=tuple(diagnostics),
-        offline_fit=fit_cost(fit),
+        offline_fit=_offline_fit(origin, fit),
         workload_peak_memory=MeasuredPeakMemory(observer.finish()),
         config_digest=method_config_digest(method_config),
         method_config=method_config,
@@ -638,3 +646,14 @@ def execute_method_workload(
             )
         },
     )
+
+
+def _offline_fit(origin: MethodDataOrigin, fit: MethodFit) -> FitStage:
+    """The method's offline fit stage: its trainings' recorded wall times, else its inline fit."""
+    match origin:
+        case CheckpointBased() as trained:
+            return trained.fit_cost()
+        case NoFitData() | InlineFit():
+            return fit_cost(fit)
+        case unreachable:
+            assert_never(unreachable)

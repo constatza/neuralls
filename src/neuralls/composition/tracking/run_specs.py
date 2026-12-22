@@ -110,8 +110,8 @@ class EvaluationRunTags:
 
     phase: Literal["evaluation"]
     assignment_id: str
-    source_training_run_id: str
-    split_artifact: str
+    checkpoint: str
+    split_file: str
     subject: TrainingSubject
     notation: NotationPolicy
 
@@ -120,8 +120,8 @@ class EvaluationRunTags:
         return {
             "phase": self.phase,
             "assignment_id": self.assignment_id,
-            "source_training_run_id": self.source_training_run_id,
-            "split_artifact": self.split_artifact,
+            "checkpoint": self.checkpoint,
+            "split_file": self.split_file,
             "dataset": render_training_dataset(self.subject, self.notation),
             "assignment_label": render_training_subject(self.subject, self.notation),
         }
@@ -250,15 +250,15 @@ def build_evaluation_tags(
     *,
     assignment_id: str,
     presentation: TrainingPresentation,
-    source_training_run_id: str,
-    split_artifact: str,
+    checkpoint: Path,
+    split_file: Path,
 ) -> EvaluationRunTags:
-    """Build structured tags for a checkpoint evaluation run."""
+    """Build structured tags for a checkpoint evaluation run: the files it evaluated."""
     return EvaluationRunTags(
         phase="evaluation",
         assignment_id=assignment_id,
-        source_training_run_id=source_training_run_id,
-        split_artifact=split_artifact,
+        checkpoint=str(checkpoint),
+        split_file=str(split_file),
         subject=presentation.subject,
         notation=presentation.notation,
     )

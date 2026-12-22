@@ -12,12 +12,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 from scipy.sparse import csr_array
-from tests.dataset_support import build_test_dataset
+from tests.dataset_support import build_test_dataset, dataset_content_digest
 
 from neuralls.composition.comparison.source_handlers import require_dataset_row
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.platform.storage.comparison import load_comparison_matrix
-from neuralls.platform.storage.dataset_digest import dataset_content_digest
 from neuralls.platform.storage.dataset_readers import (
     load_dense_training_arrays,
     load_matrix_sample_index,

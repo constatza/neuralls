@@ -13,6 +13,7 @@ from neuralls.composition.pipeline.layout import UnitKind, unit_kind_of
 from neuralls.composition.pipeline.machine import StageMachine
 from neuralls.composition.pipeline.report_stage import run_report_unit_file
 from neuralls.composition.pipeline.stage_start import start_stage
+from neuralls.composition.pipeline.train_stage import run_train_unit_file
 from neuralls.domain.pipeline.paths import repo_path
 from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.config.settings import NeurallsSettings
@@ -49,6 +50,8 @@ def run_unit(unit: Path, settings: NeurallsSettings) -> StageRun:
             return StageRun(machine, run_family_unit(unit, settings))
         case UnitKind.DATASET:
             return StageRun(machine, run_dataset_unit(unit, settings))
+        case UnitKind.TRAIN:
+            return StageRun(machine, run_train_unit_file(unit, settings))
         case UnitKind.COMPARE:
             return StageRun(machine, run_compare_unit_file(unit, settings))
         case UnitKind.REPORT:

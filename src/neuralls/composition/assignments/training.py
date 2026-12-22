@@ -1,20 +1,21 @@
-"""Training orchestration helpers consumed by CLI scripts and workflows."""
+"""One assignment's dlkit training: its settings prepared, then its result finalized to files.
+
+Finalization writes the two files a ``train-*`` stage outputs: the checkpoint the job left on
+disk, copied to the assignment's ``model.ckpt``, and its fit record. MLflow sees only the job's
+live logs, which dlkit writes to the session store patched into its settings.
+"""
 
 from __future__ import annotations
 
 import shutil
 import tempfile
-from collections.abc import Mapping
-from contextlib import AbstractContextManager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from dlkit.common.results import OptimizationResult
 from dlkit.common.results import TrainingResult as DlkitTrainingResult
 from dlkit.engine.workflows.multi_run import RunSpec
 from dlkit.infrastructure.config.core.patching import patch_model
-from loguru import logger
 
 from neuralls.composition.assignments._dataset_assembly import (
     _extra_feature_names_from_settings,
@@ -24,56 +25,35 @@ from neuralls.composition.assignments._dataset_assembly import (
 from neuralls.composition.assignments._job_types import DlkitJobConfig
 from neuralls.composition.assignments._settings_pipeline import _configure_training_pipeline
 from neuralls.composition.assignments._training_artifacts import (
-    MlflowCoordinates,
+    MissingCheckpointError,
     _build_training_run_config,
-    _get_normalized_training_numpy_payload,
-    _log_training_context,
-    _log_training_evaluation,
     _resolve_local_training_checkpoint,
-    _resolve_mlflow_run_ids,
-    _resolve_training_checkpoint,
-    _stage_training_artifacts,
-    create_fallback_training_run,
+    fit_tracking,
 )
 from neuralls.composition.assignments.assembler import AssignmentIdentity, load_assignment
 from neuralls.composition.assignments.runtime_dataset_contract import (
     RuntimeDatasetContract,
     default_training_dataset_contract,
 )
-from neuralls.composition.tracking.services import MLFLOW_TRACKING, TrackingServices
 from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.domain.solver.models.cost import FitFolds, FitRecord
 from neuralls.platform.config.loaders import load_tracking_config
 from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.workspace import AssignmentWorkspace, RunnableAssignment
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
-from neuralls.platform.tracking.artifact_access import (
-    ArtifactLeaseManager,
-    NoopArtifactLeaseManager,
+from neuralls.platform.storage.trained_model import (
+    TrainedModelFiles,
+    write_checkpoint,
+    write_fit_record,
 )
-from neuralls.platform.tracking.extra_features import log_extra_feature_names_tag
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
-from neuralls.platform.tracking.mlflow_client import (
-    log_artifacts_to_mlflow,
-    mark_run_failed,
-)
-from neuralls.platform.tracking.model_registry import ensure_checkpoint_artifact
 from neuralls.platform.tracking.run_names import render_training_subject, run_name_text
+from neuralls.shared.digest import Digest
+from neuralls.shared.types import DatasetId
 
-
-@dataclass(frozen=True, slots=True)
-class TrainingResult:
-    """Immutable training result data.
-
-    Attributes:
-        checkpoint_path: Path to saved model checkpoint (.ckpt file)
-        experiment_dir: Root experiment directory
-        data_dir: Directory containing training data
-    """
-
-    checkpoint_path: Path
-    experiment_dir: Path
-    data_dir: Path
+_DEFAULT_TRACKING_BACKEND = "mlflow"
+"""dlkit's tracking backend when the shared tracking config names none."""
 
 
 def _unwrap_execution_result(
@@ -85,9 +65,8 @@ def _unwrap_execution_result(
     `search` job's returns an `OptimizationResult` wrapping the best trial's
     `TrainingResult` in `.training_result` — delegated to
     `OptimizationResult.as_training_result()`, which raises `WorkflowError`
-    (caught by `_finalize_assignment_child`'s broad handler, surfaced as a
-    clear `Failed` `AssignmentResult`) if every trial failed or was pruned,
-    rather than silently returning the wrong (wrapper) object.
+    if every trial failed or was pruned, rather than silently returning the
+    wrong (wrapper) object.
 
     Args:
         result: Whatever dlkit's `execute()` (or a multirun child's dispatch)
@@ -101,170 +80,10 @@ def _unwrap_execution_result(
     return result
 
 
-def _training_artifact_lease_scope(
-    *,
-    tracking: TrackingServices,
-    tracking_store: TrackingStore,
-    run_id: str | None,
-) -> AbstractContextManager[ArtifactLeaseManager]:
-    """Return an MLflow-backed lease scope, or a no-op one with no source run."""
-    if not run_id:
-        return NoopArtifactLeaseManager()
-    return tracking.lease_manager(tracking_store)
-
-
-def _resolve_finalization_checkpoint(
-    *,
-    context: _TrainingFinalizationContext,
-    run_id: str | None,
-    artifact_leases: ArtifactLeaseManager,
-) -> Path:
-    """Resolve a checkpoint for finalization, falling back to MLflow when run_id is known."""
-    if run_id is None:
-        local_checkpoint = _resolve_local_training_checkpoint(
-            training_result=context.training_result,
-            workspace=context.workspace,
-        )
-        if local_checkpoint is not None:
-            return local_checkpoint
-        raise RuntimeError(f"No checkpoint found in {context.workspace.checkpoint_dir}")
-    return _resolve_training_checkpoint(
-        training_result=context.training_result,
-        workspace=context.workspace,
-        run_id=run_id,
-        artifact_leases=artifact_leases,
-    )
-
-
-def _finalize_existing_mlflow_run(
-    *,
-    context: _TrainingFinalizationContext,
-    mlflow_coords: MlflowCoordinates,
-    checkpoint_path: Path,
-) -> MlflowCoordinates:
-    """Make an existing DLKit MLflow run durable."""
-    tracking_store = mlflow_coords.tracking_store
-    tracking_uri = tracking_store.uri
-    run_id = mlflow_coords.run_id
-    _log_training_context(
-        tracking=context.tracking,
-        tracking_store=tracking_store,
-        run_id=run_id,
-        assignment_id=context.assignment.spec.assignment_id,
-        presentation=context.presentation,
-        resolved_dataset_id=context.dataset_id,
-        dataset_registry_id=context.assignment.spec.dataset_id,
-        job_registry_id=context.assignment.spec.job_id,
-    )
-    log_extra_feature_names_tag(
-        tracking_uri,
-        run_id,
-        _extra_feature_names_from_settings(context.workflow_settings, context.contract),
-    )
-    ensure_checkpoint_artifact(
-        tracking_uri=tracking_uri,
-        run_id=run_id,
-        checkpoint_path=checkpoint_path,
-    )
-    normalized_numpy = _get_normalized_training_numpy_payload(
-        context.training_result,
-        context.contract,
-    )
-    _stage_training_artifacts(
-        workspace=context.workspace,
-        training_result=context.training_result,
-        numpy_payload=normalized_numpy,
-        job_config_path=context.config_path,
-        data_source=context.data_source,
-    )
-    _log_training_evaluation(
-        tracking_store,
-        run_id,
-        normalized_numpy,
-        context.workspace.root_dir / "metrics",
-        context.contract,
-    )
-    log_artifacts_to_mlflow(
-        tracking_uri=tracking_uri,
-        run_id=run_id,
-        workspace_root=context.workspace.root_dir,
-    )
-    return mlflow_coords
-
-
-def _finalize_fallback_mlflow_run(
-    *,
-    context: _TrainingFinalizationContext,
-    checkpoint_path: Path,
-) -> MlflowCoordinates | None:
-    """Create a fallback MLflow run when DLKit left no run metadata."""
-    logger.warning("Training completed without MLflow run metadata; creating fallback run.")
-    try:
-        fallback_exp_id, fallback_run_id = create_fallback_training_run(
-            tracking=context.tracking,
-            tracking_store=context.tracking_store,
-            experiment_name=context.run_config.experiment_name,
-            run=context.run_config.name,
-            tags=dict(context.run_config.tags),
-            checkpoint_path=checkpoint_path,
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Could not create fallback MLflow run: {}", exc)
-        return None
-    return MlflowCoordinates(
-        tracking_store=context.tracking_store,
-        experiment_id=fallback_exp_id,
-        run_id=fallback_run_id,
-    )
-
-
-def _tracking_backend() -> str:
-    """The dlkit tracking backend (``"mlflow"`` or ``"none"``) from ``configs/tracking.toml``."""
-    shared_tracking = load_tracking_config()
-    return shared_tracking.backend if shared_tracking else "mlflow"
-
-
-@dataclass(frozen=True, slots=True)
-class _TrainingFinalizationContext:
-    """Everything ``_finalize_training_run`` needs from ``train_model``'s scope.
-
-    Bundles the post-``execute()`` state into one value object so the
-    "make a completed execution durable in MLflow" responsibility doesn't have to
-    read closure locals off ``train_model``.
-
-    Attributes:
-        tracking: Source of the clients and lease managers used while finalizing.
-        training_result: DLKit training result object returned by ``execute()``.
-        run_config: Declarative MLflow run settings built before ``execute()`` ran.
-        workspace: Filesystem workspace for this assignment's training run.
-        assignment: Fully resolved assignment (spec/workspace/settings) this
-            training run belongs to.
-        assignment_id: The outer ``train_model`` call's own ``assignment_id``
-            parameter. Used only in the final error message; may differ from
-            ``assignment.spec.assignment_id`` since this can be ``None`` while
-            ``load_assignment`` resolves a synthesized id.
-        presentation: What the run trains, rendered for labels and names.
-        dataset_id: Dataset identity resolved from the workspace.
-        workflow_settings: DLKit workflow settings used for this training run.
-        contract: Runtime dataset contract for array/key resolution.
-        config_path: Path to the job TOML config.
-        data_source: Where the dataset config is read from.
-        tracking_store: The session's store, which the job tracked to.
-    """
-
-    tracking: TrackingServices
-    training_result: Any
-    run_config: MlflowRunConfig
-    workspace: AssignmentWorkspace
-    assignment: RunnableAssignment
-    assignment_id: str | None
-    presentation: TrainingPresentation
-    dataset_id: str
-    workflow_settings: DlkitJobConfig
-    contract: RuntimeDatasetContract
-    config_path: Path
-    data_source: DatasetSource
-    tracking_store: TrackingStore
+def _tracking_backend(tracking_config: Path) -> str:
+    """The dlkit tracking backend (``"mlflow"`` or ``"none"``) the shared tracking config names."""
+    shared_tracking = load_tracking_config(tracking_config)
+    return shared_tracking.backend if shared_tracking else _DEFAULT_TRACKING_BACKEND
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,32 +103,21 @@ class PreparedTraining:
     workspace: AssignmentWorkspace
     assignment: RunnableAssignment
     presentation: TrainingPresentation
-    dataset_id: str
     contract: RuntimeDatasetContract
-    config_path: Path
-    data_source: DatasetSource
 
 
 def prepare_training_settings(
     *,
-    config_path: str | Path,
+    config_path: Path,
     data_source: DatasetSource,
     settings: NeurallsSettings,
     identity: AssignmentIdentity,
     presentation: TrainingPresentation,
     experiment_name: str,
     tracking_store: TrackingStore,
-    batched: bool = False,
-    extra_tags: Mapping[str, str] | None = None,
+    tracking_config: Path,
 ) -> PreparedTraining:
     """Resolve one assignment's dataset, config, and dlkit settings for training.
-
-    This is steps 1-4 of what ``train_model()`` used to do inline: load the
-    assignment config, resolve/stage dataset artifacts, build the execute()-time
-    MLflow naming/tags, and configure dlkit's settings. Splitting it out lets a
-    batch caller build every assignment's settings up front and hand them to
-    dlkit's ``run_multirun_spec()`` as a single sweep, instead of calling
-    ``execute()`` once per assignment itself.
 
     The returned ``PreparedTraining.tmp_path`` is a real (not context-managed)
     temp directory — the caller must eventually call
@@ -319,14 +127,13 @@ def prepare_training_settings(
     Args:
         config_path: Path to a job configuration TOML.
         data_source: Where the dataset configuration is read from.
+        settings: The roots the assignment is loaded with.
         identity: Registry identity of the assignment being prepared, threaded
             straight through to `load_assignment`.
         presentation: What the run trains; its name and labels are rendered from it.
-        batched: True when this assignment is one child of a batch/sweep —
-            omits the run-name timestamp, since the sweep already
-            disambiguates children without one.
-        extra_tags: Additional MLflow tags merged onto the run's tag set
-            (e.g. a dataset content fingerprint for reuse-check invalidation).
+        experiment_name: The case config's MLflow experiment.
+        tracking_store: The session's store, patched into the job's settings.
+        tracking_config: The shared tracking config naming dlkit's tracking backend.
 
     Returns:
         PreparedTraining ready to pass to ``execute()`` and then
@@ -334,8 +141,6 @@ def prepare_training_settings(
     """
     tmp_path = Path(tempfile.mkdtemp(prefix="neuralls_train_"))
     try:
-        config_path = Path(config_path)
-        # Step 1: Load assignment configuration into temp dir
         assignment = load_assignment(
             job_config_path=config_path,
             data_source=data_source,
@@ -343,39 +148,31 @@ def prepare_training_settings(
             output_root=tmp_path,
             identity=identity,
         )
-        workflow_settings = assignment.settings
         workspace = assignment.workspace
         contract = default_training_dataset_contract()
-        dataset_id = workspace.dataset_id
-
-        # Step 2: Resolve training dataset artifacts
-        arrays, features, targets = _load_and_prepare_data(workflow_settings, workspace, contract)
-        dataset_format = resolve_dataset_format(arrays)
-
-        # Step 3: Build execute()-time MLflow naming and tags
+        arrays, features, targets = _load_and_prepare_data(assignment.settings, workspace, contract)
         run_config = _build_training_run_config(
             identity=AssignmentIdentity.from_spec(assignment.spec),
             presentation=presentation,
             experiment_name=experiment_name,
             workspace_root=workspace.root_dir,
-            include_timestamp=not batched,
         )
-        if extra_tags:
-            run_config = replace(run_config, tags={**run_config.tags, **extra_tags})
-
-        # Step 4: Configure DLKit settings (dataset, paths, MLflow names)
         workflow_settings, workspace = _configure_training_pipeline(
-            workflow_settings,
+            assignment.settings,
             workspace,
             features,
             targets,
             contract,
-            dataset_format,
+            resolve_dataset_format(arrays),
         )
-
         workflow_settings = patch_model(
             workflow_settings,
-            {"tracking": {"backend": _tracking_backend(), "uri": tracking_store.uri}},
+            {
+                "tracking": {
+                    "backend": _tracking_backend(tracking_config),
+                    "uri": tracking_store.uri,
+                }
+            },
         )
     except Exception:
         shutil.rmtree(tmp_path, ignore_errors=True)
@@ -389,10 +186,7 @@ def prepare_training_settings(
         workspace=workspace,
         assignment=assignment,
         presentation=presentation,
-        dataset_id=dataset_id,
         contract=contract,
-        config_path=config_path,
-        data_source=data_source,
     )
 
 
@@ -408,11 +202,8 @@ def cleanup_prepared_training(prepared: PreparedTraining) -> None:
 def to_run_spec(prepared: PreparedTraining) -> RunSpec:
     """Build a dlkit multirun ``RunSpec`` for one already-prepared assignment.
 
-    Reuses the same naming/tags ``execute()`` would otherwise receive via
-    ``ExecutionOverrides`` — dlkit's ``MultiRunOrchestrator`` merges
-    ``RunSpec.tags`` into the child's own ``experiment.tags`` and applies
-    ``run_name``/experiment identically to what a single ``execute()`` call
-    does today.
+    dlkit's ``MultiRunOrchestrator`` merges ``RunSpec.tags`` into the child's own
+    ``experiment.tags`` and names the child's run ``run_name``.
     """
     return RunSpec(
         id=prepared.assignment.spec.assignment_id,
@@ -428,110 +219,54 @@ def to_run_spec(prepared: PreparedTraining) -> RunSpec:
 def finalize_prepared_training(
     prepared: PreparedTraining,
     execution_result: DlkitTrainingResult | OptimizationResult,
-    tracking: TrackingServices = MLFLOW_TRACKING,
-) -> MlflowCoordinates:
-    """Finalize one dlkit ``execute()`` result: make the checkpoint durable in MLflow.
+    *,
+    wall_time_s: float,
+    dataset: DatasetId,
+    split_digest: Digest,
+    files: TrainedModelFiles,
+) -> FitRecord:
+    """Write one finished job's checkpoint and fit record to ``files``.
 
-    Must be called while ``prepared.tmp_path`` still exists on disk — call
-    ``cleanup_prepared_training(prepared)`` afterward regardless of outcome.
+    The checkpoint is the one the job left on disk (`_resolve_local_training_checkpoint`),
+    copied over ``files.checkpoint`` in place; the fit record is written after it, so a
+    record always names a complete checkpoint. Must be called while ``prepared.tmp_path``
+    still exists on disk — call ``cleanup_prepared_training(prepared)`` afterward regardless
+    of outcome.
 
     Args:
         prepared: The assignment's prepared training inputs.
-        execution_result: Whatever dlkit's ``execute()`` (or a multirun
-            child's dispatch) returned for this assignment — a ``TrainingResult``
-            directly for a ``train`` job, or an ``OptimizationResult``
-            for a ``search`` job.
-        tracking: Source of the clients and lease managers used while finalizing.
+        execution_result: What the job returned: a ``TrainingResult`` for a ``train`` job,
+            an ``OptimizationResult`` for a ``search`` job.
+        wall_time_s: The job's measured wall time.
+        dataset: The dataset the job trained on: its directory's name, its config's id.
+        split_digest: Content digest of the dataset's pinned split the job read.
+        files: Where the assignment's checkpoint and fit record go.
 
     Returns:
-        Coordinates of the MLflow run the checkpoint was uploaded to.
-    """
-    training_result = _unwrap_execution_result(execution_result)
-    context = _TrainingFinalizationContext(
-        tracking=tracking,
-        training_result=training_result,
-        run_config=prepared.run_config,
-        workspace=prepared.workspace,
-        assignment=prepared.assignment,
-        assignment_id=prepared.assignment.spec.assignment_id,
-        presentation=prepared.presentation,
-        dataset_id=prepared.dataset_id,
-        workflow_settings=prepared.workflow_settings,
-        contract=prepared.contract,
-        config_path=prepared.config_path,
-        data_source=prepared.data_source,
-        tracking_store=prepared.tracking_store,
-    )
-    return _finalize_training_run(context)
-
-
-def _finalize_training_run(context: _TrainingFinalizationContext) -> MlflowCoordinates:
-    """Make a completed execution durable in MLflow, or mark the run FAILED and re-raise.
-
-    Must be called from inside the same ``scoped_mlflow_environment`` the
-    execution ran under. dlkit closes the MLflow run's status to ``FINISHED``
-    synchronously as soon as ``execute()`` returns, before any of this function's
-    work (resolving run metadata, uploading the checkpoint, staging other
-    artifacts) has happened. If any of that work raises after a run_id has been
-    resolved, this marks that run ``FAILED`` (best-effort, via ``mark_run_failed``)
-    before re-raising the original exception unchanged — a broken durability step
-    must never leave a run reading as ``FINISHED``-and-usable. If no run_id was
-    ever resolved, nothing is marked (there is nothing to attach the failure to).
-
-    Args:
-        context: Bundled state produced by ``train_model`` after ``execute()``.
-
-    Returns:
-        Coordinates of the MLflow run the checkpoint was uploaded to.
+        The written fit record.
 
     Raises:
-        RuntimeError: If no MLflow run could be established for the assignment.
+        WorkflowError: A search job's every trial failed or was pruned.
+        MissingCheckpointError: The job left no checkpoint on disk.
+        TrackingStoreMismatchError: dlkit reports a run in a store other than the session's.
+        OSError: A file could not be written.
     """
-    resolved_run_id: str | None = None
-    try:
-        # Step 6: Resolve MLflow run metadata and retrieve the checkpoint
-        mlflow_coords = _resolve_mlflow_run_ids(
-            tracking=context.tracking,
-            training_result=context.training_result,
-            tracking_store=context.tracking_store,
-            experiment_name=context.run_config.experiment_name,
-            run=context.run_config.name,
-        )
-        if mlflow_coords is not None:
-            resolved_run_id = mlflow_coords.run_id
-        else:
-            resolved_run_id = getattr(context.training_result, "mlflow_run_id", None) or getattr(
-                context.training_result, "run_id", None
-            )
-        with _training_artifact_lease_scope(
-            tracking=context.tracking,
-            tracking_store=context.tracking_store,
-            run_id=resolved_run_id,
-        ) as artifact_leases:
-            local_checkpoint = _resolve_finalization_checkpoint(
-                context=context,
-                run_id=resolved_run_id,
-                artifact_leases=artifact_leases,
-            )
-            if mlflow_coords is None:
-                mlflow_coords = _finalize_fallback_mlflow_run(
-                    context=context,
-                    checkpoint_path=local_checkpoint,
-                )
-            else:
-                mlflow_coords = _finalize_existing_mlflow_run(
-                    context=context,
-                    mlflow_coords=mlflow_coords,
-                    checkpoint_path=local_checkpoint,
-                )
-
-        if mlflow_coords is None:
-            raise RuntimeError(
-                f"Training completed but no MLflow run could be established for "
-                f"assignment '{context.assignment_id}' — nothing to attach the checkpoint to."
-            )
-        return mlflow_coords
-    except Exception:
-        if resolved_run_id is not None:
-            mark_run_failed(run_id=resolved_run_id, tracking_uri=context.tracking_store.uri)
-        raise
+    training_result = _unwrap_execution_result(execution_result)
+    checkpoint = _resolve_local_training_checkpoint(
+        training_result=training_result, workspace=prepared.workspace
+    )
+    if checkpoint is None:
+        raise MissingCheckpointError(prepared.workspace.checkpoint_dir)
+    record = FitRecord(
+        wall_time_s=wall_time_s,
+        dataset=dataset,
+        folds=FitFolds.TRAIN_AND_VALIDATION,
+        split_digest=split_digest,
+        extra_feature_names=tuple(
+            _extra_feature_names_from_settings(prepared.workflow_settings, prepared.contract)
+        ),
+        tracking=fit_tracking(training_result, prepared.tracking_store),
+    )
+    write_checkpoint(checkpoint, files.checkpoint)
+    write_fit_record(files.fit_record, record)
+    return record

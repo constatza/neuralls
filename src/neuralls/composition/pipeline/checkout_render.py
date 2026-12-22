@@ -7,12 +7,18 @@ and ``uv.lock``, and hands the result to the workspace.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Final
 
 from neuralls.composition.assignments.compare_inputs import compare_inputs
 from neuralls.composition.assignments.compare_units import compare_units
 from neuralls.composition.assignments.report_inputs import ReportTarget, report_inputs
+from neuralls.composition.assignments.train_inputs import (
+    require_no_dlkit_overrides,
+    train_inputs,
+)
+from neuralls.composition.assignments.train_units import train_units
 from neuralls.composition.pipeline.code_closure import read_source_tree
 from neuralls.composition.pipeline.render import (
     PRODUCTION_LAUNCHER,
@@ -21,6 +27,7 @@ from neuralls.composition.pipeline.render import (
     LoadedComparison,
     LoadedFamily,
     LoadedReport,
+    LoadedTrainUnit,
     NoComparison,
     RenderedPipeline,
     render_pipeline,
@@ -42,6 +49,7 @@ from neuralls.platform.config.loaders import (
 )
 from neuralls.platform.config.units import report_unit
 from neuralls.platform.storage.pipeline_workspace import FsPipelineWorkspace
+from neuralls.platform.storage.trained_model import TrainedModels
 
 _CASES_DIR: Final = Path("configs", "cases")
 _FAMILIES_DIR: Final = Path("configs", "families")
@@ -53,7 +61,7 @@ _PROBE: Final = "dvc.yaml"
 
 
 def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
-    """Load the case config at ``path``, its datasets, compare units and report unit with ``roots``.
+    """Load the case config at ``path``: its datasets, train, compare and report units, with ``roots``.
 
     A case that plans no system (only trains) has no compare or report unit.
 
@@ -63,19 +71,24 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
 
     Raises:
         ConfigOutsideRepositoryError: The case names a config outside the checkout.
-        CheckpointMethodError: A compare method loads a trained checkpoint.
         DuplicateMethodNameError: Two compare methods share a result identifier.
     """
     case = load_symbolic_case_config(path, roots)
     config_dir = path.parent
     location = repo_path(path, roots.repo_root)
     datasets = tuple(load_symbolic_data_config(entry.source, roots) for entry in case.datasets)
+    train = tuple(
+        LoadedTrainUnit(unit, train_inputs(unit, config_dir, roots.settings, roots.repo_root))
+        for unit in train_units(case, config_dir, roots.settings)
+    )
     if not case.comparisons and not case.comparison_sweeps:
-        return LoadedCase(location, datasets, NoComparison())
+        return LoadedCase(location, datasets, NoComparison(), train)
     report = report_unit(case)
+    key = CaseConfigKey.of(path)
+    models = TrainedModels(key, roots.settings.output_dir, roots.repo_root)
     comparison = LoadedComparison(
         tuple(
-            LoadedCompareUnit(unit, compare_inputs(unit.case, config_dir, roots.settings))
+            LoadedCompareUnit(unit, compare_inputs(unit.case, config_dir, roots.settings, models))
             for unit in compare_units(case, config_dir, roots.settings)
         ),
         LoadedReport(
@@ -85,19 +98,22 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
                 config_dir,
                 roots.settings,
                 checkout=roots.repo_root,
-                target=ReportTarget(CaseConfigKey.of(path)),
+                target=ReportTarget(key),
             ),
         ),
     )
-    return LoadedCase(location, datasets, comparison)
+    return LoadedCase(location, datasets, comparison, train)
 
 
 def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
     """Render every ``configs/cases/**`` case and ``configs/families/**`` family of the checkout.
 
     Raises:
+        DlkitOverridesError: A ``DLKIT_*`` environment variable is set, which dlkit would merge
+            into every train stage's job unseen by its deps.
         Every error of `load_case` and of `render_pipeline`.
     """
+    require_no_dlkit_overrides(os.environ)
     root = roots.repo_root
     cases = tuple(
         load_case(path, roots) for path in sorted((root / _CASES_DIR).rglob(_CONFIG_GLOB))

@@ -3,19 +3,17 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
+from dlkit.common.results import TrainingResult
 
 from neuralls.composition.assignments._training_artifacts import (
+    REPORTED_RUN_ID_METRIC,
     REPORTED_TRACKING_URI_METRIC,
-    MlflowCoordinates,
     TrackingStoreMismatchError,
-    _resolve_mlflow_run_ids,
+    fit_tracking,
 )
-from neuralls.composition.tracking.run_specs import training_run_name
-from neuralls.domain.presentation.run_names import TrainingPresentation
+from neuralls.domain.solver.models.cost import FitTracking, TrackedRun
 from neuralls.platform.config.tracking_store import SqliteStore
 
 
@@ -38,44 +36,36 @@ def linked_root(tmp_path: Path, real_root: Path) -> Path:
     return link
 
 
-def _resolve(
-    reported: SqliteStore, session: SqliteStore, presentation: TrainingPresentation
-) -> MlflowCoordinates | None:
-    return _resolve_mlflow_run_ids(
-        tracking=MagicMock(),
-        training_result=SimpleNamespace(
-            metrics={
-                REPORTED_TRACKING_URI_METRIC: reported.uri,
-                "mlflow_experiment_id": "e1",
-                "mlflow_run_id": "r1",
-            }
+def _resolve(reported: SqliteStore, session: SqliteStore) -> FitTracking:
+    return fit_tracking(
+        TrainingResult(
+            model_state=None,
+            metrics={REPORTED_TRACKING_URI_METRIC: reported.uri, REPORTED_RUN_ID_METRIC: "r1"},
+            artifacts={},
+            duration_seconds=0.0,
         ),
-        tracking_store=session,
-        experiment_name="Training",
-        run=training_run_name(presentation, include_timestamp=False),
+        session,
     )
 
 
 def test_a_sqlite_store_reported_through_its_resolved_path_is_the_session_store(
-    real_root: Path, linked_root: Path, training_presentation: TrainingPresentation
+    real_root: Path, linked_root: Path
 ) -> None:
     session = SqliteStore(db=linked_root / "mlruns" / "mlflow.db")
 
-    coordinates = _resolve(
-        SqliteStore(db=real_root / "mlruns" / "mlflow.db"), session, training_presentation
-    )
+    tracking = _resolve(SqliteStore(db=real_root / "mlruns" / "mlflow.db"), session)
 
-    assert coordinates == MlflowCoordinates(session, "e1", "r1")
+    assert tracking == TrackedRun(session.uri, "r1")
 
 
 def test_another_sqlite_database_under_the_same_root_is_a_mismatch(
-    real_root: Path, linked_root: Path, training_presentation: TrainingPresentation
+    real_root: Path, linked_root: Path
 ) -> None:
     session = SqliteStore(db=linked_root / "mlruns" / "mlflow.db")
     reported = SqliteStore(db=real_root / "mlruns" / "other.db")
 
     with pytest.raises(TrackingStoreMismatchError) as mismatch:
-        _resolve(reported, session, training_presentation)
+        _resolve(reported, session)
 
     assert (mismatch.value.reported_uri, mismatch.value.session_uri) == (
         reported.uri,
