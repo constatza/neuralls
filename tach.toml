@@ -44,6 +44,7 @@ paths = [
     "neuralls.composition.assignments",
     "neuralls.composition.generation",
     "neuralls.composition.inference",
+    "neuralls.composition.pipeline",
     "neuralls.composition.preconditioners",
     "neuralls.composition.tracking",
 ]

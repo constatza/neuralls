@@ -127,6 +127,18 @@ def _format(hexdigest: str) -> Digest:
     return f"{_ALGORITHM}:{hexdigest}"
 
 
+def text_digest(text: str) -> Digest:
+    """Digest the UTF-8 bytes of ``text``.
+
+    Args:
+        text: The text, hashed as given.
+
+    Returns:
+        The text's digest.
+    """
+    return _format(hashlib.new(_ALGORITHM, text.encode("utf-8")).hexdigest())
+
+
 def canonical_digest(*parts: object) -> Digest:
     """Digest the canonical JSON of ``parts``.
 
