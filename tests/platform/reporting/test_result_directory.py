@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 import tomli_w
+from tests.environment_support import MEASURED_AT
 from tests.provenance_support import (
     SOLVER_CONTEXT,
     datasets_for,
@@ -23,10 +24,14 @@ from neuralls.platform.config.models.preconditioner import PreconditionerType
 from neuralls.platform.reporting.benchmark_events import method_config_digest
 from neuralls.platform.reporting.method_outcome import MethodFailed
 from neuralls.platform.reporting.result_directory import (
+    ENVIRONMENT_FILE,
+    MEASURED_AT_FIELD,
     OUTCOME_FILE,
     ConfigDigestMismatchError,
     FileBenchmarkMethodSink,
     FileWorkflowFailureSink,
+    InvalidMeasuredAtError,
+    NonUtcMomentError,
 )
 from neuralls.platform.reporting.stored_benchmark import (
     CompletedResult,
@@ -36,6 +41,7 @@ from neuralls.platform.reporting.stored_benchmark import (
 )
 from neuralls.shared.runtime_environment import (
     CleanRevision,
+    EnvironmentFieldsError,
     MachineEnvironment,
     RuntimeEnvironment,
     Unreported,
@@ -79,6 +85,7 @@ def sink(
         datasets=datasets_for(jacobi.planned, dataset_presentation),
         solver_contexts={tag.system_id: SOLVER_CONTEXT for tag in jacobi.planned},
         environment=ENVIRONMENT,
+        measured_at=MEASURED_AT,
     )
 
 
@@ -88,7 +95,9 @@ def test_a_completed_method_reads_back_from_its_result_directory(
     sink.record_method(jacobi, workload_summary(jacobi))
 
     match read_result_directory(ResultDirectory(sink.directory)):
-        case CompletedResult(method=method, datasets=datasets, environment=environment):
+        case CompletedResult(
+            method=method, datasets=datasets, environment=environment, measured_at=measured_at
+        ):
             pass
         case failed:
             pytest.fail(f"expected a completed result, read {failed}")
@@ -103,7 +112,7 @@ def test_a_completed_method_reads_back_from_its_result_directory(
         "environment.toml",
         "outcome.toml",
     }
-    assert (environment, datasets) == (ENVIRONMENT, sink.datasets)
+    assert (environment, measured_at, datasets) == (ENVIRONMENT, MEASURED_AT, sink.datasets)
     assert (
         method.name,
         method.config_digest,
@@ -160,3 +169,31 @@ def test_a_result_directory_without_its_outcome_is_incomplete(
         read_result_directory(ResultDirectory(sink.directory))
 
     assert raised.value.directory == sink.directory
+
+
+@pytest.mark.parametrize(
+    ("measured_at", "error"),
+    [
+        (None, EnvironmentFieldsError),
+        ("yesterday", InvalidMeasuredAtError),
+        ("2026-12-22T14:05:09", NonUtcMomentError),
+        ("2026-12-22T16:05:09+02:00", NonUtcMomentError),
+    ],
+    ids=["missing", "not-a-time", "naive", "not-utc"],
+)
+def test_an_environment_without_a_utc_measurement_time_is_rejected(
+    sink: FileBenchmarkMethodSink,
+    jacobi: CompletedMethodWorkload,
+    measured_at: str | None,
+    error: type[ValueError],
+) -> None:
+    sink.record_method(jacobi, workload_summary(jacobi))
+    environment_path = sink.directory / ENVIRONMENT_FILE
+    fields = tomllib.loads(environment_path.read_text(encoding="utf-8"))
+    del fields[MEASURED_AT_FIELD]
+    if measured_at is not None:
+        fields[MEASURED_AT_FIELD] = measured_at
+    environment_path.write_text(tomli_w.dumps(fields), encoding="utf-8")
+
+    with pytest.raises(error):
+        read_result_directory(ResultDirectory(sink.directory))

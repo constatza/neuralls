@@ -53,13 +53,14 @@ from neuralls.platform.reporting.result_directory import (
     ENVIRONMENT_FILE,
     OUTCOME_FILE,
     ConfigDigestMismatchError,
+    MeasuredAt,
     ResultSource,
+    decode_result_environment,
 )
 from neuralls.shared.digest import Digest, parse_digest
 from neuralls.shared.runtime_environment import (
     MachineEnvironment,
     RuntimeEnvironment,
-    decode_environment,
 )
 from neuralls.shared.types import DatasetId, PreconditionerName
 
@@ -156,12 +157,14 @@ class CompletedResult:
         totals: Its counts, workload sums and peak memory, from its summary.
         datasets: The presentation of each dataset the method ran on.
         environment: The execution environment the method was timed in.
+        measured_at: When the method's measurement started.
     """
 
     method: MethodResult
     totals: WorkloadTotals
     datasets: Mapping[DatasetId, DatasetPresentation]
     environment: RuntimeEnvironment
+    measured_at: MeasuredAt
 
 
 type StoredResult = CompletedResult | MethodFailed
@@ -333,11 +336,15 @@ def read_result_directory(source: ResultDirectory) -> StoredResult:
     )
     if method.config_digest != recomputed:
         raise ConfigDigestMismatchError(directory, method.config_digest, recomputed)
+    environment, measured_at = decode_result_environment(
+        _string_fields(_load_toml(directory / ENVIRONMENT_FILE))
+    )
     return CompletedResult(
         method=method,
         totals=totals,
         datasets=datasets,
-        environment=decode_environment(_string_fields(_load_toml(directory / ENVIRONMENT_FILE))),
+        environment=environment,
+        measured_at=measured_at,
     )
 
 

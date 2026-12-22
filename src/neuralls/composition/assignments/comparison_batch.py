@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import shutil
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from loguru import logger
@@ -44,6 +45,7 @@ from neuralls.platform.reporting.method_outcome import MethodCompleted, MethodFa
 from neuralls.platform.reporting.result_directory import (
     FileBenchmarkMethodSink,
     FileWorkflowFailureSink,
+    MeasuredAt,
     read_outcome,
     result_location,
 )
@@ -151,6 +153,7 @@ def run_compare_unit(
             batch_dataset_presentations(batch.items),
             batch_solver_timing_contexts(batch.items),
             collect_runtime_environment(device),
+            MeasuredAt(datetime.now(UTC)),
         ),
         failures=FileWorkflowFailureSink(result_dir),
     )

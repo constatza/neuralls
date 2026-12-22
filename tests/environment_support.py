@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
+from neuralls.platform.reporting.result_directory import MeasuredAt
 from neuralls.shared.runtime_environment import (
     CleanRevision,
     MachineEnvironment,
@@ -23,3 +26,6 @@ SESSION_MACHINE = MachineEnvironment(
 
 SESSION_ENVIRONMENT = RuntimeEnvironment(SESSION_MACHINE, revision=CleanRevision("a" * 40))
 """The machine at a fixed neuralls revision."""
+
+MEASURED_AT = MeasuredAt(datetime(2026, 12, 22, 14, 5, 9, 123456, tzinfo=UTC))
+"""A fixed measurement start, with microseconds, so a round trip shows them kept."""

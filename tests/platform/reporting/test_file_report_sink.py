@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 
 import polars as pl
 import pytest
-from tests.environment_support import SESSION_MACHINE
+from tests.environment_support import MEASURED_AT, SESSION_MACHINE
 from tests.platform.conftest import NO_FIT
 from tests.provenance_support import UNSCALED_CONTEXT
 from tests.recipe_support import GAUSSIAN, SINE
@@ -177,7 +177,11 @@ def results(
     completed = tuple(
         ReadCompleted(
             CompletedResult(
-                method, TOTALS, {}, RuntimeEnvironment(SESSION_MACHINE, Unreported.UNKNOWN)
+                method,
+                TOTALS,
+                {},
+                RuntimeEnvironment(SESSION_MACHINE, Unreported.UNKNOWN),
+                MEASURED_AT,
             ),
             method.source.path,
             method.source.digest,

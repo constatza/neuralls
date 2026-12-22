@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path, PurePosixPath
 
 import pytest
-from tests.environment_support import SESSION_ENVIRONMENT, SESSION_MACHINE
+from tests.environment_support import MEASURED_AT, SESSION_ENVIRONMENT, SESSION_MACHINE
 from tests.presentation_support import pod_spec
 from tests.provenance_support import (
     SOLVER_CONTEXT,
@@ -85,6 +85,7 @@ def write_result(
             datasets=datasets_for(workload.planned, dataset),
             solver_contexts={tag.system_id: context for tag in workload.planned},
             environment=environment,
+            measured_at=MEASURED_AT,
         ).record_method(workload, workload_summary(workload))
         return workload
 
