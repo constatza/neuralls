@@ -43,22 +43,18 @@ path = "../../datasets/train/45x15/gaussian-cg50.toml"
 [[jobs]]
 id = "pod_rank10"
 path = "../../jobs/pod/pod-rank10.toml"
-display_name = "POD (rank 10)"
 
 [[jobs]]
 id = "pod_rank100"
 path = "../../jobs/pod/pod-rank100.toml"
-display_name = "POD (rank 100)"
 
 [[jobs]]
 id = "pod_rank200"
 path = "../../jobs/pod/pod-rank200.toml"
-display_name = "POD (rank 200)"
 
 [[jobs]]
 id = "pod_rank300"
 path = "../../jobs/pod/pod-rank300.toml"
-display_name = "POD (rank 300)"
 
 [[comparisons]]
 matrix_dataset = "gaussian-cg50-45x15"

@@ -1,14 +1,12 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
+jobs = [
+    { id = "pod_rank10", path = "../../../../../configs/jobs/pod/pod-rank10.toml" },
+]
 comparisons = []
 datasets = [
     { path = "../../../../../configs/datasets/train/45x15randomE/gaussian-cg10.toml" },
     { path = "../../../../../configs/datasets/test/45x15randomE/gaussian-eval.toml" },
 ]
-
-[[jobs]]
-id = "pod_rank10"
-path = "../../../../../configs/jobs/pod/pod-rank10.toml"
-display_name = "POD (rank 10)"
 
 [[comparison_sweeps]]
 matrix_dataset = "gaussian-eval-45x15randomE"

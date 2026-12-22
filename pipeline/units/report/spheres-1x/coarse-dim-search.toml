@@ -1,29 +1,15 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
+jobs = [
+    { id = "pod_rank10", path = "../../../../configs/jobs/pod/pod-rank10.toml" },
+    { id = "pod_rank100", path = "../../../../configs/jobs/pod/pod-rank100.toml" },
+    { id = "pod_rank200", path = "../../../../configs/jobs/pod/pod-rank200.toml" },
+    { id = "pod_rank300", path = "../../../../configs/jobs/pod/pod-rank300.toml" },
+]
 comparisons = []
 comparison_sweeps = []
 datasets = [
     { path = "../../../../configs/datasets/train/spheres-1x/gaussian-cg50.toml" },
 ]
-
-[[jobs]]
-id = "pod_rank10"
-path = "../../../../configs/jobs/pod/pod-rank10.toml"
-display_name = "POD (rank 10)"
-
-[[jobs]]
-id = "pod_rank100"
-path = "../../../../configs/jobs/pod/pod-rank100.toml"
-display_name = "POD (rank 100)"
-
-[[jobs]]
-id = "pod_rank200"
-path = "../../../../configs/jobs/pod/pod-rank200.toml"
-display_name = "POD (rank 200)"
-
-[[jobs]]
-id = "pod_rank300"
-path = "../../../../configs/jobs/pod/pod-rank300.toml"
-display_name = "POD (rank 300)"
 
 [[assignments]]
 id = "pod_rank10-gaussian-cg50-spheres-1x"

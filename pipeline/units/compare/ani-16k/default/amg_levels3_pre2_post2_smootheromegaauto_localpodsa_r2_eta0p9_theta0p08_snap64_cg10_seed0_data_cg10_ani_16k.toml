@@ -11,7 +11,6 @@ datasets = [
 [[jobs]]
 id = "local_sa_eta09"
 path = "../../../../../configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml"
-display_name = "Learned local SA (eta 0.9)"
 
 [[comparison_sweeps]]
 matrix_dataset = "gaussian-eval-ani-16k"

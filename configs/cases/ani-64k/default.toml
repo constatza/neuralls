@@ -73,17 +73,14 @@ path = "../../datasets/test/ani-64k/gaussian-eval.toml"
 [[jobs]]
 id = "pod_rank100"
 path = "../../jobs/pod/pod-rank100.toml"
-display_name = "POD-CG (rank 100)"
 
 [[jobs]]
 id = "local_sa_eta09"
 path = "../../jobs/pod/local-sa-r2-eta0.9-levels4.toml"
-display_name = "Learned local SA (eta 0.9)"
 
 [[jobs]]
 id = "local_sa_eta03"
 path = "../../jobs/pod/local-sa-r2-eta0.3-levels4.toml"
-display_name = "Learned local SA (eta 0.3)"
 
 [[comparison_sweeps]]
 id_prefix = "gaussian"

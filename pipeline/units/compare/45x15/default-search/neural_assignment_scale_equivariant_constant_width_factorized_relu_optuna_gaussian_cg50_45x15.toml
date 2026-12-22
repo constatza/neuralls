@@ -1,10 +1,12 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 comparison_sweeps = []
+datasets = [
+    { path = "../../../../../configs/datasets/train/45x15/gaussian-cg50.toml" },
+]
 
 [[jobs]]
 id = "scale-equivariant-constant-width-factorized-relu-optuna"
 path = "../../../../../configs/jobs/45x15/scale-equivariant-constant-width-factorized-relu-optuna.toml"
-display_name = "Scale Equivariant Constant Width FFNN Optuna Search (ReLU)"
 architecture = "Constant-Width Scale-Equivariant FFNN ReLU"
 
 [[comparisons]]
@@ -57,10 +59,6 @@ kind = "none"
 id = "scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15"
 dataset = "gaussian-cg50-45x15"
 job = "scale-equivariant-constant-width-factorized-relu-optuna"
-
-[[datasets]]
-path = "../../../../../configs/datasets/train/45x15/gaussian-cg50.toml"
-display_name = "Gaussian CG-50 45x15"
 
 [comparison_baseline]
 rtol = 1e-06

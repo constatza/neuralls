@@ -2,6 +2,9 @@
 jobs = []
 comparison_sweeps = []
 assignments = []
+datasets = [
+    { path = "../../../../../configs/datasets/train/45x15/gaussian-cg50.toml" },
+]
 
 [[comparisons]]
 matrix_dataset = "gaussian-cg50-45x15"
@@ -48,10 +51,6 @@ kind = "raw_lhs"
 
 [comparisons.rhs_source.mask]
 kind = "none"
-
-[[datasets]]
-path = "../../../../../configs/datasets/train/45x15/gaussian-cg50.toml"
-display_name = "Gaussian CG-50 45x15"
 
 [comparison_baseline]
 rtol = 1e-06

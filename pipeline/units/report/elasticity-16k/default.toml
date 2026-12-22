@@ -9,17 +9,14 @@ datasets = [
 [[jobs]]
 id = "pod_rank100"
 path = "../../../../configs/jobs/pod/pod-rank100.toml"
-display_name = "POD-CG (rank 100)"
 
 [[jobs]]
 id = "local_sa_eta09"
 path = "../../../../configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml"
-display_name = "Learned local SA (eta 0.9)"
 
 [[jobs]]
 id = "local_sa_eta03"
 path = "../../../../configs/jobs/pod/local-sa-r2-eta0.3-levels3.toml"
-display_name = "Learned local SA (eta 0.3)"
 
 [[assignments]]
 id = "pod_rank100-cg10-elasticity-16k"
