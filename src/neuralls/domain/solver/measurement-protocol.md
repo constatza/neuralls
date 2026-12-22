@@ -66,10 +66,10 @@ them is timed. The machine facts (host, CPU model, logical CPU count, threads, d
 dep of every compare stage: a method timed on another machine, or with another thread count, is
 another measurement and reruns.
 
-A paper run measures a whole case in one go, every method in a fresh process on the same machine,
+Retiming a case measures it in one go, every method in a fresh process on the same machine,
 code and current data, then reports it. Its stages are the ancestors of `report-<case>-<config>`
 in `dvc dag --dot`, never a name glob: `compare-<case>-<config>-*` would also match the methods
-of a config named `<config>-<suffix>`. In order:
+of a config named `<config>-<suffix>`. The commands, run by hand in order (no command chains them):
 
 ```
 neuralls pipeline render --check                      # stop on a stale rendered pipeline
