@@ -58,6 +58,7 @@ from neuralls.platform.tracking.mlflow import (
 )
 from neuralls.platform.tracking.run_names import render_training_label, run_name_text
 from neuralls.platform.tracking.runtime_environment import neuralls_revision
+from neuralls.shared.constants import LF_NEWLINE
 from neuralls.shared.types import AssignmentId
 
 EVAL_OUTPUT_DIR_NAME = "eval"
@@ -138,6 +139,7 @@ def _save_eval_outputs(
     (metrics_dir / "evaluation_metrics.json").write_text(
         json.dumps(result.metrics, indent=2, sort_keys=True),
         encoding="utf-8",
+        newline=LF_NEWLINE,
     )
     for key, figure in result.figures.items():
         savefig = getattr(figure, "savefig", None)

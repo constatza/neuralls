@@ -27,6 +27,7 @@ from neuralls.platform.storage.manifest import (
     NotGenerated,
     manifest_path_for,
 )
+from neuralls.platform.storage.text_files import write_share_text
 from neuralls.shared.system_scaling import parse_system_scaling
 from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId
 
@@ -113,8 +114,9 @@ def manifest_to_dict(manifest: DatasetManifest) -> dict[str, Any]:
 
 def _write_manifest(dataset_dir: str | Path, payload: dict[str, Any]) -> None:
     """Write ``payload`` as the dataset's manifest, replacing the file in place."""
-    manifest_path_for(dataset_dir).write_text(
-        json.dumps(payload, indent=_MANIFEST_INDENT, sort_keys=True), encoding="utf-8"
+    write_share_text(
+        manifest_path_for(dataset_dir),
+        json.dumps(payload, indent=_MANIFEST_INDENT, sort_keys=True),
     )
 
 

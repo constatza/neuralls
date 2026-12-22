@@ -36,6 +36,7 @@ from neuralls.platform.reporting.method_outcome import (
     decode_outcome,
     encode_outcome,
 )
+from neuralls.platform.storage.text_files import write_checkout_text
 from neuralls.shared.digest import Digest, Json
 from neuralls.shared.runtime_environment import (
     CheckoutRevision,
@@ -247,8 +248,7 @@ def _write_outcome(directory: Path, outcome: MethodOutcome) -> None:
 
 
 def _write_sorted_toml(path: Path, payload: dict[str, Json]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(tomli_w.dumps(_sorted(payload)).encode("utf-8"))
+    write_checkout_text(path, tomli_w.dumps(_sorted(payload)))
 
 
 def _sorted(payload: dict[str, Json]) -> dict[str, Json]:

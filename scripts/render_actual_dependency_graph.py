@@ -180,6 +180,7 @@ def main() -> int:
             edges=edges,
         ),
         encoding="utf-8",
+        newline="\n",
     )
     return 0
 

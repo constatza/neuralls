@@ -15,6 +15,7 @@ from typing import Any
 
 from neuralls.platform.config.job_metadata import read_job_metadata
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
+from neuralls.shared.constants import LF_NEWLINE
 
 
 def sanitize_identifier(value: str, default: str = "run") -> str:
@@ -255,7 +256,7 @@ def save_text_file(content: str, path: str | Path) -> None:
     """
     path = Path(path)
     ensure_dir(path.parent)
-    path.write_text(content, encoding="utf-8")
+    path.write_text(content, encoding="utf-8", newline=LF_NEWLINE)
 
 
 def load_text_file(path: str | Path) -> str:

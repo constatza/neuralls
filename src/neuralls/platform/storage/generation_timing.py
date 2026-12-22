@@ -13,7 +13,6 @@ every generation writes it, so it exists for every dataset.
 from __future__ import annotations
 
 import math
-import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -22,6 +21,7 @@ from typing import Final, TypeIs
 import tomli_w
 
 from neuralls.platform.config.checkout import CheckoutRoot
+from neuralls.platform.storage.text_files import write_checkout_text
 from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import DatasetId
@@ -29,7 +29,6 @@ from neuralls.shared.types import DatasetId
 TIMINGS_DIRNAME: Final = "timings"
 DATASET_TIMINGS_DIRNAME: Final = "datasets"
 TIMING_SUFFIX: Final = ".toml"
-PARTIAL_SUFFIX: Final = ".partial"
 
 _DURATION_KEY: Final = "duration_seconds"
 _PEAK_MEMORY_KEY: Final = "peak_memory_bytes"
@@ -83,14 +82,11 @@ def dataset_timing_path(checkout: CheckoutRoot, dataset: DatasetId) -> Path:
 def write_dataset_timing(path: Path, timing: ResourceUsage) -> None:
     """Write ``timing`` to ``path``, creating its directory.
 
-    The file is written beside ``path`` and renamed into place, so ``path`` either does not
+    A checkout out, written atomically (`write_checkout_text`), so ``path`` either does not
     exist or holds a complete timing even after an interrupted run.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
     payload = {_DURATION_KEY: timing.wall_time_seconds, _PEAK_MEMORY_KEY: timing.peak_memory_bytes}
-    staging = path.with_name(path.name + PARTIAL_SUFFIX)
-    staging.write_text(tomli_w.dumps(payload), encoding="utf-8")
-    os.replace(staging, path)
+    write_checkout_text(path, tomli_w.dumps(payload))
 
 
 def _is_duration(value: object) -> TypeIs[int | float]:

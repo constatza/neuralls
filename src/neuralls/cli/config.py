@@ -19,6 +19,7 @@ from neuralls.composition.config import (
     resolve_typed_profile,
     save_profile,
 )
+from neuralls.shared.constants import LF_NEWLINE
 
 app = typer.Typer(
     name="config",
@@ -74,7 +75,7 @@ def _write_template_config(*, force: bool = False) -> None:
             f"Config file already exists at {USER_CONFIG_FILE}. Use --force to replace it."
         )
     USER_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    USER_CONFIG_FILE.write_text(_TEMPLATE, encoding="utf-8")
+    USER_CONFIG_FILE.write_text(_TEMPLATE, encoding="utf-8", newline=LF_NEWLINE)
 
 
 @app.command()

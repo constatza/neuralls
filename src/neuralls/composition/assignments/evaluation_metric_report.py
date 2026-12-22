@@ -14,6 +14,7 @@ from neuralls.platform.reporting.figure_text import training_legend
 from neuralls.platform.reporting.metric_bars import plot_method_bars
 from neuralls.platform.tracking.mlflow_client import log_batch_artifacts_to_mlflow
 from neuralls.platform.tracking.run_names import render_training_label
+from neuralls.shared.constants import LF_NEWLINE
 
 
 def _metric_value(metrics: dict[str, float], metric: str) -> float | None:
@@ -76,6 +77,7 @@ def write_eval_metric_report(
         (work_root / "batch_eval_labels.json").write_text(
             json.dumps(batch.label_map, indent=2),
             encoding="utf-8",
+            newline=LF_NEWLINE,
         )
 
         log_batch_artifacts_to_mlflow(

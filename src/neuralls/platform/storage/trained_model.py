@@ -33,6 +33,7 @@ from neuralls.domain.solver.models.fit_record import (
 )
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.settings import NeurallsSettings, RootVariable
+from neuralls.platform.storage.text_files import PARTIAL_SUFFIX, write_checkout_text
 from neuralls.shared.digest import MalformedDigestError, parse_digest
 from neuralls.shared.errors import ReasonedError
 from neuralls.shared.types import AssignmentId, DatasetId
@@ -63,7 +64,6 @@ class _Key(StrEnum):
 _TRACKED_RUN_KEYS: Final = frozenset({_Key.URI, _Key.RUN_ID})
 """The keys of ``[tracking]``, and no other."""
 _MD5: Final = "md5"
-_PARTIAL_SUFFIX: Final = ".partial"
 
 
 def checkpoint_location(key: CaseConfigKey, assignment: AssignmentId) -> PurePosixPath:
@@ -163,7 +163,7 @@ class CheckpointArchive:
         archived = self.path(md5)
         if archived.exists():
             return archived
-        partial = archived.with_name(f"{archived.name}{_PARTIAL_SUFFIX}")
+        partial = archived.with_name(f"{archived.name}{PARTIAL_SUFFIX}")
         write_checkpoint(source, partial)
         os.replace(partial, archived)
         return archived
@@ -235,9 +235,8 @@ def _encode_tracking(tracking: FitTracking) -> dict[str, object]:
 
 
 def write_fit_record(path: Path, record: FitRecord) -> None:
-    """Write ``record`` to ``path``, overwriting the file in place."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(tomli_w.dumps(encode_fit_record(record)), encoding="utf-8")
+    """Write ``record`` to ``path`` atomically: a checkout out (`write_checkout_text`)."""
+    write_checkout_text(path, tomli_w.dumps(encode_fit_record(record)))
 
 
 def remove_fit_record(path: Path) -> None:

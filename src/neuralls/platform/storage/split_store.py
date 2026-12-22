@@ -9,6 +9,7 @@ from pathlib import Path
 from dlkit.infrastructure.io.index import load_split_indices
 from dlkit.infrastructure.types.split import IndexSplit
 
+from neuralls.platform.storage.text_files import write_share_text
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
 
@@ -28,7 +29,7 @@ class FsSplitStore:
         data-root share refuses to rename over a file a past run opened.
         """
         split_path = dataset_dir / SPLIT_FILENAME
-        split_path.write_text(json.dumps(split.model_dump(exclude_none=True)), encoding="utf-8")
+        write_share_text(split_path, json.dumps(split.model_dump(exclude_none=True)))
         return split_path
 
     def require(self, dataset_dir: Path) -> Path:
