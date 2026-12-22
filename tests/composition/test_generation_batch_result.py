@@ -12,6 +12,7 @@ from neuralls.composition.generation.multi_generation import generate_batch
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import CaseConfig, DatasetEntry
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 GENERATED_DIR = Path("generated")
 
@@ -32,7 +33,7 @@ def test_each_result_carries_the_presentation_stamped_on_its_dataset(
             multi_generation, "load_dataset_presentation", return_value=dataset_presentation
         ),
     ):
-        (result,) = generate_batch(cfg, GENERATED_DIR, MagicMock())
+        (result,) = generate_batch(cfg, GENERATED_DIR, MagicMock(), InMemoryGenerationTimingStore())
 
     assert result.dataset is dataset_presentation
     assert result.notation == case_notation(cfg)

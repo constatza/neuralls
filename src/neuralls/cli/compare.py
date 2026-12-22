@@ -22,6 +22,7 @@ from neuralls.composition.comparison.models import (
 )
 from neuralls.composition.config import CaseConfigPath, load_case_settings
 from neuralls.composition.display import comparison_label
+from neuralls.composition.generation.default_services import generation_timings_for
 from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.shared.constants import EXIT_FAILURE, SYMBOL_CHECKMARK
 
@@ -94,7 +95,11 @@ def compare_case(
         try:
             settings = load_case_settings(env_file, profile=profile)
             outcomes = run_comparison_batch(
-                CaseConfigPath.resolve(config), params, settings, tracking=MLFLOW_TRACKING
+                CaseConfigPath.resolve(config),
+                params,
+                settings,
+                tracking=MLFLOW_TRACKING,
+                timings=generation_timings_for(config),
             )
         except Exception as exc:  # noqa: BLE001
             fail_workflow("Comparison workflow", exc)

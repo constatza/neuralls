@@ -46,6 +46,7 @@ from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import DatasetId
 from tests.composition.workload_support import matrix_bundle
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.fakes.predictor import FakePredictor, RecordingAdapter
 from tests.loaders_support import CPU, cpu_loaders
 from tests.presentation_support import PreparedMethodFactory
@@ -233,6 +234,7 @@ def _run(
         training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
+        timings=InMemoryGenerationTimingStore(),
     )
 
 

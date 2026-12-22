@@ -13,6 +13,7 @@ from pathlib import Path
 from loguru import logger
 
 from neuralls.composition.assignments.assignment_subjects import case_notation
+from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.platform.config.models.dataset_source import DatasetSource, map_source_file
@@ -47,6 +48,7 @@ def generate_batch(
     cfg: CaseConfig,
     configs_dir: Path,
     settings: NeurallsSettings,
+    timings: GenerationTimingStore,
 ) -> list[GenerationResult]:
     """Generate all datasets listed in the case config.
 
@@ -58,6 +60,8 @@ def generate_batch(
         cfg: Validated case configuration.
         configs_dir: Parent directory of the case TOML (for anchoring relative
             dataset config and sweep spec paths).
+        settings: Resolved runtime settings.
+        timings: Where each generation's wall time and peak memory are kept.
 
     Returns:
         List of ``GenerationResult`` in the same order as ``cfg.datasets``.
@@ -68,7 +72,7 @@ def generate_batch(
         source = map_source_file(
             entry.source, lambda path: resolve_registry_path(configs_dir, path)
         )
-        output_dir = process_data_from_config(source, settings)
+        output_dir = process_data_from_config(source, settings, timings)
         result = GenerationResult(
             dataset_id=entry.id,
             data_source=source,

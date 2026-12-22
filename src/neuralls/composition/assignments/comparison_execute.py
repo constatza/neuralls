@@ -34,6 +34,7 @@ from neuralls.composition.comparison.models import (
     is_comparison_outcome,
 )
 from neuralls.composition.comparison.recipes import system_tag
+from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.tracking.comparison_runs import SessionRun
 from neuralls.composition.tracking.run_specs import (
     build_benchmark_method_run_spec,
@@ -165,6 +166,7 @@ def _execute_method_run(
     *,
     session: SessionRun,
     training_runs: MlflowClient,
+    timings: GenerationTimingStore,
     device: torch.device,
     fit_device: torch.device,
 ) -> CompletedMethodWorkload:
@@ -221,6 +223,7 @@ def _execute_method_run(
                 params=first.cfg.general.params,
                 settings=first.settings,
                 training_runs=training_runs,
+                timings=timings,
                 device=device,
                 fit_device=fit_device,
             )
@@ -273,12 +276,14 @@ def execute_all(
     *,
     session: SessionRun,
     training_runs: MlflowClient,
+    timings: GenerationTimingStore,
     device: torch.device,
     fit_device: torch.device,
 ) -> tuple[CompletedMethodWorkload, ...]:
     """Execute a prepared batch in method order, each method inside its own child run of ``session``.
 
     ``training_runs`` is the store holding the runs the methods' checkpoints were trained in;
+    ``timings`` holds the generation timing of each dataset a method's fit read;
     ``device`` is the session's one compute device, which every method runs and is measured on;
     ``fit_device`` is where a POD basis is fitted and measured (see `batch_fit_device`).
     """
@@ -293,6 +298,7 @@ def execute_all(
                     matrices,
                     session=session,
                     training_runs=training_runs,
+                    timings=timings,
                     device=device,
                     fit_device=fit_device,
                 )

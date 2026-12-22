@@ -21,7 +21,7 @@ from neuralls.shared.types import DatasetFormat
 
 
 def _generate(config: DataConfigFile) -> Path:
-    return process_config(config, np.loadtxt(config.source.matrix_path))
+    return process_config(config, np.loadtxt(config.source.matrix_path)).directory
 
 
 def test_copied_dataset_has_the_same_content_digest(

@@ -1,15 +1,14 @@
 """Generation and fit costs for a validated method data origin.
 
-Generation is always historical (the dataset manifest). The fit is the measured fit of a method
-fitted inside the comparison, or the recorded wall time of the training runs a checkpoint came
-from.
+Generation is always historical: the timing its generation kept in the checkout's ``timings/``.
+The fit is the measured fit of a method fitted inside the comparison, or the recorded wall time of
+the training runs a checkpoint came from.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-from pathlib import Path
-from typing import assert_never
+from collections.abc import Mapping
+from typing import Final, assert_never
 
 from dlkit.infrastructure.types.split import IndexSplit
 from mlflow.tracking import MlflowClient
@@ -23,7 +22,7 @@ from neuralls.composition.comparison.method_data_origin import (
     VerifiedTrainingDataset,
     fold_rows,
 )
-from neuralls.composition.generation.ports import SplitStore
+from neuralls.composition.generation.ports import GenerationTimingStore, SplitStore
 from neuralls.domain.solver.models.cost import (
     FitFolds,
     FitStage,
@@ -37,10 +36,11 @@ from neuralls.domain.solver.models.cost import (
     TrainShareOfGeneration,
     Unavailable,
 )
-from neuralls.platform.storage.manifest import DatasetManifest
-from neuralls.platform.storage.manifest_io import read_dataset_manifest
+from neuralls.platform.storage.generation_timing import DatasetGenerationTiming
 from neuralls.platform.tracking.run_duration import run_wall_seconds
 from neuralls.shared.types import CostProvenance
+
+NO_GENERATION_TIMING: Final = "no generation timing is recorded for the fit dataset"
 
 
 def resolve_offline_cost(
@@ -48,6 +48,7 @@ def resolve_offline_cost(
     *,
     runs: MlflowClient,
     splits: SplitStore,
+    timings: GenerationTimingStore,
     measured_fit: InlineFitStage,
     run_costs: Mapping[str, Known | Unavailable] | None = None,
 ) -> OfflineStages:
@@ -57,7 +58,7 @@ def resolve_offline_cost(
     (`_method_fit.fit_cost`); it is the fit stage of an `InlineFit` origin.
     """
     return OfflineStages(
-        generation=resolve_generation_cost(origin, splits),
+        generation=resolve_generation_cost(origin, splits, timings),
         fit=resolve_fit_cost(origin, runs=runs, measured_fit=measured_fit, run_costs=run_costs),
     )
 
@@ -113,7 +114,9 @@ def _training_runs_cost(
     )
 
 
-def resolve_generation_cost(origin: MethodDataOrigin, splits: SplitStore) -> GenerationCost:
+def resolve_generation_cost(
+    origin: MethodDataOrigin, splits: SplitStore, timings: GenerationTimingStore
+) -> GenerationCost:
     """Charge the share of its dataset's generation that the method's fit read.
 
     Generation produced every row, but a fit reads only some folds of the dataset's pinned
@@ -125,11 +128,13 @@ def resolve_generation_cost(origin: MethodDataOrigin, splits: SplitStore) -> Gen
         case NoFitData():
             return NotApplicable()
         case InlineFit(fit_dataset=dataset_dir):
-            return _share_of_generation(dataset_dir, splits.read(dataset_dir), FitFolds.TRAIN)
+            return _share_of_generation(
+                timings.read(dataset_dir), splits.read(dataset_dir), FitFolds.TRAIN
+            )
         case CheckpointBased(training_data=training_data):
             match training_data:
                 case VerifiedTrainingDataset(dataset=dataset_dir, split=pinned, folds=folds):
-                    return _share_of_generation(dataset_dir, pinned.split, folds)
+                    return _share_of_generation(timings.read(dataset_dir), pinned.split, folds)
                 case TrainingDataUnavailable(reason=reason):
                     return Unavailable(reason)
                 case unreachable:
@@ -139,41 +144,16 @@ def resolve_generation_cost(origin: MethodDataOrigin, splits: SplitStore) -> Gen
 
 
 def _share_of_generation(
-    dataset_dir: Path, split: IndexSplit | None, folds: FitFolds
+    timing: DatasetGenerationTiming | None, split: IndexSplit | None, folds: FitFolds
 ) -> GenerationCost:
-    whole = _dataset_generation_cost(dataset_dir)
-    if not isinstance(whole, Known):
-        return whole
+    if timing is None:
+        return Unavailable(NO_GENERATION_TIMING)
     if split is None:
         return Unavailable("the fit dataset has no pinned split to take the train share of")
     if not split.train:
         return Unavailable("the fit dataset's pinned split has no train rows")
+    whole = Known(timing.duration_seconds, timing.peak_memory_bytes, CostProvenance.HISTORICAL)
     total_rows = len(split.train) + len(split.validation) + len(split.test)
     return TrainShareOfGeneration(
         whole, TrainShare.of_rows(fold_rows(split, folds), total_rows, folds)
     )
-
-
-def _dataset_generation_cost(dataset_dir: Path) -> Known | Unavailable:
-    try:
-        manifest = read_dataset_manifest(dataset_dir)
-    except FileNotFoundError, ValueError:
-        return Unavailable("no dataset manifest records a generation duration")
-    return aggregate_generation_cost((manifest,))
-
-
-def aggregate_generation_cost(manifests: Iterable[DatasetManifest]) -> Known | Unavailable:
-    """Sum recorded generation times; unknown durations never count as zero."""
-    total_seconds = 0.0
-    total_memory: int | None = None
-    found_any = False
-    for manifest in manifests:
-        if manifest.generation_duration_seconds is None:
-            continue
-        total_seconds += manifest.generation_duration_seconds
-        if manifest.generation_peak_memory_bytes is not None:
-            total_memory = max(total_memory or 0, manifest.generation_peak_memory_bytes)
-        found_any = True
-    if not found_any:
-        return Unavailable("no dataset manifest records a generation duration")
-    return Known(total_seconds, total_memory, CostProvenance.HISTORICAL)

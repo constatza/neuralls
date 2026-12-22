@@ -20,7 +20,6 @@ from neuralls.platform.config.models.comparison import (
     ComparisonConfig,
     ComparisonRhsSourceModel,
 )
-from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.preconditioner import (
     ConcretePreconditionerConfig,
     NeuralTransferConfig,
@@ -29,7 +28,6 @@ from neuralls.shared.digest import MARKER_TYPES, canonical
 
 ROOTS: list[object] = [
     pytest.param(ComparisonConfig, id="ComparisonConfig"),
-    pytest.param(DataConfigFile, id="DataConfigFile"),
     pytest.param(ConcretePreconditionerConfig, id="preconditioners"),
     pytest.param(CoarseningConfig, id="coarsening"),
     pytest.param(ComparisonRhsSourceModel, id="rhs_sources"),

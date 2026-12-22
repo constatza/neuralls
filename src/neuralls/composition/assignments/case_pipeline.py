@@ -16,6 +16,7 @@ from neuralls.composition.comparison.models import (
     ComparisonReused,
 )
 from neuralls.composition.generation.multi_generation import generate_batch
+from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.tracking.services import MLFLOW_TRACKING, TrackingServices
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.settings import NeurallsSettings
@@ -52,6 +53,7 @@ def run_case_pipeline(
     case_config_path: CaseConfigPath,
     settings: NeurallsSettings,
     *,
+    timings: GenerationTimingStore,
     force: ForcePolicy = NO_FORCE,
     tracking: TrackingServices = MLFLOW_TRACKING,
 ) -> tuple[list[AssignmentResult], list[ComparisonOutcome]]:
@@ -75,6 +77,7 @@ def run_case_pipeline(
         case_config_path: Absolute path of a case config defining datasets, assignments,
             and (optionally) comparisons.
         settings: Runtime settings resolved by the caller.
+        timings: Where generation keeps each dataset's timing and the comparison reads it.
         force: Which stages ignore an existing matching result and rerun.
         tracking: Source of the MLflow clients, lease managers and reuse lookups.
 
@@ -85,7 +88,7 @@ def run_case_pipeline(
     """
     cfg, config_dir = load_validated_case_config(case_config_path.path, settings)
 
-    generate_batch(cfg, config_dir, settings)
+    generate_batch(cfg, config_dir, settings, timings)
 
     assignment_results: list[AssignmentResult] = []
     if cfg.assignments:
@@ -112,6 +115,7 @@ def run_case_pipeline(
         ComparisonParams(force=force.compare),
         settings,
         tracking=tracking,
+        timings=timings,
     )
     if any(isinstance(o, (ComparisonCompleted, ComparisonReused)) for o in comparison_outcomes):
         run_comparison_report(case_config_path, settings=settings, tracking=tracking)

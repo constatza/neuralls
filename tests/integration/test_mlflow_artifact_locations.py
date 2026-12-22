@@ -11,6 +11,7 @@ import tomli_w
 from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 from tests.dataset_support import build_test_dataset
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 from neuralls.composition.assignments import comparison_report
 from neuralls.composition.assignments._training_artifacts import (
@@ -359,6 +360,7 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
         case_config_path=CaseConfigPath.resolve(experiments_config),
         params=ComparisonParams(),
         settings=tracked_settings,
+        timings=InMemoryGenerationTimingStore(),
     )
 
     assert outcomes and isinstance(outcomes[0], ComparisonCompleted)
@@ -529,6 +531,7 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
         case_config_path=CaseConfigPath.resolve(experiments_config),
         params=ComparisonParams(),
         settings=tracked_settings,
+        timings=InMemoryGenerationTimingStore(),
     )
     assert reused and isinstance(reused[0], ComparisonReused)
     assert (
@@ -551,6 +554,7 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
         case_config_path=CaseConfigPath.resolve(experiments_config),
         params=ComparisonParams(force=True),
         settings=tracked_settings,
+        timings=InMemoryGenerationTimingStore(),
     )
     assert forced and isinstance(forced[0], ComparisonCompleted)
     assert (
@@ -591,5 +595,6 @@ def test_comparison_logs_artifacts_to_mlflow_with_sqlite(
         case_config_path=CaseConfigPath.resolve(experiments_config),
         params=ComparisonParams(),
         settings=tracked_settings,
+        timings=InMemoryGenerationTimingStore(),
     )
     assert again and isinstance(again[0], ComparisonReused)

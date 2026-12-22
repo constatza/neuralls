@@ -39,6 +39,7 @@ from neuralls.composition.comparison.models import (
     is_comparison_outcome,
 )
 from neuralls.composition.comparison.recipes import session_counts
+from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.tracking.run_specs import (
     build_session_run_spec,
 )
@@ -79,6 +80,7 @@ def _run_session(
     experiment_id: str,
     case_config_path: Path,
     tracking: TrackingServices,
+    timings: GenerationTimingStore,
 ) -> list[ComparisonOutcome]:
     """Execute the batch inside one session parent run and project the workloads to outcomes."""
     pending = batch.items
@@ -118,6 +120,7 @@ def _run_session(
                 batch,
                 session=session,
                 training_runs=tracking.client(topology.store),
+                timings=timings,
                 device=device,
                 fit_device=fit_device,
             )
@@ -133,6 +136,7 @@ def run_comparison_batch(
     settings: NeurallsSettings,
     *,
     tracking: TrackingServices = MLFLOW_TRACKING,
+    timings: GenerationTimingStore,
 ) -> list[ComparisonOutcome]:
     """Load the case config from disk and run its comparison entries.
 
@@ -140,7 +144,7 @@ def run_comparison_batch(
     """
     master_cfg, _ = load_validated_case_config(case_config_path.path, settings)
     return run_loaded_comparison_batch(
-        master_cfg, case_config_path, params, settings, tracking=tracking
+        master_cfg, case_config_path, params, settings, tracking=tracking, timings=timings
     )
 
 
@@ -151,6 +155,7 @@ def run_loaded_comparison_batch(
     settings: NeurallsSettings,
     *,
     tracking: TrackingServices = MLFLOW_TRACKING,
+    timings: GenerationTimingStore,
 ) -> list[ComparisonOutcome]:
     """Run all comparison entries of an already-loaded case config.
 
@@ -168,6 +173,7 @@ def run_loaded_comparison_batch(
         params: Comparison execution parameters (`force`).
         settings: Resolved runtime settings.
         tracking: Source of the MLflow clients, lease managers and reuse lookups.
+        timings: Where each dataset's generation timing is read for the offline cost.
 
     Returns:
         List of comparison outcomes, one per planned system, in plan order
@@ -203,5 +209,5 @@ def run_loaded_comparison_batch(
                 for item in batch.items
             ]
         return _run_session(
-            batch, partition.executions, topology, experiment_id, case_path, tracking
+            batch, partition.executions, topology, experiment_id, case_path, tracking, timings
         )

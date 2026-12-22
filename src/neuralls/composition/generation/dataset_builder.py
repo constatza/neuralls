@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
@@ -19,13 +19,14 @@ from neuralls.domain.generation.sample_writer import StrategyRowCount
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
 from neuralls.platform.storage.dense_stream import STREAMED_DENSE_FORMATS
+from neuralls.platform.storage.generation_timing import DatasetGenerationTiming
 from neuralls.platform.storage.manifest_io import (
     load_dataset_manifest,
     read_dataset_manifest,
     save_dataset_manifest,
 )
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
-from neuralls.shared.device import ResourceUsage, track_resource_usage
+from neuralls.shared.device import track_resource_usage
 from neuralls.shared.types import DatasetFormat, MatrixFormat, MatrixReplication, SparsityPattern
 
 _GENERATION_DEVICE = torch.device("cpu")
@@ -80,22 +81,13 @@ class DatasetProvenanceMismatchError(ValueError):
         )
 
 
-def _stamp_dataset_provenance(
-    dataset_dir: Path,
-    *,
-    generation_usage: ResourceUsage | None,
-    presentation: DatasetPresentation,
-) -> None:
-    """Record the provenance and generation cost of the freshly written dataset.
+def _stamp_dataset_provenance(dataset_dir: Path, presentation: DatasetPresentation) -> None:
+    """Record the provenance of the freshly written dataset.
 
     Runs after the storage backend has written both the arrays and the manifest.
 
     Args:
         dataset_dir: Directory holding the dataset just written.
-        generation_usage: Wall time/peak memory of the generation that just
-            produced this dataset — stamped so a consumer that did not run the
-            generation can still charge its cost (see
-            ``DatasetManifest.generation_duration_seconds``).
         presentation: The dataset's finished scientific presentation.
 
     Raises:
@@ -107,17 +99,21 @@ def _stamp_dataset_provenance(
     recorded_rows = presentation.generation.generated_rows
     if persisted_rows != recorded_rows:
         raise DatasetProvenanceMismatchError(dataset_dir, recorded_rows, persisted_rows)
-    stamped = replace(
-        manifest,
-        provenance=presentation,
-        generation_duration_seconds=(
-            generation_usage.wall_time_seconds if generation_usage is not None else None
-        ),
-        generation_peak_memory_bytes=(
-            generation_usage.peak_memory_bytes if generation_usage is not None else None
-        ),
-    )
-    save_dataset_manifest(dataset_dir, stamped)
+    save_dataset_manifest(dataset_dir, replace(manifest, provenance=presentation))
+
+
+@dataclass(frozen=True, slots=True)
+class GeneratedDataset:
+    """A dataset one generation wrote, and what that generation cost.
+
+    Attributes:
+        directory: The directory now holding the dataset.
+        timing: Wall time and peak memory of the build; the caller keeps it outside the
+            dataset directory, whose bytes must not depend on how long a build took.
+    """
+
+    directory: Path
+    timing: DatasetGenerationTiming
 
 
 def _streamed_writer_for(
@@ -164,11 +160,11 @@ def build_dataset(
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
-) -> str:
+) -> GeneratedDataset:
     """Build a persisted dataset by streaming batches from the generator to storage.
 
-    Always writes, replacing a dataset already at `dataset_dir`. The provenance and the
-    generation cost are stamped into the manifest after the commit rename.
+    Always writes, replacing a dataset already at `dataset_dir`. The provenance is stamped
+    into the manifest after the commit rename; the generation's cost is returned, not stored.
 
     Args:
         source: Where the run reads its matrix/RHS/solution/parameter samples from.
@@ -184,7 +180,7 @@ def build_dataset(
             it with every generation strategy's parameters, seed and realized row count.
 
     Returns:
-        The `dataset_dir` that now holds the dataset.
+        The directory now holding the dataset and the build's wall time and peak memory.
 
     Raises:
         ValueError: If `dataset_format` is not a generation format, if an existing
@@ -206,9 +202,12 @@ def build_dataset(
     log_strategy_rows(realized)
     _stamp_dataset_provenance(
         dataset_path,
-        generation_usage=usage(),
-        presentation=DatasetPresentation(
+        DatasetPresentation(
             source=source_provenance, generation=describe_dataset_generation(spec, realized)
         ),
     )
-    return dataset_dir
+    measured = usage()
+    return GeneratedDataset(
+        dataset_path,
+        DatasetGenerationTiming(measured.wall_time_seconds, measured.peak_memory_bytes),
+    )

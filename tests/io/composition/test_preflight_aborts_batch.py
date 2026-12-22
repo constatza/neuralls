@@ -54,6 +54,7 @@ from tests.comparison_support import (
 )
 from tests.dataset_support import build_test_dataset, strip_provenance
 from tests.fakes.comparison_runs import RecordingTrackingServices
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.presentation_support import pod_spec
 
 type ResolvedSpecs = Callable[[list[PreconditionerConfig]], list[int]]
@@ -117,6 +118,7 @@ def _run_expecting_abort(
             ComparisonParams(),
             settings,
             tracking=tracking,
+            timings=InMemoryGenerationTimingStore(),
         )
 
 

@@ -1,4 +1,4 @@
-"""Fixtures for identity tests: the matrix, snapshot and dataset files whose content is digested."""
+"""Fixtures for identity tests: the matrix and snapshot files whose content is digested."""
 
 from __future__ import annotations
 
@@ -10,13 +10,6 @@ import pytest
 from neuralls.domain.solver.models.config import ComparisonData, ComparisonGeneral, SolverParams
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
 from neuralls.platform.config.models.comparison import ComparisonConfig, NoMask, RhsMask
-from neuralls.platform.config.models.data_models import (
-    DataConfigFile,
-    GenerationConfig,
-    OutputConfig,
-    SourceConfig,
-    StrategyConfig,
-)
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
     IC0PreconditionerConfig,
@@ -25,7 +18,6 @@ from neuralls.platform.config.models.preconditioner import (
 from tests.solver_support import SINGLE_TIMED_RUN
 
 type ComparisonFactory = Callable[..., ComparisonConfig]
-type DataConfigFactory = Callable[..., DataConfigFile]
 
 _NO_MASK = NoMask()
 
@@ -84,25 +76,6 @@ def make_comparison(matrix_file: Path, snapshot_dir: Path) -> ComparisonFactory:
                     coarsening=PODCoarseningConfig(dataset_dir=snapshot_dir, rank=pod_rank)
                 ),
             ),
-        )
-
-    return _make
-
-
-@pytest.fixture
-def make_identity_data_config(tmp_path: Path) -> DataConfigFactory:
-    """Build a DataConfigFile, overriding selected fields."""
-
-    def _make(
-        *, dataset_id: str = "ds", data_dir: Path | None = None, seed: int = 42, samples: int = 8
-    ) -> DataConfigFile:
-        return DataConfigFile(
-            id=dataset_id,
-            source=SourceConfig(type="generated", matrix_path=str(tmp_path / "m.mtx")),
-            generation=GenerationConfig(
-                seed=seed, strategy=[StrategyConfig(name="cg_errors", samples=samples)]
-            ),
-            output=OutputConfig(data_dir=data_dir or tmp_path / "out"),
         )
 
     return _make

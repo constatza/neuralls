@@ -7,7 +7,7 @@ These models validate the structure of data generation/collection configuration 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import (
     BaseModel,
@@ -31,7 +31,6 @@ from neuralls.shared.constants import (
     DEFAULT_SPLIT_VAL_RATIO,
     DEFAULT_WRITE_BATCH_SIZE,
 )
-from neuralls.shared.digest import Cosmetic
 from neuralls.shared.scientific_description.models import ValidatedLabel
 from neuralls.shared.system_scaling import GershgorinScaling, SystemScaling
 from neuralls.shared.types import (
@@ -53,7 +52,7 @@ class SourceConfig(BaseModel):
         default=None,
         description="Source data type",
     )
-    case_path: Annotated[str | None, Cosmetic()] = Field(
+    case_path: str | None = Field(
         default=None,
         description="Path to case directory",
     )
@@ -61,7 +60,7 @@ class SourceConfig(BaseModel):
         default=None,
         description="Matrix filename (relative to case_path)",
     )
-    matrix_path: Annotated[str | None, Cosmetic()] = Field(
+    matrix_path: str | None = Field(
         default=None,
         description=(
             "Full path to one matrix file, or a glob pattern matching many. The glob may "
@@ -71,7 +70,7 @@ class SourceConfig(BaseModel):
             "name instead of the filename (see sample_id_regex)."
         ),
     )
-    problem: Annotated[str | None, Cosmetic()] = Field(
+    problem: str | None = Field(
         default=None,
         description=(
             "Short human-readable name of the problem the matrices come from, e.g. "
@@ -79,7 +78,7 @@ class SourceConfig(BaseModel):
             "in labels; never derived from paths. Letters, digits, spaces, and hyphens only."
         ),
     )
-    rhs_path: Annotated[str | None, Cosmetic()] = Field(
+    rhs_path: str | None = Field(
         default=None,
         description=(
             "Path to RHS vector files, or a glob pattern (same multi-segment/recursive "
@@ -90,11 +89,11 @@ class SourceConfig(BaseModel):
         default=None,
         description="Glob pattern for RHS files",
     )
-    solutions_path: Annotated[str | None, Cosmetic()] = Field(
+    solutions_path: str | None = Field(
         default=None,
         description="Path or glob pattern for solution vectors",
     )
-    solution_path: Annotated[str | None, Cosmetic()] = Field(
+    solution_path: str | None = Field(
         default=None,
         description=(
             "Path or glob pattern for per-matrix solution vectors used for solution binding "
@@ -123,7 +122,7 @@ class SourceConfig(BaseModel):
             "Mutually exclusive with sample_id_regex."
         ),
     )
-    parameters_paths: Annotated[tuple[str, ...], Cosmetic()] = Field(
+    parameters_paths: tuple[str, ...] = Field(
         default=(),
         max_length=2,
         description=(
@@ -259,11 +258,11 @@ class StrategyConfig(BaseModel):
         description="Number of residual iterations for residual-based strategies",
         ge=1,
     )
-    solutions_glob: Annotated[str | None, Cosmetic()] = Field(
+    solutions_glob: str | None = Field(
         default=None,
         description="Glob pattern for solution vector files",
     )
-    rhs_glob: Annotated[str | None, Cosmetic()] = Field(
+    rhs_glob: str | None = Field(
         default=None,
         description="Glob pattern for RHS vector files",
     )
@@ -334,7 +333,7 @@ class GenerationConfig(BaseModel):
         description="Total number of samples (legacy, use strategy.samples)",
         ge=1,
     )
-    rhs_archive_glob: Annotated[str | None, Cosmetic()] = Field(
+    rhs_archive_glob: str | None = Field(
         default=None,
         description="Optional generation-level RHS archive glob",
     )
@@ -348,7 +347,7 @@ class GenerationConfig(BaseModel):
         description="Optional generation-level CG iteration override",
         ge=1,
     )
-    write_batch_size: Annotated[int, Cosmetic()] = Field(
+    write_batch_size: int = Field(
         default=DEFAULT_WRITE_BATCH_SIZE,
         description="Rows generated and written per batch; bounds memory, never changes output",
         ge=1,
@@ -386,7 +385,7 @@ class OutputConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    data_dir: Annotated[Path | None, Cosmetic()] = Field(
+    data_dir: Path | None = Field(
         default=None,
         description="Output directory for generated data",
     )
@@ -403,8 +402,7 @@ class OutputConfig(BaseModel):
         description=(
             "CSR sparsity pattern ('ragged' or 'shared'). 'shared' stores one pattern and data "
             "of shape (N, nnz), and rejects any matrix whose pattern differs from the first. "
-            "'ragged' stores each matrix's own pattern. Not Cosmetic: it changes the stored "
-            "layout, so it is part of the dataset digest."
+            "'ragged' stores each matrix's own pattern."
         ),
     )
     matrix_replication: MatrixReplication = Field(
@@ -414,8 +412,7 @@ class OutputConfig(BaseModel):
             "'one_per_binding' stores each distinct matrix id once and the rows reference it "
             "through matrix_sample_index; 'duplicate_per_sample' stores one copy per row. CSR "
             "only, like sparsity_pattern: dense matrices stay one per row, because DLKit's dense "
-            "matrix feature reads them row-aligned with the RHS. Not Cosmetic: it changes the "
-            "stored matrices, so it is part of the dataset identity."
+            "matrix feature reads them row-aligned with the RHS."
         ),
     )
     # TODO: float32 unsupported at the generation level: the dtype is pinned to
@@ -523,7 +520,7 @@ class DataConfigFile(BaseModel):
     used for data generation and collection workflows.
     """
 
-    id: Annotated[str, Cosmetic()] = Field(
+    id: str = Field(
         ..., min_length=1, description="Stable dataset identifier (label, not identity)"
     )
     source: SourceConfig = Field(
@@ -542,7 +539,7 @@ class DataConfigFile(BaseModel):
         default_factory=DataTestConfig,
         description="Test data configuration",
     )
-    split: Annotated[SplitConfig, Cosmetic()] = Field(
+    split: SplitConfig = Field(
         default_factory=SplitConfig,
         description=(
             "Pinned train/validation/test partition. It changes no generated byte; "

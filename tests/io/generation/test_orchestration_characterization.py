@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 import pytest
 from tests.dataset_support import build_test_dataset
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 from neuralls.composition.generation import _strategy_executor as executor_module
 from neuralls.composition.generation.process_data import process_data_from_config
@@ -309,7 +310,9 @@ samples = -1
         output_body='matrix_format = "dense"',
     )
 
-    output_dir = process_data_from_config(DatasetFile(config_path), neuralls_settings)
+    output_dir = process_data_from_config(
+        DatasetFile(config_path), neuralls_settings, InMemoryGenerationTimingStore()
+    )
 
     rhs, solutions = load_dense_training_arrays(output_dir)
     assert rhs.shape == (3, 2)
@@ -351,7 +354,9 @@ samples = -1
         output_body='matrix_format = "dense"',
     )
 
-    output_dir = process_data_from_config(DatasetFile(config_path), neuralls_settings)
+    output_dir = process_data_from_config(
+        DatasetFile(config_path), neuralls_settings, InMemoryGenerationTimingStore()
+    )
 
     rhs, solutions = load_dense_training_arrays(output_dir)
     assert solutions.shape == (3, 2)
@@ -404,6 +409,8 @@ samples = 2
     )
 
     with pytest.raises(_StopAfterCapture):
-        process_data_from_config(DatasetFile(config_path), neuralls_settings)
+        process_data_from_config(
+            DatasetFile(config_path), neuralls_settings, InMemoryGenerationTimingStore()
+        )
 
     assert received == [MatrixFormat.CSR]

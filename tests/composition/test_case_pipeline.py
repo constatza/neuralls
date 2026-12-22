@@ -13,6 +13,7 @@ from neuralls.composition.assignments.case_pipeline import ForcePolicy, run_case
 from neuralls.composition.assignments.training_batch import AssignmentSweepResult
 from neuralls.composition.comparison.models import ComparisonParams
 from neuralls.platform.config.case_path import CaseConfigPath
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 CASE_CONFIG = CaseConfigPath.resolve(Path("workspace/case.toml"))
 
@@ -82,7 +83,9 @@ def test_runs_only_the_stages_the_case_config_declares(
     assignment sweep instead of hitting load_assignment_batch's "no assignments" error."""
     with ExitStack() as stack:
         mocks = _patch_pipeline(stack, **declared)
-        assignment_results, comparison_outcomes = run_case_pipeline(CASE_CONFIG, MagicMock())
+        assignment_results, comparison_outcomes = run_case_pipeline(
+            CASE_CONFIG, MagicMock(), timings=InMemoryGenerationTimingStore()
+        )
 
     mocks.generate.assert_called_once()
     mocks.load_cfg.assert_called_once()
@@ -101,6 +104,7 @@ def test_threads_force_flags_to_each_stage() -> None:
             case_config_path,
             settings,
             force=ForcePolicy(train=True, compare=True),
+            timings=InMemoryGenerationTimingStore(),
         )
 
     sweep_kwargs = mocks.sweep.call_args.kwargs
@@ -144,7 +148,7 @@ def test_stages_run_in_order_with_device_memory_released_before_comparison() -> 
             side_effect=lambda *a, **k: call_order.append("compare") or [],
         ),
     ):
-        run_case_pipeline(CASE_CONFIG, MagicMock())
+        run_case_pipeline(CASE_CONFIG, MagicMock(), timings=InMemoryGenerationTimingStore())
 
     assert call_order == ["generate", "sweep", "release", "compare"]
 
@@ -153,6 +157,8 @@ def test_hands_the_comparison_stage_the_case_path_it_was_given() -> None:
     """The comparison session tag must carry the very path `report` looks sessions up by."""
     with ExitStack() as stack:
         mocks = _patch_pipeline(stack, has_comparisons=True)
-        run_case_pipeline(CASE_CONFIG, MagicMock(), force=ForcePolicy())
+        run_case_pipeline(
+            CASE_CONFIG, MagicMock(), force=ForcePolicy(), timings=InMemoryGenerationTimingStore()
+        )
 
     assert mocks.compare.call_args.args[1] is CASE_CONFIG

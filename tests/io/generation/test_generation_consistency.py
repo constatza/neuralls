@@ -122,7 +122,7 @@ def test_dataset_rows_solve_the_stored_scaled_system(
             scaling=scaling,
         ),
         str(tmp_path / "dataset"),
-    )
+    ).directory
 
     is_consistent, max_error = verify_dataset_consistency(Path(dataset_dir))
     assert is_consistent, f"A @ x != b, max error = {max_error:.2e}"

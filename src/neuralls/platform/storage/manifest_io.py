@@ -193,16 +193,6 @@ def read_dataset_manifest(dataset_dir: str | Path) -> DatasetManifest:
             if raw.get("matrix_sample_index") is not None
             else None
         ),
-        generation_duration_seconds=(
-            float(raw["generation_duration_seconds"])
-            if raw.get("generation_duration_seconds") is not None
-            else None
-        ),
-        generation_peak_memory_bytes=(
-            int(raw["generation_peak_memory_bytes"])
-            if raw.get("generation_peak_memory_bytes") is not None
-            else None
-        ),
         provenance=(
             _decode_block(
                 dataset_dir, "provenance", lambda: decode_dataset_presentation(raw["provenance"])
@@ -234,8 +224,6 @@ def make_dataset_manifest(
     params: tuple[DatasetArtifact, ...] = (),
     row_kind: DatasetArtifact | None = None,
     matrix_sample_index: DatasetArtifact | None = None,
-    generation_duration_seconds: float | None = None,
-    generation_peak_memory_bytes: int | None = None,
     provenance: DatasetPresentation | None = None,
 ) -> DatasetManifest:
     """Construct a typed dataset manifest.
@@ -248,9 +236,6 @@ def make_dataset_manifest(
         params: Optional parameter artifact descriptors.
         row_kind: Optional row-kind artifact descriptor.
         matrix_sample_index: Optional per-row matrix binding artifact descriptor.
-        generation_duration_seconds: Optional wall time of the generation
-            that produced this dataset, stamped after writing.
-        generation_peak_memory_bytes: Optional peak memory of that generation.
         provenance: Optional scientific provenance, stamped after writing.
 
     Returns:
@@ -264,7 +249,5 @@ def make_dataset_manifest(
         params=params,
         row_kind=row_kind,
         matrix_sample_index=matrix_sample_index,
-        generation_duration_seconds=generation_duration_seconds,
-        generation_peak_memory_bytes=generation_peak_memory_bytes,
         provenance=provenance,
     )

@@ -20,6 +20,7 @@ from mlflow.tracking import MlflowClient
 from tests.comparison_support import (
     write_dataset_config,
 )
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 from neuralls.composition.assignments.comparison_batch import (
     run_comparison_batch,
@@ -80,7 +81,10 @@ def test_real_sweep_execution_logs_group_metrics_and_reports(
     _write_sweep_config(experiments_config, tmp_path)
 
     outcomes = run_comparison_batch(
-        CaseConfigPath.resolve(experiments_config), ComparisonParams(), tracked_settings
+        CaseConfigPath.resolve(experiments_config),
+        ComparisonParams(),
+        tracked_settings,
+        timings=InMemoryGenerationTimingStore(),
     )
 
     # Two held-out matrices with two held-out rows each: 2 x rhs_count=2 RHS.

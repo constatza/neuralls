@@ -155,7 +155,7 @@ def test_every_strategy_records_the_rows_it_produced(
 ) -> None:
     """Kills: recomputing rows from the spec (x K again, dropped -1), dropping a strategy."""
     spec = _spec(case_for(kind))
-    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds"))
+    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
 
     _assert_recorded_rows_match_reality(produced_rows(source_spec, spec), Path(dataset_dir))
 
@@ -169,7 +169,7 @@ def test_trace_budget_is_a_row_budget_not_a_base_system_count(
 ) -> None:
     """Kills: stamping ``budget * K``; the window yields K>1 rows per base system."""
     spec = _spec(case_for(GenerationStrategyKind(name)))
-    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds"))
+    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
 
     generation = load_dataset_presentation(dataset_dir).generation
     assert [strategy.rows for strategy in generation.strategies] == [_BUDGET]
@@ -185,7 +185,7 @@ def test_mixture_of_counts_records_each_strategy(
     residuals = case_for(GenerationStrategyKind.RESIDUALS)
     forward = case_for(GenerationStrategyKind.GAUSSIAN_FORWARD)
     spec = _spec(Case({**residuals.counts, **forward.counts}, residuals.overrides))
-    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds"))
+    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
 
     _assert_recorded_rows_match_reality(produced_rows(source_spec, spec), Path(dataset_dir))
 
@@ -203,7 +203,7 @@ def test_mixture_of_mix_and_total_records_each_strategy(
         ),
         scaling=NoScaling(),
     )
-    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds"))
+    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
 
     _assert_recorded_rows_match_reality(produced_rows(source_spec, spec), Path(dataset_dir))
     generation = load_dataset_presentation(dataset_dir).generation
@@ -231,7 +231,7 @@ def test_explicit_strategy_seed_is_stamped_as_the_seed_the_strategy_received(
 ) -> None:
     """Kills: stamping a derived value in place of an explicit per-strategy seed."""
     spec = _spec(Case({"normal": 3}, {"normal": {"seed": 77}}))
-    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds"))
+    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
 
     strategy = load_dataset_presentation(dataset_dir).generation.strategies[0]
     assert strategy.seed == ExplicitSeed(77)
@@ -244,7 +244,7 @@ def test_unseeded_strategy_stamps_the_root_the_received_seed_derives_from(
     """Kills: stamping ``derive_strategy_seed(root, name)``, a value no stream ever used."""
     root = 11
     spec = _spec(Case({"normal": 3}, {}), seed=root)
-    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds"))
+    dataset_dir = build_test_dataset(source_spec, spec, str(tmp_path / "ds")).directory
 
     generation = load_dataset_presentation(dataset_dir).generation
     assert generation.strategies[0].seed == DerivedSeed()

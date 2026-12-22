@@ -13,6 +13,7 @@ from neuralls.cli.options import CaseConfigsArgument, EnvFileOption, ProfileOpti
 from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.config import load_case_settings, load_raw_toml
 from neuralls.composition.display import generation_label
+from neuralls.composition.generation.default_services import generation_timings_for
 from neuralls.composition.generation.multi_generation import generate_batch
 from neuralls.shared.constants import EXIT_FAILURE
 
@@ -47,7 +48,10 @@ def generate_case(
                     "Case config does not define any [[datasets]] entries for batch generation."
                 )
             results = generate_batch(
-                cfg=cfg, configs_dir=config.resolve().parent, settings=settings
+                cfg=cfg,
+                configs_dir=config.resolve().parent,
+                settings=settings,
+                timings=generation_timings_for(config),
             )
         except (FileNotFoundError, OSError, RuntimeError, ValueError) as exc:
             typer.echo(format_cli_error("Error during batch generation", exc), err=True)

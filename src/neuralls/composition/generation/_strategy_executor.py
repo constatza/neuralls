@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -16,7 +15,7 @@ from neuralls.composition.generation._archive_resolution import (
     _resolve_solution_archive_path,
 )
 from neuralls.composition.generation._context_builder import DataGenerationContext
-from neuralls.composition.generation.dataset_builder import build_dataset
+from neuralls.composition.generation.dataset_builder import GeneratedDataset, build_dataset
 from neuralls.domain.generation.plan import GenerationPlan, StrategySpec
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec
 from neuralls.shared.constants import DEFAULT_RANDOM_SEED
@@ -31,7 +30,7 @@ def _execute_solution_archive(
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
-) -> Path:
+) -> GeneratedDataset:
     """Execute a solution-archive-only dataset build.
 
     Args:
@@ -43,7 +42,7 @@ def _execute_solution_archive(
         matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
 
     Returns:
-        Path to the generated dataset directory.
+        The generated dataset directory and the generation's timing.
 
     Raises:
         ValueError: If no solutions glob can be resolved.
@@ -59,7 +58,7 @@ def _execute_solution_archive(
     shuffle_value = strategy.options.get("shuffle", generation_cfg.shuffle)
     seed_value = strategy.options.get("seed", generation_cfg.seed)
 
-    dataset_path = build_dataset(
+    return build_dataset(
         context.source_spec(),
         DatasetSpec(
             mixture=MixtureSpec(
@@ -85,7 +84,6 @@ def _execute_solution_archive(
         sparsity_pattern=sparsity_pattern,
         matrix_replication=matrix_replication,
     )
-    return Path(dataset_path)
 
 
 def _execute_synthetic_generation(
@@ -99,7 +97,7 @@ def _execute_synthetic_generation(
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
-) -> Path:
+) -> GeneratedDataset:
     """Execute a mixed synthetic + archive dataset build.
 
     Args:
@@ -115,7 +113,7 @@ def _execute_synthetic_generation(
         matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
 
     Returns:
-        Path to the generated dataset directory.
+        The generated dataset directory and the generation's timing.
 
     Raises:
         ValueError: If a required RHS archive glob cannot be resolved.
@@ -164,7 +162,7 @@ def _execute_synthetic_generation(
         matrix=matrix,
     )
 
-    dataset_path = build_dataset(
+    return build_dataset(
         context.source_spec(rhs_path=rhs_source_path),
         DatasetSpec(
             mixture=MixtureSpec(
@@ -184,7 +182,6 @@ def _execute_synthetic_generation(
         sparsity_pattern=sparsity_pattern,
         matrix_replication=matrix_replication,
     )
-    return Path(dataset_path)
 
 
 def _execute_rhs_archive_only(
@@ -195,7 +192,7 @@ def _execute_rhs_archive_only(
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
-) -> Path:
+) -> GeneratedDataset:
     """Execute an RHS-archive-only dataset build.
 
     Args:
@@ -207,7 +204,7 @@ def _execute_rhs_archive_only(
         matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
 
     Returns:
-        Path to the generated dataset directory.
+        The generated dataset directory and the generation's timing.
 
     Raises:
         ValueError: If no RHS glob can be resolved.
@@ -221,7 +218,7 @@ def _execute_rhs_archive_only(
     collection_kwargs = _merge_rhs_archive_options(strategy, generation_cfg)
     seed_value = generation_cfg.seed
 
-    dataset_path = build_dataset(
+    return build_dataset(
         context.source_spec(),
         DatasetSpec(
             mixture=MixtureSpec(
@@ -240,7 +237,6 @@ def _execute_rhs_archive_only(
         sparsity_pattern=sparsity_pattern,
         matrix_replication=matrix_replication,
     )
-    return Path(dataset_path)
 
 
 def _execute_plan(
@@ -252,7 +248,7 @@ def _execute_plan(
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
-) -> Path:
+) -> GeneratedDataset:
     """Dispatch execution to the appropriate executor based on the generation plan.
 
     Args:
@@ -265,7 +261,7 @@ def _execute_plan(
         matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
 
     Returns:
-        Path to the generated dataset directory.
+        The generated dataset directory and the generation's timing.
 
     Raises:
         ValueError: If no strategies are configured.

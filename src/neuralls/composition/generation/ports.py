@@ -7,6 +7,8 @@ from typing import Protocol
 
 from dlkit.infrastructure.types.split import IndexSplit
 
+from neuralls.platform.storage.generation_timing import DatasetGenerationTiming
+
 
 class SplitStore(Protocol):
     """Where a dataset's pinned train/validation/test split lives."""
@@ -25,4 +27,16 @@ class SplitStore(Protocol):
         Raises:
             StageInputsStale: When generation has not pinned a split for the dataset.
         """
+        ...
+
+
+class GenerationTimingStore(Protocol):
+    """Where each dataset's generation timing lives, keyed by its dataset directory."""
+
+    def read(self, dataset_dir: Path) -> DatasetGenerationTiming | None:
+        """The timing of the generation that wrote ``dataset_dir``, or ``None`` when none was kept."""
+        ...
+
+    def write(self, dataset_dir: Path, timing: DatasetGenerationTiming) -> Path:
+        """Keep ``timing`` for ``dataset_dir``, replacing any earlier one; return the timing file."""
         ...

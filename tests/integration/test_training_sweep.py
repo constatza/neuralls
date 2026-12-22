@@ -9,6 +9,7 @@ import pytest
 import tomli_w
 from dlkit.common import ChildSuccess
 from dlkit.common.results import TrainingResult as DlkitTrainingResult
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 from neuralls.composition.assignments._training_artifacts import MlflowCoordinates
 from neuralls.composition.assignments.training import PreparedTraining
@@ -185,7 +186,9 @@ def test_run_assignments_full_flow(
 
     # Dataset generation is now a separate, earlier stage — run_assignment_sweep
     # never generates a dataset itself, so generate it here first.
-    process_data_from_config(DatasetFile(data_config_path), neuralls_settings)
+    process_data_from_config(
+        DatasetFile(data_config_path), neuralls_settings, InMemoryGenerationTimingStore()
+    )
 
     # 3. Create Job Config in shared jobs directory (NEW FORMAT)
     exp_name = "test_experiment"

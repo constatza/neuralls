@@ -97,7 +97,6 @@ class TestStampRefusesInconsistentProvenance:
         with pytest.raises(DatasetProvenanceMismatchError) as error:
             _stamp_dataset_provenance(
                 complete_npy_dataset_dir,
-                generation_usage=None,
                 presentation=replace(dataset_presentation, generation=generation),
             )
         assert (error.value.recorded_rows, error.value.persisted_rows) == (
@@ -123,9 +122,7 @@ class TestStampRefusesInconsistentProvenance:
         )
         save_dataset_manifest(tmp_path, manifest)
         with pytest.raises(DatasetProvenanceMismatchError) as error:
-            _stamp_dataset_provenance(
-                tmp_path, generation_usage=None, presentation=dataset_presentation
-            )
+            _stamp_dataset_provenance(tmp_path, presentation=dataset_presentation)
         assert (error.value.recorded_rows, error.value.persisted_rows) == (
             dataset_presentation.generation.generated_rows,
             None,

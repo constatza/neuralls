@@ -9,6 +9,7 @@ from dlkit.infrastructure.types.split import IndexSplit
 from mlflow.tracking import MlflowClient
 
 from neuralls.composition.comparison._offline_cost import (
+    NO_GENERATION_TIMING,
     resolve_fit_cost,
     resolve_generation_cost,
     resolve_offline_cost,
@@ -32,11 +33,10 @@ from neuralls.domain.solver.models.cost import (
 )
 from neuralls.platform.config.models.checkpoint_refs import NeuralCheckpointRef
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
-from neuralls.platform.storage.manifest import DatasetArtifact, DatasetScaling
-from neuralls.platform.storage.manifest_io import make_dataset_manifest, save_dataset_manifest
+from neuralls.platform.storage.generation_timing import DatasetGenerationTiming
 from neuralls.platform.tracking.services import MlflowTrackingServices
-from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import CostProvenance
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.fakes.mlflow_client import FAKE_STORE, FakeMlflowClient
 from tests.fakes.split_store import InMemorySplitStore
 
@@ -59,28 +59,15 @@ def runs(fake_store: FakeMlflowClient) -> MlflowClient:
 
 
 @pytest.fixture
-def dataset_dir(tmp_path: Path) -> Path:
-    directory = tmp_path / "fit-data"
-    directory.mkdir()
-    artifact = DatasetArtifact(path="matrix.npy", format="npy", dtype="float64", shape=(10, 10))
-    vector = DatasetArtifact(path="rhs.npy", format="npy", dtype="float64", shape=(10,))
-    save_dataset_manifest(
-        directory,
-        make_dataset_manifest(
-            matrix=artifact,
-            rhs=vector,
-            solutions=vector,
-            scaling=DatasetScaling(
-                scaling=NoScaling(),
-                matrix_norm=1.0,
-                matrix_norm_type="spectral",
-                matrix_scales={0: 1.0},
-            ),
-            generation_duration_seconds=GENERATION_SECONDS,
-            generation_peak_memory_bytes=1024,
-        ),
+def dataset_dir() -> Path:
+    return Path("fit-data")
+
+
+@pytest.fixture
+def timings(dataset_dir: Path) -> InMemoryGenerationTimingStore:
+    return InMemoryGenerationTimingStore(
+        {dataset_dir: DatasetGenerationTiming(GENERATION_SECONDS, 1024)}
     )
-    return directory
 
 
 def _split(train_rows: int, val_rows: int, test_rows: int) -> IndexSplit:
@@ -106,31 +93,6 @@ def splits(dataset_dir: Path) -> InMemorySplitStore:
     return InMemorySplitStore({dataset_dir: _split(180, 0, 20)})
 
 
-@pytest.fixture
-def unstamped_dataset(tmp_path: Path) -> Path:
-    directory = tmp_path / "old-data"
-    directory.mkdir()
-    artifact = DatasetArtifact(path="matrix.npy", format="npy", dtype="float64", shape=(10, 10))
-    vector = DatasetArtifact(path="rhs.npy", format="npy", dtype="float64", shape=(10,))
-    save_dataset_manifest(
-        directory,
-        make_dataset_manifest(
-            matrix=artifact,
-            rhs=vector,
-            solutions=vector,
-            scaling=DatasetScaling(
-                scaling=NoScaling(),
-                matrix_norm=1.0,
-                matrix_norm_type="spectral",
-                matrix_scales={0: 1.0},
-            ),
-            generation_duration_seconds=None,
-            generation_peak_memory_bytes=None,
-        ),
-    )
-    return directory
-
-
 def _ref(run_id: str | None) -> NeuralCheckpointRef:
     return NeuralCheckpointRef(checkpoint_path=Path("model.ckpt"), resolved_run_id=run_id)
 
@@ -143,39 +105,37 @@ def _finished_run(store: FakeMlflowClient, seconds: float = TRAINING_SECONDS) ->
 
 def test_no_fit_data_has_no_offline_cost(runs: MlflowClient) -> None:
     assert resolve_offline_cost(
-        NoFitData(), runs=runs, splits=InMemorySplitStore(), measured_fit=NotApplicable()
+        NoFitData(),
+        runs=runs,
+        splits=InMemorySplitStore(),
+        timings=InMemoryGenerationTimingStore(),
+        measured_fit=NotApplicable(),
     ) == OfflineStages(NotApplicable(), NotApplicable())
 
 
 def test_inline_fit_charges_its_train_share_of_generation_and_its_measured_fit(
-    dataset_dir: Path, runs: MlflowClient, splits: InMemorySplitStore
+    dataset_dir: Path,
+    runs: MlflowClient,
+    splits: InMemorySplitStore,
+    timings: InMemoryGenerationTimingStore,
 ) -> None:
     assert resolve_offline_cost(
         InlineFit(PODCoarseningConfig(dataset_dir=dataset_dir)),
         runs=runs,
         splits=splits,
+        timings=timings,
         measured_fit=MEASURED_FIT,
     ) == (OfflineStages(TrainShareOfGeneration(WHOLE_GENERATION, CUBE_SHARE), MEASURED_FIT))
 
 
-@pytest.fixture
-def absent_dataset(tmp_path: Path) -> Path:
-    return tmp_path / "absent"
-
-
-@pytest.mark.parametrize(
-    "dataset_fixture",
-    ["unstamped_dataset", "absent_dataset"],
-    ids=["manifest-without-duration", "no-manifest"],
-)
-def test_a_dataset_without_a_recorded_duration_has_unavailable_generation(
-    request: pytest.FixtureRequest, dataset_fixture: str
+def test_a_dataset_without_a_recorded_timing_has_unavailable_generation(
+    dataset_dir: Path, splits: InMemorySplitStore
 ) -> None:
-    dataset: Path = request.getfixturevalue(dataset_fixture)
-
     assert resolve_generation_cost(
-        InlineFit(PODCoarseningConfig(dataset_dir=dataset)), InMemorySplitStore()
-    ) == Unavailable("no dataset manifest records a generation duration")
+        InlineFit(PODCoarseningConfig(dataset_dir=dataset_dir)),
+        splits,
+        InMemoryGenerationTimingStore(),
+    ) == Unavailable(NO_GENERATION_TIMING)
 
 
 @pytest.mark.parametrize(
@@ -194,6 +154,7 @@ def test_a_dataset_without_a_recorded_duration_has_unavailable_generation(
 )
 def test_a_fit_is_charged_the_share_of_generation_in_the_folds_it_read(
     dataset_dir: Path,
+    timings: InMemoryGenerationTimingStore,
     folds: tuple[int, int, int],
     fit: FitFolds,
     share: float,
@@ -202,7 +163,7 @@ def test_a_fit_is_charged_the_share_of_generation_in_the_folds_it_read(
     origin = CheckpointBased((_ref("run"),), _verified(dataset_dir, folds, fit))
     expected = TrainShareOfGeneration(WHOLE_GENERATION, TrainShare(share, fit))
 
-    assert resolve_generation_cost(origin, InMemorySplitStore()) == expected
+    assert resolve_generation_cost(origin, InMemorySplitStore(), timings) == expected
     assert expected.charged().wall_time_seconds == pytest.approx(charged_seconds)
 
 
@@ -220,22 +181,29 @@ def test_a_fit_is_charged_the_share_of_generation_in_the_folds_it_read(
     ],
 )
 def test_an_inline_fit_without_a_train_fold_has_no_generation_charge(
-    dataset_dir: Path, pinned: tuple[int, int, int] | None, reason: str
+    dataset_dir: Path,
+    timings: InMemoryGenerationTimingStore,
+    pinned: tuple[int, int, int] | None,
+    reason: str,
 ) -> None:
     splits = InMemorySplitStore({} if pinned is None else {dataset_dir: _split(*pinned)})
 
     assert resolve_generation_cost(
-        InlineFit(PODCoarseningConfig(dataset_dir=dataset_dir)), splits
+        InlineFit(PODCoarseningConfig(dataset_dir=dataset_dir)), splits, timings
     ) == Unavailable(reason)
 
 
 def test_unverified_checkpoint_never_charges_nearby_dataset(
-    dataset_dir: Path, fake_store: FakeMlflowClient, runs: MlflowClient, splits: InMemorySplitStore
+    dataset_dir: Path,
+    fake_store: FakeMlflowClient,
+    runs: MlflowClient,
+    splits: InMemorySplitStore,
+    timings: InMemoryGenerationTimingStore,
 ) -> None:
     run_id = _finished_run(fake_store)
     origin = CheckpointBased((_ref(run_id),), TrainingDataUnavailable("no dataset identity"))
     assert resolve_offline_cost(
-        origin, runs=runs, splits=splits, measured_fit=NotApplicable()
+        origin, runs=runs, splits=splits, timings=timings, measured_fit=NotApplicable()
     ) == OfflineStages(
         Unavailable("no dataset identity"),
         Known(TRAINING_SECONDS, None, CostProvenance.HISTORICAL),
@@ -243,12 +211,16 @@ def test_unverified_checkpoint_never_charges_nearby_dataset(
 
 
 def test_multiple_checkpoints_deduplicate_dataset_and_training_run(
-    dataset_dir: Path, fake_store: FakeMlflowClient, runs: MlflowClient, splits: InMemorySplitStore
+    dataset_dir: Path,
+    fake_store: FakeMlflowClient,
+    runs: MlflowClient,
+    splits: InMemorySplitStore,
+    timings: InMemoryGenerationTimingStore,
 ) -> None:
     run_id = _finished_run(fake_store)
     origin = CheckpointBased((_ref(run_id), _ref(run_id)), _verified(dataset_dir))
     assert resolve_offline_cost(
-        origin, runs=runs, splits=splits, measured_fit=NotApplicable()
+        origin, runs=runs, splits=splits, timings=timings, measured_fit=NotApplicable()
     ) == OfflineStages(
         TrainShareOfGeneration(WHOLE_GENERATION, CUBE_SHARE),
         Known(TRAINING_SECONDS, None, CostProvenance.HISTORICAL),

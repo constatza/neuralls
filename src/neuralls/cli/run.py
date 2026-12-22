@@ -17,6 +17,7 @@ from neuralls.composition.assignments.case_pipeline import ForcePolicy, run_case
 from neuralls.composition.comparison.models import ComparisonEntryFailed
 from neuralls.composition.config import CaseConfigPath, load_case_settings
 from neuralls.composition.display import assignment_label, comparison_label
+from neuralls.composition.generation.default_services import generation_timings_for
 from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.shared.constants import EXIT_FAILURE
 
@@ -62,6 +63,7 @@ def run_case_pipeline_command(
                 settings=settings,
                 force=policy,
                 tracking=MLFLOW_TRACKING,
+                timings=generation_timings_for(config),
             )
         except Exception as exc:  # noqa: BLE001
             fail_workflow("Case pipeline", exc)

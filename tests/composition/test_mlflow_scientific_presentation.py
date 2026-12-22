@@ -66,6 +66,7 @@ from tests.comparison_support import (
 )
 from tests.fakes.comparison_runs import RecordingTrackingServices
 from tests.fakes.fit_data import FakeFitData
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.fakes.mlflow_client import FakeMlflowClient
 from tests.fakes.split_store import InMemorySplitStore
 from tests.presentation_support import datasets_by_dir, pod_spec, train_splits
@@ -123,7 +124,12 @@ def test_recorded_dataset_digest_mismatch_blocks_before_presentation_reuse_or_ru
         pytest.raises(ValueError, match="training dataset digest mismatch"),
     ):
         run_loaded_comparison_batch(
-            case, VIRTUAL_CASE, ComparisonParams(), virtual_settings(), tracking=fake_tracking
+            case,
+            VIRTUAL_CASE,
+            ComparisonParams(),
+            virtual_settings(),
+            tracking=fake_tracking,
+            timings=InMemoryGenerationTimingStore(),
         )
     preflight.assert_not_called()
     assert fake_tracking.runs.sessions == []
@@ -174,6 +180,7 @@ def test_unavailable_checkpoint_provenance_emits_exact_warning(
                 ComparisonParams(),
                 virtual_settings(),
                 tracking=fake_tracking,
+                timings=InMemoryGenerationTimingStore(),
             )
     finally:
         logger.remove(sink)
@@ -236,6 +243,7 @@ def _session_titles(
             ComparisonParams(),
             virtual_settings(),
             tracking=fake_tracking,
+            timings=InMemoryGenerationTimingStore(),
         )
     return [session.tags["title"] for session in fake_tracking.runs.sessions]
 

@@ -16,14 +16,11 @@ from tests.dataset_support import build_test_dataset
 from neuralls.domain.generation.families import RotatedAnisotropy, UniformRange, build_member
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.platform.storage.family_members import MemberRole, member_path, write_member
-from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.types import DatasetFormat, MatrixFormat
 
 _MEMBER_SEED = 7
 _DATASET_DIR = "dataset"
 
-_VOLATILE_FILES = frozenset({DATASET_MANIFEST_FILENAME})
-"""Files left out of the comparison: the manifest records the generation's wall time and peak memory."""
 
 type Generation = Callable[[Path], None]
 """Writes one generation's files under the given root."""
@@ -76,11 +73,7 @@ def generation(
 
 
 def _file_bytes(root: Path) -> dict[Path, bytes]:
-    return {
-        path.relative_to(root): path.read_bytes()
-        for path in root.rglob("*")
-        if path.is_file() and path.name not in _VOLATILE_FILES
-    }
+    return {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
 
 
 def test_two_generations_are_byte_equal(generation: Generation, tmp_path: Path) -> None:

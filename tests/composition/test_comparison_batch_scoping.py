@@ -76,6 +76,7 @@ from tests.fakes.comparison_runs import (
     RecordedMethodRun,
     RecordedSession,
 )
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.loaders_support import CPU
 from tests.presentation_support import NO_DATASET_READS, PreparedMethodFactory
 
@@ -241,6 +242,7 @@ def test_each_method_runs_all_its_matrices_and_releases_before_the_next(
         training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
+        timings=InMemoryGenerationTimingStore(),
     )
 
     assert [event for event in events if not event.startswith(("child:", "facts:", "persist"))] == [
@@ -298,6 +300,7 @@ def test_method_failure_reraises_original_when_failure_sink_also_fails(
             training_runs=training_runs,
             device=CPU,
             fit_device=CPU,
+            timings=InMemoryGenerationTimingStore(),
         )
 
     assert raised.value is original
@@ -340,6 +343,7 @@ def test_matrix_loading_failure_records_exact_matrix_context_once_in_child(
             training_runs=training_runs,
             device=CPU,
             fit_device=CPU,
+            timings=InMemoryGenerationTimingStore(),
         )
 
     assert raised.value is original
@@ -445,6 +449,7 @@ def test_method_run_forwards_the_cohort_presentation_of_its_own_method(
         training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
+        timings=InMemoryGenerationTimingStore(),
     )
 
     assert forwarded == {
@@ -465,6 +470,7 @@ def test_method_child_is_named_by_its_presentation_and_wraps_facts_execution_and
         training_runs=training_runs,
         device=CPU,
         fit_device=CPU,
+        timings=InMemoryGenerationTimingStore(),
     )
 
     [method_run] = session.methods

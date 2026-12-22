@@ -51,6 +51,7 @@ from neuralls.composition.comparison.models import (
     ResolvedComparisonInput,
     ResolvedMethod,
 )
+from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.domain.identity import IdentityTag, Reused, StageIdentity
 from neuralls.domain.presentation.methods import PreparedMethodPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
@@ -94,6 +95,7 @@ from tests.comparison_support import (
 )
 from tests.environment_support import SESSION_ENVIRONMENT
 from tests.fakes.comparison_runs import RecordingTrackingServices
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.fakes.split_store import InMemorySplitStore
 from tests.presentation_support import NO_DATASET_READS
 from tests.solver_support import SINGLE_TIMED_RUN
@@ -488,6 +490,7 @@ def test_preparation_keeps_checkpoint_when_training_data_config_is_unavailable(
             splits=InMemorySplitStore(),
             measured_fit=NotApplicable(),
             run_costs=prepared.training_run_costs,
+            timings=InMemoryGenerationTimingStore(),
         )
         assert offline.generation == Unavailable("training dataset config is unavailable")
         assert offline.fit == Known(3.0, None, CostProvenance.HISTORICAL)
@@ -731,6 +734,7 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
         params: SolverParams,
         settings: NeurallsSettings,
         training_runs: MlflowClient,
+        timings: GenerationTimingStore,
         device: torch.device,
         fit_device: torch.device,
     ) -> CompletedMethodWorkload:
@@ -749,6 +753,7 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
             training_runs=training_runs,
             device=device,
             fit_device=device,
+            timings=timings,
         )
 
     with (
@@ -766,6 +771,7 @@ def test_comparison_sweep_runs_one_system_per_held_out_matrix_and_rhs_draw(
             ComparisonParams(),
             neuralls_settings,
             tracking=fake_tracking,
+            timings=InMemoryGenerationTimingStore(),
         )
 
     assert all(isinstance(outcome, ComparisonCompleted) and outcome.summary for outcome in outcomes)
@@ -843,6 +849,7 @@ def test_an_external_rhs_of_the_wrong_length_fails_only_its_own_system(
         ComparisonParams(),
         neuralls_settings,
         tracking=fake_tracking,
+        timings=InMemoryGenerationTimingStore(),
     )
 
     by_id = {outcome.comparison_id: outcome for outcome in outcomes}
@@ -875,6 +882,7 @@ def test_the_session_run_logs_the_runtime_environment_once(
         ComparisonParams(),
         neuralls_settings,
         tracking=fake_tracking,
+        timings=InMemoryGenerationTimingStore(),
     )
 
     [session] = fake_tracking.runs.sessions

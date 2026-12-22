@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 
 from neuralls.composition.generation._context_builder import _build_context
 from neuralls.composition.generation._strategy_executor import _execute_plan
+from neuralls.composition.generation.dataset_builder import GeneratedDataset
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.shared.types import MatrixFormat, MatrixReplication, SparsityPattern
 
@@ -19,7 +18,7 @@ def process_config(
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
-) -> Path:
+) -> GeneratedDataset:
     """Process a data config and execute the declared generation plan.
 
     Args:
@@ -31,10 +30,10 @@ def process_config(
         matrix_replication: Stored CSR matrix copies (`[output].matrix_replication`).
 
     Returns:
-        Path to the generated dataset directory.
+        The generated dataset directory and the generation's timing.
     """
     context, plan = _build_context(config=config)
-    dataset_dir = _execute_plan(
+    generated = _execute_plan(
         context,
         config.generation,
         plan,
@@ -47,4 +46,4 @@ def process_config(
     if config.test.solutions_path:
         print("\n=== Skipping comparison split generation (not yet migrated) ===")
 
-    return dataset_dir
+    return generated

@@ -22,7 +22,9 @@ from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.dataset_source import DatasetFile
+from neuralls.platform.storage.generation_timing import FsGenerationTimingStore
 from neuralls.shared.constants import EXIT_FAILURE
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
@@ -82,6 +84,7 @@ def test_generate_invokes_batch_workflow(
         cfg=cfg,
         configs_dir=config.resolve().parent,
         settings=settings,
+        timings=FsGenerationTimingStore(CheckoutRoot(tmp_path.resolve())),
     )
 
 
@@ -163,7 +166,11 @@ def test_generate_single_builds_one_dataset_without_a_case_config(
 
     assert result.exit_code == 0
     mock_load_settings.assert_called_once_with(None, profile=None)
-    mock_process_data.assert_called_once_with(DatasetFile(dataset_config), settings)
+    mock_process_data.assert_called_once_with(
+        DatasetFile(dataset_config),
+        settings,
+        FsGenerationTimingStore(CheckoutRoot(tmp_path.resolve())),
+    )
 
 
 @patch("neuralls.cli.train.write_metric_report")

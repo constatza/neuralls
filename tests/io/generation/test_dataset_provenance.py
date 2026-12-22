@@ -42,7 +42,7 @@ def test_build_records_source_and_every_strategy(
 ) -> None:
     dataset_dir = build_test_dataset(
         source_spec, dataset_spec, str(tmp_path / "ds"), source_provenance=problem
-    )
+    ).directory
 
     presentation = load_dataset_presentation(dataset_dir)
 
@@ -62,7 +62,7 @@ def test_manifest_stores_keys_and_values_not_notation_or_a_version(
 ) -> None:
     dataset_dir = build_test_dataset(
         source_spec, dataset_spec, str(tmp_path / "ds"), source_provenance=problem
-    )
+    ).directory
 
     raw = json.loads(manifest_path_for(dataset_dir).read_text(encoding="utf-8"))
 
@@ -83,7 +83,7 @@ def test_manifest_stores_keys_and_values_not_notation_or_a_version(
 def test_dataset_without_provenance_is_refused_with_a_regeneration_message(
     tmp_path: Path, source_spec: SourceSpec, dataset_spec: DatasetSpec
 ) -> None:
-    dataset_dir = build_test_dataset(source_spec, dataset_spec, str(tmp_path / "ds"))
+    dataset_dir = build_test_dataset(source_spec, dataset_spec, str(tmp_path / "ds")).directory
     strip_provenance(dataset_dir)
 
     with pytest.raises(MissingDatasetProvenanceError) as error:
@@ -99,7 +99,7 @@ def test_tampered_provenance_is_rejected_on_load(
 ) -> None:
     dataset_dir = build_test_dataset(
         source_spec, dataset_spec, str(tmp_path / "ds"), source_provenance=problem
-    )
+    ).directory
     path = manifest_path_for(dataset_dir)
     raw = json.loads(path.read_text(encoding="utf-8"))
     raw["provenance"]["generation"]["strategies"][0]["parameters"].append(
@@ -129,7 +129,7 @@ def test_aliases_of_one_strategy_in_a_config_merge_into_one_recorded_strategy(
         }
     )
 
-    dataset_dir = process_config(aliased)
+    dataset_dir = process_config(aliased).directory
 
     strategies = load_dataset_presentation(dataset_dir).generation.strategies
     assert [(s.kind, s.rows) for s in strategies] == [(GenerationStrategyKind.NEUTRAL_ONES, 3)]

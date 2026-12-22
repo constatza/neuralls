@@ -47,6 +47,7 @@ from tests.comparison_support import (
     virtual_settings,
 )
 from tests.fakes.comparison_runs import RecordingTrackingServices
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 
 @pytest.mark.usefixtures("stub_input_gate", "stub_planning", "stub_setup_tracking")
@@ -84,6 +85,7 @@ def test_run_comparison_batch_opens_no_run_when_every_entry_is_a_cache_hit(
             ComparisonParams(),
             virtual_settings(),
             tracking=fake_tracking,
+            timings=InMemoryGenerationTimingStore(),
         )
 
     assert all(isinstance(outcome, ComparisonReused) for outcome in outcomes)
@@ -163,6 +165,7 @@ def test_run_comparison_batch_opens_a_run_when_one_entry_needs_execution(
             ComparisonParams(),
             virtual_settings(),
             tracking=fake_tracking,
+            timings=InMemoryGenerationTimingStore(),
         )
 
     assert [outcome.comparison_id for outcome in outcomes] == ["a", "b"]
@@ -230,6 +233,7 @@ def test_run_comparison_batch_records_and_reraises_blocking_execution_failure(
             ComparisonParams(),
             virtual_settings(),
             tracking=fake_tracking,
+            timings=InMemoryGenerationTimingStore(),
         )
 
     assert raised.value is original

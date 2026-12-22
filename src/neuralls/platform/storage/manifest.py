@@ -78,12 +78,11 @@ class PersistedMatrixScaling:
 class DatasetManifest:
     """Typed view over the dataset manifest contract.
 
+    Every field is a function of the dataset config and the generated data, so two
+    generations of one config write the same manifest bytes; the generation's timing is
+    kept in the checkout's ``timings/`` instead (`platform/storage/generation_timing.py`).
+
     Attributes:
-        generation_duration_seconds: Wall time the generation that produced
-            this dataset took, stamped after writing. `None` on manifests
-            predating this field.
-        generation_peak_memory_bytes: Peak memory during that generation,
-            alongside `generation_duration_seconds`.
         provenance: Structured scientific description of the dataset (its source
             problem and every generation strategy), stamped after writing. None means the dataset has no scientific provenance and must be
             regenerated before it can be trained on, compared, or labelled.
@@ -96,8 +95,6 @@ class DatasetManifest:
     params: tuple[DatasetArtifact, ...] = ()
     row_kind: DatasetArtifact | None = None
     matrix_sample_index: DatasetArtifact | None = None
-    generation_duration_seconds: float | None = None
-    generation_peak_memory_bytes: int | None = None
     provenance: DatasetPresentation | None = None
 
 

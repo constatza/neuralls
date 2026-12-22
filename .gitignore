@@ -219,3 +219,6 @@ GEMINI.md
 
 # Each machine writes its DVC data roots here (`dvc.yaml` reads it as `vars`).
 /pipeline/machine.yaml
+
+# Stage records DVC caches and pushes from the machine that ran the stage; `main` never commits them.
+/timings/

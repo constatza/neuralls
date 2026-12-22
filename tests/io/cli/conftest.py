@@ -15,3 +15,10 @@ def profile_dirs(tmp_path: Path) -> dict[str, Path]:
         "processed": tmp_path / "processed",
         "output": tmp_path / "output",
     }
+
+
+@pytest.fixture(autouse=True)
+def checkout(tmp_path: Path) -> Path:
+    """Makes ``tmp_path`` a git checkout root, so a CLI run on a config under it finds its workspace."""
+    (tmp_path / ".git").mkdir()
+    return tmp_path
