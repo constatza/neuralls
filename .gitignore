@@ -222,3 +222,4 @@ GEMINI.md
 
 # Stage records DVC caches and pushes from the machine that ran the stage; `main` never commits them.
 /timings/
+/results/

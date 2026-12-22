@@ -1,4 +1,5 @@
-"""The rendered ``family-*`` and ``dataset-*`` stages of in-memory configs, and the render errors."""
+"""The rendered ``family-*``, ``dataset-*`` and ``compare-*`` stages of in-memory configs, and the
+render errors."""
 
 from __future__ import annotations
 
@@ -7,12 +8,15 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+from neuralls.composition.assignments.compare_units import CompareUnit
 from neuralls.composition.pipeline.code_closure import SourceTree
+from neuralls.composition.pipeline.compare_inputs import CompareInputs
 from neuralls.composition.pipeline.render import (
     ConflictingDatasetConfigError,
     FamilyNotRenderedError,
     FamilyOutLayoutError,
     LoadedCase,
+    LoadedCompareUnit,
     LoadedFamily,
     RenderedPipeline,
     UnlinkedGlobRootError,
@@ -21,9 +25,15 @@ from neuralls.composition.pipeline.render import (
 from neuralls.composition.pipeline.rules import NonHdf5DatasetError
 from neuralls.composition.pipeline.runtime_versions import RuntimeVersions
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
-from neuralls.domain.pipeline.stage import DuplicateStageNameError, StageName
-from neuralls.platform.config.context import SymbolicRoots
+from neuralls.domain.pipeline.stage import (
+    DuplicateStageNameError,
+    ParamsDep,
+    StageName,
+)
+from neuralls.platform.config.context import ConfigContext, SymbolicRoots
+from neuralls.platform.config.loaders import parse_case_config
 from neuralls.platform.config.models.data_models import DataConfigFile, StrategyConfig
+from neuralls.shared.types import DatasetId, PreconditionerName
 
 type DatasetFactory = Callable[..., DataConfigFile]
 type Render = Callable[..., RenderedPipeline]
@@ -34,7 +44,7 @@ _RUNTIME_VERSIONS = "pipeline/runtime-versions.toml"
 
 
 def _case(name: str, *datasets: DataConfigFile) -> LoadedCase:
-    return LoadedCase(RepoPath(PurePosixPath(f"configs/cases/{name}.toml")), datasets)
+    return LoadedCase(RepoPath(PurePosixPath(f"configs/cases/{name}.toml")), datasets, ())
 
 
 def _stage_tuples(rendered: RenderedPipeline) -> list[tuple[object, ...]]:
@@ -125,6 +135,7 @@ def test_render_links_a_family_glob_to_the_family_out(
     assert {path.render() for path in rendered.code} == {
         "pipeline/code/family.toml",
         "pipeline/code/dataset.toml",
+        "pipeline/code/compare.toml",
     }
 
 
@@ -265,3 +276,60 @@ def test_a_family_writing_outside_its_families_dir_is_a_render_error(
         RootedPath(DataRoot.RAW, PurePosixPath("members/fam")),
         RootedPath(DataRoot.RAW, PurePosixPath("families/fam")),
     )
+
+
+_COMPARE_CASE = {
+    "comparison_baseline": {"preconditioners": [{"name": "jacobi", "type": "jacobi"}]},
+    "datasets": [{"path": "../../datasets/eval.toml"}],
+    "comparisons": [{"matrix_dataset": "eval", "rhs_source": {"kind": "gaussian"}}],
+}
+_COMPARE_UNIT = "pipeline/units/compare/toy/default/jacobi.toml"
+
+
+@pytest.fixture
+def compare_case(roots: SymbolicRoots, processed: Path, raw: Path) -> LoadedCase:
+    """Case ``toy/default`` with one method, Jacobi, and the inputs its stage reads."""
+    config_path = roots.repo_root / "configs" / "cases" / "toy" / "default.toml"
+    unit = parse_case_config(
+        _COMPARE_CASE,
+        ConfigContext(config_path=config_path, settings=roots.settings, home_dir=roots.home),
+        lambda path: {"id": path.stem},
+    )
+    inputs = CompareInputs(
+        configs=(roots.repo_root / "configs" / "datasets" / "eval.toml",),
+        dataset_files=(processed / "eval" / "dataset.h5", processed / "fit" / "split.json"),
+        raw_vectors=(raw / "rhs.txt",),
+        timings=(DatasetId("fit"),),
+    )
+    return LoadedCase(
+        RepoPath(PurePosixPath("configs/cases/toy/default.toml")),
+        (),
+        (LoadedCompareUnit(CompareUnit(PreconditionerName("jacobi"), unit), inputs),),
+    )
+
+
+def test_a_compare_stage_reads_its_inputs_and_the_machine_and_caches_its_result_dir(
+    render: Render, compare_case: LoadedCase
+) -> None:
+    rendered = render(compare_case)
+    [_, stage] = rendered.graph.stages
+
+    assert _stage_tuples(rendered)[1] == (
+        "compare-toy-default-jacobi",
+        f"python -m neuralls stage {_COMPARE_UNIT}",
+        (
+            _COMPARE_UNIT,
+            "configs/datasets/eval.toml",
+            "${roots.processed}/eval/dataset.h5",
+            "${roots.processed}/fit/split.json",
+            "${roots.raw}/rhs.txt",
+            "timings/datasets/fit.toml",
+            "pipeline/code/compare.toml",
+            _RUNTIME_VERSIONS,
+        ),
+        ((_CACHED, "results/toy/default/jacobi"),),
+    )
+    assert [dep for dep in stage.deps if isinstance(dep, ParamsDep)] == [
+        ParamsDep(RepoPath(PurePosixPath("pipeline/machine.yaml")), ("machine",))
+    ]
+    assert RepoPath(PurePosixPath(_COMPARE_UNIT)) in rendered.units

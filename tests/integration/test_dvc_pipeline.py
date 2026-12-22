@@ -1,6 +1,8 @@
-"""A rendered ``family-*`` and ``dataset-*`` pipeline run by real ``dvc`` in a scratch checkout.
+"""A rendered ``family-*``, ``dataset-*`` and ``compare-*`` pipeline run by real ``dvc`` in a scratch
+checkout.
 
-The checkout holds one toy family and one dataset globbing its construction members. Each
+The checkout holds one toy family, one dataset globbing its construction members and one case
+comparing a POD-CG method fitted on the dataset's train fold over its test fold. Each
 ``dvc`` and stage command runs in a subprocess whose data roots are under ``tmp_path`` and
 whose user config directory is empty, so no profile of the machine running the test is read.
 Run with ``uv run --group pipeline pytest -m integration``: ``dvc`` is in the ``pipeline``
@@ -20,8 +22,9 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 import neuralls
+from neuralls.composition.pipeline.checkout_render import load_case
 from neuralls.composition.pipeline.code_closure import read_source_tree
-from neuralls.composition.pipeline.render import LoadedCase, LoadedFamily, render_pipeline
+from neuralls.composition.pipeline.render import LoadedFamily, render_pipeline
 from neuralls.composition.pipeline.runtime_versions import (
     PackagePin,
     ReleasePin,
@@ -30,9 +33,11 @@ from neuralls.composition.pipeline.runtime_versions import (
 )
 from neuralls.composition.pipeline.workspace import write_workspace
 from neuralls.domain.pipeline.paths import RepoPath
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.context import SymbolicRoots
-from neuralls.platform.config.loaders import load_symbolic_data_config, load_symbolic_family_config
-from neuralls.platform.config.models.dataset_source import DatasetFile
+from neuralls.platform.config.loaders import load_symbolic_family_config
+from neuralls.platform.reporting.method_outcome import MethodCompleted
+from neuralls.platform.reporting.result_directory import read_outcome
 from neuralls.platform.storage.pipeline_workspace import FsPipelineWorkspace
 
 pytest.importorskip("dvc", reason="dvc is in the `pipeline` dependency group")
@@ -45,6 +50,10 @@ FAMILY_STAGE = f"family-{FAMILY}"
 DATASET_STAGE = f"dataset-{DATASET}"
 FAMILY_CONFIG = Path("configs", "families", f"{FAMILY}.toml")
 DATASET_CONFIG = Path("configs", "datasets", f"{DATASET}.toml")
+JOB_CONFIG = Path("configs", "jobs", "pod.toml")
+CASE_CONFIG = Path("configs", "cases", "toy", "default.toml")
+COMPARE_PREFIX = "compare-toy-default-"
+"""Every compare stage of the case; its one method's name ends the stage name."""
 _AMBIENT_VARIABLES = ("NEURALLS_PROFILE", "MLFLOW_TRACKING_URI", "NEURALLS_ENV_FILE")
 
 FAMILY_TOML = f"""
@@ -63,7 +72,44 @@ dir = "${{NEURALLS_RAW_DIR}}/families/{FAMILY}"
 """
 
 
-def _dataset_toml(test_ratio: float) -> str:
+JOB_TOML = """
+[run]
+type = "pod"
+
+[pod]
+rank = 1
+"""
+
+
+def _case_toml(rtol: float) -> str:
+    return f"""
+[comparison_baseline]
+rtol = {rtol}
+max_iterations = 50
+fit_device = "cpu"
+timing = {{ repeats = 1, warmup = 0 }}
+
+[[datasets]]
+path = "../../datasets/{DATASET}.toml"
+
+[[jobs]]
+id = "pod"
+path = "../../jobs/pod.toml"
+
+[[assignments]]
+dataset = "{DATASET}"
+job = "pod"
+
+[[comparison_sweeps]]
+id_prefix = "gaussian"
+matrix_dataset = "{DATASET}"
+selector = {{ kind = "first_n", n = 1 }}
+rhs_source = {{ kind = "gaussian" }}
+seed = 1
+"""
+
+
+def _dataset_toml(samples: int) -> str:
     return f"""
 id = "{DATASET}"
 
@@ -76,10 +122,10 @@ seed = 7
 
 [[generation.strategy]]
 name = "neutral_ones"
-samples = 4
+samples = {samples}
 
 [split]
-test_ratio = {test_ratio}
+test_ratio = 0.5
 val_ratio = 0.0
 
 [output]
@@ -117,17 +163,23 @@ class Checkout:
         """Every data file the pipeline wrote, by path."""
         return {path: path.read_bytes() for path in sorted(self.data.rglob("*")) if path.is_file()}
 
+    def result_dirs(self) -> dict[Path, int]:
+        """Every compare result directory, with its outcome file's modification time."""
+        return {
+            outcome.parent: outcome.stat().st_mtime_ns
+            for outcome in sorted((self.root / "results").rglob("outcome.toml"))
+        }
+
     def mtimes(self) -> dict[Path, int]:
         return {path: path.stat().st_mtime_ns for path in self.outs()}
 
 
 def _render(root: Path) -> None:
-    """Render the checkout's family and dataset as ``neuralls pipeline render`` would."""
+    """Render the checkout's family and case as ``neuralls pipeline render`` would."""
     roots = SymbolicRoots.for_checkout(root)
-    family = load_symbolic_family_config(root / FAMILY_CONFIG, roots)
-    dataset = load_symbolic_data_config(DatasetFile(root / DATASET_CONFIG), roots)
+    family = load_symbolic_family_config(roots.repo_root / FAMILY_CONFIG, roots)
     rendered = render_pipeline(
-        (LoadedCase(RepoPath(PurePosixPath("configs/cases/case.toml")), (dataset,)),),
+        (load_case(roots.repo_root / CASE_CONFIG, roots),),
         (LoadedFamily(RepoPath(PurePosixPath(FAMILY_CONFIG.as_posix())), family),),
         read_source_tree(Path(neuralls.__file__).parent),
         RuntimeVersions((PackagePin(RuntimePackage.NUMPY, ReleasePin("2.3.5")),)),
@@ -137,8 +189,8 @@ def _render(root: Path) -> None:
     write_workspace(rendered, FsPipelineWorkspace(roots.repo_root))
 
 
-def _write_dataset_config(root: Path, test_ratio: float) -> None:
-    (root / DATASET_CONFIG).write_text(_dataset_toml(test_ratio), encoding="utf-8")
+def _write(root: Path, config: Path, text: str) -> None:
+    (root / config).write_text(text, encoding="utf-8")
 
 
 def _environment(tmp_path: Path, data: Path) -> dict[str, str]:
@@ -155,13 +207,15 @@ def _environment(tmp_path: Path, data: Path) -> dict[str, str]:
 
 @pytest.fixture
 def checkout(tmp_path: Path) -> Checkout:
-    """A git checkout with DVC (no SCM), one family and one dataset, rendered, machine written."""
+    """A git checkout with DVC (no SCM), a family, a dataset and a case, rendered, machine written."""
     root = tmp_path / "checkout"
     data = tmp_path / "data"
-    (root / FAMILY_CONFIG).parent.mkdir(parents=True)
-    (root / DATASET_CONFIG).parent.mkdir(parents=True)
-    (root / FAMILY_CONFIG).write_text(FAMILY_TOML, encoding="utf-8")
-    _write_dataset_config(root, test_ratio=0.0)
+    for config in (FAMILY_CONFIG, DATASET_CONFIG, JOB_CONFIG, CASE_CONFIG):
+        (root / config).parent.mkdir(parents=True, exist_ok=True)
+    _write(root, FAMILY_CONFIG, FAMILY_TOML)
+    _write(root, DATASET_CONFIG, _dataset_toml(samples=4))
+    _write(root, JOB_CONFIG, JOB_TOML)
+    _write(root, CASE_CONFIG, _case_toml(rtol=1e-6))
     _render(root)
     checkout = Checkout(root, data, _environment(tmp_path, data))
     checkout.run("git", "init", "--quiet")
@@ -186,24 +240,42 @@ def test_dvc_builds_skips_reruns_only_what_changed_and_regenerates_byte_equal(
         f"processed/{DATASET}/split.json",
         f"processed/{DATASET}/manifest.json",
     }
+    [result] = checkout.result_dirs()
+    assert result.parent == checkout.root / "results" / "toy" / "default"
+    assert isinstance(read_outcome(result), MethodCompleted)
+    compare_stage = StageName.sanitize(f"{COMPARE_PREFIX}{result.name}").value
     assert checkout.stale_stages() == set()
 
     built = checkout.mtimes()
+    compared = checkout.result_dirs()
+    checkout.dvc("repro")
+    assert (checkout.mtimes(), checkout.result_dirs()) == (built, compared)
+
+    _write(checkout.root, CASE_CONFIG, _case_toml(rtol=1e-8))
+    _render(checkout.root)
+    assert checkout.stale_stages() == {compare_stage}
     checkout.dvc("repro")
     assert checkout.mtimes() == built
+    rerun = checkout.result_dirs()
+    assert rerun.keys() == compared.keys()
+    assert rerun != compared
+    assert checkout.stale_stages() == set()
 
-    checkout.dvc("repro", "--force")
+    # A regenerated dataset is byte-equal, but its generation took another wall time, which
+    # the POD fit's offline cost charges a share of: the compare stage reruns.
+    checkout.dvc("repro", "--force", DATASET_STAGE)
     assert checkout.outs() == first
+    assert checkout.stale_stages() == {compare_stage}
 
-    _write_dataset_config(checkout.root, test_ratio=0.5)
+    _write(checkout.root, DATASET_CONFIG, _dataset_toml(samples=6))
     _render(checkout.root)
-    assert checkout.stale_stages() == {DATASET_STAGE}
+    assert checkout.stale_stages() == {DATASET_STAGE, compare_stage}
     family_files = {
         path: mtime for path, mtime in checkout.mtimes().items() if processed not in path.parents
     }
-    checkout.dvc("repro")
+    checkout.dvc("repro", DATASET_STAGE)
     assert {
         path: mtime for path, mtime in checkout.mtimes().items() if processed not in path.parents
     } == family_files
     assert (processed / "split.json").read_bytes() != first[processed / "split.json"]
-    assert checkout.stale_stages() == set()
+    assert checkout.stale_stages() == {compare_stage}

@@ -10,10 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final
 
+from neuralls.composition.assignments.compare_units import compare_units
 from neuralls.composition.pipeline.code_closure import read_source_tree
+from neuralls.composition.pipeline.compare_inputs import compare_inputs
 from neuralls.composition.pipeline.render import (
     PRODUCTION_LAUNCHER,
     LoadedCase,
+    LoadedCompareUnit,
     LoadedFamily,
     RenderedPipeline,
     render_pipeline,
@@ -43,11 +46,34 @@ _PROBE: Final = "dvc.yaml"
 """A child of the working directory, so the checkout search starts at the directory itself."""
 
 
-def _load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
+def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
+    """Load the case config at ``path``, its datasets and its compare units with ``roots``.
+
+    A case that plans no system (only trains) has no compare unit.
+
+    Args:
+        path: The case config, absolute and inside ``roots.repo_root``.
+        roots: The sentinel roots.
+
+    Raises:
+        ConfigOutsideRepositoryError: The case names a config outside the checkout.
+        CheckpointMethodError: A compare method loads a trained checkpoint.
+        DuplicateMethodNameError: Two compare methods share a result identifier.
+    """
     case = load_symbolic_case_config(path, roots)
+    config_dir = path.parent
+    units = (
+        compare_units(case, config_dir, roots.settings)
+        if case.comparisons or case.comparison_sweeps
+        else ()
+    )
     return LoadedCase(
         repo_path(path, roots.repo_root),
         tuple(load_symbolic_data_config(entry.source, roots) for entry in case.datasets),
+        tuple(
+            LoadedCompareUnit(unit, compare_inputs(unit.case, config_dir, roots.settings))
+            for unit in units
+        ),
     )
 
 
@@ -55,12 +81,11 @@ def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
     """Render every ``configs/cases/**`` case and ``configs/families/**`` family of the checkout.
 
     Raises:
-        ConfigOutsideRepositoryError: A config names one outside the checkout.
-        Every error of `render_pipeline`.
+        Every error of `load_case` and of `render_pipeline`.
     """
     root = roots.repo_root
     cases = tuple(
-        _load_case(path, roots) for path in sorted((root / _CASES_DIR).rglob(_CONFIG_GLOB))
+        load_case(path, roots) for path in sorted((root / _CASES_DIR).rglob(_CONFIG_GLOB))
     )
     families = tuple(
         LoadedFamily(repo_path(path, roots.repo_root), load_symbolic_family_config(path, roots))

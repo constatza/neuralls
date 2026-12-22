@@ -39,6 +39,7 @@ class UnitKind(StrEnum):
 
     FAMILY = "family"
     DATASET = "dataset"
+    COMPARE = "compare"
 
 
 class UnitPathRejection(StrEnum):
@@ -46,6 +47,9 @@ class UnitPathRejection(StrEnum):
 
     NOT_UNDER_UNITS = "a unit file lies in a kind directory under pipeline/units"
     UNKNOWN_KIND = "the directory under pipeline/units names no unit kind"
+    NOT_A_COMPARE_UNIT = (
+        "a compare unit lies at pipeline/units/compare/<case>/<config>/<method>.toml"
+    )
 
 
 class UnitPathError(ValueError):

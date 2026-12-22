@@ -16,16 +16,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
-from neuralls.composition.pipeline import dataset_stage, family_stage, stage_start
+from neuralls.composition.assignments.compare_units import CompareUnit
+from neuralls.composition.pipeline import compare_stage, dataset_stage, family_stage, stage_start
 from neuralls.composition.pipeline.code_closure import (
     ModuleName,
     SourceTree,
     code_closure,
     code_closure_document,
 )
+from neuralls.composition.pipeline.compare_inputs import CompareInputs
+from neuralls.composition.pipeline.compare_stage import CompareTarget
 from neuralls.composition.pipeline.inputs import dataset_inputs, source_dependency
 from neuralls.composition.pipeline.layout import (
     FAMILIES_DIR,
+    MACHINE_VARS_FILE,
     RUNTIME_VERSIONS_FILE,
     UnitKind,
     code_path,
@@ -39,10 +43,12 @@ from neuralls.composition.pipeline.runtime_versions import (
     runtime_versions_document,
 )
 from neuralls.domain.generation.sample_ids import FilePath, GlobPath, SourcePath
+from neuralls.domain.pipeline.machine import MACHINE_KEY
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath, posix_below, repo_path
 from neuralls.domain.pipeline.stage import (
     CachedOut,
     Dep,
+    ParamsDep,
     PathDep,
     PipelineGraph,
     Stage,
@@ -56,6 +62,7 @@ from neuralls.platform.config.settings import RootVariable
 from neuralls.platform.config.unit_writer import (
     TomlValue,
     UnitLocation,
+    case_unit_document,
     data_unit_document,
     family_unit_document,
 )
@@ -70,6 +77,7 @@ PRODUCTION_LAUNCHER: tuple[str, ...] = ("neuralls",)
 STAGE_COMMAND = "stage"
 _FAMILY_PREFIX = "family"
 _DATASET_PREFIX = "dataset"
+_COMPARE_PREFIX = "compare"
 _DATASET_OUT_FILES = (HDF5_FILENAME, SPLIT_FILENAME, DATASET_MANIFEST_FILENAME)
 """The files a dataset stage writes into its dataset directory, in out order."""
 
@@ -93,17 +101,34 @@ class LoadedFamily:
 
 
 @dataclass(frozen=True, slots=True)
-class LoadedCase:
-    """A case config's datasets, each loaded with sentinel roots.
+class LoadedCompareUnit:
+    """A compare unit loaded with sentinel roots, with what its stage reads.
 
     Attributes:
-        path: The case config file, relative to the checkout.
+        unit: The method's name and the case narrowed to it.
+        inputs: What its stage reads besides the unit (`compare_inputs`).
+    """
+
+    unit: CompareUnit
+    inputs: CompareInputs
+
+
+@dataclass(frozen=True, slots=True)
+class LoadedCase:
+    """A case config's datasets and compare units, each loaded with sentinel roots.
+
+    Attributes:
+        path: The case config file, relative to the checkout:
+            ``configs/cases/<case>/<config>.toml``.
         datasets: The dataset config of each ``[[datasets]]`` entry, sweep members included,
             in entry order.
+        compare: One unit per compare method, in method order; none for a case that plans
+            no system.
     """
 
     path: RepoPath
     datasets: tuple[DataConfigFile, ...]
+    compare: tuple[LoadedCompareUnit, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +136,7 @@ class RenderedPipeline:
     """The stage graph and every file it reads that the render writes.
 
     Attributes:
-        graph: The stages: families, then datasets, each sorted by name.
+        graph: The stages: families, then datasets, then compare methods, each sorted by name.
         units: Each stage's unit document by its path.
         code: Each stage kind's ``pipeline/code/<kind>.toml`` document by its path.
         runtime_versions: The ``pipeline/runtime-versions.toml`` document.
@@ -242,6 +267,8 @@ def _runner_module(kind: UnitKind) -> ModuleName:
             return ModuleName(family_stage.__name__)
         case UnitKind.DATASET:
             return ModuleName(dataset_stage.__name__)
+        case UnitKind.COMPARE:
+            return ModuleName(compare_stage.__name__)
         case unreachable:
             assert_never(unreachable)
 
@@ -400,6 +427,40 @@ def _dataset_stage(
     return stage, data_unit_document(config, UnitLocation(_absolute(unit, roots), roots))
 
 
+def _compare_stage(
+    case_path: RepoPath,
+    loaded: LoadedCompareUnit,
+    roots: SymbolicRoots,
+    launcher: Sequence[str],
+) -> tuple[Stage, RepoPath, Mapping[str, TomlValue]]:
+    """One method's compare stage: its unit, everything it reads, its result directory.
+
+    Timing depends on the machine, so the stage reads the machine facts as params: the same
+    unit timed on another machine, or with another thread count, reruns.
+    """
+    target = CompareTarget(case_path.path.parent.name, case_path.path.stem, loaded.unit.name)
+    name = StageName.sanitize(f"{_COMPARE_PREFIX}-{target.case}-{target.config}-{target.method}")
+    inputs = loaded.inputs
+    deps: tuple[Dep, ...] = (
+        PathDep(target.unit),
+        *(PathDep(pipeline_path(path, roots, name)) for path in inputs.files),
+        *(PathDep(RepoPath(dataset_timing_location(dataset))) for dataset in inputs.timings),
+        PathDep(code_path(UnitKind.COMPARE)),
+        PathDep(RUNTIME_VERSIONS_FILE),
+        ParamsDep(MACHINE_VARS_FILE, (MACHINE_KEY,)),
+    )
+    stage = Stage(
+        name=name,
+        cmd=_command(launcher, target.unit),
+        deps=deps,
+        outs=(CachedOut(target.result),),
+    )
+    document = case_unit_document(
+        loaded.unit.case, UnitLocation(_absolute(target.unit, roots), roots)
+    )
+    return stage, target.unit, document
+
+
 def _datasets(cases: Sequence[LoadedCase]) -> tuple[DataConfigFile, ...]:
     """Every case's dataset configs, one per id, sorted by id.
 
@@ -427,10 +488,10 @@ def render_pipeline(
     launcher: Sequence[str],
     roots: SymbolicRoots,
 ) -> RenderedPipeline:
-    """Render the ``family-*`` and ``dataset-*`` stages of ``cases`` and ``families``.
+    """Render the ``family-*``, ``dataset-*`` and ``compare-*`` stages of ``cases`` and ``families``.
 
     Args:
-        cases: Every case config, its datasets loaded with ``roots``.
+        cases: Every case config, its datasets and compare units loaded with ``roots``.
         families: Every family config, loaded with ``roots``.
         sources: The package source the code deps are read from.
         runtime: The locked runtime package versions.
@@ -450,6 +511,8 @@ def render_pipeline(
         UnlinkedGlobRootError: A dataset glob is under no family out and no raw root.
         StrayPathError: A path is under no data root and outside the checkout.
         OutOutsideDataRootsError: A family or dataset writes inside the checkout.
+        StrayAbsolutePathError: A unit names a path under no data root and outside the
+            checkout.
         DuplicateStageNameError: Two stages sanitize to one name.
     """
     units: dict[RepoPath, Mapping[str, TomlValue]] = {}
@@ -464,6 +527,17 @@ def render_pipeline(
         stage, document = _dataset_stage(config, family_outs, roots, launcher)
         stages.append(stage)
         units[unit_path(UnitKind.DATASET, config.id)] = document
+    compare = sorted(
+        (
+            _compare_stage(case.path, loaded, roots, launcher)
+            for case in cases
+            for loaded in case.compare
+        ),
+        key=lambda rendered: rendered[0].name.value,
+    )
+    for stage, unit, document in compare:
+        stages.append(stage)
+        units[unit] = document
     return RenderedPipeline(
         graph=PipelineGraph(tuple(stages)),
         units=units,

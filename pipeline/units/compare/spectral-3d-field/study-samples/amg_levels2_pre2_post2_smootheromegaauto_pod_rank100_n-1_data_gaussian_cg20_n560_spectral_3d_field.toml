@@ -1,0 +1,126 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+jobs = [
+    { id = "pod-c100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
+]
+comparisons = []
+
+[[comparison_sweeps]]
+matrix_dataset = "gaussian-cg20-spectral-3d-field"
+rhs_count = 1
+require_non_residual_rhs = true
+seed = 42
+display_name = "Gaussian RHS"
+id_prefix = "gaussian"
+
+[comparison_sweeps.rhs_source]
+kind = "gaussian"
+mean = 0.0
+std = 1.0
+
+[comparison_sweeps.rhs_source.mask]
+kind = "none"
+
+[comparison_sweeps.selector]
+kind = "first_n"
+n = 20
+
+[[comparison_sweeps]]
+matrix_dataset = "gaussian-cg20-spectral-3d-field"
+rhs_count = 1
+require_non_residual_rhs = true
+seed = 43
+display_name = "Sparse Gaussian RHS"
+id_prefix = "gaussian-masked"
+
+[comparison_sweeps.rhs_source]
+kind = "gaussian"
+mean = 0.0
+std = 1.0
+
+[comparison_sweeps.rhs_source.mask]
+kind = "random"
+density = 0.1
+
+[comparison_sweeps.selector]
+kind = "first_n"
+n = 20
+
+[[comparison_sweeps]]
+matrix_dataset = "gaussian-cg20-spectral-3d-field"
+rhs_count = 1
+require_non_residual_rhs = true
+seed = 44
+display_name = "Sinusoidal RHS (low freq)"
+id_prefix = "sinusoidal-low-freq"
+
+[comparison_sweeps.rhs_source]
+kind = "sinusoidal"
+omega = 6.283185307179586
+
+[comparison_sweeps.rhs_source.mask]
+kind = "none"
+
+[comparison_sweeps.selector]
+kind = "first_n"
+n = 20
+
+[[comparison_sweeps]]
+matrix_dataset = "gaussian-cg20-spectral-3d-field"
+rhs_count = 1
+require_non_residual_rhs = true
+seed = 45
+display_name = "Sinusoidal RHS (high freq)"
+id_prefix = "sinusoidal-high-freq"
+
+[comparison_sweeps.rhs_source]
+kind = "sinusoidal"
+omega = 62.83185307179586
+
+[comparison_sweeps.rhs_source.mask]
+kind = "none"
+
+[comparison_sweeps.selector]
+kind = "first_n"
+n = 20
+
+[[assignments]]
+id = "pod-c100-gaussian-cg20-n560-spectral-3d-field"
+dataset = "gaussian-cg20-n560-spectral-3d-field"
+job = "pod-c100"
+
+[[datasets]]
+path = "../../../../../configs/datasets/train/spectral-3d-field/gaussian-cg20.toml"
+
+[[datasets]]
+sweep = "../../../../../configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml"
+value = 560
+
+[comparison_baseline]
+rtol = 1e-06
+atol = 1e-14
+max_iterations = 5000
+stopping_criterion = "residual_norm"
+m_max = 20
+rhs_scaling = "none"
+preconditioners = []
+fit_device = "auto"
+
+[comparison_baseline.system_scaling]
+kind = "gershgorin"
+dimension_factor = "sqrt_n"
+
+[comparison_baseline.timing]
+repeats = 3
+warmup = 1
+statistic = "median"
+
+[comparison_baseline.figure_style]
+label_rotation_deg = 30.0
+min_box_samples = 5
+min_violin_samples = 30
+show_titles = false
+
+[comparison_baseline.presentation]
+rendering = "mathtext"
+
+[comparison_baseline.presentation.symbols]

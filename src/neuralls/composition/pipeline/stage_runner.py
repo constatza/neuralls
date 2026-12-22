@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
+from neuralls.composition.pipeline.compare_stage import run_compare_unit_file
 from neuralls.composition.pipeline.dataset_stage import run_dataset_unit
 from neuralls.composition.pipeline.family_stage import run_family_unit
 from neuralls.composition.pipeline.layout import UnitKind, unit_kind_of
@@ -37,6 +38,7 @@ def run_unit(unit: Path, settings: NeurallsSettings) -> StageRun:
         UnitPathError: ``unit`` is not in a kind directory under ``pipeline/units``.
         Every error of `start_stage`: an installed runtime package differs from its pin, or
             the machine vars file is missing, malformed or names other roots than the profile.
+        Every error of the kind's runner.
     """
     checkout = find_checkout_root(unit)
     kind = unit_kind_of(repo_path(unit.resolve(), checkout.path))
@@ -46,5 +48,7 @@ def run_unit(unit: Path, settings: NeurallsSettings) -> StageRun:
             return StageRun(machine, run_family_unit(unit, settings))
         case UnitKind.DATASET:
             return StageRun(machine, run_dataset_unit(unit, settings))
+        case UnitKind.COMPARE:
+            return StageRun(machine, run_compare_unit_file(unit, settings))
         case unreachable:
             assert_never(unreachable)
