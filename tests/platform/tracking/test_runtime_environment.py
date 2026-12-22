@@ -17,6 +17,8 @@ from neuralls.platform.tracking.runtime_environment import (
     collect_runtime_environment,
 )
 from neuralls.shared.runtime_environment import (
+    EnvironmentCountError,
+    EnvironmentFieldsError,
     MachineEnvironment,
     RuntimeEnvironment,
     Unreported,
@@ -58,6 +60,7 @@ def pinned_process(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(runtime_environment.torch, "__version__", "2.99.0")
     monkeypatch.setattr(runtime_environment.platform, "python_version", lambda: "3.14.1")
     monkeypatch.setattr(runtime_environment.platform, "processor", lambda: "")
+    monkeypatch.setattr(runtime_environment.platform, "node", lambda: "fixture-host")
     monkeypatch.setattr(installed_packages.metadata, "version", lambda name: "0.7.0")
     monkeypatch.setattr(runtime_environment, "_git_revision", lambda directory: "a" * 40)
     monkeypatch.setattr(runtime_environment, "_torchalg_revision", lambda: "b" * 40)
@@ -69,6 +72,7 @@ def test_collects_the_cpu_environment(cpuinfo_file: Path) -> None:
 
     assert env == RuntimeEnvironment(
         MachineEnvironment(
+            host="fixture-host",
             device_name="cpu",
             cpu_model="Fixture CPU 9000 @ 3.2GHz",
             cpu_logical_count=12,
@@ -128,16 +132,43 @@ def test_the_encoded_fields_read_back_as_the_environment(encoded: dict[str, str]
     assert decode_environment(encoded) == SESSION_ENVIRONMENT
 
 
-def test_missing_fields_read_back_as_unreported(encoded: dict[str, str]) -> None:
-    fields = {key: value for key, value in encoded.items() if "revision" not in key}
+def test_only_an_explicit_unknown_reads_back_as_unreported(encoded: dict[str, str]) -> None:
+    env = decode_environment({**encoded, "host": "unknown", "cpu_logical_count": "unknown"})
 
-    env = decode_environment(fields)
-
-    assert (env.revision, env.machine.torchalg_revision, env.machine.device_name) == (
+    assert (env.machine.host, env.machine.cpu_logical_count) == (
         Unreported.UNKNOWN,
         Unreported.UNKNOWN,
-        "cpu",
     )
+
+
+@pytest.mark.parametrize(
+    ("dropped", "added", "missing", "unexpected"),
+    [
+        ("host", {}, {"host"}, set()),
+        ("revision", {"hostname": "x"}, {"revision"}, {"hostname"}),
+    ],
+    ids=["missing", "missing-and-unexpected"],
+)
+def test_fields_other_than_the_codecs_are_refused(
+    encoded: dict[str, str],
+    dropped: str,
+    added: dict[str, str],
+    missing: set[str],
+    unexpected: set[str],
+) -> None:
+    fields = {key: value for key, value in encoded.items() if key != dropped} | added
+
+    with pytest.raises(EnvironmentFieldsError) as raised:
+        decode_environment(fields)
+
+    assert (raised.value.missing, raised.value.unexpected) == (missing, unexpected)
+
+
+def test_a_malformed_count_is_refused(encoded: dict[str, str]) -> None:
+    with pytest.raises(EnvironmentCountError) as raised:
+        decode_environment({**encoded, "torch_threads": "six"})
+
+    assert (raised.value.key, raised.value.text) == ("torch_threads", "six")
 
 
 @pytest.mark.usefixtures("pinned_process")

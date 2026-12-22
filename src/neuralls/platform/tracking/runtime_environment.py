@@ -123,6 +123,7 @@ def collect_runtime_environment(
         cpuinfo_path: Linux cpuinfo file to read the CPU model from.
     """
     machine = MachineEnvironment(
+        host=platform.node() or Unreported.UNKNOWN,
         device_name=_device_name(device),
         cpu_model=_cpu_model(cpuinfo_path),
         cpu_logical_count=os.cpu_count() or Unreported.UNKNOWN,

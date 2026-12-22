@@ -5,6 +5,7 @@ from __future__ import annotations
 from neuralls.shared.runtime_environment import MachineEnvironment, RuntimeEnvironment
 
 SESSION_MACHINE = MachineEnvironment(
+    host="fixture-host",
     device_name="cpu",
     cpu_model="Fixture CPU 9000",
     cpu_logical_count=12,

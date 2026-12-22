@@ -47,13 +47,12 @@ from neuralls.platform.reporting.stored_benchmark import (
     read_result_directory,
     read_stored_benchmark,
 )
-from neuralls.shared.runtime_environment import RuntimeEnvironment
+from neuralls.shared.runtime_environment import MachineEnvironment, RuntimeEnvironment
 from neuralls.shared.types import CostProvenance, DatasetId, PreconditionerName
 
 RESULT_DIGEST = "sha256:" + "d" * 64
 NOT_APPLICABLE = NotApplicable()
 """A stage the fixture method does not have."""
-OTHER_MACHINE = replace(SESSION_MACHINE, cpu_model="Other CPU")
 
 type ReadMethod = Callable[..., ReadCompleted]
 
@@ -218,13 +217,20 @@ def test_methods_that_planned_different_systems_are_rejected(read_method: ReadMe
     assert (raised.value.first, raised.value.other) == ("jacobi", "identity")
 
 
-def test_methods_timed_on_different_machines_are_rejected(read_method: ReadMethod) -> None:
+@pytest.mark.parametrize(
+    "other_machine",
+    [replace(SESSION_MACHINE, cpu_model="Other CPU"), replace(SESSION_MACHINE, host="other-host")],
+    ids=["cpu-model", "host"],
+)
+def test_methods_timed_on_different_machines_are_rejected(
+    read_method: ReadMethod, other_machine: MachineEnvironment
+) -> None:
     results = [
         read_method(PreconditionerType.JACOBI, "jacobi"),
         read_method(
             PreconditionerType.IDENTITY,
             "identity",
-            environment=replace(SESSION_ENVIRONMENT, machine=OTHER_MACHINE),
+            environment=replace(SESSION_ENVIRONMENT, machine=other_machine),
         ),
     ]
 
@@ -236,7 +242,7 @@ def test_methods_timed_on_different_machines_are_rejected(read_method: ReadMetho
         raised.value.other,
         raised.value.first_machine,
         raised.value.other_machine,
-    ) == ("jacobi", "identity", SESSION_MACHINE, OTHER_MACHINE)
+    ) == ("jacobi", "identity", SESSION_MACHINE, other_machine)
 
 
 def test_methods_run_at_different_revisions_of_one_machine_join(read_method: ReadMethod) -> None:

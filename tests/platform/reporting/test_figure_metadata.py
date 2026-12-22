@@ -144,6 +144,7 @@ def test_card_of_each_scope_kind_round_trips_through_toml(
     ]
     assert payload["source"] == {
         "environment": {
+            "host": "fixture-host",
             "device": "cpu",
             "cpu_model": "Fixture CPU 9000",
             "cpu_logical_count": "12",

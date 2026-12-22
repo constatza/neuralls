@@ -47,6 +47,7 @@ from neuralls.shared.workflow_failures import (
 
 ENVIRONMENT = RuntimeEnvironment(
     MachineEnvironment(
+        host="test-host",
         device_name="cpu",
         cpu_model="Test CPU",
         cpu_logical_count=16,
