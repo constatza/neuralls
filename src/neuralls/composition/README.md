@@ -100,7 +100,7 @@ a partial dataset. `SampleWriter.finalize` closes the array
 store (the HDF5 file handle, or the zarr group) before the commit runs, because Windows
 refuses to rename a directory with an open file. The commit then renames the staging
 directory to the final name with `os.replace`; only after that rename does `dataset_builder`
-stamp the provenance and the generation cost into the manifest. Every rename goes through one helper that never
+stamp the provenance into the manifest. Every rename goes through one helper that never
 targets an occupied name and retries only `PermissionError` (transient Windows locks) a
 bounded number of times, then reports the failure through `_raise_storage_error`.
 
@@ -155,9 +155,24 @@ Both writers return the per-strategy row counts that `SampleWriter` recorded fro
 actually wrote; `build_dataset` turns them into the dataset's provenance, so nothing is recomputed
 from the spec. `source_provenance` is a required argument, filled from the required
 `[source] problem` (generation refuses to start without it, naming the config). After the commit,
-`_stamp_dataset_identity` receives the finished `DatasetPresentation` and raises
+`_stamp_dataset_provenance` receives the finished `DatasetPresentation` and raises
 `DatasetProvenanceMismatchError` when the manifest's persisted sample count is missing or differs
 from the provenance total.
+
+`build_dataset` measures the build (every strategy and the storage writes, on the CPU) and returns
+a `GeneratedDataset`: the directory and a `platform/storage/generation_timing.py::DatasetGenerationTiming`
+(wall time, peak memory). The timing is never written into the dataset directory: the comparison
+depends on `manifest.json`, so the manifest holds only what the config and the generated data
+determine, and two generations of one config write byte-equal datasets, manifest included.
+`process_data_from_config` writes the timing through the `GenerationTimingStore` port
+(`generation/ports.py`) after the split is pinned. The production store,
+`FsGenerationTimingStore`, keeps it at `<checkout>/timings/datasets/<dataset id>.toml`, the
+layout `platform/config/checkout.py::CheckoutRoot` owns; the dataset id is the dataset directory's
+name. `generation/default_services.py::generation_timings_for(config_path)` builds it from the
+checkout holding a config (`find_checkout_root`: the nearest ancestor with `.git`, else
+`CheckoutNotFoundError`); the CLI calls it once per config and hands the store to generation and
+to the comparison. `timings/` is git-ignored: DVC caches and pushes it from the machine that ran
+the stage.
 
 The CSR layout is the configured `[output].sparsity_pattern`, passed through `process_config`,
 `_execute_plan` and the executors into `build_dataset`. `shared` maps to `SHARED_PATTERN` (one
@@ -645,15 +660,16 @@ not apply stores only its status, a recorded one its seconds and provenance, and
 its reason and no number. `execute_method_workload` resolves it once per method (not per matrix) with
 `composition/comparison/_offline_cost.py::resolve_offline_cost` from the already validated method
 origin and the method's measured fit (`_method_fit.fit_cost`): no-fit methods have no generation
-cost, and every fit is charged its dataset's generation times the share of the pinned split's rows in
+cost, and every fit is charged its dataset's generation (the timing its generation kept, read
+through the `GenerationTimingStore` the CLI built for the case's checkout) times the share of the pinned split's rows in
 the folds it read (`TrainShare` with its `FitFolds`): a POD or POD-SA fit inside the comparison reads the train
 fold, a neural training or search job the train and validation folds (validation drives early
 stopping and checkpoint selection). A POD fit takes the split pinned now (`SplitStore`,
 `FS_SPLIT_STORE`), which is also the only split it fits on, and its fit stage is a `MeasuredFit`: a
 measured fit (`domain/solver/measurement-protocol.md`); a checkpoint takes the split carried by its verified origin,
 the one its training run recorded.
-The whole duration, the share and the folds are all stored. A dataset with no pinned split or an
-empty train fold leaves that generation `Unavailable`. The origin's resolved refs identify the MLflow
+The whole duration, the share and the folds are all stored. A dataset with no generation timing, no
+pinned split or an empty train fold leaves that generation `Unavailable`, never zero. The origin's resolved refs identify the MLflow
 runs the method's checkpoints were trained in (`training_runs`, a client over the case's model
 store that `comparison_batch` builds from its tracking services). Preparation caches each training
 run record once for both provenance and wall-time attribution, outside the timed build.
@@ -871,7 +887,9 @@ orchestrator itself:
    called directly by `neuralls generate`. It writes every dataset of the case
    through `generation/process_data.py::process_data_from_config`, the function
    `neuralls generate-single` calls, replacing existing datasets; it keeps no
-   identity and never skips, because deciding staleness is DVC's job.
+   identity and never skips, because deciding staleness is DVC's job. Each
+   generation's timing goes to the `GenerationTimingStore` the pipeline was
+   given, which the comparison stage reads back for the offline cost.
 2. **Train** — `assignments/training_batch.py::run_assignment_sweep()`, also
    called directly by `neuralls train` (renamed from `run_assignment_matrix`
    since it dispatches dlkit's own "multirun"/sweep mechanism, not a 2D

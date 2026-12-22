@@ -135,7 +135,11 @@ cost. Separating the fit from the rest of a training job would need instrumentat
 fit path and is not done. The record is fetched once during method preparation, outside every
 timer, and the report reads the stored number back without querying MLflow.
 
-**Generation.** The dataset generation time comes from the dataset manifest (`HISTORICAL`). A
+**Generation.** The dataset generation time is the wall time of the whole build, every strategy
+and the storage writes (not the split pinning), with the process peak-RSS growth as its memory. The
+build returns it and generation keeps it in `timings/datasets/<dataset id>.toml` of the checkout,
+outside the dataset directory, whose bytes must not depend on it; the comparison reads it back
+(`HISTORICAL`), and a dataset without one leaves generation `Unavailable`. A
 method is charged only the share of the dataset's rows in the folds its fit read: the train fold
 for a POD or POD-SA fit, the train and validation folds for a network (validation selects its checkpoint).
 No fit reads the test fold, so a recorded generation is never charged whole. A dataset without a
