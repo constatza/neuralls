@@ -1,0 +1,24 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+[torch]
+version = "2.15.0+cu132"
+
+[torchalg]
+version = "0.5.0"
+
+[dlkit]
+commit = "d4d759ee32253b05ac58fb9271a54c8d75932b96"
+
+[numpy]
+version = "2.3.5"
+
+[scipy]
+version = "1.18.1"
+
+[h5py]
+version = "3.16.0"
+
+[polars]
+version = "2.1.0"
+
+[pyarrow]
+version = "26.0.1"

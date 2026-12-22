@@ -1,0 +1,52 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+id = "gaussian-cg0-45x15randomE"
+
+[source]
+matrix_path = "${NEURALLS_RAW_DIR}/SpectralData/45x15randomE/stiffness/*_subdomain_1_Kaa.txt"
+problem = "45x15 random E"
+enumerate_by = "name"
+parameters_paths = [
+    "${NEURALLS_RAW_DIR}/SpectralData/45x15randomE/stiffness/*_YoungModuli_E1_E2_E3_E4.txt",
+]
+exclude_indices = [
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+]
+
+[generation]
+seed = 42
+replacement = false
+write_batch_size = 1024
+strategy = [
+    { name = "gaussian_forward", samples = 5000 },
+]
+
+[generation.scaling]
+kind = "gershgorin"
+dimension_factor = "sqrt_n"
+
+[output]
+data_dir = "${NEURALLS_PROCESSED_DIR}"
+dataset_format = "hdf5"
+matrix_format = "csr"
+sparsity_pattern = "ragged"
+matrix_replication = "one_per_binding"
+dtype = "float64"
+
+[split]
+test_ratio = 0.1
+val_ratio = 0.0
+seed = 20240521

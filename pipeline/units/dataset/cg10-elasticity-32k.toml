@@ -1,0 +1,33 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+id = "cg10-elasticity-32k"
+
+[source]
+matrix_path = "${NEURALLS_RAW_DIR}/families/elasticity-32k/construction/*.npz"
+problem = "Plane strain discs 32k"
+parameters_paths = []
+exclude_indices = []
+
+[generation]
+seed = 42
+replacement = false
+write_batch_size = 1024
+strategy = [
+    { name = "cg_errors", samples = 512, stop = 10 },
+]
+
+[generation.scaling]
+kind = "gershgorin"
+dimension_factor = "sqrt_n"
+
+[output]
+data_dir = "${NEURALLS_PROCESSED_DIR}"
+dataset_format = "hdf5"
+matrix_format = "csr"
+sparsity_pattern = "ragged"
+matrix_replication = "one_per_binding"
+dtype = "float64"
+
+[split]
+test_ratio = 0.0
+val_ratio = 0.0
+seed = 20240521

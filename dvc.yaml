@@ -1,0 +1,1666 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+vars:
+- pipeline/machine.yaml
+stages:
+  family-ani-16k:
+    cmd: neuralls stage pipeline/units/family/ani-16k.toml
+    deps:
+    - pipeline/units/family/ani-16k.toml
+    - pipeline/code/family.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.raw}/families/ani-16k:
+        cache: false
+        persist: true
+  family-ani-32k:
+    cmd: neuralls stage pipeline/units/family/ani-32k.toml
+    deps:
+    - pipeline/units/family/ani-32k.toml
+    - pipeline/code/family.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.raw}/families/ani-32k:
+        cache: false
+        persist: true
+  family-ani-64k:
+    cmd: neuralls stage pipeline/units/family/ani-64k.toml
+    deps:
+    - pipeline/units/family/ani-64k.toml
+    - pipeline/code/family.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.raw}/families/ani-64k:
+        cache: false
+        persist: true
+  family-elasticity-16k:
+    cmd: neuralls stage pipeline/units/family/elasticity-16k.toml
+    deps:
+    - pipeline/units/family/elasticity-16k.toml
+    - pipeline/code/family.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.raw}/families/elasticity-16k:
+        cache: false
+        persist: true
+  family-elasticity-32k:
+    cmd: neuralls stage pipeline/units/family/elasticity-32k.toml
+    deps:
+    - pipeline/units/family/elasticity-32k.toml
+    - pipeline/code/family.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.raw}/families/elasticity-32k:
+        cache: false
+        persist: true
+  family-elasticity-64k:
+    cmd: neuralls stage pipeline/units/family/elasticity-64k.toml
+    deps:
+    - pipeline/units/family/elasticity-64k.toml
+    - pipeline/code/family.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.raw}/families/elasticity-64k:
+        cache: false
+        persist: true
+  dataset-cg10-ani-16k:
+    cmd: neuralls stage pipeline/units/dataset/cg10-ani-16k.toml
+    deps:
+    - pipeline/units/dataset/cg10-ani-16k.toml
+    - ${roots.raw}/families/ani-16k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/cg10-ani-16k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-ani-16k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-ani-16k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/cg10-ani-16k.toml
+  dataset-cg10-ani-32k:
+    cmd: neuralls stage pipeline/units/dataset/cg10-ani-32k.toml
+    deps:
+    - pipeline/units/dataset/cg10-ani-32k.toml
+    - ${roots.raw}/families/ani-32k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/cg10-ani-32k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-ani-32k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-ani-32k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/cg10-ani-32k.toml
+  dataset-cg10-ani-64k:
+    cmd: neuralls stage pipeline/units/dataset/cg10-ani-64k.toml
+    deps:
+    - pipeline/units/dataset/cg10-ani-64k.toml
+    - ${roots.raw}/families/ani-64k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/cg10-ani-64k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-ani-64k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-ani-64k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/cg10-ani-64k.toml
+  dataset-cg10-elasticity-16k:
+    cmd: neuralls stage pipeline/units/dataset/cg10-elasticity-16k.toml
+    deps:
+    - pipeline/units/dataset/cg10-elasticity-16k.toml
+    - ${roots.raw}/families/elasticity-16k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/cg10-elasticity-16k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-elasticity-16k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-elasticity-16k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/cg10-elasticity-16k.toml
+  dataset-cg10-elasticity-32k:
+    cmd: neuralls stage pipeline/units/dataset/cg10-elasticity-32k.toml
+    deps:
+    - pipeline/units/dataset/cg10-elasticity-32k.toml
+    - ${roots.raw}/families/elasticity-32k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/cg10-elasticity-32k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-elasticity-32k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-elasticity-32k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/cg10-elasticity-32k.toml
+  dataset-cg10-elasticity-64k:
+    cmd: neuralls stage pipeline/units/dataset/cg10-elasticity-64k.toml
+    deps:
+    - pipeline/units/dataset/cg10-elasticity-64k.toml
+    - ${roots.raw}/families/elasticity-64k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/cg10-elasticity-64k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-elasticity-64k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-elasticity-64k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/cg10-elasticity-64k.toml
+  dataset-gaussian-cg0-45x15:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg0-45x15.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg0-45x15.toml
+    - ${roots.raw}/SpectralData/45x15-displacements/stiffness/subdomain_1_Kaa.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg0-45x15/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-45x15/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-45x15/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg0-45x15.toml
+  dataset-gaussian-cg0-45x15randome:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg0-45x15randomE.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg0-45x15randomE.toml
+    - ${roots.raw}/SpectralData/45x15randomE/stiffness
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg0-45x15randomE/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-45x15randomE/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-45x15randomE/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg0-45x15randomE.toml
+  dataset-gaussian-cg0-93x31:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg0-93x31.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg0-93x31.toml
+    - ${roots.raw}/SpectralData/93x31-displacements/stiffness/subdomain_1_Kaa.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg0-93x31/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-93x31/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-93x31/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg0-93x31.toml
+  dataset-gaussian-cg0-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg0-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg0-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg0-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg0-rectangular-high-condition.toml
+  dataset-gaussian-cg0-spheres-1000x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg0-spheres-1000x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg0-spheres-1000x.toml
+    - ${roots.raw}/matrices/spheres-1000x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg0-spheres-1000x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-spheres-1000x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg0-spheres-1000x.toml
+  dataset-gaussian-cg0-spheres-1x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg0-spheres-1x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg0-spheres-1x.toml
+    - ${roots.raw}/matrices/spheres-1x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg0-spheres-1x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-spheres-1x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-spheres-1x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg0-spheres-1x.toml
+  dataset-gaussian-cg0-spheres-50x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg0-spheres-50x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg0-spheres-50x.toml
+    - ${roots.raw}/matrices/spheres-50x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg0-spheres-50x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-spheres-50x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-spheres-50x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg0-spheres-50x.toml
+  dataset-gaussian-cg1-n1000-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg1-n1000-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg1-n1000-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg1-n1000-rectangular-high-condition.toml
+  dataset-gaussian-cg1-n1120-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg1-n1120-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg1-n1120-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg1-n1120-spectral-3d-field.toml
+  dataset-gaussian-cg10-45x15:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg10-45x15.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg10-45x15.toml
+    - ${roots.raw}/SpectralData/45x15-displacements/stiffness/subdomain_1_Kaa.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-45x15/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-45x15/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg10-45x15.toml
+  dataset-gaussian-cg10-45x15randome:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg10-45x15randomE.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg10-45x15randomE.toml
+    - ${roots.raw}/SpectralData/45x15randomE/stiffness
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg10-45x15randomE/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-45x15randomE/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-45x15randomE/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg10-45x15randomE.toml
+  dataset-gaussian-cg10-93x31:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg10-93x31.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg10-93x31.toml
+    - ${roots.raw}/SpectralData/93x31-displacements/stiffness/subdomain_1_Kaa.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg10-93x31/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-93x31/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-93x31/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg10-93x31.toml
+  dataset-gaussian-cg10-n1000-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg10-n1000-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg10-n1000-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg10-n1000-rectangular-high-condition.toml
+  dataset-gaussian-cg10-n1120-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg10-n1120-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg10-n1120-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg10-n1120-spectral-3d-field.toml
+  dataset-gaussian-cg10-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg10-rectangular-high-condition.toml
+  dataset-gaussian-cg10-spheres-1000x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg10-spheres-1000x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg10-spheres-1000x.toml
+    - ${roots.raw}/matrices/spheres-1000x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg10-spheres-1000x.toml
+  dataset-gaussian-cg10-spheres-1x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg10-spheres-1x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg10-spheres-1x.toml
+    - ${roots.raw}/matrices/spheres-1x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg10-spheres-1x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-spheres-1x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-spheres-1x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg10-spheres-1x.toml
+  dataset-gaussian-cg10-spheres-50x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg10-spheres-50x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg10-spheres-50x.toml
+    - ${roots.raw}/matrices/spheres-50x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg10-spheres-50x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-spheres-50x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-spheres-50x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg10-spheres-50x.toml
+  dataset-gaussian-cg100-spheres-1000x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg100-spheres-1000x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg100-spheres-1000x.toml
+    - ${roots.raw}/matrices/spheres-1000x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg100-spheres-1000x.toml
+  dataset-gaussian-cg20-n1000-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-n1000-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-n1000-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
+  dataset-gaussian-cg20-n1000-seed43-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-n1000-seed43-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-n1000-seed43-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-n1000-seed43-rectangular-high-condition.toml
+  dataset-gaussian-cg20-n1000-seed44-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-n1000-seed44-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-n1000-seed44-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-n1000-seed44-rectangular-high-condition.toml
+  dataset-gaussian-cg20-n1120-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-n1120-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-n1120-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
+  dataset-gaussian-cg20-n2230-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-n2230-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-n2230-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-n2230-spectral-3d-field.toml
+  dataset-gaussian-cg20-n280-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-n280-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-n280-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-n280-spectral-3d-field.toml
+  dataset-gaussian-cg20-n4460-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-n4460-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-n4460-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-n4460-spectral-3d-field.toml
+  dataset-gaussian-cg20-n560-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-n560-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-n560-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-n560-spectral-3d-field.toml
+  dataset-gaussian-cg20-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-rectangular-high-condition.toml
+  dataset-gaussian-cg20-rectangular-high-condition-2000:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-rectangular-high-condition-2000.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-rectangular-high-condition-2000.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-rectangular-high-condition-2000.toml
+  dataset-gaussian-cg20-rectangular-high-condition-250:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-rectangular-high-condition-250.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-rectangular-high-condition-250.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-rectangular-high-condition-250.toml
+  dataset-gaussian-cg20-rectangular-high-condition-500:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-rectangular-high-condition-500.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-rectangular-high-condition-500.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-rectangular-high-condition-500.toml
+  dataset-gaussian-cg20-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-spectral-3d-field.toml
+  dataset-gaussian-cg20-spheres-1000x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg20-spheres-1000x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg20-spheres-1000x.toml
+    - ${roots.raw}/matrices/spheres-1000x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg20-spheres-1000x.toml
+  dataset-gaussian-cg40-n1000-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg40-n1000-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg40-n1000-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg40-n1000-rectangular-high-condition.toml
+  dataset-gaussian-cg40-n1120-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg40-n1120-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg40-n1120-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg40-n1120-spectral-3d-field.toml
+  dataset-gaussian-cg40-n4460-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg40-n4460-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg40-n4460-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg40-n4460-spectral-3d-field.toml
+  dataset-gaussian-cg5-n1000-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg5-n1000-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg5-n1000-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg5-n1000-rectangular-high-condition.toml
+  dataset-gaussian-cg5-n1120-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg5-n1120-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg5-n1120-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg5-n1120-spectral-3d-field.toml
+  dataset-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg50-45x15.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg50-45x15.toml
+    - ${roots.raw}/SpectralData/45x15-displacements/stiffness/subdomain_1_Kaa.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-45x15/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg50-45x15.toml
+  dataset-gaussian-cg50-45x15randome:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg50-45x15randomE.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg50-45x15randomE.toml
+    - ${roots.raw}/SpectralData/45x15randomE/stiffness
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg50-45x15randomE/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-45x15randomE/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-45x15randomE/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg50-45x15randomE.toml
+  dataset-gaussian-cg50-93x31:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg50-93x31.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg50-93x31.toml
+    - ${roots.raw}/SpectralData/93x31-displacements/stiffness/subdomain_1_Kaa.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg50-93x31/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-93x31/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-93x31/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg50-93x31.toml
+  dataset-gaussian-cg50-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg50-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg50-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg50-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg50-rectangular-high-condition.toml
+  dataset-gaussian-cg50-spheres-1000x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg50-spheres-1000x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg50-spheres-1000x.toml
+    - ${roots.raw}/matrices/spheres-1000x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg50-spheres-1000x.toml
+  dataset-gaussian-cg50-spheres-1x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg50-spheres-1x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg50-spheres-1x.toml
+    - ${roots.raw}/matrices/spheres-1x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-spheres-1x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg50-spheres-1x.toml
+  dataset-gaussian-cg50-spheres-50x:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-cg50-spheres-50x.toml
+    deps:
+    - pipeline/units/dataset/gaussian-cg50-spheres-50x.toml
+    - ${roots.raw}/matrices/spheres-50x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-cg50-spheres-50x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-spheres-50x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-spheres-50x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-cg50-spheres-50x.toml
+  dataset-gaussian-eval-45x15randome:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-eval-45x15randomE.toml
+    deps:
+    - pipeline/units/dataset/gaussian-eval-45x15randomE.toml
+    - ${roots.raw}/SpectralData/45x15randomE/stiffness
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-eval-45x15randomE.toml
+  dataset-gaussian-eval-ani-16k:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-eval-ani-16k.toml
+    deps:
+    - pipeline/units/dataset/gaussian-eval-ani-16k.toml
+    - ${roots.raw}/families/ani-16k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-eval-ani-16k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-ani-16k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-ani-16k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-eval-ani-16k.toml
+  dataset-gaussian-eval-ani-32k:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-eval-ani-32k.toml
+    deps:
+    - pipeline/units/dataset/gaussian-eval-ani-32k.toml
+    - ${roots.raw}/families/ani-32k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-eval-ani-32k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-ani-32k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-ani-32k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-eval-ani-32k.toml
+  dataset-gaussian-eval-ani-64k:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-eval-ani-64k.toml
+    deps:
+    - pipeline/units/dataset/gaussian-eval-ani-64k.toml
+    - ${roots.raw}/families/ani-64k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-eval-ani-64k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-ani-64k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-ani-64k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-eval-ani-64k.toml
+  dataset-gaussian-eval-elasticity-16k:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-eval-elasticity-16k.toml
+    deps:
+    - pipeline/units/dataset/gaussian-eval-elasticity-16k.toml
+    - ${roots.raw}/families/elasticity-16k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-eval-elasticity-16k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-elasticity-16k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-elasticity-16k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-eval-elasticity-16k.toml
+  dataset-gaussian-eval-elasticity-32k:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-eval-elasticity-32k.toml
+    deps:
+    - pipeline/units/dataset/gaussian-eval-elasticity-32k.toml
+    - ${roots.raw}/families/elasticity-32k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-eval-elasticity-32k.toml
+  dataset-gaussian-eval-elasticity-64k:
+    cmd: neuralls stage pipeline/units/dataset/gaussian-eval-elasticity-64k.toml
+    deps:
+    - pipeline/units/dataset/gaussian-eval-elasticity-64k.toml
+    - ${roots.raw}/families/elasticity-64k
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-elasticity-64k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/gaussian-eval-elasticity-64k.toml
+  dataset-smoother-filtered-probes-45x15:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-45x15.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-45x15.toml
+    - ${roots.raw}/SpectralData/45x15-displacements/stiffness/subdomain_1_Kaa.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-45x15/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-45x15/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-45x15/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-45x15.toml
+  dataset-smoother-filtered-probes-45x15randome:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-45x15randomE.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-45x15randomE.toml
+    - ${roots.raw}/SpectralData/45x15randomE/stiffness
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-45x15randomE.toml
+  dataset-smoother-filtered-probes-93x31:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-93x31.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-93x31.toml
+    - ${roots.raw}/SpectralData/93x31-displacements/stiffness/subdomain_1_Kaa.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-93x31/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-93x31/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-93x31/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-93x31.toml
+  dataset-smoother-filtered-probes-k1-n1120-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k1-n1120-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k1-n1120-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k1-n1120-spectral-3d-field.toml
+  dataset-smoother-filtered-probes-k10-n1120-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k10-n1120-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k10-n1120-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k10-n1120-spectral-3d-field.toml
+  dataset-smoother-filtered-probes-k10-spheres-1000x:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k10-spheres-1000x.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k10-spheres-1000x.toml
+    - ${roots.raw}/matrices/spheres-1000x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k10-spheres-1000x.toml
+  dataset-smoother-filtered-probes-k100-spheres-1000x:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k100-spheres-1000x.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k100-spheres-1000x.toml
+    - ${roots.raw}/matrices/spheres-1000x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k100-spheres-1000x.toml
+  dataset-smoother-filtered-probes-k20-n1120-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
+  dataset-smoother-filtered-probes-k20-n2230-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k20-n2230-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k20-n2230-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k20-n2230-spectral-3d-field.toml
+  dataset-smoother-filtered-probes-k20-n280-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k20-n280-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k20-n280-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k20-n280-spectral-3d-field.toml
+  dataset-smoother-filtered-probes-k20-n4460-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k20-n4460-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k20-n4460-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k20-n4460-spectral-3d-field.toml
+  dataset-smoother-filtered-probes-k20-n560-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k20-n560-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k20-n560-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k20-n560-spectral-3d-field.toml
+  dataset-smoother-filtered-probes-k20-spheres-1000x:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k20-spheres-1000x.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k20-spheres-1000x.toml
+    - ${roots.raw}/matrices/spheres-1000x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k20-spheres-1000x.toml
+  dataset-smoother-filtered-probes-k40-n1120-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k40-n1120-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k40-n1120-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k40-n1120-spectral-3d-field.toml
+  dataset-smoother-filtered-probes-k40-n4460-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k40-n4460-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k40-n4460-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k40-n4460-spectral-3d-field.toml
+  dataset-smoother-filtered-probes-k5-n1120-spectral-3d-field:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k5-n1120-spectral-3d-field.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k5-n1120-spectral-3d-field.toml
+    - ${roots.raw}/SpectralData/spectral-3d-field
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k5-n1120-spectral-3d-field.toml
+  dataset-smoother-filtered-probes-k50-spheres-1000x:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-k50-spheres-1000x.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-k50-spheres-1000x.toml
+    - ${roots.raw}/matrices/spheres-1000x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-k50-spheres-1000x.toml
+  dataset-smoother-filtered-probes-nu1-n1000-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu1-n1000-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu1-n1000-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu1-n1000-rectangular-high-condition.toml
+  dataset-smoother-filtered-probes-nu10-n1000-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu10-n1000-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu10-n1000-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu10-n1000-rectangular-high-condition.toml
+  dataset-smoother-filtered-probes-nu20-n1000-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
+  dataset-smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition.toml
+  dataset-smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition.toml
+  dataset-smoother-filtered-probes-nu20-rectangular-high-condition-2000:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-2000.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-2000.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-2000.toml
+  dataset-smoother-filtered-probes-nu20-rectangular-high-condition-250:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-250.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-250.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-250.toml
+  dataset-smoother-filtered-probes-nu20-rectangular-high-condition-500:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-500.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-500.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-500.toml
+  dataset-smoother-filtered-probes-nu20-rectangular-high-condition-5000:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-5000.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-5000.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu20-rectangular-high-condition-5000.toml
+  dataset-smoother-filtered-probes-nu40-n1000-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu40-n1000-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu40-n1000-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu40-n1000-rectangular-high-condition.toml
+  dataset-smoother-filtered-probes-nu5-n1000-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-nu5-n1000-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-nu5-n1000-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-nu5-n1000-rectangular-high-condition.toml
+  dataset-smoother-filtered-probes-rectangular-high-condition:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
+    - ${roots.raw}/matrices/rectangular-high-condition.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-rectangular-high-condition.toml
+  dataset-smoother-filtered-probes-spheres-1x:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-spheres-1x.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-spheres-1x.toml
+    - ${roots.raw}/matrices/spheres-1x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-spheres-1x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-spheres-1x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-spheres-1x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-spheres-1x.toml
+  dataset-smoother-filtered-probes-spheres-50x:
+    cmd: neuralls stage pipeline/units/dataset/smoother-filtered-probes-spheres-50x.toml
+    deps:
+    - pipeline/units/dataset/smoother-filtered-probes-spheres-50x.toml
+    - ${roots.raw}/matrices/spheres-50x.txt
+    - pipeline/code/dataset.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - ${roots.processed}/smoother-filtered-probes-spheres-50x/dataset.h5:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-spheres-50x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-spheres-50x/manifest.json:
+        cache: false
+        persist: true
+    - timings/datasets/smoother-filtered-probes-spheres-50x.toml
