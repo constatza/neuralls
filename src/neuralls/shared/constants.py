@@ -66,6 +66,10 @@ DEFAULT_SPLIT_VAL_RATIO = 0.1
 SPLIT_FILENAME = "split.json"
 """Rows generated and written per batch. Bounds the working set; does not change output."""
 
+LF_NEWLINE = "\n"
+"""The line ending of every rendered pipeline file, on every OS, so a Windows render matches a
+POSIX one byte for byte."""
+
 # Dataset artifacts (zarr dense format)
 DATASET_MANIFEST_FILENAME = "manifest.json"
 MATRIX_ZARR_DIRNAME = "matrix.zarr"

@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from neuralls.composition.pipeline import dataset_stage, family_stage
+from neuralls.composition.pipeline import dataset_stage, family_stage, stage_start
 from neuralls.composition.pipeline.code_closure import (
     ModuleKind,
     ModuleName,
@@ -39,6 +39,7 @@ from neuralls.platform.config.models.family import FamilyConfigFile
 from neuralls.platform.config.settings import RootVariable
 
 TEST_LAUNCHER = ("python", "-m", "neuralls")
+_NEUTRAL_ONES = StrategyConfig(name="neutral_ones", samples=1)
 
 
 @pytest.fixture
@@ -79,17 +80,20 @@ def family(raw: Path) -> LoadedFamily:
 
 @pytest.fixture
 def dataset() -> Callable[..., DataConfigFile]:
-    """A dataset config named ``dataset_id`` reading ``matrix_path``."""
+    """A dataset config named ``dataset_id`` reading ``matrix_path``, with one strategy."""
 
     def build(
-        dataset_id: str, matrix_path: Path, *, seed: int = 0, dataset_format: str = "hdf5"
+        dataset_id: str,
+        matrix_path: Path,
+        *,
+        seed: int = 0,
+        dataset_format: str = "hdf5",
+        strategy: StrategyConfig = _NEUTRAL_ONES,
     ) -> DataConfigFile:
         return DataConfigFile(
             id=dataset_id,
             source=SourceConfig(matrix_path=str(matrix_path)),
-            generation=GenerationConfig(
-                seed=seed, strategy=[StrategyConfig(name="neutral_ones", samples=1)]
-            ),
+            generation=GenerationConfig(seed=seed, strategy=[strategy]),
             output=OutputConfig.model_validate({"dataset_format": dataset_format}),
         )
 
@@ -98,12 +102,12 @@ def dataset() -> Callable[..., DataConfigFile]:
 
 @pytest.fixture
 def sources() -> SourceTree:
-    """The two stage runner modules, empty."""
+    """The two stage runner modules and the stage start, empty."""
     return SourceTree(
         "neuralls",
         {
             ModuleName(module.__name__): SourceModule(ModuleKind.MODULE, "")
-            for module in (family_stage, dataset_stage)
+            for module in (family_stage, dataset_stage, stage_start)
         },
     )
 

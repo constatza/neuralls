@@ -7,7 +7,7 @@ and ``uv.lock``, and hands the result to the workspace.
 
 from __future__ import annotations
 
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Final
 
 from neuralls.composition.pipeline.code_closure import read_source_tree
@@ -24,7 +24,7 @@ from neuralls.composition.pipeline.workspace import (
     check_workspace,
     write_workspace,
 )
-from neuralls.domain.pipeline.paths import RepoPath
+from neuralls.domain.pipeline.paths import repo_path
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.loaders import (
@@ -43,20 +43,16 @@ _PROBE: Final = "dvc.yaml"
 """A child of the working directory, so the checkout search starts at the directory itself."""
 
 
-def _repo_path(path: Path, roots: SymbolicRoots) -> RepoPath:
-    return RepoPath(PurePosixPath(path.relative_to(roots.repo_root).as_posix()))
-
-
 def _load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
     case = load_symbolic_case_config(path, roots)
     return LoadedCase(
-        _repo_path(path, roots),
+        repo_path(path, roots.repo_root),
         tuple(load_symbolic_data_config(entry.source, roots) for entry in case.datasets),
     )
 
 
 def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
-    """Render every ``configs/cases/**`` case and ``configs/families/*`` family of the checkout.
+    """Render every ``configs/cases/**`` case and ``configs/families/**`` family of the checkout.
 
     Raises:
         ConfigOutsideRepositoryError: A config names one outside the checkout.
@@ -67,8 +63,8 @@ def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
         _load_case(path, roots) for path in sorted((root / _CASES_DIR).rglob(_CONFIG_GLOB))
     )
     families = tuple(
-        LoadedFamily(_repo_path(path, roots), load_symbolic_family_config(path, roots))
-        for path in sorted((root / _FAMILIES_DIR).glob(_CONFIG_GLOB))
+        LoadedFamily(repo_path(path, roots.repo_root), load_symbolic_family_config(path, roots))
+        for path in sorted((root / _FAMILIES_DIR).rglob(_CONFIG_GLOB))
     )
     return render_pipeline(
         cases,

@@ -16,12 +16,17 @@ from neuralls.domain.pipeline.machine import (
     MachineRoots,
     MachineVars,
     RootMismatch,
+    RootSpelling,
 )
 from neuralls.domain.pipeline.paths import DataRoot
 from neuralls.platform.config.settings import NeurallsSettings, RootVariable
 
 _MACHINE = MachineVars(
-    MachineRoots(raw="data/raw", processed="data/processed", output="data/output"),
+    MachineRoots(
+        raw=RootSpelling("data/raw"),
+        processed=RootSpelling("data/processed"),
+        output=RootSpelling("data/output"),
+    ),
     MachineFacts("box", "Ryzen 5", 12, 6, "cpu"),
 )
 
@@ -52,7 +57,11 @@ def test_matching_roots_pass() -> None:
             MachineRootsMismatchError,
             {
                 "mismatches": (
-                    RootMismatch(DataRoot.PROCESSED, "elsewhere/processed", "data/processed"),
+                    RootMismatch(
+                        DataRoot.PROCESSED,
+                        RootSpelling("elsewhere/processed"),
+                        RootSpelling("data/processed"),
+                    ),
                 )
             },
             id="processed-root-differs",

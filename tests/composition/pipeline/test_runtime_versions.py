@@ -1,12 +1,21 @@
-"""Runtime package pins read from in-memory ``uv.lock`` text."""
+"""Runtime package pins read from in-memory ``uv.lock`` text, and checked against an install."""
 
 from __future__ import annotations
 
 import pytest
 
 from neuralls.composition.pipeline.runtime_versions import (
+    GitPin,
+    InstalledPin,
     MissingLockedPackageError,
+    NotInstalled,
+    PackagePin,
+    ReleasePin,
     RuntimePackage,
+    RuntimeVersionDriftError,
+    RuntimeVersions,
+    parse_runtime_versions_document,
+    require_installed,
     runtime_versions,
     runtime_versions_document,
 )
@@ -64,3 +73,48 @@ def test_missing_runtime_package_is_a_typed_error(lock_entries: dict[str, str]) 
     with pytest.raises(MissingLockedPackageError) as raised:
         runtime_versions(lock_text)
     assert raised.value.package is RuntimePackage.PYARROW
+
+
+_PINS = RuntimeVersions(
+    (
+        PackagePin(RuntimePackage.NUMPY, ReleasePin("2.3.5")),
+        PackagePin(RuntimePackage.DLKIT, GitPin(_DLKIT_COMMIT)),
+    )
+)
+
+
+def test_the_rendered_document_reads_back_as_its_pins() -> None:
+    text = f'[numpy]\nversion = "2.3.5"\n\n[dlkit]\ncommit = "{_DLKIT_COMMIT}"\n'
+
+    assert parse_runtime_versions_document(text) == _PINS
+
+
+@pytest.mark.parametrize(
+    ("installed", "drift"),
+    [
+        pytest.param({}, None, id="as-pinned"),
+        pytest.param(
+            {RuntimePackage.NUMPY: ReleasePin("2.4.0")},
+            (RuntimePackage.NUMPY, ReleasePin("2.3.5"), ReleasePin("2.4.0")),
+            id="other-release",
+        ),
+        pytest.param(
+            {RuntimePackage.DLKIT: NotInstalled()},
+            (RuntimePackage.DLKIT, GitPin(_DLKIT_COMMIT), NotInstalled()),
+            id="git-pin-without-a-vcs-install",
+        ),
+    ],
+)
+def test_a_stage_refuses_an_install_other_than_its_pins(
+    installed: dict[RuntimePackage, InstalledPin],
+    drift: tuple[RuntimePackage, object, object] | None,
+) -> None:
+    def install(pin: PackagePin) -> InstalledPin:
+        return installed.get(pin.package, pin.pin)
+
+    if drift is None:
+        require_installed(_PINS, install)
+        return
+    with pytest.raises(RuntimeVersionDriftError) as raised:
+        require_installed(_PINS, install)
+    assert (raised.value.package, raised.value.locked, raised.value.installed) == drift

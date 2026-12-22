@@ -54,7 +54,7 @@ def render(check: CheckOption = False) -> None:
         diff = (
             check_rendered_checkout(working_dir) if check else write_rendered_checkout(working_dir)
         )
-    except (FileNotFoundError, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         typer.echo(format_cli_error("Error rendering the pipeline", exc), err=True)
         raise typer.Exit(code=EXIT_FAILURE) from exc
     _echo_diff(diff)
@@ -72,7 +72,7 @@ def machine(threads: ThreadsOption = None) -> None:
         path, written = write_machine(
             working_checkout_root(Path.cwd()), load_case_settings(None), threads
         )
-    except (FileNotFoundError, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         typer.echo(format_cli_error("Error writing the machine vars", exc), err=True)
         raise typer.Exit(code=EXIT_FAILURE) from exc
     typer.echo(f"wrote {path} (threads {written.machine.threads})")

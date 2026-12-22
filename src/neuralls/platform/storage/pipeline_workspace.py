@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
-from typing import Final
+from pathlib import Path
 
-from neuralls.domain.pipeline.paths import RepoPath
-
-_NEWLINE: Final = "\n"
-"""Rendered files end lines with LF on every OS, so a Windows render matches a POSIX one."""
+from neuralls.domain.pipeline.paths import RepoPath, repo_path
+from neuralls.shared.constants import LF_NEWLINE
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +33,7 @@ class FsPipelineWorkspace:
         """Write ``text`` to ``path`` as UTF-8 with LF line endings, creating its directory."""
         file = self._path(path)
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(text, encoding="utf-8", newline=_NEWLINE)
+        file.write_text(text, encoding="utf-8", newline=LF_NEWLINE)
 
     def delete(self, path: RepoPath) -> None:
         """Delete the file at ``path``."""
@@ -46,7 +43,5 @@ class FsPipelineWorkspace:
         """Every file below ``directory``, sorted; empty when it does not exist."""
         base = self._path(directory)
         return tuple(
-            RepoPath(PurePosixPath(file.relative_to(self.root).as_posix()))
-            for file in sorted(base.rglob("*"))
-            if file.is_file()
+            repo_path(file, self.root) for file in sorted(base.rglob("*")) if file.is_file()
         )

@@ -6,17 +6,16 @@ run, never per row or in a parquet table (see `shared.runtime_environment`).
 
 from __future__ import annotations
 
-import json
 import os
 import platform
 import subprocess
 from collections.abc import Mapping
-from importlib import metadata
 from pathlib import Path
 
 import torch
 
-from neuralls.domain.pipeline.machine import MachineFacts
+from neuralls.domain.pipeline.machine import MachineFact, MachineFacts, UnreportedMachineFactError
+from neuralls.platform.installed_packages import installed_commit, installed_version
 from neuralls.shared.runtime_environment import (
     RuntimeEnvironment,
     Unreported,
@@ -44,9 +43,6 @@ PACKAGE_DIRECTORY = Path(__file__).resolve().parent
 
 GIT_TIMEOUT_SECONDS = 10
 """Upper bound on the git call that reads the checkout revision."""
-
-DIRECT_URL_FILE = "direct_url.json"
-"""Distribution metadata file recording the VCS commit a package was installed from."""
 
 
 def environment_params(env: RuntimeEnvironment) -> dict[str, str]:
@@ -87,10 +83,7 @@ def _cpu_model(cpuinfo_path: Path) -> str | Unreported:
 
 def _torchalg_version() -> str | Unreported:
     """The installed `torchalg` version, or `Unreported` when it is not an installed distribution."""
-    try:
-        return metadata.version(TORCHALG_DISTRIBUTION)
-    except metadata.PackageNotFoundError:
-        return Unreported.UNKNOWN
+    return installed_version(TORCHALG_DISTRIBUTION) or Unreported.UNKNOWN
 
 
 def _git_revision(directory: Path) -> str | Unreported:
@@ -124,15 +117,7 @@ def _git_revision(directory: Path) -> str | Unreported:
 
 def _torchalg_revision() -> str | Unreported:
     """The git commit `torchalg` was installed from, or `Unreported` when it was not a VCS install."""
-    try:
-        files = metadata.distribution(TORCHALG_DISTRIBUTION).files or ()
-        record = next((file for file in files if file.name == DIRECT_URL_FILE), None)
-        if record is None:
-            return Unreported.UNKNOWN
-        commit = json.loads(record.read_text(encoding="utf-8"))["vcs_info"]["commit_id"]
-    except metadata.PackageNotFoundError, OSError, ValueError, KeyError, TypeError:
-        return Unreported.UNKNOWN
-    return commit if isinstance(commit, str) and commit else Unreported.UNKNOWN
+    return installed_commit(TORCHALG_DISTRIBUTION) or Unreported.UNKNOWN
 
 
 def neuralls_revision() -> str | Unreported:
@@ -169,23 +154,43 @@ def collect_runtime_environment(
     )
 
 
+def _reported[T](fact: MachineFact, value: T | Unreported) -> T:
+    """``value``, unless the platform left ``fact`` unreported.
+
+    Raises:
+        UnreportedMachineFactError: ``value`` is `Unreported`.
+    """
+    match value:
+        case Unreported():
+            raise UnreportedMachineFactError(fact)
+        case _:
+            return value
+
+
 def collect_machine_facts(
     device: torch.device, threads: int, *, cpuinfo_path: Path = CPUINFO_PATH
 ) -> MachineFacts:
-    """The facts of this machine a pipeline stage's timings depend on; never raises for one.
+    """The facts of this machine a pipeline stage's timings depend on.
 
     The same readers as `collect_runtime_environment`, without the code revision and the
-    library versions, which a stage's code and runtime-version deps already cover.
+    library versions, which a stage's code and runtime-version deps already cover. Unlike a
+    session's environment, which records what it could read, a machine's facts key every
+    timing it takes, so none may be unknown.
 
     Args:
         device: Device the machine's timed stages run on.
         threads: Threads every stage runs with.
         cpuinfo_path: Linux cpuinfo file to read the CPU model from.
+
+    Raises:
+        UnreportedMachineFactError: The platform reports no host name, CPU model or CPU count.
     """
     return MachineFacts(
-        host=platform.node() or Unreported.UNKNOWN,
-        cpu_model=_cpu_model(cpuinfo_path),
-        cpu_logical_count=os.cpu_count() or Unreported.UNKNOWN,
+        host=_reported(MachineFact.HOST, platform.node() or Unreported.UNKNOWN),
+        cpu_model=_reported(MachineFact.CPU_MODEL, _cpu_model(cpuinfo_path)),
+        cpu_logical_count=_reported(
+            MachineFact.CPU_LOGICAL_COUNT, os.cpu_count() or Unreported.UNKNOWN
+        ),
         threads=threads,
         device=_device_name(device),
     )

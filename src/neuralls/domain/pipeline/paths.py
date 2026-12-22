@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import PurePosixPath
+from pathlib import PurePath, PurePosixPath
 
 _PARENT_SEGMENT = ".."
 _WINDOWS_SEPARATOR = "\\"
@@ -104,3 +104,22 @@ class RootedPath:
     def render(self) -> str:
         """Return the path as ``dvc.yaml`` spells it: ``${roots.<root>}/<relative>``."""
         return f"${{roots.{self.root.value}}}/{self.relative.as_posix()}"
+
+
+def posix_below(path: PurePath, root: PurePath) -> PurePosixPath:
+    """``path`` relative to ``root``, as POSIX segments; lexical, reads no disk.
+
+    Raises:
+        ValueError: ``path`` is not under ``root``.
+    """
+    return PurePosixPath(path.relative_to(root).as_posix())
+
+
+def repo_path(path: PurePath, checkout: PurePath) -> RepoPath:
+    """The absolute ``path`` inside the checkout at ``checkout``, relative to it.
+
+    Raises:
+        ValueError: ``path`` is not inside the checkout.
+        PipelinePathError: ``path`` is the checkout itself.
+    """
+    return RepoPath(posix_below(path, checkout))

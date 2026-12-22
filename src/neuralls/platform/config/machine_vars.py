@@ -7,23 +7,24 @@ untrusted input: it is validated here and handed on only as a `MachineVars`.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Final
+from typing import Annotated, Final
 
 import yaml
-from pydantic import BaseModel, ConfigDict, PositiveInt, ValidationError
+from pydantic import BaseModel, ConfigDict, PositiveInt, StringConstraints, ValidationError
 
 from neuralls.domain.pipeline.machine import (
+    InvalidRootSpellingError,
     MachineFacts,
     MachineRoots,
     MachineVars,
+    RootSpelling,
     machine_document,
 )
-from neuralls.shared.runtime_environment import Unreported
+from neuralls.shared.constants import LF_NEWLINE
 
 MACHINE_COMMAND: Final = "neuralls pipeline machine"
 """The command that writes the file."""
 _HEADER: Final = f"# Written by `{MACHINE_COMMAND}` for this machine; never committed.\n"
-_NEWLINE: Final = "\n"
 
 
 class MachineVarsMissingError(FileNotFoundError):
@@ -64,21 +65,20 @@ class _Roots(_Model):
     output: str
 
 
+type _Text = Annotated[str, StringConstraints(min_length=1)]
+
+
 class _Facts(_Model):
-    host: str
-    cpu_model: str
-    cpu_logical_count: PositiveInt | Unreported
+    host: _Text
+    cpu_model: _Text
+    cpu_logical_count: PositiveInt
     threads: PositiveInt
-    device: str
+    device: _Text
 
 
 class _Document(_Model):
     roots: _Roots
     machine: _Facts
-
-
-def _reported(text: str) -> str | Unreported:
-    return Unreported.UNKNOWN if text == Unreported.UNKNOWN.value else text
 
 
 def read_machine_vars(path: Path) -> MachineVars:
@@ -92,18 +92,19 @@ def read_machine_vars(path: Path) -> MachineVars:
         raise MachineVarsMissingError(path)
     try:
         document = _Document.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
-    except (yaml.YAMLError, ValidationError) as error:
+        roots = MachineRoots(
+            raw=RootSpelling(document.roots.raw),
+            processed=RootSpelling(document.roots.processed),
+            output=RootSpelling(document.roots.output),
+        )
+    except (yaml.YAMLError, ValidationError, InvalidRootSpellingError) as error:
         raise InvalidMachineVarsError(path, str(error)) from error
     facts = document.machine
     return MachineVars(
-        roots=MachineRoots(
-            raw=document.roots.raw,
-            processed=document.roots.processed,
-            output=document.roots.output,
-        ),
+        roots=roots,
         machine=MachineFacts(
-            host=_reported(facts.host),
-            cpu_model=_reported(facts.cpu_model),
+            host=facts.host,
+            cpu_model=facts.cpu_model,
             cpu_logical_count=facts.cpu_logical_count,
             threads=facts.threads,
             device=facts.device,
@@ -115,4 +116,4 @@ def write_machine_vars(path: Path, machine_vars: MachineVars) -> None:
     """Write ``machine_vars`` to ``path`` as UTF-8 YAML with LF line endings, in place."""
     text = yaml.safe_dump(dict(machine_document(machine_vars)), sort_keys=False)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_HEADER + text, encoding="utf-8", newline=_NEWLINE)
+    path.write_text(_HEADER + text, encoding="utf-8", newline=LF_NEWLINE)

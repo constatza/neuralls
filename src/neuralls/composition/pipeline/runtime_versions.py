@@ -1,17 +1,23 @@
 """The versions of the runtime packages a stage's results depend on, read from ``uv.lock``.
 
+The render writes them to ``pipeline/runtime-versions.toml``, a dep of every data stage, and
+every stage checks at start that the interpreter running it has exactly those installed: an
+environment not synced to the lock would otherwise produce outs DVC records under the locked
+versions.
+
 Only the packages that compute or store results are recorded, so a bump of a development tool
 (linter, test runner) reruns nothing. A registry package is recorded by its release version. A
 git package is recorded by its locked commit: its version string stays the same across commits
 (dlkit is ``0.1.0a0`` on every commit of its branch), so only the commit identifies its code.
 
-``runtime_versions`` is pure over the lock text; ``read_runtime_versions`` is the shell.
+``runtime_versions``, ``parse_runtime_versions_document`` and ``require_installed`` are pure;
+``read_runtime_versions`` is the shell.
 """
 
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -207,3 +213,118 @@ def read_runtime_versions(lock_path: Path) -> RuntimeVersions:
         The pins, as ``runtime_versions`` returns them.
     """
     return runtime_versions(lock_path.read_text(encoding="utf-8"))
+
+
+class InvalidRuntimeVersionsError(ValueError):
+    """A ``pipeline/runtime-versions.toml`` that is not the document the render writes.
+
+    Attributes:
+        detail: What is wrong with it.
+    """
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(
+            f"pipeline/runtime-versions.toml is not a rendered runtime versions file ({detail}); "
+            "rerun `neuralls pipeline render`."
+        )
+        self.detail = detail
+
+
+def _parsed_pin(package: str, entry: object) -> PackagePin:
+    try:
+        runtime_package = RuntimePackage(package)
+    except ValueError as error:
+        raise InvalidRuntimeVersionsError(f"unknown package {package!r}") from error
+    match entry:
+        case {"version": str(version)} if len(entry) == 1:
+            return PackagePin(runtime_package, ReleasePin(version))
+        case {"commit": str(commit)} if len(entry) == 1:
+            return PackagePin(runtime_package, GitPin(commit))
+        case _:
+            raise InvalidRuntimeVersionsError(f"{package!r} holds {entry!r}")
+
+
+def parse_runtime_versions_document(text: str) -> RuntimeVersions:
+    """The pins a ``pipeline/runtime-versions.toml`` text holds, in file order.
+
+    Raises:
+        InvalidRuntimeVersionsError: The text is not TOML, names an unknown package or a
+            table that is neither ``{version = ...}`` nor ``{commit = ...}``.
+    """
+    try:
+        document = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise InvalidRuntimeVersionsError(str(error)) from error
+    return RuntimeVersions(
+        tuple(_parsed_pin(package, entry) for package, entry in document.items())
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class NotInstalled:
+    """No installed distribution matches the pin's kind.
+
+    The package is not installed, or a git pin's package was installed from no VCS commit.
+    """
+
+
+type InstalledPin = Pin | NotInstalled
+"""What the running interpreter has of a pinned package, in the pin's kind."""
+
+
+class RuntimeVersionDriftError(ValueError):
+    """The interpreter running a stage has another version of a runtime package than its pin.
+
+    Attributes:
+        package: The package.
+        locked: The pin the rendered pipeline records.
+        installed: What the interpreter has.
+    """
+
+    def __init__(self, package: RuntimePackage, locked: Pin, installed: InstalledPin) -> None:
+        super().__init__(
+            f"{package.value} is pinned to {_pin_text(locked)} by pipeline/runtime-versions.toml, "
+            f"but this interpreter has {_installed_text(installed)}: run `uv sync`, or rerun "
+            "`neuralls pipeline render` after changing uv.lock."
+        )
+        self.package = package
+        self.locked = locked
+        self.installed = installed
+
+
+def _pin_text(pin: Pin) -> str:
+    match pin:
+        case ReleasePin(version=version):
+            return f"version {version}"
+        case GitPin(commit=commit):
+            return f"commit {commit}"
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _installed_text(installed: InstalledPin) -> str:
+    match installed:
+        case NotInstalled():
+            return "no matching install"
+        case ReleasePin() | GitPin():
+            return _pin_text(installed)
+        case unreachable:
+            assert_never(unreachable)
+
+
+def require_installed(
+    versions: RuntimeVersions, installed: Callable[[PackagePin], InstalledPin]
+) -> None:
+    """Fail unless ``installed`` reports every pin of ``versions`` exactly.
+
+    Args:
+        versions: The rendered pins.
+        installed: What the interpreter has of one pinned package, in the pin's kind.
+
+    Raises:
+        RuntimeVersionDriftError: For the first package whose install differs from its pin.
+    """
+    for pin in versions.packages:
+        found = installed(pin)
+        if found != pin.pin:
+            raise RuntimeVersionDriftError(pin.package, pin.pin, found)

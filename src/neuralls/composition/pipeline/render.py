@@ -13,10 +13,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import assert_never
 
-from neuralls.composition.pipeline import dataset_stage, family_stage
+from neuralls.composition.pipeline import dataset_stage, family_stage, stage_start
 from neuralls.composition.pipeline.code_closure import (
     ModuleName,
     SourceTree,
@@ -25,10 +25,12 @@ from neuralls.composition.pipeline.code_closure import (
 )
 from neuralls.composition.pipeline.inputs import dataset_inputs, source_dependency
 from neuralls.composition.pipeline.layout import (
+    FAMILIES_DIR,
     RUNTIME_VERSIONS_FILE,
     UnitKind,
     code_path,
     data_root,
+    family_out,
     unit_path,
 )
 from neuralls.composition.pipeline.rules import require_hdf5
@@ -37,7 +39,7 @@ from neuralls.composition.pipeline.runtime_versions import (
     runtime_versions_document,
 )
 from neuralls.domain.generation.sample_ids import FilePath, GlobPath, SourcePath
-from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
+from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath, posix_below, repo_path
 from neuralls.domain.pipeline.stage import (
     CachedOut,
     Dep,
@@ -174,6 +176,46 @@ class UnlinkedGlobRootError(ValueError):
         self.root = root
 
 
+class FamilyOutLayoutError(ValueError):
+    """A family writing anywhere but ``${roots.raw}/families/<its config's stem>``.
+
+    Attributes:
+        stage: The family stage.
+        out: Where its config writes.
+        expected: Where a family of its name writes.
+    """
+
+    def __init__(self, stage: StageName, out: RootedPath, expected: RootedPath) -> None:
+        super().__init__(
+            f"Stage {stage.value!r} writes '{out.render()}'; a family writes its members to "
+            f"'{expected.render()}', named by its config file."
+        )
+        self.stage = stage
+        self.out = out
+        self.expected = expected
+
+
+class FamilyNotRenderedError(ValueError):
+    """A dataset source under the families directory that no family config writes.
+
+    Its family config is missing (deleted, misplaced, or named otherwise), so no stage
+    builds the files and DVC would not rerun the dataset when they change.
+
+    Attributes:
+        stage: The dataset stage.
+        path: The source's file or glob root.
+    """
+
+    def __init__(self, stage: StageName, path: RootedPath) -> None:
+        super().__init__(
+            f"Stage {stage.value!r} reads '{path.render()}', under "
+            f"'{FAMILIES_DIR.render()}', but no family config under configs/families "
+            "writes it."
+        )
+        self.stage = stage
+        self.path = path
+
+
 class ConflictingDatasetConfigError(ValueError):
     """One dataset id with two different configs in two cases.
 
@@ -193,8 +235,8 @@ class ConflictingDatasetConfigError(ValueError):
         self.second_case = second_case
 
 
-def _entry_module(kind: UnitKind) -> ModuleName:
-    """The module ``kind``'s runner lives in; its import closure is the kind's code dep."""
+def _runner_module(kind: UnitKind) -> ModuleName:
+    """The module ``kind``'s runner lives in."""
     match kind:
         case UnitKind.FAMILY:
             return ModuleName(family_stage.__name__)
@@ -204,8 +246,13 @@ def _entry_module(kind: UnitKind) -> ModuleName:
             assert_never(unreachable)
 
 
-def _posix(path: Path) -> PurePosixPath:
-    return PurePosixPath(path.as_posix())
+def _entry_modules(kind: UnitKind) -> tuple[ModuleName, ...]:
+    """The modules a stage of ``kind`` runs; their import closure is the kind's code dep.
+
+    Its runner and the start every stage runs first (runtime version check, machine check,
+    thread placement), so an edit to either reruns the stage.
+    """
+    return (_runner_module(kind), ModuleName(stage_start.__name__))
 
 
 def pipeline_path(path: Path, roots: SymbolicRoots, stage: StageName) -> RepoPath | RootedPath:
@@ -216,9 +263,9 @@ def pipeline_path(path: Path, roots: SymbolicRoots, stage: StageName) -> RepoPat
     """
     variable = roots.data_root_of(path)
     if variable is not None:
-        return RootedPath(data_root(variable), _posix(path.relative_to(roots.sentinels[variable])))
+        return RootedPath(data_root(variable), posix_below(path, roots.sentinels[variable]))
     if path.is_relative_to(roots.repo_root):
-        return RepoPath(_posix(path.relative_to(roots.repo_root)))
+        return repo_path(path, roots.repo_root)
     raise StrayPathError(stage, path)
 
 
@@ -255,6 +302,8 @@ def _family_stage(
     name = StageName.sanitize(f"{_FAMILY_PREFIX}-{family.name}")
     unit = unit_path(UnitKind.FAMILY, family.name)
     out = _rooted(family.config.output.dir, roots, name)
+    if out != family_out(family.name):
+        raise FamilyOutLayoutError(name, out, family_out(family.name))
     # The runtime versions are a dep of every data stage: a numerics library upgrade can
     # change the bytes it generates. A rerun that writes the same bytes changes no out
     # hash, so nothing downstream reruns.
@@ -281,9 +330,11 @@ def _input_dep(
     """The dep of one dataset source: the family out it lies in, else its own path.
 
     A source under a family's output depends on that output exactly, so DVC orders the
-    family stage first; a glob elsewhere must lie under the raw root.
+    family stage first; a source elsewhere under the families directory has no family
+    stage, and a glob elsewhere must lie under the raw root.
 
     Raises:
+        FamilyNotRenderedError: A source under the families directory but under no family out.
         UnlinkedGlobRootError: A glob root under no family out and not under the raw root.
     """
     dependency = source_dependency(source)
@@ -291,6 +342,13 @@ def _input_dep(
         if dependency.is_relative_to(family.loaded):
             return family.out
     path = pipeline_path(dependency, roots, stage)
+    match path:
+        case RootedPath(root=FAMILIES_DIR.root, relative=relative) if relative.is_relative_to(
+            FAMILIES_DIR.relative
+        ):
+            raise FamilyNotRenderedError(stage, path)
+        case _:
+            pass
     match source:
         case GlobPath():
             match path:
@@ -385,6 +443,10 @@ def render_pipeline(
     Raises:
         ConflictingDatasetConfigError: One dataset id has two configs.
         NonHdf5DatasetError: A dataset is not stored as HDF5.
+        FamilyOutLayoutError: A family writes elsewhere than its directory under the families
+            directory.
+        FamilyNotRenderedError: A dataset source is under the families directory but under no
+            family out.
         UnlinkedGlobRootError: A dataset glob is under no family out and no raw root.
         StrayPathError: A path is under no data root and outside the checkout.
         OutOutsideDataRootsError: A family or dataset writes inside the checkout.
@@ -406,7 +468,7 @@ def render_pipeline(
         graph=PipelineGraph(tuple(stages)),
         units=units,
         code={
-            code_path(kind): code_closure_document(code_closure(sources, (_entry_module(kind),)))
+            code_path(kind): code_closure_document(code_closure(sources, _entry_modules(kind)))
             for kind in UnitKind
         },
         runtime_versions=runtime_versions_document(runtime),

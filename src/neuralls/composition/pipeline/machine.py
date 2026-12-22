@@ -19,6 +19,7 @@ from neuralls.domain.pipeline.machine import (
     MachineRoots,
     MachineVars,
     RootMismatch,
+    RootSpelling,
     root_mismatches,
 )
 from neuralls.domain.pipeline.paths import DataRoot
@@ -55,8 +56,8 @@ class MachineRootsMismatchError(ValueError):
 
     def __init__(self, mismatches: tuple[RootMismatch, ...]) -> None:
         listed = "; ".join(
-            f"{mismatch.root.value}: profile '{mismatch.profile}', "
-            f"{MACHINE_VARS_FILE.render()} '{mismatch.machine}'"
+            f"{mismatch.root.value}: profile '{mismatch.profile.text}', "
+            f"{MACHINE_VARS_FILE.render()} '{mismatch.machine.text}'"
             for mismatch in mismatches
         )
         super().__init__(
@@ -66,8 +67,8 @@ class MachineRootsMismatchError(ValueError):
         self.mismatches = mismatches
 
 
-def _spelling(settings: NeurallsSettings, variable: RootVariable) -> str:
-    """The root ``variable`` sets, spelled with forward slashes (a UNC share: ``//host/share``).
+def _spelling(settings: NeurallsSettings, variable: RootVariable) -> RootSpelling:
+    """The root ``variable`` sets, spelled as the machine vars file spells it.
 
     Raises:
         UnsetRootError: The root is unset.
@@ -76,7 +77,7 @@ def _spelling(settings: NeurallsSettings, variable: RootVariable) -> str:
         case None:
             raise UnsetRootError(variable)
         case Path() as path:
-            return path.as_posix()
+            return RootSpelling.of(path)
 
 
 def profile_roots(settings: NeurallsSettings) -> MachineRoots:

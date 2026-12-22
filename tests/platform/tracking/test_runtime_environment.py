@@ -9,8 +9,11 @@ import pytest
 import torch
 from tests.environment_support import SESSION_ENVIRONMENT
 
+from neuralls.domain.pipeline.machine import MachineFact, UnreportedMachineFactError
+from neuralls.platform import installed_packages
 from neuralls.platform.tracking import runtime_environment
 from neuralls.platform.tracking.runtime_environment import (
+    collect_machine_facts,
     collect_runtime_environment,
     environment_params,
     read_environment_params,
@@ -45,7 +48,7 @@ def pinned_process(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(runtime_environment.torch, "__version__", "2.99.0")
     monkeypatch.setattr(runtime_environment.platform, "python_version", lambda: "3.14.1")
     monkeypatch.setattr(runtime_environment.platform, "processor", lambda: "")
-    monkeypatch.setattr(runtime_environment.metadata, "version", lambda name: "0.7.0")
+    monkeypatch.setattr(installed_packages.metadata, "version", lambda name: "0.7.0")
     monkeypatch.setattr(runtime_environment, "_git_revision", lambda directory: "a" * 40)
     monkeypatch.setattr(runtime_environment, "_torchalg_revision", lambda: "b" * 40)
 
@@ -147,7 +150,7 @@ def test_collection_survives_every_unreported_fact(
         raise metadata.PackageNotFoundError(name)
 
     monkeypatch.setattr(runtime_environment.os, "cpu_count", lambda: None)
-    monkeypatch.setattr(runtime_environment.metadata, "version", missing)
+    monkeypatch.setattr(installed_packages.metadata, "version", missing)
 
     env = collect_runtime_environment(torch.device("cpu"), cpuinfo_path=absent_cpuinfo)
 
@@ -182,3 +185,15 @@ def test_a_session_logged_before_revisions_were_recorded_reports_them_unknown() 
         Unreported.UNKNOWN,
         "cpu",
     )
+
+
+@pytest.mark.usefixtures("pinned_process")
+def test_a_machine_fact_the_platform_does_not_report_is_an_error(
+    cpuinfo_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runtime_environment.platform, "node", lambda: "")
+
+    with pytest.raises(UnreportedMachineFactError) as raised:
+        collect_machine_facts(torch.device("cpu"), 1, cpuinfo_path=cpuinfo_file)
+
+    assert raised.value.fact is MachineFact.HOST

@@ -11,7 +11,7 @@ from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import Final, assert_never
 
-from neuralls.domain.pipeline.paths import DataRoot, RepoPath
+from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
 from neuralls.platform.config.settings import RootVariable
 
 DVC_FILE: Final = RepoPath(PurePosixPath("dvc.yaml"))
@@ -22,6 +22,12 @@ RUNTIME_VERSIONS_FILE: Final = RepoPath(PIPELINE_DIR / "runtime-versions.toml")
 MACHINE_VARS_FILE: Final = RepoPath(PIPELINE_DIR / "machine.yaml")
 """Each machine's git-ignored data roots and facts; ``dvc.yaml`` reads it as ``vars``."""
 TOML_SUFFIX: Final = ".toml"
+FAMILIES_DIR: Final = RootedPath(DataRoot.RAW, PurePosixPath("families"))
+"""Where every family writes its members, each into the directory its config's stem names.
+
+A dataset source below it reads some family's members, so the render can tell a source whose
+family has no config (a deleted or misplaced one) from a hand-placed raw file.
+"""
 
 
 class UnitKind(StrEnum):
@@ -59,6 +65,11 @@ class UnitPathError(ValueError):
 def unit_path(kind: UnitKind, name: str) -> RepoPath:
     """``pipeline/units/<kind>/<name>.toml``."""
     return RepoPath(UNITS_DIR.path / kind.value / f"{name}{TOML_SUFFIX}")
+
+
+def family_out(name: str) -> RootedPath:
+    """``${roots.raw}/families/<name>``: where the family ``name`` writes its members."""
+    return RootedPath(FAMILIES_DIR.root, FAMILIES_DIR.relative / name)
 
 
 def code_path(kind: UnitKind) -> RepoPath:

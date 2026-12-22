@@ -11,11 +11,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import PurePath
 from typing import Final, assert_never
 
 from neuralls.domain.pipeline.paths import DataRoot
 from neuralls.shared.digest import Json
-from neuralls.shared.runtime_environment import Unreported
 
 ROOTS_KEY: Final = "roots"
 MACHINE_KEY: Final = "machine"
@@ -34,11 +35,77 @@ class InvalidThreadCountError(ValueError):
         self.threads = threads
 
 
+class MachineFact(StrEnum):
+    """A machine fact the platform reads; its value is its key in the vars file."""
+
+    HOST = "host"
+    CPU_MODEL = "cpu_model"
+    CPU_LOGICAL_COUNT = "cpu_logical_count"
+
+
+class UnreportedMachineFactError(ValueError):
+    """The platform reports no value for a machine fact.
+
+    A timing is keyed on every fact, so a machine whose fact is unknown would share its key
+    with every other machine whose fact is unknown.
+
+    Attributes:
+        fact: The unreported fact.
+    """
+
+    def __init__(self, fact: MachineFact) -> None:
+        super().__init__(
+            f"This machine reports no {fact.value}, which every timed stage depends on."
+        )
+        self.fact = fact
+
+
+class InvalidRootSpellingError(ValueError):
+    """A data root spelled with a backslash, or not at all.
+
+    Attributes:
+        text: The rejected spelling.
+    """
+
+    def __init__(self, text: str) -> None:
+        super().__init__(
+            f"Data root {text!r} is not spelled with forward slashes only, as dvc.yaml reads it."
+        )
+        self.text = text
+
+
+_WINDOWS_SEPARATOR = "\\"
+
+
 @dataclass(frozen=True, slots=True)
-class MachineRoots:
-    """The machine's three data roots, each as ``dvc.yaml`` reads it: forward slashes.
+class RootSpelling:
+    """One data root as ``dvc.yaml`` reads it: non-empty, forward slashes only.
 
     A UNC share reads ``//host/share/...``, the spelling DVC keeps unchanged in its lock.
+
+    Attributes:
+        text: The spelling.
+
+    Raises:
+        InvalidRootSpellingError: ``text`` is empty or holds a backslash.
+    """
+
+    text: str
+
+    def __post_init__(self) -> None:
+        """Reject an empty or backslashed spelling."""
+        if not self.text or _WINDOWS_SEPARATOR in self.text:
+            raise InvalidRootSpellingError(self.text)
+
+    @classmethod
+    def of(cls, path: PurePath) -> RootSpelling:
+        """The spelling of ``path``: its POSIX form, a UNC share as ``//host/share``."""
+        return cls(path.as_posix())
+
+
+@dataclass(frozen=True, slots=True)
+class MachineRoots:
+    """The machine's three data roots, each as ``dvc.yaml`` reads it.
 
     Attributes:
         raw: The raw root.
@@ -46,11 +113,11 @@ class MachineRoots:
         output: The output root.
     """
 
-    raw: str
-    processed: str
-    output: str
+    raw: RootSpelling
+    processed: RootSpelling
+    output: RootSpelling
 
-    def spelling(self, root: DataRoot) -> str:
+    def spelling(self, root: DataRoot) -> RootSpelling:
         """The spelling of ``root``."""
         match root:
             case DataRoot.RAW:
@@ -72,15 +139,16 @@ class MachineFacts:
         cpu_model: The CPU model string.
         cpu_logical_count: Logical CPUs of the host.
         threads: Threads every stage runs with, at least one.
-        device: CUDA device name, or ``cpu`` when no GPU is visible.
+        device: The device the machine's timed stages run on: its CUDA device name, or
+            ``cpu`` when no GPU is visible.
 
     Raises:
         InvalidThreadCountError: ``threads`` is below one.
     """
 
-    host: str | Unreported
-    cpu_model: str | Unreported
-    cpu_logical_count: int | Unreported
+    host: str
+    cpu_model: str
+    cpu_logical_count: int
     threads: int
     device: str
 
@@ -114,8 +182,8 @@ class RootMismatch:
     """
 
     root: DataRoot
-    profile: str
-    machine: str
+    profile: RootSpelling
+    machine: RootSpelling
 
 
 def root_mismatches(profile: MachineRoots, machine: MachineRoots) -> tuple[RootMismatch, ...]:
@@ -127,24 +195,15 @@ def root_mismatches(profile: MachineRoots, machine: MachineRoots) -> tuple[RootM
     )
 
 
-def _fact(value: str | int) -> Json:
-    """A fact as plain YAML data: an `Unreported` marker as its text."""
-    match value:
-        case Unreported():
-            return value.value
-        case _:
-            return value
-
-
 def machine_document(machine_vars: MachineVars) -> Mapping[str, Json]:
     """The ``pipeline/machine.yaml`` document, as plain data for a YAML writer."""
     facts = machine_vars.machine
     return {
-        ROOTS_KEY: {root.value: machine_vars.roots.spelling(root) for root in DataRoot},
+        ROOTS_KEY: {root.value: machine_vars.roots.spelling(root).text for root in DataRoot},
         MACHINE_KEY: {
-            "host": _fact(facts.host),
-            "cpu_model": _fact(facts.cpu_model),
-            "cpu_logical_count": _fact(facts.cpu_logical_count),
+            MachineFact.HOST.value: facts.host,
+            MachineFact.CPU_MODEL.value: facts.cpu_model,
+            MachineFact.CPU_LOGICAL_COUNT.value: facts.cpu_logical_count,
             "threads": facts.threads,
             "device": facts.device,
         },

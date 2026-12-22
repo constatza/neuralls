@@ -7,16 +7,23 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+from neuralls.composition.pipeline.code_closure import SourceTree
 from neuralls.composition.pipeline.render import (
     ConflictingDatasetConfigError,
+    FamilyNotRenderedError,
+    FamilyOutLayoutError,
     LoadedCase,
+    LoadedFamily,
     RenderedPipeline,
     UnlinkedGlobRootError,
+    render_pipeline,
 )
 from neuralls.composition.pipeline.rules import NonHdf5DatasetError
+from neuralls.composition.pipeline.runtime_versions import RuntimeVersions
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
 from neuralls.domain.pipeline.stage import DuplicateStageNameError, StageName
-from neuralls.platform.config.models.data_models import DataConfigFile
+from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.models.data_models import DataConfigFile, StrategyConfig
 
 type DatasetFactory = Callable[..., DataConfigFile]
 type Render = Callable[..., RenderedPipeline]
@@ -137,6 +144,39 @@ def test_render_links_a_family_glob_to_the_family_out(
         ),
         pytest.param(
             lambda dataset, raw, processed: (
+                _case(
+                    "one",
+                    dataset(
+                        "own-glob",
+                        raw / "a.mtx",
+                        strategy=StrategyConfig(
+                            name="scaled_solutions",
+                            samples=1,
+                            solutions_glob=str(processed / "sols" / "*.npy"),
+                        ),
+                    ),
+                ),
+            ),
+            UnlinkedGlobRootError,
+            {
+                "stage": StageName("dataset-own-glob"),
+                "root": RootedPath(DataRoot.PROCESSED, PurePosixPath("sols")),
+            },
+            id="a-strategy-glob-under-no-family-and-no-raw-root",
+        ),
+        pytest.param(
+            lambda dataset, raw, processed: (
+                _case("one", dataset("orphan", raw / "families" / "gone" / "held-out" / "*.npz")),
+            ),
+            FamilyNotRenderedError,
+            {
+                "stage": StageName("dataset-orphan"),
+                "path": RootedPath(DataRoot.RAW, PurePosixPath("families/gone/held-out")),
+            },
+            id="glob-under-the-families-dir-with-no-family-config",
+        ),
+        pytest.param(
+            lambda dataset, raw, processed: (
                 _case("a", dataset("ds", raw / "a.mtx", seed=1)),
                 _case("b", dataset("ds", raw / "a.mtx", seed=2)),
             ),
@@ -179,3 +219,49 @@ def test_render_rejects(
         render(*cases(dataset, raw, processed))
 
     assert {name: getattr(raised.value, name) for name in fields} == fields
+
+
+def test_a_strategy_glob_is_a_dep_of_its_dataset_stage(
+    render: Render, dataset: DatasetFactory, raw: Path
+) -> None:
+    config = dataset(
+        "own-glob",
+        raw / "a.mtx",
+        strategy=StrategyConfig(
+            name="scaled_solutions", samples=1, solutions_glob=str(raw / "sols" / "*.npy")
+        ),
+    )
+
+    [_, stage] = render(_case("one", config)).graph.stages
+
+    assert tuple(dep.path.render() for dep in stage.path_deps()) == (
+        "pipeline/units/dataset/own-glob.toml",
+        "${roots.raw}/a.mtx",
+        "${roots.raw}/sols",
+        "pipeline/code/dataset.toml",
+        _RUNTIME_VERSIONS,
+    )
+
+
+def test_a_family_writing_outside_its_families_dir_is_a_render_error(
+    family: LoadedFamily,
+    sources: SourceTree,
+    runtime: RuntimeVersions,
+    roots: SymbolicRoots,
+    raw: Path,
+) -> None:
+    config = family.config
+    misplaced = LoadedFamily(
+        family.path,
+        config.model_copy(
+            update={"output": config.output.model_copy(update={"dir": raw / "members" / "fam"})}
+        ),
+    )
+
+    with pytest.raises(FamilyOutLayoutError) as raised:
+        render_pipeline((), (misplaced,), sources, runtime, ("neuralls",), roots)
+
+    assert (raised.value.out, raised.value.expected) == (
+        RootedPath(DataRoot.RAW, PurePosixPath("members/fam")),
+        RootedPath(DataRoot.RAW, PurePosixPath("families/fam")),
+    )

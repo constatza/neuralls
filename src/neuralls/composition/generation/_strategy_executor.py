@@ -123,8 +123,9 @@ def _execute_synthetic_generation(
 
     for name, spec in synthetic_strategies.items():
         counts[name] = spec.samples
-        if spec.options:
-            strategy_overrides[name] = dict(spec.options)
+        options = context.inputs.strategy_options(name, spec.options)
+        if options:
+            strategy_overrides[name] = options
 
     if solution_archive_strategy is not None:
         counts["solution_archive"] = solution_archive_strategy.samples

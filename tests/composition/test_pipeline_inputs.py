@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from neuralls.composition.pipeline.inputs import DatasetInputs, dataset_inputs
+from neuralls.composition.pipeline.inputs import (
+    DatasetInputs,
+    StrategyFileOption,
+    dataset_inputs,
+)
 from neuralls.composition.pipeline.rules import NonHdf5DatasetError, require_hdf5
 from neuralls.domain.generation.sample_ids import FilePath, GlobPath
 from neuralls.platform.config.models.data_models import (
@@ -32,7 +36,7 @@ def _config(
 
 
 @pytest.mark.parametrize(
-    ("config", "expected", "expected_paths"),
+    ("config", "expected"),
     [
         pytest.param(
             _config(SourceConfig(matrix_path="raw/families/fam/held-out/*.npz")),
@@ -43,8 +47,8 @@ def _config(
                 rhs=None,
                 rhs_archive=None,
                 solution_archive=None,
+                strategy_files={},
             ),
-            (Path("raw/families/fam/held-out"),),
             id="glob-under-a-family-dir",
         ),
         pytest.param(
@@ -63,8 +67,8 @@ def _config(
                 rhs=FilePath(Path("raw/b.txt")),
                 rhs_archive=None,
                 solution_archive=None,
+                strategy_files={},
             ),
-            (Path("raw/a.mtx"), Path("raw/params"), Path("raw/x.npy"), Path("raw/b.txt")),
             id="raw-source-files",
         ),
         pytest.param(
@@ -89,18 +93,65 @@ def _config(
                 rhs=FilePath(Path("raw/b.txt")),
                 rhs_archive=GlobPath("raw/rhs/*.txt"),
                 solution_archive=GlobPath("raw/own/*.npy"),
+                strategy_files={},
             ),
-            (Path("raw/a.mtx"), Path("raw/b.txt"), Path("raw/rhs"), Path("raw/own")),
             id="archive-strategies-take-their-own-glob-else-the-fallback",
+        ),
+        pytest.param(
+            _config(
+                SourceConfig(matrix_path="raw/a.mtx"),
+                strategies=(
+                    StrategyConfig(
+                        name="scaled_solutions", samples=2, solutions_glob="raw/x/*.npy"
+                    ),
+                    StrategyConfig(
+                        name="validated_archive",
+                        samples=2,
+                        solutions_glob="raw/v/x*.npy",
+                        rhs_glob="raw/v/b*.npy",
+                    ),
+                ),
+            ),
+            DatasetInputs(
+                matrices=FilePath(Path("raw/a.mtx")),
+                parameters=(),
+                solutions=None,
+                rhs=None,
+                rhs_archive=None,
+                solution_archive=None,
+                strategy_files={
+                    "scaled_solutions": {
+                        StrategyFileOption.SOLUTIONS_GLOB: GlobPath("raw/x/*.npy")
+                    },
+                    "validated_archive": {
+                        StrategyFileOption.SOLUTIONS_GLOB: GlobPath("raw/v/x*.npy"),
+                        StrategyFileOption.RHS_GLOB: GlobPath("raw/v/b*.npy"),
+                    },
+                },
+            ),
+            id="synthetic-strategies-read-their-own-globs",
         ),
     ],
 )
-def test_dataset_inputs_name_each_file_and_glob_root_the_generation_reads(
-    config: DataConfigFile, expected: DatasetInputs, expected_paths: tuple[Path, ...]
+def test_dataset_inputs_name_each_file_and_glob_the_generation_reads(
+    config: DataConfigFile, expected: DatasetInputs
 ) -> None:
-    inputs = dataset_inputs(config)
+    assert dataset_inputs(config) == expected
 
-    assert (inputs, inputs.paths) == (expected, expected_paths)
+
+def test_a_synthetic_strategy_runs_with_the_files_its_stage_declares() -> None:
+    inputs = dataset_inputs(
+        _config(
+            SourceConfig(matrix_path="raw/a.mtx"),
+            strategies=(
+                StrategyConfig(name="scaled_solutions", samples=2, solutions_glob="raw/x/*.npy"),
+            ),
+        )
+    )
+
+    assert inputs.strategy_options(
+        "scaled_solutions", {"scale": 2.0, "solutions_glob": "elsewhere/*.npy"}
+    ) == {"scale": 2.0, "solutions_glob": "raw/x/*.npy"}
 
 
 def test_a_dataset_stored_other_than_as_hdf5_is_a_render_error() -> None:
