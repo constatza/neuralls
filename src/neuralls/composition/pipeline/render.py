@@ -284,6 +284,26 @@ class FamilyNotRenderedError(ValueError):
         self.path = path
 
 
+class FitDatasetNotRenderedError(ValueError):
+    """A report charging a fit dataset's generation that no dataset stage writes.
+
+    The fit dataset is in no case's datasets, so no stage writes its generation timing and
+    DVC could neither order nor run the report.
+
+    Attributes:
+        stage: The report stage.
+        path: The generation timing it reads.
+    """
+
+    def __init__(self, stage: StageName, path: RepoPath | RootedPath) -> None:
+        super().__init__(
+            f"Stage {stage.value!r} reads the generation timing '{path.render()}' of a fit "
+            "dataset that no dataset stage writes; list the dataset in a case's datasets."
+        )
+        self.stage = stage
+        self.path = path
+
+
 class ConflictingDatasetConfigError(ValueError):
     """One dataset id with two different configs in two cases.
 
@@ -439,7 +459,8 @@ def _dataset_stage(
     families: Sequence[_FamilyOut],
     roots: SymbolicRoots,
     launcher: Sequence[str],
-) -> tuple[Stage, Mapping[str, TomlValue]]:
+) -> tuple[Stage, Mapping[str, TomlValue], RepoPath]:
+    """A dataset's stage, its unit document and the generation timing it writes."""
     require_hdf5(config)
     name = StageName.sanitize(f"{_DATASET_PREFIX}-{config.id}")
     unit = unit_path(UnitKind.DATASET, config.id)
@@ -469,7 +490,8 @@ def _dataset_stage(
             CachedOut(timing),
         ),
     )
-    return stage, data_unit_document(config, UnitLocation(_absolute(unit, roots), roots))
+    document = data_unit_document(config, UnitLocation(_absolute(unit, roots), roots))
+    return stage, document, timing
 
 
 def _compare_stage(
@@ -508,17 +530,25 @@ def _compare_stage(
 def _report_stage(
     target: ReportTarget,
     loaded: LoadedReport,
+    timings: frozenset[RepoPath],
     roots: SymbolicRoots,
     launcher: Sequence[str],
 ) -> tuple[Stage, Mapping[str, TomlValue]]:
     """A case config's report stage: its unit, everything it reads, its report directory.
 
     Its deps include every method's result directory, each a compare stage's out, so DVC runs
-    the report after its compare stages. The report times nothing, so it reads no machine
-    facts: it reruns only when a result, a dataset, a generation timing, the unit or the code
-    changes.
+    the report after its compare stages, and each fit dataset's generation timing, a dataset
+    stage's out among ``timings``. The report times nothing, so it reads no machine facts: it
+    reruns only when a result, a dataset, a generation timing, the unit or the code changes.
+
+    Raises:
+        FitDatasetNotRenderedError: A fit dataset's timing is none of ``timings``.
     """
     name = target.report_stage()
+    for timing in loaded.inputs.fit_timings.values():
+        path = pipeline_path(timing, roots, name)
+        if path not in timings:
+            raise FitDatasetNotRenderedError(name, path)
     unit = report_unit_path(target)
     deps: tuple[Dep, ...] = (
         PathDep(unit),
@@ -584,6 +614,7 @@ def render_pipeline(
         FamilyNotRenderedError: A dataset source is under the families directory but under no
             family out.
         UnlinkedGlobRootError: A dataset glob is under no family out and no raw root.
+        FitDatasetNotRenderedError: A report charges a fit dataset no dataset stage writes.
         StrayPathError: A path is under no data root and outside the checkout.
         OutOutsideDataRootsError: A family or dataset writes inside the checkout.
         StrayAbsolutePathError: A unit names a path under no data root and outside the
@@ -598,10 +629,12 @@ def render_pipeline(
         stages.append(stage)
         units[unit_path(UnitKind.FAMILY, family.name)] = document
         family_outs.append(out)
+    timings: set[RepoPath] = set()
     for config in _datasets(cases):
-        stage, document = _dataset_stage(config, family_outs, roots, launcher)
+        stage, document, timing = _dataset_stage(config, family_outs, roots, launcher)
         stages.append(stage)
         units[unit_path(UnitKind.DATASET, config.id)] = document
+        timings.add(timing)
     compare: list[tuple[Stage, RepoPath, Mapping[str, TomlValue]]] = []
     reports: list[tuple[Stage, RepoPath, Mapping[str, TomlValue]]] = []
     for case in cases:
@@ -610,7 +643,9 @@ def render_pipeline(
                 compare.extend(
                     _compare_stage(case.target, loaded, roots, launcher) for loaded in methods
                 )
-                stage, document = _report_stage(case.target, report, roots, launcher)
+                stage, document = _report_stage(
+                    case.target, report, frozenset(timings), roots, launcher
+                )
                 reports.append((stage, report_unit_path(case.target), document))
             case NoComparison():
                 pass

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -17,6 +18,7 @@ from neuralls.composition.pipeline.render import (
     ConflictingDatasetConfigError,
     FamilyNotRenderedError,
     FamilyOutLayoutError,
+    FitDatasetNotRenderedError,
     LoadedCase,
     LoadedCompareUnit,
     LoadedComparison,
@@ -301,8 +303,11 @@ _REPORT_UNIT = "pipeline/units/report/toy/default.toml"
 
 
 @pytest.fixture
-def compare_case(roots: SymbolicRoots, processed: Path, raw: Path) -> LoadedCase:
-    """Case ``toy/default`` with one method, Jacobi, its report, and the inputs each stage reads."""
+def compare_case(
+    roots: SymbolicRoots, processed: Path, raw: Path, dataset: DatasetFactory
+) -> LoadedCase:
+    """Case ``toy/default`` with one method, Jacobi, its report, the inputs each stage reads, and
+    the dataset ``fit`` whose generation the report charges."""
     config_path = roots.repo_root / "configs" / "cases" / "toy" / "default.toml"
     unit = parse_case_config(
         copy.deepcopy(_COMPARE_CASE),
@@ -328,7 +333,7 @@ def compare_case(roots: SymbolicRoots, processed: Path, raw: Path) -> LoadedCase
     )
     return LoadedCase(
         RepoPath(PurePosixPath("configs/cases/toy/default.toml")),
-        (),
+        (dataset("fit", raw / "a.mtx"),),
         LoadedComparison(
             compare=(
                 LoadedCompareUnit(CompareUnit(PreconditionerName("jacobi"), unit), compare_inputs),
@@ -342,9 +347,9 @@ def test_a_compare_stage_reads_its_inputs_and_the_machine_and_caches_its_result_
     render: Render, compare_case: LoadedCase
 ) -> None:
     rendered = render(compare_case)
-    [_, stage, _] = rendered.graph.stages
+    [_, _, stage, _] = rendered.graph.stages
 
-    assert _stage_tuples(rendered)[1] == (
+    assert _stage_tuples(rendered)[2] == (
         "compare-toy-default-jacobi",
         f"python -m neuralls stage {_COMPARE_UNIT}",
         (
@@ -370,9 +375,9 @@ def test_a_report_stage_reads_the_results_datasets_and_timings_but_not_the_machi
     """Its deps hold each compare stage's out, so DVC orders the report after them; it times
     nothing, so another machine does not rerun it."""
     rendered = render(compare_case)
-    [_, _, stage] = rendered.graph.stages
+    [_, _, _, stage] = rendered.graph.stages
 
-    assert _stage_tuples(rendered)[2] == (
+    assert _stage_tuples(rendered)[3] == (
         "report-toy-default",
         f"python -m neuralls stage {_REPORT_UNIT}",
         (
@@ -392,3 +397,15 @@ def test_a_report_stage_reads_the_results_datasets_and_timings_but_not_the_machi
     )
     assert [dep for dep in stage.deps if isinstance(dep, ParamsDep)] == []
     assert RepoPath(PurePosixPath(_REPORT_UNIT)) in rendered.units
+
+
+def test_a_report_charging_a_fit_dataset_no_stage_writes_is_a_render_error(
+    render: Render, compare_case: LoadedCase
+) -> None:
+    with pytest.raises(FitDatasetNotRenderedError) as raised:
+        render(replace(compare_case, datasets=()))
+
+    assert (raised.value.stage, raised.value.path) == (
+        StageName("report-toy-default"),
+        RepoPath(PurePosixPath("timings/datasets/fit.toml")),
+    )
