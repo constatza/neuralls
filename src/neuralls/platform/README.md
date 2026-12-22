@@ -478,6 +478,22 @@ runtime lease paths are omitted.
 
 The comparison session run also carries `splits.toml` (`tracking/split_records.py`): one table per dataset id with the pinned split's content digest, train/validation/test row counts, the matrix ids of the fit (train and validation) and test folds, and the separation (`single_matrix_shared`, whose one matrix is in every fold by design, or `matrix_disjoint`). `download_session_splits` reads it back and rejects a session that predates it. The session run writes it (`MlflowSessionRun.record_splits`); `neuralls report` reads it with `download_session_splits` and the report sink copies it to the root report run beside `figure_index.toml`.
 
+**Result directory.** A compare method run as its own process writes its result directory
+(`results/<case>/<config>/<method>/`) with no tracking store, through
+`reporting/result_directory.py`. `FileBenchmarkMethodSink` (a `BenchmarkMethodSink`) writes the
+`MethodBenchmarkArtifacts` set above, `environment.toml` (the `RuntimeEnvironment` string codec)
+and, last, `outcome.toml` holding an empty `[completed]` table, so a `[completed]` outcome
+implies every other file. `FileWorkflowFailureSink` (a `WorkflowFailureSink`) writes
+`outcome.toml` holding `[failed]`: the failure context with a `scope` of `batch`, `method` or
+`matrix`, its `phase` and fields, the `exception_type` and the `reason`
+(`reporting/method_outcome.py` is the one codec). The workload's config digest must be
+`benchmark_events.method_config_digest` of its method config, the canonical digest of the
+mapping `method_config.toml` stores, so the reader recomputes it from the directory alone.
+New TOML files sort their keys. `stored_benchmark.read_result_directory` reads a path-only
+`ResultDirectory` back as the `MethodFailed` outcome or a `CompletedResult` (a `MethodResult`,
+its dataset presentations and its environment), raising `ConfigDigestMismatchError` when
+`summary.toml`'s digest is not the recomputed one.
+
 A report reads a session back through two modules. `tracking/session_artifacts.py` picks the
 newest FINISHED `session_comparison` run of the config's experiment (`latest_session_run_id`, no
 path tag: the experiment already is the config) and finds
@@ -485,7 +501,7 @@ the session's FINISHED `comparison_method` children (by `mlflow.parentRunId`; th
 also a child of the session, has phase `report` and is never among them), checks each
 holds the full artifact set, and downloads it; the reuse gate lists artifacts through the
 same helper, so run discovery exists once. `reporting/stored_benchmark.py::read_stored_benchmark`
-reads one `MethodDirectory` (local path, the method child run id and its `method_config_digest` tag, as `download_session_methods` returns them) per method into a `StoredBenchmark` of `StoredMethod`s (run id, config digest, parsed method
+reads one `MethodDirectory` (local path, the method child run id and its `method_config_digest` tag, as `download_session_methods` returns them) per method into a `StoredBenchmark` of `StoredMethod`s (a `MethodResult` plus its run id: config digest, parsed method
 config, presentation, offline cost, planned systems, and the setup, solve and convergence tables) and
 rejects anything inconsistent: a presentation of another method, events for systems that
 were not planned, a summary whose digest differs from the run's tag, a method stored twice, or datasets presented differently by two methods.
