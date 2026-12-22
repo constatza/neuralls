@@ -27,22 +27,33 @@ from neuralls.shared.scientific_description.policy import (
 from neuralls.shared.scientific_description.render import render, render_facts
 
 
-@pytest.mark.parametrize(
-    ("key", "plain", "mathtext"),
-    [
-        ("rank", "c", "c"),
-        ("coarse_dimension", "c", "c"),
-        ("iteration_count", "k", "k"),
-        ("steps", "k", "k"),
-        ("sample_count", "N", "N"),
-        ("probe_distribution", "𝒟", "\\mathcal{D}"),
-        ("candidate_count", "m", "m_c"),
-    ],
-)
-def test_catalog_uses_the_paper_notation(key: str, plain: str, mathtext: str) -> None:
+def test_catalog_uses_the_paper_notation() -> None:
     """Exported legends use the POD-CG/POD-JP paper's symbols, so figures need no mapping."""
-    definition = catalog.fact_definition(FieldKey(key))
-    assert (definition.plain_symbol, definition.mathtext_symbol) == (plain, mathtext)
+    keys = (
+        "rank",
+        "coarse_dimension",
+        "iteration_count",
+        "steps",
+        "sample_count",
+        "probe_distribution",
+        "candidate_count",
+    )
+    symbols = {
+        key: (
+            catalog.fact_definition(FieldKey(key)).plain_symbol,
+            catalog.fact_definition(FieldKey(key)).mathtext_symbol,
+        )
+        for key in keys
+    }
+    assert symbols == {
+        "rank": ("c", "c"),
+        "coarse_dimension": ("c", "c"),
+        "iteration_count": ("k", "k"),
+        "steps": ("k", "k"),
+        "sample_count": ("N", "N"),
+        "probe_distribution": ("𝒟", "\\mathcal{D}"),
+        "candidate_count": ("m", "m_c"),
+    }
 
 
 def _expected_value(definition: FactDefinition, *, plain: bool) -> str:
@@ -179,17 +190,6 @@ def test_display_text_fact_renders_validated_label_in_every_target() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("visibility", "expected"),
-    [
-        (FactVisibility.ALWAYS, True),
-        (FactVisibility.WHEN_NON_DEFAULT, True),
-        (FactVisibility.WHEN_DISTINGUISHING, False),
-        (FactVisibility.DETAILED_ONLY, False),
-        (FactVisibility.NEVER, False),
-    ],
-)
-def test_compact_by_policy_covers_every_visibility(
-    visibility: FactVisibility, expected: bool
-) -> None:
-    assert is_compact_by_policy(visibility) is expected
+def test_compact_by_policy_covers_every_visibility() -> None:
+    compact = {visibility for visibility in FactVisibility if is_compact_by_policy(visibility)}
+    assert compact == {FactVisibility.ALWAYS, FactVisibility.WHEN_NON_DEFAULT}

@@ -59,18 +59,13 @@ def test_workload_memory_observer_does_not_reset_operation_peak_counters(
     assert observer.finish() == 30 * 1024
 
 
-@pytest.mark.parametrize(
-    ("setting", "resolved"),
-    [(FitDeviceSetting.AUTO, CPU), (FitDeviceSetting.CPU, CPU), (FitDeviceSetting.CUDA, None)],
-)
 def test_without_cuda_auto_fits_on_the_cpu_and_an_explicit_cuda_is_refused(
-    monkeypatch: pytest.MonkeyPatch, setting: FitDeviceSetting, resolved: torch.device | None
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
 
-    if resolved is not None:
-        assert fit_torch_device(setting) == resolved
-        return
+    resolved = {s: fit_torch_device(s) for s in (FitDeviceSetting.AUTO, FitDeviceSetting.CPU)}
+    assert resolved == {FitDeviceSetting.AUTO: CPU, FitDeviceSetting.CPU: CPU}
     with pytest.raises(FitDeviceUnavailable) as refused:
-        fit_torch_device(setting)
-    assert refused.value.requested is setting
+        fit_torch_device(FitDeviceSetting.CUDA)
+    assert refused.value.requested is FitDeviceSetting.CUDA

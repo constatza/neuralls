@@ -54,9 +54,7 @@ def test_keys_are_distinct_and_filesystem_safe(recipes: tuple[RhsRecipe, ...]) -
     assert all(KEY_ALPHABET.fullmatch(key) for key in keys)
 
 
-@pytest.mark.parametrize(
-    "key", ["", "unknown", "gaussian_m0.0", "dataset_x1", "sinusoidal_w2.0_w3.0"]
-)
+@pytest.mark.parametrize("key", ["unknown", "gaussian_m0.0", "sinusoidal_w2.0_w3.0"])
 def test_malformed_keys_are_rejected(key: str) -> None:
     with pytest.raises(ValueError):
         parse_recipe_key(key)

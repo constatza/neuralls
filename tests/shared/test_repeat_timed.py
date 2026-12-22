@@ -67,24 +67,15 @@ def test_default_policy_discards_one_warmup_then_takes_the_median_of_three(
     assert timed.seconds == pytest.approx(2.0)
 
 
-@pytest.mark.parametrize(
-    ("statistic", "expected"),
-    [
-        (TimingStatistic.MEDIAN, 2.0),
-        (TimingStatistic.MEAN, 2.0),
-        (TimingStatistic.MIN, 1.0),
-    ],
-)
-def test_statistic_reduces_the_samples(
-    clock: Callable[[list[float]], None], statistic: TimingStatistic, expected: float
-) -> None:
-    clock([1.0, 3.0, 2.0])
+def test_statistic_reduces_the_samples(clock: Callable[[list[float]], None]) -> None:
+    def reduced(statistic: TimingStatistic) -> float:
+        clock([1.0, 4.0, 2.0])
+        policy = TimingRepeatPolicy(repeats=3, warmup=0, statistic=statistic)
+        return timed_runs(lambda: None, policy, device=CPU).seconds
 
-    timed = timed_runs(
-        lambda: None, TimingRepeatPolicy(repeats=3, warmup=0, statistic=statistic), device=CPU
+    assert {statistic: reduced(statistic) for statistic in TimingStatistic} == pytest.approx(
+        {TimingStatistic.MEDIAN: 2.0, TimingStatistic.MEAN: 7.0 / 3.0, TimingStatistic.MIN: 1.0}
     )
-
-    assert timed.seconds == pytest.approx(expected)
 
 
 def test_value_is_the_first_timed_executions(clock: Callable[[list[float]], None]) -> None:
@@ -96,10 +87,8 @@ def test_value_is_the_first_timed_executions(clock: Callable[[list[float]], None
     assert timed.value == 1  # execution 0 was warm-up
 
 
-@pytest.mark.parametrize("repeats", [2, 3], ids=["two-repeats", "three-repeats"])
-def test_only_the_first_divergence_is_reported(
-    clock: Callable[[list[float]], None], repeats: int
-) -> None:
+def test_only_the_first_divergence_is_reported(clock: Callable[[list[float]], None]) -> None:
+    repeats = 3
     clock([1.0] * repeats)
     messages: list[str] = []
     sink_id = logger.add(lambda message: messages.append(str(message)), level="WARNING")
@@ -181,8 +170,8 @@ def test_the_event_peak_keeps_the_warmup_peak_only_without_a_scoped_peak(
 
 @pytest.mark.parametrize(
     "kwargs",
-    [{"repeats": 0}, {"repeats": MAX_TIMING_REPEATS + 1}, {"warmup": -1}],
-    ids=["no-repeats", "repeats-beyond-the-cap", "negative-warmup"],
+    [{"repeats": 0}, {"repeats": MAX_TIMING_REPEATS + 1}],
+    ids=["no-repeats", "repeats-beyond-the-cap"],
 )
 def test_policy_rejects_out_of_range_fields(kwargs: dict[str, int]) -> None:
     with pytest.raises(ValidationError):

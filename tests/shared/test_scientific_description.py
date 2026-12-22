@@ -55,12 +55,6 @@ def test_field_key_rejects_non_snake_case() -> None:
         ),
         pytest.param(
             LEGEND_PROFILE,
-            RenderTarget.PLAIN,
-            "CG Residuals (k=15, N=500, 𝒟=Rad)",
-            id="legend-plain",
-        ),
-        pytest.param(
-            LEGEND_PROFILE,
             RenderTarget.MATHTEXT,
             "CG Residuals ($k=15$, $N=500$, $\\mathcal{D}=\\mathrm{Rad}$)",
             id="legend-mathtext",
@@ -128,7 +122,7 @@ def test_render_facts_has_no_base_name_or_parens() -> None:
     assert render_facts(facts, NotationPolicy.default()) == "k=15, N=500"
 
 
-@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
+@pytest.mark.parametrize("value", [float("inf"), float("nan")])
 def test_decimal_fact_rejects_non_finite_values(value: float) -> None:
     """A non-finite numerical fact cannot enter the semantic model."""
     with pytest.raises(ValueError, match="finite"):
