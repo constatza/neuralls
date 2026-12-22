@@ -5,7 +5,8 @@ every stage checks at start that the interpreter running it has exactly those in
 environment not synced to the lock would otherwise produce outs DVC records under the locked
 versions.
 
-Only the packages that compute or store results are recorded, so a bump of a development tool
+Only the packages that compute or store results are recorded (lightning runs dlkit's training
+loop and optuna draws its search trials, so both shape a trained model), so a bump of a development tool
 (linter, test runner) reruns nothing. A registry package is recorded by its release version. A
 git package is recorded by its locked commit: its version string stays the same across commits
 (dlkit is ``0.1.0a0`` on every commit of its branch), so only the commit identifies its code.
@@ -41,6 +42,8 @@ class RuntimePackage(StrEnum):
     TORCH = "torch"
     TORCHALG = "torchalg"
     DLKIT = "dlkit"
+    LIGHTNING = "lightning"
+    OPTUNA = "optuna"
     NUMPY = "numpy"
     SCIPY = "scipy"
     H5PY = "h5py"

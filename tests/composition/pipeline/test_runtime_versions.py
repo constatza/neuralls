@@ -38,6 +38,8 @@ def lock_entries() -> dict[str, str]:
         for name, version in (
             ("torch", "2.15.0+cu132"),
             ("torchalg", "0.5.0"),
+            ("lightning", "2.6.6"),
+            ("optuna", "5.0.0"),
             ("numpy", "2.3.5"),
             ("scipy", "1.18.1"),
             ("h5py", "3.16.0"),
@@ -60,6 +62,8 @@ def test_runtime_versions_pin_releases_and_git_commits(lock_entries: dict[str, s
         "torch": {"version": "2.15.0+cu132"},
         "torchalg": {"version": "0.5.0"},
         "dlkit": {"commit": _DLKIT_COMMIT},
+        "lightning": {"version": "2.6.6"},
+        "optuna": {"version": "5.0.0"},
         "numpy": {"version": "2.3.5"},
         "scipy": {"version": "1.18.1"},
         "h5py": {"version": "3.16.0"},
