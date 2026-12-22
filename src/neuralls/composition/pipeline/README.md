@@ -12,7 +12,9 @@ git-ignored `pipeline/machine.yaml` (`vars`). `UnitKind` (`family`, `dataset`) i
 of stage kinds: a unit is `pipeline/units/<kind>/<name>.toml` (`unit_path`) and a kind's code dep
 `pipeline/code/<kind>.toml` (`code_path`). `unit_kind_of(path)` reads the kind from the directory
 below `pipeline/units`; any other path is `UnitPathError(path, reason: UnitPathRejection)`
-(`NOT_UNDER_UNITS`, `UNKNOWN_KIND`).
+(`NOT_UNDER_UNITS`, `UNKNOWN_KIND`). Every family writes its members to `family_out(name)`,
+`${roots.raw}/families/<name>` under `FAMILIES_DIR`, so the render can tell a source whose family
+config is missing from a hand-placed raw file.
 
 ## Render (`render.py`)
 
@@ -28,14 +30,17 @@ and the runtime-versions document.
   path)`, since another machine could not read it. An out must be a `RootedPath`
   (`OutOutsideDataRootsError(stage, path)`).
 - `family-<f>`: deps its unit, `pipeline/code/family.toml` and `pipeline/runtime-versions.toml`;
-  out the family's `[output] dir`, uncached.
+  out the family's `[output] dir`, uncached, which must be `family_out(f)`
+  (`FamilyOutLayoutError(stage, out, expected)`).
 - `dataset-<id>`: one stage per dataset id over every case. The same id with two different
   configs is `ConflictingDatasetConfigError(dataset_id, first_case, second_case)`; a non-HDF5
   dataset is `NonHdf5DatasetError` (`rules.py`). Deps: its unit (`[split]` included), each source
-  from `dataset_inputs`, then `pipeline/code/dataset.toml` and `pipeline/runtime-versions.toml`. A source under a family's out depends
-  on that out exactly, so DVC orders the family stage first; a glob whose literal root is under no
-  family out and not under the raw root is `UnlinkedGlobRootError(stage, root)`, since it could
-  read another stage's files with no link DVC knows of. Outs: `dataset.h5`, `split.json` and
+  from `dataset_inputs` (below), then `pipeline/code/dataset.toml` and
+  `pipeline/runtime-versions.toml`. A source under a family's out depends on that out exactly, so
+  DVC orders the family stage first; a source under `FAMILIES_DIR` but under no family out is
+  `FamilyNotRenderedError(stage, path)`, since no stage builds it; a glob whose literal root is
+  under no family out and not under the raw root is `UnlinkedGlobRootError(stage, root)`, since
+  it could read another stage's files with no link DVC knows of. Outs: `dataset.h5`, `split.json` and
   `manifest.json` in `<[output] data_dir, else ${roots.processed}>/<id>/`, uncached, and the
   cached `timings/datasets/<id>.toml`.
 - Runtime versions are a dep of every family and dataset stage: a numerics library upgrade can
@@ -47,8 +52,10 @@ and the runtime-versions document.
   (`("neuralls",)`), the console script, which is the same on every machine; a path to the
   interpreter would differ per machine and need quoting.
 - Code deps: each kind's closure starts from the module its runner lives in
-  (`family_stage.py`, `dataset_stage.py`), read off the imported module, so renaming a runner
-  cannot leave a stale entry.
+  (`family_stage.py`, `dataset_stage.py`) and from `stage_start.py`, which every stage runs
+  first, each read off the imported module, so renaming one cannot leave a stale entry. The
+  dispatch over kinds (`stage_runner.py`) is in neither, so one kind's runner never enters the
+  other kind's closure.
 
 ## Workspace (`workspace.py`, `checkout_render.py`)
 
@@ -61,15 +68,31 @@ and the runtime-versions document.
   writes nothing; `write_workspace` writes the changed and added files and deletes the stale
   ones, any file under `pipeline/units` or `pipeline/code` the render no longer produces.
 - `checkout_render.py` is the shell: it finds the checkout holding the working directory
-  (`find_checkout_root`), loads `configs/cases/**/*.toml` and `configs/families/*.toml` with
+  (`find_checkout_root`), loads `configs/cases/**/*.toml` and `configs/families/**/*.toml` with
   sentinel roots, reads `src/neuralls` and `uv.lock`, and writes (`write_rendered_checkout`) or
   checks (`check_rendered_checkout`).
 
-## Stage runners (`stage_runner.py`, `family_stage.py`, `dataset_stage.py`)
+## Inputs (`inputs.py`)
 
-`run_unit(unit, settings) -> StageRun(machine, written)` runs one unit in this process with the
-machine's settings: it reads the unit's kind from its path relative to its checkout, enters the
-machine (below) and dispatches exhaustively on `UnitKind`. `run_family_unit` loads the unit as a family config and writes its members
+`dataset_inputs(config) -> DatasetInputs` is the one resolver of what a dataset stage reads
+besides its unit; the render declares its `sources` as deps and generation takes every path from
+it (`DataGenerationContext.inputs`), so the two cannot drift. Each source is a
+`domain/generation/sample_ids.py::SourcePath` (`GlobPath`, declared as its literal root, or
+`FilePath`): the matrices, parameter files, solution bindings and RHS stream of `[source]`, each
+archive strategy's files (its own glob, else the generation-level or `[source]` fallback), and
+`strategy_files`, the files each synthetic strategy's own `solutions_glob` and `rhs_glob`
+(`StrategyFileOption`) name. `strategy_options(name, options)` is what a synthetic strategy runs
+with: its file options replaced by these. No `[source] matrix_path` is
+`MissingMatrixSourceError(dataset_id)`. A family stage reads nothing besides its unit.
+
+## Stage runners (`stage_runner.py`, `stage_start.py`, `family_stage.py`, `dataset_stage.py`)
+
+`run_unit(unit, settings) -> StageRun(machine, written)` runs one unit in this process: it reads
+the unit's kind from its path relative to its checkout, runs `start_stage` and dispatches
+exhaustively on `UnitKind`. `start_stage(checkout, settings)` holds no dispatch: it checks the
+installed runtime packages against `pipeline/runtime-versions.toml` (`require_installed` with
+`installed_pin`, which reads `platform/installed_packages.py`: a release pin's installed version,
+a git pin's commit from `direct_url.json`), then enters the machine (below). `run_family_unit` loads the unit as a family config and writes its members
 (`generate-family`'s core); `run_dataset_unit` builds the dataset through
 `process_data_from_config` (`generate-single`'s core), keeping its timing in the checkout
 holding the unit.
@@ -85,16 +108,21 @@ run opened. A family whose output directory holds a file no member writes fails 
 through the profile's roots; if they differed, DVC would hash one directory while the stage
 wrote another.
 
-- `profile_roots(settings)` spells the three roots as the file does (`Path.as_posix()`: forward
-  slashes, a UNC share `//host/share/...`); an unset one is `UnsetRootError(variable)`.
+- `profile_roots(settings)` spells the three roots as the file does, each a
+  `domain/pipeline/machine.py::RootSpelling` (`Path.as_posix()`: forward slashes, a UNC share
+  `//host/share/...`); an unset one is `UnsetRootError(variable)`.
 - `write_machine(checkout, settings, threads)` (`neuralls pipeline machine`) writes the roots
   and `platform/tracking/runtime_environment.py::collect_machine_facts` on `resolve_device()`;
-  `threads` None takes `torch.get_num_threads()`.
+  `threads` None takes `torch.get_num_threads()`. A fact the platform cannot read is
+  `UnreportedMachineFactError(fact)`, never an "unknown" value: every timing is keyed on it.
 - `require_matching_roots(settings, machine_vars)` raises `MachineRootsMismatchError(mismatches)`
   listing each `RootMismatch(root, profile, machine)`.
 - `enter_stage_machine(checkout, settings) -> StageMachine(facts, placement)` reads the file
   (`platform/config/machine_vars.py`), checks the roots, then applies `machine.threads` through
-  `platform/process_threads.py::apply_threads`; `StageMachine.describe()` is the stage's log line.
+  `platform/process_threads.py::apply_threads`: torch's pool and every BLAS/OpenMP pool
+  (`threadpoolctl`) are capped at the count and the process pinned to that many CPUs; fewer
+  allowed CPUs than threads is `InsufficientCpusError(threads, available)`.
+  `StageMachine.describe()` is the stage's log line.
 
 ## Code deps (`code_closure.py`)
 
@@ -138,3 +166,9 @@ collapse every closure to `src/neuralls`, so a stage's code dep is its file-leve
   package, source)` for a path, editable or commit-less git source, which does not identify the
   code.
 - `read_runtime_versions(lock_path)` reads the lock (UTF-8).
+- `parse_runtime_versions_document(text)` reads the rendered file back
+  (`InvalidRuntimeVersionsError(detail)`); `require_installed(versions, installed)` raises
+  `RuntimeVersionDriftError(package, locked, installed)` for the first pin the interpreter does
+  not match, `installed` an `InstalledPin` (a pin, or `NotInstalled`). A stage run by an
+  environment not synced to the lock would otherwise write outs DVC records under the locked
+  versions.
