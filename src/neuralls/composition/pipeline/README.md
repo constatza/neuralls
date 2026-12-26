@@ -135,8 +135,10 @@ one `<case>/<config>` are `DuplicateExperimentError`.
   timed on another machine or with another thread count reruns. Out: the cached
   `results/<case>/<config>/compare/<method>`. The unit document is `compare_unit_document` of the narrowed
   case, without the notation and the report settings, so restyling a report reruns no compare.
-  Two methods of one name are refused (`DuplicateMethodNameError`); a case that plans no
-  system has no compare stage.
+  Two methods of one name are refused (`DuplicateMethodNameError`). A case that plans no system only trains: it has no
+  compare and no report stage, and a compare unit without a comparison is `NoComparisonsError`
+  when it is parsed (`platform/config/loaders/case.py::parse_compare_unit`). A report unit names no
+  system: the report reads the planned ones from the results.
 - `report`: one stage per experiment with a comparison. Deps: its unit, the
   dataset and job units it cites, then every input from `report_inputs`: every method's result directory
   (each a compare stage's out, so DVC runs the report after them), `dataset.h5` and `split.json`

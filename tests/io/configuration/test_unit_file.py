@@ -8,8 +8,10 @@ import pytest
 import tomli_w
 
 from neuralls.composition.pipeline.stage_runner import UnknownOperationError, run_unit
+from neuralls.composition.work import compare as compare_work
 from neuralls.domain.pipeline.operation import COMPARE, OperationName
 from neuralls.platform.config.case_path import CaseConfigKey
+from neuralls.platform.config.loaders.case import NoComparisonsError
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.unit_file import (
     ExperimentUnit,
@@ -66,3 +68,16 @@ def test_a_stage_refuses_an_operation_it_does_not_have(
         run_unit(path, neuralls_settings)
 
     assert (raised.value.path, raised.value.operation) == (path, OperationName("paper"))
+
+
+def test_a_compare_unit_without_a_comparison_is_refused(
+    tmp_path: Path, neuralls_settings: NeurallsSettings
+) -> None:
+    (tmp_path / ".git").mkdir()
+    path = tmp_path / "unit.toml"
+    config = {"comparison_baseline": {"preconditioners": [{"type": "jacobi"}]}}
+    document = unit_document(COMPARE, SubjectUnit(_KEY, "jacobi"), config)
+    path.write_text(tomli_w.dumps(document), encoding="utf-8")
+
+    with pytest.raises(NoComparisonsError):
+        compare_work.run(path, neuralls_settings)

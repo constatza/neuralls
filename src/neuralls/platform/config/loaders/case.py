@@ -171,6 +171,30 @@ def parse_case_config(
     return CaseConfig.model_validate(raw, context=ctx.as_pydantic_context())
 
 
+class NoComparisonsError(ValueError):
+    """A compare unit that plans no system; the render writes none."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "A compare unit must hold at least one [[comparisons]] or [[comparison_sweeps]] entry."
+        )
+
+
+def parse_compare_unit(config: Mapping[str, object], ctx: ConfigContext) -> CaseConfig:
+    """Validate the config of a compare unit.
+
+    A report unit holds no system by design (`units.report_unit`), so it has no such check.
+
+    Raises:
+        NoComparisonsError: It plans no system.
+        Every error of `parse_case_config`.
+    """
+    unit = parse_case_config(dict(config), ctx)
+    if not unit.comparisons and not unit.comparison_sweeps:
+        raise NoComparisonsError
+    return unit
+
+
 def load_case_config(path: Path, settings: NeurallsSettings) -> CaseConfig:
     """Read and validate the top-level case TOML with the machine's data roots."""
     return parse_case_config(load_raw_toml(path), ConfigContext.for_file(path, settings))

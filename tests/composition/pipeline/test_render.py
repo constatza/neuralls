@@ -17,8 +17,11 @@ from neuralls.composition.pipeline.loaded import (
     ConflictingDatasetConfigError,
     ConflictingJobConfigError,
     LoadedCase,
+    LoadedCheckout,
     LoadedJob,
 )
+from neuralls.composition.pipeline.operations import compare as compare_operation
+from neuralls.composition.pipeline.operations import report as report_operation
 from neuralls.composition.pipeline.operations.compare import compare_plan
 from neuralls.composition.pipeline.operations.dataset import FamilyNotRenderedError
 from neuralls.composition.pipeline.operations.registry import KINDS
@@ -207,6 +210,25 @@ def test_a_config_no_case_names_is_a_render_error(case: CaseFactory) -> None:
         )
 
     assert raised.value.paths == (orphan,)
+
+
+def test_a_case_that_only_trains_has_no_compare_and_no_report_stage(
+    case: CaseFactory, dataset: DatasetFactory, roots: SymbolicRoots, raw: Path
+) -> None:
+    trains = case(
+        "toy/default",
+        dataset("fit", raw / "a.mtx"),
+        tables={
+            "jobs": [{"id": "net", "path": "../../jobs/net.toml"}],
+            "assignments": [{"dataset": "fit", "job": "net"}],
+        },
+    )
+    checkout = LoadedCheckout.of((trains,), (), roots)
+
+    assert (
+        compare_operation.plans(trains, checkout),
+        report_operation.plans(trains, checkout),
+    ) == ((), ())
 
 
 def test_a_neural_compare_stage_reads_the_checkpoint_and_record_its_train_stage_writes(

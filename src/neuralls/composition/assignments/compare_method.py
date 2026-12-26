@@ -24,7 +24,6 @@ from neuralls.composition.assignments.compare_inputs import (
     require_compare_inputs,
     trained_models,
 )
-from neuralls.composition.assignments.compare_units import NoComparisonsError
 from neuralls.composition.assignments.comparison_execute import (
     MethodExecutionFailed,
     MethodSinks,
@@ -84,7 +83,6 @@ def run_compare_unit(
         The outcome ``result_dir`` records.
 
     Raises:
-        NoComparisonsError: The unit plans no system.
         MissingCompareInputsError: An input the unit reads does not exist.
         Every error of `hold_datasets`: another process is generating a dataset, its last
             generation did not finish, or it has no provenance. ``result_dir`` is untouched.
@@ -99,8 +97,6 @@ def run_compare_unit(
             root is unset.
         UnitMethodCountError: The unit's systems solve with other than exactly one method.
     """
-    if not unit.comparisons and not unit.comparison_sweeps:
-        raise NoComparisonsError
     config_dir = unit_path.resolve().parent
     inputs = compare_inputs(unit, config_dir, settings, models)
     require_compare_inputs(inputs, models.key)
