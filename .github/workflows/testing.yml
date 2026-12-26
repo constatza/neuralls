@@ -82,7 +82,7 @@ jobs:
         run: uv python install ${{ matrix.python-version }}
 
       - name: Synchronize dependencies
-        run: uv sync --dev
+        run: uv sync --dev --group pipeline
 
       - name: Run Ruff lint
         run: uv run ruff check .
@@ -98,3 +98,6 @@ jobs:
 
       - name: Run pytest
         run: uv run pytest tests --maxfail=4 --disable-warnings -q
+
+      - name: Run DVC on a rendered checkout
+        run: uv run pytest tests/integration/test_dvc_pipeline.py -m integration --disable-warnings -q
