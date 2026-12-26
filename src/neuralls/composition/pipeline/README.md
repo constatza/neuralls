@@ -79,7 +79,7 @@ and the runtime-versions document.
   checkpoint, uncached and persisted (heavy, it never leaves the machine that trained it), and
   the cached fit record, which DVC pushes. Training also keeps a write-once copy of the
   checkpoint, `<md5>.ckpt` in the archive root, which is no out: the record names it by the md5
-  it carries, so a result computed from an older model still finds that model after a retrain. The unit document is `train_unit_document` of the
+  it carries, so compare loads that copy, and a result computed from an older model still finds that model after a retrain. The unit document is `train_unit_document` of the
   narrowed case: only the assignment (its `display_name` titles the runs), its job (path and
   `architecture`), its dataset source and the case's notation, which the run names render; the
   systems and the compare and report settings are not written, so retuning a solve or restyling a report never retrains. Render and every

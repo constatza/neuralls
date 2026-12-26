@@ -632,9 +632,11 @@ overwriting the file in place, since a DVC out on a shared drive may refuse a de
 records the same hash of the `model.ckpt` out. `CheckpointArchive(root)` is the machine's
 write-once archive under the archive root (`NEURALLS_ARCHIVE_DIR`, `checkpoint_archive(settings)`,
 `ArchiveRootUnsetError` when unset): `keep(source, md5)` copies a checkpoint to `<root>/<md5>.ckpt`
-unless that file exists, writing `<md5>.ckpt.partial` and renaming it onto the final name, so the
-final name only ever names a complete file and a later training of the same assignment never
-overwrites the model an older result was computed from. `encode_fit_record`/`write_fit_record` and
+unless that file exists, writing a staging file of the call's own (`<md5>.ckpt.<uuid>.partial`)
+and renaming it onto the final name, so the final name only ever names a complete file and a later training of the same assignment never
+overwrites the model an older result was computed from; `holds(md5)` says whether a copy with
+those bytes is there. Training archives the job's own checkpoint, not `model.ckpt`, which every
+checkout of the machine shares. `encode_fit_record`/`write_fit_record` and
 `read_fit_record`/`decode_fit_record` are the fit record's one TOML codec, its keys one `_Key` enum
 shared by both; the record's `[checkpoint]` table holds the `md5` and the `archive` name derived
 from it (`<md5>.ckpt`, relative to the archive root), and a malformed file is
