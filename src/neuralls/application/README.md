@@ -4,8 +4,7 @@ The application package holds use-case logic only.
 
 ## Package Map
 
-- `inference/prediction.py`: batch prediction execution over prepared inference data through a domain-owned inference predictor port; the caller passes the device whose memory is measured
-- `inference/models.py`: `InferenceConfig` and `InferenceData` DTOs (`InferenceData.source` is a `DataSource`)
+- `inference/prediction.py`: batched prediction over feature arrays through a domain-owned inference predictor port; the caller passes the device whose memory is measured
 
 Comparison logic lives directly in `domain/solver/comparison.py` and is called
 from `composition/comparison/`; there is no application-layer redirect for it.

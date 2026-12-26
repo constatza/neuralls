@@ -75,7 +75,6 @@ __all__ = [
     "decode_dataset_presentation",
     "decode_executed_method",
     "decode_facts",
-    "decode_figure_scope",
     "decode_method_presentation",
     "decode_recipe",
     "encode_dataset_presentation",
@@ -432,27 +431,3 @@ def encode_figure_scope(scope: FigureScope) -> dict[str, Any]:
             }
         case _:
             assert_never(scope)
-
-
-def decode_figure_scope(payload: Payload) -> FigureScope:
-    """Decode and validate a figure scope produced by the encoder."""
-    match payload["kind"]:
-        case "recipe":
-            return RecipeScope(
-                decode_dataset_presentation(payload["dataset"]), decode_recipe(payload["recipe"])
-            )
-        case "dataset":
-            return DatasetScope(decode_dataset_presentation(payload["dataset"]))
-        case "all_datasets":
-            return AllDatasetsScope()
-        case "method":
-            return MethodScope(decode_method_presentation(payload["method"]))
-        case "system":
-            return SystemScope(
-                decode_dataset_presentation(payload["dataset"]),
-                decode_recipe(payload["recipe"]),
-                MatrixId(payload["matrix_id"]),
-                payload["rhs_ordinal"],
-            )
-        case other:
-            raise ValueError(f"Unknown figure scope kind {other!r}")

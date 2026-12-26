@@ -10,6 +10,7 @@ import pytest
 from polars.testing import assert_frame_equal
 from tests.environment_support import SESSION_MACHINE
 from tests.figure_support import no_offline_cost
+from tests.platform.conftest import SPLIT_DIGEST
 
 from neuralls.domain.solver.models.group_outcomes import RecipeProfileReport
 from neuralls.domain.solver.models.group_presentation import GroupPresentation
@@ -27,7 +28,7 @@ from neuralls.platform.reporting.figure_planning import figure_plans
 from neuralls.platform.reporting.figure_records import FigureRecorder
 from neuralls.platform.reporting.figure_summaries import figure_summaries
 from neuralls.platform.reporting.figure_table import InvalidFigureTableError
-from neuralls.platform.reporting.split_records import SPLITS_FILE, encode_split_records
+from neuralls.platform.reporting.split_records import SPLITS_FILE
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
 GROUP_DIRECTORY = PurePosixPath("group_reports")
@@ -107,7 +108,29 @@ def test_the_index_cites_the_split_records_written_to_the_report_root(
 ) -> None:
     recorder.write_index(split_records)
 
-    assert (recorder.root / SPLITS_FILE).read_bytes() == encode_split_records(split_records)
+    assert tomllib.loads((recorder.root / SPLITS_FILE).read_text(encoding="utf-8")) == {
+        "datasets": {
+            "single": {
+                "split_digest": SPLIT_DIGEST,
+                "train_rows": 8,
+                "validation_rows": 1,
+                "test_rows": 1,
+                "fit_matrix_ids": [0],
+                "test_matrix_ids": [0],
+                "separation": "single_matrix_shared",
+                "shared_matrix_id": 0,
+            },
+            "many": {
+                "split_digest": SPLIT_DIGEST,
+                "train_rows": 8,
+                "validation_rows": 0,
+                "test_rows": 2,
+                "fit_matrix_ids": [0, 1],
+                "test_matrix_ids": [2],
+                "separation": "matrix_disjoint",
+            },
+        }
+    }
     assert tomllib.loads((recorder.root / FIGURE_INDEX_FILE).read_text(encoding="utf-8")) == {
         "splits": SPLITS_FILE,
         "figures": [],

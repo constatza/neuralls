@@ -518,16 +518,6 @@ def load_parameter_arrays(dataset_dir: str | Path) -> tuple[np.ndarray, ...]:
     return tuple(_load_resolved(a) for a in artifacts.params)
 
 
-def load_row_kind_codes(dataset_dir: str | Path) -> np.ndarray:
-    """Load persisted compact row-kind semantic codes for a dataset."""
-    artifact = resolve_dataset_artifacts(dataset_dir).row_kind
-    if artifact is None:
-        raise ValueError(
-            f"Dataset '{dataset_dir}' does not expose row_kind metadata. Regenerate it first."
-        )
-    return _load_resolved_native(artifact).astype(np.uint8, copy=False).reshape(-1)
-
-
 def load_optional_row_kind_codes(dataset_dir: str | Path) -> np.ndarray | None:
     """Load row-kind semantic codes when present, otherwise return None."""
     artifact = resolve_dataset_artifacts(dataset_dir).row_kind
@@ -554,14 +544,3 @@ def load_described_matrix_sample_index(dataset_dir: Path, manifest: DatasetManif
         )
     bindings = _load_resolved_native(_resolve_artifact(dataset_dir, artifact))
     return bindings.astype(np.int64, copy=False).reshape(-1)
-
-
-def load_standard_row_indices(
-    dataset_dir: str | Path, require_standard: bool = True
-) -> tuple[int, ...]:
-    """List row indices that are STANDARD (safe for solver comparison)."""
-    codes = load_row_kind_codes(dataset_dir)
-    kinds = decode_row_kind_array(codes)
-    if not require_standard:
-        return tuple(range(len(kinds)))
-    return tuple(index for index, kind in enumerate(kinds) if kind is RowKind.STANDARD)

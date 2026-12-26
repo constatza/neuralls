@@ -11,7 +11,6 @@ from collections.abc import Iterator
 import numpy as np
 import torch
 
-from neuralls.application.inference.models import InferenceData, InferencePredictions
 from neuralls.domain.inference_ports import InferencePredictorPort
 from neuralls.shared.device import track_resource_usage
 
@@ -70,9 +69,8 @@ def collect_predictions(
 def stack_predictions(raw_predictions: list[np.ndarray]) -> np.ndarray:
     """Concatenate raw prediction batches into one array, preserving row shape.
 
-    Unlike `process_predictions`, this does not flatten the result — use it
-    when callers need per-row vectors intact (e.g. a POD snapshot ensemble,
-    shape `(n_samples, n_dofs)`), rather than a flat scalar-per-row array.
+    The result is not flattened, so per-row vectors stay intact, e.g. a POD snapshot ensemble
+    of shape `(n_samples, n_dofs)`.
 
     Args:
         raw_predictions: List of batch prediction arrays from predictor.
@@ -104,58 +102,3 @@ def stack_predictions(raw_predictions: list[np.ndarray]) -> np.ndarray:
         normalized.append(array)
 
     return np.concatenate(normalized, axis=0)
-
-
-def process_predictions(
-    raw_predictions: list[np.ndarray],
-) -> np.ndarray:
-    """Process raw prediction batches into a single flattened array.
-
-    Args:
-        raw_predictions: List of batch prediction arrays from predictor.
-
-    Returns:
-        Flattened prediction array.
-    """
-    return stack_predictions(raw_predictions).ravel()
-
-
-def run_prediction(
-    predictor: InferencePredictorPort,
-    data: InferenceData,
-    batch_size: int = 256,
-    *,
-    device: torch.device,
-) -> InferencePredictions:
-    """Execute prediction on inference data.
-
-    Transforms are applied automatically via checkpoint-based transforms
-    (enabled with apply_transforms=True in predictor creation).
-
-    Args:
-        predictor: Batch predictor port implementation.
-        data: Inference data with features and targets.
-        batch_size: Batch size for inference (defaults to 256).
-        device: Device the predictor runs on.
-
-    Returns:
-        InferencePredictions with results and metadata.
-    """
-    feature_arrays = data.features
-
-    raw_preds, duration = collect_predictions(predictor, feature_arrays, batch_size, device=device)
-
-    predictions = process_predictions(raw_preds)
-
-    targets = next(iter(data.targets.values())) if data.targets else np.zeros_like(predictions)
-
-    return InferencePredictions(
-        predictions={"y_pred": predictions},
-        targets={"y_true": targets},
-        metadata={
-            "source": data.source.value,
-            **data.metadata,
-            "duration_seconds": duration,
-            "num_predictions": len(predictions),
-        },
-    )

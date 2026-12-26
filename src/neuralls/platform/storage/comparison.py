@@ -17,23 +17,6 @@ from .datasets import (
 )
 
 
-def resolve_system_paths(
-    *,
-    matrix_path: Path | None,
-    rhs_path: Path | None,
-    config_matrix: Path | None,
-    config_rhs: Path | None,
-) -> tuple[Path, Path]:
-    """Choose matrix/RHS paths with explicit inputs (no implicit filenames)."""
-    matrix = matrix_path or config_matrix
-    rhs = rhs_path or config_rhs
-
-    if matrix is None or rhs is None:
-        raise ValueError("Matrix/RHS paths must be provided via solver config or caller.")
-
-    return Path(matrix), Path(rhs)
-
-
 def _flatten_rhs_if_needed(arr: np.ndarray, source_path: Path) -> np.ndarray:
     """Handle 1D/column vectors vs multiple RHS entries."""
     # Treat (N, 1) as a single vector, not multiple problems

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import torch
 from dlkit import load_model
@@ -143,13 +143,3 @@ def create_inference_predictor(
         raise RuntimeError(
             f"Failed to load inference model from {checkpoint_path}: {type(e).__name__}: {e}"
         ) from e
-
-
-def resolve_batch_size(settings: Any) -> int:
-    """Resolve inference batch size from DLKit workflow settings."""
-    data_cfg = getattr(settings, "data", None)
-    configured = getattr(data_cfg, "batch_size", None) if data_cfg else None
-    try:
-        return int(configured) if configured is not None else 256
-    except TypeError, ValueError:
-        return 256

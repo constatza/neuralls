@@ -73,8 +73,6 @@ POSIX one byte for byte."""
 # Dataset artifacts (zarr dense format)
 DATASET_MANIFEST_FILENAME = "manifest.json"
 MATRIX_ZARR_DIRNAME = "matrix.zarr"
-RHS_ZARR_FILENAME = "rhs.zarr"
-SOLUTIONS_ZARR_FILENAME = "solutions.zarr"
 PARAMETERS_ZARR_PREFIX = "parameters_"
 """Prefix for per-matrix parameters zarr dirs: ``parameters_0.zarr``, ``parameters_1.zarr``, …"""
 
@@ -122,15 +120,6 @@ FILE_MODE_READ_TEXT = "r"
 FILE_MODE_WRITE_TEXT = "w"
 FILE_ENCODING_UTF8 = "utf-8"
 
-# =============================================================================
-# UI/Output Symbols
-# =============================================================================
-SYMBOL_SUCCESS = "✓"
-SYMBOL_ERROR = "✗"
-SYMBOL_ROCKET = "🚀"
-SYMBOL_CHART = "📊"
-SYMBOL_CHECKMARK = "✅"
-SYMBOL_WARNING = "⚠️"
 
 # =============================================================================
 # Noise Analysis

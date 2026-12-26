@@ -7,31 +7,22 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from neuralls.domain.solver.models.config import (
-    REFERENCE_PRECISION_MARGIN,
-    ComparisonData,
     ComparisonGeneral,
-    SolverParams,
 )
 from neuralls.platform.config.context import ConfigContext, expand_config_path
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
 )
 from neuralls.shared.constants import (
-    DEFAULT_ATOL,
-    DEFAULT_M_MAX,
     DEFAULT_RHS_MASK_DENSITY,
-    DEFAULT_RTOL,
     MAX_RHS_MASK_DENSITY,
 )
-from neuralls.shared.digest import Cosmetic, InputData
-from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling, SystemScaling
-from neuralls.shared.timing import TimingRepeatPolicy
+from neuralls.shared.digest import InputData
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
-    FitDeviceSetting,
     RowKind,
 )
 
@@ -42,49 +33,6 @@ class ComparisonConfig:
 
     general: ComparisonGeneral
     preconditioners: tuple[PreconditionerConfig, ...]
-
-
-class _SolverParamsModel(BaseModel):
-    rtol: float = Field(default=DEFAULT_RTOL, gt=0.0)
-    atol: float = Field(default=DEFAULT_ATOL, ge=0.0)
-    max_iterations: int = Field(default=100, ge=1)
-    stopping_criterion: Literal["residual_norm"] = "residual_norm"
-    m_max: int = Field(default=DEFAULT_M_MAX, ge=-1)
-    reference_precision_margin: float = Field(default=REFERENCE_PRECISION_MARGIN, gt=0.0, lt=1.0)
-    timing: TimingRepeatPolicy = Field(default_factory=TimingRepeatPolicy)
-    fit_device: FitDeviceSetting = FitDeviceSetting.AUTO
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class ComparisonDataModel(BaseModel):
-    """Parser model for ``[general.data]`` of a standalone comparison TOML.
-
-    ``parse_comparison_config`` requires ``matrix_path`` and ``rhs_path``; they are
-    optional here only so that a missing one is reported by that check.
-    """
-
-    matrix_path: Annotated[Path | None, Cosmetic()] = None
-    rhs_path: Annotated[Path | None, Cosmetic()] = None
-    system_scaling: SystemScaling = Field(default_factory=GershgorinScaling)
-    rhs_scaling: RhsScaling = RhsScaling.NONE
-    require_non_residual_rhs: bool = True
-    selection_seed: int | None = None
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    @field_validator("matrix_path", "rhs_path", mode="before")
-    @classmethod
-    def _expand_paths(cls, v: object, info: ValidationInfo) -> object:
-        if not isinstance(v, str) or info.context is None:
-            return v
-
-        ctx = ConfigContext.from_pydantic_context(info.context)
-        return expand_config_path(v, ctx)
-
-
-class _ComparisonGeneralModel(BaseModel):
-    params: _SolverParamsModel | None = None
-    data: ComparisonDataModel = Field(default_factory=ComparisonDataModel)
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class NoMask(BaseModel):
@@ -270,69 +218,3 @@ RHS_SOURCE_MODEL_BY_KIND: Mapping[ComparisonRhsSourceKind, type[RhsSourceModelBa
 )
 """Source model class per kind, for callers that only hold the kind enum and
 need one of its class-level traits."""
-
-
-class ComparisonConfigModel(BaseModel):
-    """Parser for a standalone comparison TOML (``load_comparison_config``).
-
-    Every section has a default here; ``parse_comparison_config`` then requires the
-    data paths, the solver params and at least one preconditioner. A case's comparisons
-    never read such a file: they are bound from the case ``[comparison_baseline]``.
-    """
-
-    general: _ComparisonGeneralModel = Field(default_factory=_ComparisonGeneralModel)
-    preconditioners: list[PreconditionerConfig] = Field(default_factory=list)
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    @model_validator(mode="after")
-    def validate_preconditioners(self) -> ComparisonConfigModel:
-        """Validate any preconditioners that are present."""
-        if not self.preconditioners:
-            return self
-        names = [spec.name for spec in self.preconditioners]
-        if len(names) != len(set(names)):
-            raise ValueError("Comparison config cannot define duplicate preconditioner names.")
-        return self
-
-
-def parse_comparison_config(
-    raw: dict[str, object],
-    context: ConfigContext,
-) -> ComparisonConfig:
-    """Parse a standalone comparison TOML into a ComparisonConfig domain model.
-
-    This function is for comparison files that include explicit ``matrix_path``,
-    ``rhs_path``, solver params, and preconditioners (legacy / inference use).
-    Case-driven comparisons are bound from the case ``[comparison_baseline]`` instead.
-
-    Args:
-        raw: Deserialized TOML dict for the comparison config file.
-        context: ConfigContext for expanding ${NEURALLS_*} path placeholders.
-
-    Returns:
-        Fully validated ComparisonConfig domain model.
-
-    Raises:
-        ValueError: If required fields (matrix_path, rhs_path, preconditioners,
-            or solver params) are absent.
-    """
-    parsed = ComparisonConfigModel.model_validate(raw, context=context.as_pydantic_context())
-    data = parsed.general.data
-    params = parsed.general.params
-    if data.matrix_path is None:
-        raise ValueError("Standalone comparison config must specify [general.data].matrix_path.")
-    if data.rhs_path is None:
-        raise ValueError("Standalone comparison config must specify [general.data].rhs_path.")
-    if params is None:
-        raise ValueError("Standalone comparison config must specify [general.params].")
-    if not parsed.preconditioners:
-        raise ValueError(
-            "Standalone comparison config must define at least one [[preconditioners]] entry."
-        )
-    return ComparisonConfig(
-        general=ComparisonGeneral(
-            params=SolverParams(**dict(params)),
-            data=ComparisonData(**data.model_dump()),
-        ),
-        preconditioners=tuple(parsed.preconditioners),
-    )

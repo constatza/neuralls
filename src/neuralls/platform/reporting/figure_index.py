@@ -7,7 +7,6 @@ edited by hand.
 
 from __future__ import annotations
 
-import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -28,36 +27,6 @@ from neuralls.platform.reporting.figure_metadata import (
 from neuralls.shared.errors import ReasonedError
 
 FIGURE_INDEX_FILE = "figure_index.toml"
-
-_REQUIRED_ENTRY_FIELDS: frozenset[str] = frozenset({"paths", "card", "kind", "level", "scope"})
-
-
-class InvalidFigureIndexReason(StrEnum):
-    """How a payload fails to be a complete figure index."""
-
-    NO_SPLIT_CITATION = "no_split_citation"
-    NO_FIGURES_ARRAY = "no_figures_array"
-    ENTRY_NOT_A_TABLE = "entry_not_a_table"
-    ENTRY_MISSING_FIELDS = "entry_missing_fields"
-
-
-class InvalidFigureIndexError(ReasonedError[InvalidFigureIndexReason], ValueError):
-    """A payload is not a complete figure index."""
-
-
-class FigureIndexEntryFieldsMissingError(InvalidFigureIndexError):
-    """A figure index entry lacks required fields.
-
-    Attributes:
-        missing: The names that are absent, in the order the message lists them.
-    """
-
-    def __init__(self, detail: str, missing: tuple[str, ...]) -> None:
-        super().__init__(InvalidFigureIndexReason.ENTRY_MISSING_FIELDS, detail)
-        self.missing = missing
-
-    def _constructor_args(self) -> tuple[object, ...]:
-        return (self.detail, self.missing)
 
 
 class IncompleteFigureRecordsReason(StrEnum):
@@ -283,48 +252,6 @@ def index_payload(entries: Sequence[FigureIndexEntry], splits_file: str) -> dict
     }
 
 
-def validate_figure_index(payload: Mapping[str, Any]) -> None:
-    """Raise unless ``payload`` cites its split records and has a ``figures`` array of complete entries."""
-    if not isinstance(payload.get("splits"), str):
-        raise InvalidFigureIndexError(
-            InvalidFigureIndexReason.NO_SPLIT_CITATION,
-            "figure index does not cite its split records",
-        )
-    figures = payload.get("figures")
-    if not isinstance(figures, list):
-        raise InvalidFigureIndexError(
-            InvalidFigureIndexReason.NO_FIGURES_ARRAY, "figure index has no 'figures' array"
-        )
-    for position, entry in enumerate(figures):
-        if not isinstance(entry, Mapping):
-            raise InvalidFigureIndexError(
-                InvalidFigureIndexReason.ENTRY_NOT_A_TABLE,
-                f"figure index entry {position} is not a table",
-            )
-        missing = sorted(_REQUIRED_ENTRY_FIELDS - entry.keys())
-        if missing:
-            raise FigureIndexEntryFieldsMissingError(
-                f"figure index entry {position} is missing fields: {', '.join(missing)}",
-                tuple(missing),
-            )
-
-
 def write_figure_index(path: Path, entries: Sequence[FigureIndexEntry], splits_file: str) -> None:
     """Write the index as TOML, citing the split records stored beside it."""
     path.write_bytes(tomli_w.dumps(index_payload(entries, splits_file)).encode("utf-8"))
-
-
-def read_figure_index(path: Path) -> tuple[FigureIndexEntry, ...]:
-    """Read and validate the index stored at ``path``."""
-    payload = tomllib.loads(path.read_text(encoding="utf-8"))
-    validate_figure_index(payload)
-    return tuple(
-        FigureIndexEntry(
-            paths=tuple(entry["paths"]),
-            card=str(entry["card"]),
-            kind=FigureKind(entry["kind"]),
-            level=ReportLevelName(entry["level"]),
-            scope=str(entry["scope"]),
-        )
-        for entry in payload["figures"]
-    )

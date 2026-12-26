@@ -138,8 +138,3 @@ def check_table_kind(table: pl.DataFrame, kind: TableKind) -> pl.DataFrame:
     if table.schema != pl.Schema(TABLE_SCHEMAS[kind]):
         raise InvalidFigureTableError(f"the table does not have the {kind.value} table schema")
     return table
-
-
-def read_group_table(path: Path, kind: TableKind) -> pl.DataFrame:
-    """Read the table at ``path``, requiring exactly the schema of ``kind``."""
-    return check_table_kind(pl.read_parquet(path), kind)

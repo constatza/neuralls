@@ -31,27 +31,3 @@ def get_latest_checkpoint(checkpoint_dir: str | Path, pattern: str = "*.ckpt") -
 
     # Sort by modification time, return most recent
     return max(checkpoints, key=lambda p: p.stat().st_mtime)
-
-
-def clean_directory(path: str | Path, pattern: str = "*", keep_recent: int = 0) -> None:
-    """Clean directory by removing old files.
-
-    I/O action - deletes files from filesystem.
-
-    Args:
-        path: Directory to clean
-        pattern: File pattern to match
-        keep_recent: Number of most recent files to keep
-    """
-    path = Path(path)
-    if not path.exists():
-        return
-
-    files = list(path.glob(pattern))
-    if len(files) <= keep_recent:
-        return
-
-    # Sort by modification time, remove oldest
-    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    for file_path in files[keep_recent:]:
-        file_path.unlink()

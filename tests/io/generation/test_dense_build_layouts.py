@@ -16,8 +16,8 @@ from neuralls.domain.generation.source_streams import (
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.platform.storage.dataset_readers import (
     load_matrix_sample_index,
+    load_optional_row_kind_codes,
     load_parameter_arrays,
-    load_row_kind_codes,
 )
 from neuralls.platform.storage.datasets import (
     load_dataset_manifest,
@@ -115,7 +115,7 @@ def test_build_dataset_persists_row_metadata_artifacts(tmp_path: Path) -> None:
     manifest = load_dataset_manifest(out_dir)
     assert manifest["row_kind"]["path"] == DENSE_DATASET_FILE
     assert manifest["matrix_sample_index"]["path"] == DENSE_DATASET_FILE
-    assert decode_row_kind_array(load_row_kind_codes(out_dir)) == expected_row_kinds
+    assert decode_row_kind_array(load_optional_row_kind_codes(out_dir)) == expected_row_kinds
     np.testing.assert_array_equal(
         load_matrix_sample_index(out_dir), np.zeros(len(expected_row_kinds), dtype=np.int64)
     )

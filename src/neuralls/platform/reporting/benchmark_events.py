@@ -85,11 +85,6 @@ class MethodBenchmarkArtifacts:
     method_config: Path = Path("method_config.toml")
     presentation: Path = Path("presentation.toml")
 
-    @classmethod
-    def file_names(cls) -> tuple[str, ...]:
-        """File names of every artifact of a complete method run, in declaration order."""
-        return tuple(str(getattr(cls(), field.name)) for field in fields(cls))
-
     def paths(self) -> tuple[Path, ...]:
         """Relative paths of every artifact."""
         return tuple(getattr(self, field.name) for field in fields(self))

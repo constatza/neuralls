@@ -19,7 +19,7 @@ from tests.dataset_support import build_test_dataset
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.platform.storage.dataset_readers import (
     load_matrix_sample_index,
-    load_row_kind_codes,
+    load_optional_row_kind_codes,
 )
 from neuralls.shared.system_scaling import GershgorinScaling
 
@@ -79,9 +79,10 @@ def default_dataset(two_matrix_dir: Path, tmp_path: Path, solver_overrides: dict
 
 
 def test_rows_are_stored_in_binding_then_strategy_order(default_dataset: Path) -> None:
-    row_kinds = load_row_kind_codes(default_dataset)
+    row_kinds = load_optional_row_kind_codes(default_dataset)
     matrix_index = load_matrix_sample_index(default_dataset)
 
+    assert row_kinds is not None
     assert np.all(np.diff(matrix_index) >= 0)
     assert set(np.unique(matrix_index).tolist()) == set(range(_MATRIX_COUNT))
     for binding in range(_MATRIX_COUNT):

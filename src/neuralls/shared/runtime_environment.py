@@ -250,17 +250,6 @@ def _machine(fields: Mapping[str, str]) -> MachineEnvironment:
     )
 
 
-def decode_machine(fields: Mapping[str, str]) -> MachineEnvironment:
-    """Rebuild a machine from `encode_machine` fields; only ``"unknown"`` is `Unreported`.
-
-    Raises:
-        EnvironmentFieldsError: The keys are not exactly `MACHINE_FIELDS`.
-        EnvironmentCountError: A count is neither a non-negative integer nor ``"unknown"``.
-    """
-    _require_fields(fields, MACHINE_FIELDS)
-    return _machine(fields)
-
-
 def decode_environment(fields: Mapping[str, str]) -> RuntimeEnvironment:
     """Rebuild an environment from `encode_environment` fields; only ``"unknown"`` is `Unreported`.
 

@@ -688,6 +688,5 @@ def test_artifact_set_names_seven_files_and_the_writer_creates_each(
 ) -> None:
     artifacts = write(workload, summary, tmp_path)
 
-    assert MethodBenchmarkArtifacts.file_names() == ARTIFACT_FILE_NAMES
     assert tuple(str(path) for path in artifacts.paths()) == ARTIFACT_FILE_NAMES
     assert all((tmp_path / name).is_file() for name in ARTIFACT_FILE_NAMES)

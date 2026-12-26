@@ -211,12 +211,6 @@ SCOPES: dict[str, SinkScope] = {
                 "validates that a card names its figure files by a bare stem",
             ),
             Allowed(
-                PATH_AS_NAME,
-                "platform/reporting/predictions.py",
-                "derive_run_identifier",
-                "builds a machine run identifier from checkpoint locations; it is an id, not a label",
-            ),
-            Allowed(
                 CLASS_NAME,
                 "platform/reporting/serialization.py",
                 "to_json_primitive",

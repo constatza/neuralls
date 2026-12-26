@@ -8,9 +8,8 @@ solver layer (concrete preconditioner classes).
 For direct usage, just instantiate preconditioners directly:
     >>> precond = JacobiPreconditioner(matrix)
 
-For TOML workflow:
-    >>> config = load_comparison_config("comparison.toml")
-    >>> precond = create_preconditioner(matrix, config.preconditioner)
+From a config:
+    >>> precond = create_preconditioner(matrix, config)
 
 Design:
     - The two functions here are the single construction path; the actual

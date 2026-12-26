@@ -54,32 +54,6 @@ def _is_csr_matrix_group(path: Path) -> bool:
     return True
 
 
-def validate_data_exists(
-    data_dir: Path | str,
-    required_files: list[str],
-) -> None:
-    """Validate that required data files exist in a directory.
-
-    Args:
-        data_dir: Directory to check for files.
-        required_files: List of filenames that must exist (e.g.,
-            ["rhs-samples.npy", "sol-samples.npy"]).
-
-    Raises:
-        FileNotFoundError: If any required file is missing, with a descriptive
-            error message listing all missing file paths.
-    """
-    data_dir = Path(data_dir)
-    missing_files = [
-        str(data_dir / filename)
-        for filename in required_files
-        if not (data_dir / filename).exists()
-    ]
-    if missing_files:
-        files_str = "\n  - ".join(missing_files)
-        raise FileNotFoundError(f"Required data files not found in {data_dir}:\n  - {files_str}")
-
-
 def build_missing_input_error(path: Path) -> FileNotFoundError:
     """Build a user-facing missing-input error for a comparison dataset path."""
     return FileNotFoundError(f"Comparison input not found: {path}.")
