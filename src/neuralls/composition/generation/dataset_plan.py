@@ -55,7 +55,7 @@ def plan_dataset(config: DataConfigFile) -> PlannedDataset:
     """
     context, plan = _build_context(config=config)
     source, mixture = _source_and_mixture(context, plan, config.generation)
-    require_valid_options(mixture)
+    require_valid_options(source, mixture)
     require_sized_counts(source, mixture)
     return PlannedDataset(
         source,

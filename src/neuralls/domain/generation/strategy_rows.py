@@ -12,6 +12,7 @@ import neuralls.domain.generation.strategies  # noqa: F401  (registers every str
 from neuralls.shared.enum_codecs import encode_row_kind_array
 from neuralls.shared.types import GenerationStrategyKind, SystemMatrix
 
+from .batch_plan import ALL_SAMPLES
 from .counts import resolve_strategy_counts
 from .interfaces import (
     ArchiveData,
@@ -25,7 +26,8 @@ from .ports import ArchiveSource
 from .runner import registered_config_type, run_generation
 from .seeds import derive_strategy_seed
 from .semantics import classify_strategy_row_kind
-from .specs import MixtureSpec
+from .specs import MixtureSpec, SourceSpec
+from .strategy_properties import _is_solution_archive
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +89,13 @@ def _invalid_options(strategy_name: str, error: ValidationError) -> ValueError:
     return ValueError(f"Invalid configuration for strategy '{strategy_name}': {error}")
 
 
-def require_valid_options(mixture: MixtureSpec) -> None:
+def require_valid_options(source: SourceSpec, mixture: MixtureSpec) -> None:
     """Refuse a mixture whose strategies would refuse their options once they run.
+
+    A solution archive strategy fed from the source's own solution file reads no options, so
+    its missing glob is no error. An open-ended count is sized from files later
+    (`binding_allocation.require_sized_counts` refuses one that cannot be), so any valid count
+    stands in for it.
 
     Raises:
         ValueError: No strategy is active, or an active one's options are unknown, missing or
@@ -96,8 +103,11 @@ def require_valid_options(mixture: MixtureSpec) -> None:
     """
     counts = resolve_strategy_counts(mixture.counts, mixture.mix, mixture.total)
     for name, count in counts.items():
+        if source.solution_path is not None and _is_solution_archive(name):
+            continue
+        options = _strategy_options(mixture, name, 1 if count == ALL_SAMPLES else count)
         try:
-            registered_config_type(name).model_validate(_strategy_options(mixture, name, count))
+            registered_config_type(name).model_validate(options)
         except ValidationError as error:
             raise _invalid_options(name, error) from error
 

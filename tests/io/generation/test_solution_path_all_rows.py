@@ -7,9 +7,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.dataset_support import build_test_dataset
+from tests.dataset_support import build_test_dataset, generate_config
 
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
+from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.storage.datasets import load_dense_training_arrays
 
 N_UNKNOWNS = 4
@@ -83,3 +84,43 @@ def test_explicit_count_above_file_rows_is_capped(
     assert solutions.shape == (2 * N_SOLUTION_ROWS, N_UNKNOWNS)
     np.testing.assert_allclose(solutions[0:4], solution_rows[[0, 1, 2, 3]])
     np.testing.assert_allclose(solutions[4:8], solution_rows[[1, 2, 3, 0]])
+
+
+@pytest.mark.parametrize(
+    ("strategies", "rows"),
+    [
+        ([{"name": "scaled_solutions", "samples": 3}], 2 * 3),
+        ([{"name": "random", "samples": -1}], 2 * N_SOLUTION_ROWS),
+        (
+            [{"name": "solution_archive", "samples": 3}, {"name": "neutral_ones", "samples": 2}],
+            2 * 3 + 2,
+        ),
+    ],
+    ids=["scaled", "open-ended-generated", "beside-a-generated-strategy"],
+)
+def test_a_config_whose_solution_file_replaces_a_glob_is_generated(
+    two_spd_matrices: Path,
+    solution_npy: Path,
+    tmp_path: Path,
+    strategies: list[dict[str, object]],
+    rows: int,
+) -> None:
+    """A strategy fed from ``solution_path`` names no glob, and the file sizes ``-1``.
+
+    Its count is per matrix, of two; a generated strategy's explicit count is a total.
+    """
+    config = DataConfigFile.model_validate(
+        {
+            "id": "fed",
+            "source": {
+                "matrix_path": str(two_spd_matrices / "A_*.txt"),
+                "solution_path": str(solution_npy),
+                "problem": "Test problem",
+            },
+            "generation": {"strategy": strategies},
+        }
+    )
+
+    dataset = generate_config(config, tmp_path)
+
+    assert len(load_dense_training_arrays(dataset)[0]) == rows
