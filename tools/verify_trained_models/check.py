@@ -153,7 +153,10 @@ def model_check(steps: Steps, config: str, invariants: list[str]) -> tuple[str |
             f"{head}INVARIANTS {' '.join(invariants)}\n", encoding="utf-8"
         )
         run = subprocess.run(
-            ["java", "-Xmx1g", "-XX:+UseSerialGC", "-cp", str(tlc_jar()), "tlc2.TLC"]
+            # TLC unpacks its standard modules under fixed names into the temporary folder, so
+            # runs that share one could read a module another is still writing.
+            ["java", f"-Djava.io.tmpdir={tmp}", "-Xmx1g", "-XX:+UseSerialGC"]
+            + ["-cp", str(tlc_jar()), "tlc2.TLC"]
             + ["-workers", str(TLC_WORKERS), "-config", "run.cfg", "TrainedModels"],
             cwd=work,
             capture_output=True,
