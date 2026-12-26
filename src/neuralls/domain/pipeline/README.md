@@ -57,7 +57,10 @@ YAML.
   a `dvc.yaml` without one; `LockFile` is either. `out_md5(stage, path)` is the md5 of one out, or
   `None` when it is not recorded. `ExperimentLocks(experiment, data)` pairs an experiment's
   `DvcLock` with the data stages' `LockFile`; `recording(stages)` keeps those stages and the data
-  stages whose outs they read, which is what a publish logs.
+  stages whose outs they read, which is what a publish logs. `first_newer_input(readers)` is the
+  first dep of the experiment's stages `readers` whose md5 is not the one its writer's entry, in
+  either lock, records, as `NewerInput(reader, writer, path)`: the writer ran again since; `None`
+  when there is none.
 - `machine.py`: the git-ignored `pipeline/machine.yaml`.
   - `RootSpelling(text)`: one root as `dvc.yaml` reads it, non-empty and forward slashes only
     (`InvalidRootSpellingError(text)`); `RootSpelling.of(path)` is `path.as_posix()`.

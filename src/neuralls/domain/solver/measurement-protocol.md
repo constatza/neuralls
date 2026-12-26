@@ -80,7 +80,9 @@ a stale `dataset.h5`. It also times every stale method; if that was all of them,
 the case is already retimed. `-f` times every method now rather than restoring it from an earlier
 run of the same deps (it skips DVC's run cache); `-s` then reruns nothing upstream, and `-k` times the
 other methods past one method's infrastructure error; that method is then stale, so the report
-command runs it again first. Each result's `environment.toml` records `measured_at`, the UTC time its method started.
+command runs it again first. Until the report command has run, `neuralls publish` skips the case: its
+report still shows the earlier timings. Each result's `environment.toml` records `measured_at`, the
+UTC time its method started.
 
 ## Per-process warm-up
 

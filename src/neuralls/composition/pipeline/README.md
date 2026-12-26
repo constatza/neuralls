@@ -377,4 +377,6 @@ as `ExperimentStage(key, operation, subject)` only, so `platform/config/pipeline
   workspace's outs and deletes every earlier lock commit's results.
 - The desktop publishes every lock commit the run branch gained since the last one it
   published, oldest first, each from its own checkout, so each MLflow session carries the lock
-  commit that recorded it; publishing is idempotent by report digest.
+  commit that recorded it; publishing is idempotent by report digest. A lock commit made between a
+  case's retiming and its report holds a report older than its results: publishing skips it, exit
+  code 0, and the commit of the report publishes them.
