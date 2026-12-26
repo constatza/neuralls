@@ -8,12 +8,10 @@ import zarr
 
 from neuralls.platform.storage.dataset_readers import (
     DatasetArtifacts,
-    DatasetPaths,
     load_dense_training_arrays,
     load_matrix_dense_sample,
     read_training_sample_count,
     resolve_dataset_artifacts,
-    resolve_dataset_paths,
 )
 from neuralls.platform.storage.manifest import (
     DatasetArtifact,
@@ -26,7 +24,6 @@ __all__ = [
     "DatasetArtifact",
     "DatasetArtifacts",
     "DatasetManifest",
-    "DatasetPaths",
     "DatasetScaling",
     "load_dataset_manifest",
     "load_dense_training_arrays",
@@ -34,7 +31,6 @@ __all__ = [
     "read_dataset_manifest",
     "read_training_sample_count",
     "resolve_dataset_artifacts",
-    "resolve_dataset_paths",
     "shutil",
     "zarr",
 ]

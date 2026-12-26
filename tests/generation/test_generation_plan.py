@@ -1,8 +1,8 @@
-"""Test count-based generation plan parsing."""
+"""Count-based generation plans: which strategies they hold and how duplicates merge."""
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
 
 import pytest
 
@@ -10,7 +10,7 @@ from neuralls.domain.generation.plan import (
     GenerationPlan,
     StrategySpec,
     canonicalize_strategy_name,
-    parse_generation_plan,
+    plan_from_specs,
 )
 
 
@@ -78,54 +78,15 @@ def test_plan_separates_archive_and_synthetic_strategies(
     assert set(plan.synthetic) == synthetic
 
 
-def test_parse_rejects_invalid_config() -> None:
-    invalid: list[dict[str, Any]] = [
-        {"strategy": ["not_a_table"]},
-        {"strategy": [{"name": "random", "samples": "many"}]},
-    ]
-    for config in invalid:
-        with pytest.raises(ValueError):
-            parse_generation_plan(config)
+def test_duplicate_strategies_merge_their_counts_and_the_later_options_win() -> None:
+    def merged(*specs: tuple[int, dict[str, object]]) -> tuple[int, Mapping[str, object]]:
+        plan = plan_from_specs([StrategySpec("random", "random", n, opts) for n, opts in specs])
+        (spec,) = plan.strategies.values()
+        return spec.samples, spec.options
 
-
-def test_parse_sums_duplicates_lets_all_win_and_resolves_aliases() -> None:
-    entries: dict[str, list[dict[str, Any]]] = {
-        "duplicates-sum": [{"name": "random", "samples": 500}, {"name": "random", "samples": 300}],
-        "duplicate-all-wins": [
-            {"name": "solution_archive", "samples": -1, "solutions_glob": "a/*.txt"},
-            {"name": "solution_archive", "samples": 500, "solutions_glob": "b/*.txt"},
-        ],
-        "duplicate-zero-uses-the-other": [
-            {"name": "random", "samples": 0},
-            {"name": "random", "samples": 300},
-        ],
-        "legacy-alias": [{"name": "rhs-bank", "samples": 100}],
-    }
-
-    def counts(strategy: list[dict[str, Any]]) -> dict[str, int]:
-        plan = parse_generation_plan({"strategy": strategy})
-        return {name: spec.samples for name, spec in plan.strategies.items()}
-
-    assert {case: counts(strategy) for case, strategy in entries.items()} == {
-        "duplicates-sum": {"random": 800},
-        "duplicate-all-wins": {"solution_archive": -1},
-        "duplicate-zero-uses-the-other": {"random": 300},
-        "legacy-alias": {"rhs_archive": 100},
-    }
-
-
-def test_parse_extracts_options_and_merges_duplicates_with_the_later_value_winning() -> None:
-    plan = parse_generation_plan(
-        {
-            "strategy": [
-                {"name": "residuals", "samples": 10, "cg_iters": 50, "solutions_glob": "p/*.txt"},
-                {"name": "random", "samples": 500, "scale": 1.0, "seed": 42},
-                {"name": "random", "samples": 300, "scale": 2.0, "offset": 10},
-            ]
-        }
+    assert merged((500, {"scale": 1.0, "seed": 42}), (300, {"scale": 2.0, "offset": 10})) == (
+        800,
+        {"scale": 2.0, "seed": 42, "offset": 10},
     )
-
-    assert {name: spec.options for name, spec in plan.strategies.items()} == {
-        "residuals": {"cg_iters": 50, "solutions_glob": "p/*.txt"},
-        "random": {"scale": 2.0, "seed": 42, "offset": 10},
-    }
+    assert merged((-1, {}), (500, {})) == (-1, {})
+    assert merged((0, {}), (300, {})) == (300, {})

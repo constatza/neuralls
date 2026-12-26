@@ -572,10 +572,6 @@ class SparseRhsConfig(BaseStrategyConfig):
         return self
 
 
-class MixedStrategyConfig(BaseModel):
-    """Configuration for a mix of strategies. (Not directly used by `generate` methods)."""
-
-
 class GenerationConfig(BaseModel):
     """Overall configuration for data generation."""
 

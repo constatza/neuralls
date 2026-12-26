@@ -27,7 +27,7 @@ Examples:
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import Any, Literal, Protocol, TypeVar
+from typing import Any, Protocol, TypeVar
 
 import numpy as np
 from scipy.sparse.linalg import LinearOperator
@@ -338,67 +338,7 @@ class KrylovBasisTransform:
         return _generate_krylov_combinations(V, T, self.num_samples, self.rng)
 
 
-class CGTraceTransform:
-    """CG tracing transformation: run CG and collect iteration data.
-
-    This transform runs CG solver on provided RHS vectors and collects iteration
-    traces (residuals, errors, search directions) depending on the mode.
-
-    Note: Full implementation requires CG iteration history tracking.
-    This is a placeholder for Phase 5 implementation.
-
-    Examples:
-        >>> A = create_spd_matrix(10)
-        >>> transform = CGTraceTransform(A, mode="residuals", max_iters=50)
-        >>> b = np.random.randn(5, 10)
-        >>> traces = transform.transform((b, None))
-        >>> len(traces)  # One trace per RHS
-        5
-    """
-
-    def __init__(
-        self,
-        matrix: np.ndarray,
-        mode: Literal["residuals", "errors", "directions"] = "residuals",
-        max_iters: int = 50,
-        rtol: float = 1e-12,
-        atol: float = 0.0,
-    ) -> None:
-        """Initialize CG tracing transform.
-
-        Args:
-            matrix: System matrix A
-            mode: What to collect ("residuals", "errors", "directions")
-            max_iters: Maximum CG iterations
-            rtol: Relative tolerance
-            atol: Absolute tolerance
-        """
-        self.matrix = matrix
-        self.mode = mode
-        self.max_iters = max_iters
-        self.rtol = rtol
-        self.atol = atol
-
-    def transform(self, data: tuple[np.ndarray, np.ndarray | None]) -> list[np.ndarray]:
-        """Run CG and collect traces.
-
-        Args:
-            data: Tuple of (rhs, true_solutions)
-                - rhs: RHS vectors, shape (N, n)
-                - true_solutions: Optional true solutions for error mode
-
-        Returns:
-            List of traces, one per RHS vector
-
-        Note:
-            This is a placeholder. Full implementation in Phase 5 will integrate
-            with CG solver iteration history tracking.
-        """
-        raise NotImplementedError("CGTraceTransform - Phase 5")
-
-
 __all__ = [
-    "CGTraceTransform",
     "ComputeRhsTransform",
     "EigenvectorCombinationTransform",
     "KrylovBasisTransform",

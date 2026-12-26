@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 import torch
 from torchalg.preconditioners.base import Preconditioner
@@ -11,9 +10,6 @@ from torchalg.preconditioners.implementations import Identity
 from torchalg.preconditioners.implementations.scheduled import ScheduledPreconditioner
 
 from neuralls.platform.config.models.preconditioner import PreconditionerType
-
-if TYPE_CHECKING:
-    from neuralls.platform.config.models.preconditioner import ConcretePreconditionerConfig
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,24 +29,6 @@ class PreconditionerScheduleConfig:
     start_iter: int = 0
     limit_iters: int = -1
     fallback: PreconditionerType = PreconditionerType.IDENTITY
-
-
-def _extract_schedule(cfg: ConcretePreconditionerConfig) -> PreconditionerScheduleConfig:
-    """Extract scheduling parameters from preconditioner config.
-
-    Pure function to extract scheduling concerns from mixed config.
-
-    Args:
-        cfg: Preconditioner configuration from TOML
-
-    Returns:
-        Extracted schedule configuration
-    """
-    return PreconditionerScheduleConfig(
-        start_iter=cfg.start_iter,
-        limit_iters=cfg.limit_iters,
-        fallback=cfg.fallback,
-    )
 
 
 def create_scheduled_preconditioner(

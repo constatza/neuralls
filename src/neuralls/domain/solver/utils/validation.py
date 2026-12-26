@@ -12,8 +12,6 @@ Design:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
-
 import numpy as np
 from scipy.sparse import csr_array
 
@@ -94,67 +92,3 @@ def validate_ax_equals_b(matrix: SystemMatrix, rhs: np.ndarray, lhs: np.ndarray)
             f"and rhs is {cosine:.10f} (expected ~1.0). This indicates a "
             "double-normalization or mismatched-scale bug in the linear system."
         )
-
-
-if TYPE_CHECKING:
-    from numpy.typing import NDArray
-
-
-def check_solution_validity(solution: NDArray) -> bool:
-    """Check if solution contains only finite values.
-
-    Args:
-        solution: Solution vector to validate
-
-    Returns:
-        True if solution is valid (all finite), False otherwise
-
-    Example:
-        >>> import numpy as np
-        >>> check_solution_validity(np.array([1.0, 2.0, 3.0]))
-        True
-        >>> check_solution_validity(np.array([1.0, np.nan, 3.0]))
-        False
-        >>> check_solution_validity(np.array([1.0, np.inf, 3.0]))
-        False
-    """
-    return bool(np.all(np.isfinite(solution)))
-
-
-def record_breakdown_event(
-    event_log: Any | None,
-    solution: NDArray,
-    iteration: int,
-) -> None:
-    """Record breakdown event when solution contains NaN/Inf.
-
-    Args:
-        event_log: EventLog to record to (can be None)
-        solution: Solution vector with invalid values
-        iteration: Final iteration number
-
-    Example:
-        >>> import numpy as np
-        >>> class EventLog:
-        ...     def record(self, event_type: str, *, iteration: int, reason: str) -> None:
-        ...         self.payload = (event_type, iteration, reason)
-        >>> event_log = EventLog()
-        >>> record_breakdown_event(event_log, np.array([1.0, np.nan]), iteration=5)
-    """
-    if event_log is None:
-        return
-
-    has_nan = bool(np.any(np.isnan(solution)))
-    has_inf = bool(np.any(np.isinf(solution)))
-
-    reason_parts = []
-    if has_nan:
-        reason_parts.append("nan_in_solution")
-    if has_inf:
-        reason_parts.append("inf_in_solution")
-
-    event_log.record(
-        "breakdown",
-        iteration=iteration,
-        reason=", ".join(reason_parts),
-    )

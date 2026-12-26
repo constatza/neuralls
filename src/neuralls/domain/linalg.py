@@ -6,7 +6,6 @@ from collections.abc import Callable
 
 import numpy as np
 import torch
-from scipy.linalg import norm
 
 from neuralls.shared.types import MatrixNormType
 
@@ -157,48 +156,6 @@ def compute_dim_scale(dimension: int) -> float:
         sqrt(dimension).
     """
     return float(np.sqrt(dimension))
-
-
-def vector_stats(v: np.ndarray) -> dict[str, float]:
-    """Compute statistics for a vector.
-
-    Args:
-        v: Input vector
-
-    Returns:
-        Dictionary with vector statistics
-    """
-    return {
-        "norm": float(norm(v)),
-        "mean": float(np.mean(v)),
-        "std": float(np.std(v)),
-        "min": float(np.min(v)),
-        "max": float(np.max(v)),
-    }
-
-
-def compute_rhs_norm(rhs: np.ndarray) -> float:
-    """Compute L2 norm of RHS vector.
-
-    Args:
-        rhs: RHS vector
-
-    Returns:
-        L2 norm of rhs
-    """
-    return float(np.linalg.norm(rhs, ord=2))
-
-
-def compute_rhs_norms(rhs_samples: np.ndarray) -> np.ndarray:
-    """Compute L2 norms for batch of RHS vectors.
-
-    Args:
-        rhs_samples: Array of RHS vectors, shape (N, n)
-
-    Returns:
-        Array of L2 norms, shape (N,)
-    """
-    return np.array([compute_rhs_norm(rhs) for rhs in rhs_samples])
 
 
 def captured_energy_fraction(

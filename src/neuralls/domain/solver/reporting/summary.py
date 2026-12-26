@@ -35,7 +35,7 @@ from neuralls.domain.solver.reporting.timed_values import (
     timed_clusters,
     timing_of,
 )
-from neuralls.shared.constants import DEFAULT_RANDOM_SEED, RESIDUAL_MISMATCH_FACTOR
+from neuralls.shared.constants import DEFAULT_RANDOM_SEED
 from neuralls.shared.types import MatrixId
 
 SUMMARY_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
@@ -80,12 +80,6 @@ RATIO_OF_SUMS_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
 """One row per method of ``time_per_iteration_summary``; the sums and ratio are null when the
 method has no system that returned an iterate."""
 
-RESIDUAL_CONSISTENCY_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
-    "method": pl.String,
-    "n_checked": pl.Int64,
-    "n_above_threshold": pl.Int64,
-    "worst_ratio": pl.Float64,
-}
 
 TIMING_NOISE_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "method": pl.String,
@@ -301,31 +295,6 @@ def time_per_iteration_summary(obs: pl.DataFrame, population: Population) -> pl.
         )
         .select(list(RATIO_OF_SUMS_SCHEMA))
         .cast(pl.Schema(RATIO_OF_SUMS_SCHEMA))
-    )
-
-
-def residual_consistency(obs: pl.DataFrame) -> pl.DataFrame:
-    """Per method, how far converged systems' true residual sits above the stopping level.
-
-    The solver stops on its recursive residual; the true residual is recomputed independently.
-    ``n_above_threshold`` counts systems whose true residual exceeds ``RESIDUAL_MISMATCH_FACTOR``
-    times the stopping level and ``worst_ratio`` is the largest true-to-stopping ratio.
-    """
-    checked = obs.filter(
-        pl.col("outcome") == Outcome.CONVERGED.value,
-        pl.col("true_residual_rel").is_not_null(),
-        pl.col("stopping_threshold_rel").is_not_null(),
-    )
-    ratio = pl.col("true_residual_rel") / pl.col("stopping_threshold_rel")
-    per_method = checked.group_by("method").agg(
-        n_checked=pl.len(),
-        n_above_threshold=(ratio > RESIDUAL_MISMATCH_FACTOR).sum(),
-        worst_ratio=ratio.max(),
-    )
-    return (
-        _per_method(obs, per_method, ["n_checked", "n_above_threshold"])
-        .select(list(RESIDUAL_CONSISTENCY_SCHEMA))
-        .cast(pl.Schema(RESIDUAL_CONSISTENCY_SCHEMA))
     )
 
 

@@ -16,8 +16,9 @@ from scipy.sparse import csr_array, csr_matrix
 from neuralls.platform.sparse_io.components import CsrComponents, to_components
 from neuralls.platform.sparse_io.hdf5_store import Hdf5SparseWriter
 from neuralls.platform.sparse_io.protocol import SparseLocation
-from neuralls.platform.storage.csr_storage import write_csr_matrix_group
+from neuralls.platform.storage.csr_storage import open_csr_matrix_stream
 from neuralls.platform.storage.validation import validate_comparison_matrix_input
+from neuralls.shared.types import LayoutType
 
 SEED = 7
 CSR_GROUP_KEY = "matrix"
@@ -43,7 +44,11 @@ def csr_components(csr_matrices: tuple[csr_array, ...]) -> list[CsrComponents]:
 @pytest.fixture
 def zarr_csr_group_dir(tmp_path: Path, csr_matrices: tuple[csr_array, ...]) -> Path:
     group_dir = tmp_path / "zarr_csr"
-    write_csr_matrix_group("zarr", group_dir, csr_matrices, member_path=CSR_GROUP_KEY)
+    stream = open_csr_matrix_stream(
+        "zarr", group_dir, planned_samples=len(csr_matrices), layout=LayoutType.MANY_MATRICES
+    )
+    stream.write_batch(csr_matrices)
+    stream.close()
     return group_dir
 
 

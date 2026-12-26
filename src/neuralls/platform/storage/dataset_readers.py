@@ -58,18 +58,6 @@ class DatasetArtifacts:
 
 
 @dataclass(frozen=True, slots=True)
-class DatasetPaths:
-    """Resolved dataset artifact paths from the manifest."""
-
-    root: Path
-    manifest_path: Path
-    rhs_path: Path
-    solutions_path: Path
-    matrix_path: Path
-    parameter_paths: tuple[Path, ...]
-
-
-@dataclass(frozen=True, slots=True)
 class CanonicalTrainingTriplet:
     """One manifest-backed `(A, b, x)` dataset row with provenance."""
 
@@ -127,19 +115,6 @@ def resolve_dataset_artifacts(dataset_dir: str | Path) -> DatasetArtifacts:
             if manifest.matrix_sample_index is not None
             else None
         ),
-    )
-
-
-def resolve_dataset_paths(dataset_dir: str | Path) -> DatasetPaths:
-    """Resolve dataset artifact paths from the manifest contract."""
-    artifacts = resolve_dataset_artifacts(dataset_dir)
-    return DatasetPaths(
-        root=artifacts.root,
-        manifest_path=artifacts.manifest_path,
-        rhs_path=artifacts.rhs.path,
-        solutions_path=artifacts.solutions.path,
-        matrix_path=artifacts.matrix.path,
-        parameter_paths=tuple(artifact.path for artifact in artifacts.params),
     )
 
 
@@ -492,15 +467,10 @@ def load_matrix_dense_sample(dataset_dir: str | Path, sample_index: int = 0) -> 
     return _load_matrix_dense_sample(resolve_dataset_artifacts(dataset_dir).matrix, sample_index)
 
 
-def read_training_sample_count(paths: DatasetPaths | DatasetArtifacts) -> int:
+def read_training_sample_count(artifacts: DatasetArtifacts) -> int:
     """Return the number of training samples without assuming a fixed layout."""
-    if isinstance(paths, DatasetArtifacts):
-        rhs_n = int(paths.rhs.shape[0])
-        sol_n = int(paths.solutions.shape[0])
-    else:
-        artifacts = resolve_dataset_artifacts(paths.root)
-        rhs_n = int(artifacts.rhs.shape[0])
-        sol_n = int(artifacts.solutions.shape[0])
+    rhs_n = int(artifacts.rhs.shape[0])
+    sol_n = int(artifacts.solutions.shape[0])
     if rhs_n != sol_n:
         raise ValueError(f"RHS and solutions sample counts must match, got {rhs_n} and {sol_n}")
     return rhs_n

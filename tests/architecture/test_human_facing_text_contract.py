@@ -173,7 +173,6 @@ SCOPES: dict[str, SinkScope] = {
             "composition/comparison",
             "composition/generation",
             "domain/generation",
-            "domain/solver/comparison_summary.py",
         ),
         rules=frozenset({LOG_ID_TEXT, NAME_FALLBACK, LABEL_FALLBACK}),
         allowed=(),
@@ -209,12 +208,6 @@ SCOPES: dict[str, SinkScope] = {
                 "platform/reporting/figure_card.py",
                 "__post_init__",
                 "validates that a card names its figure files by a bare stem",
-            ),
-            Allowed(
-                CLASS_NAME,
-                "platform/reporting/serialization.py",
-                "to_json_primitive",
-                "names the unsupported type in a programmer-facing TypeError, not in any figure",
             ),
             Allowed(
                 PATH_AS_NAME,

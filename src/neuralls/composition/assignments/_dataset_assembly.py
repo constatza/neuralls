@@ -119,7 +119,7 @@ def _wants_matrix_feature(
     DLKit never needs the matrix for its own data pipeline — it only ever reads
     ``rhs``/``solutions`` through its generic path-based entries. The matrix is
     exposed as a ``model_input=False`` context feature solely for matrix-aware
-    architectures (e.g. ``GraphDataset``, see ``dataset.py::with_dataset_arrays``)
+    architectures (e.g. ``GraphDataset``)
     that explicitly declare it by name; it must not be attached unconditionally.
     """
     dataset = settings.data
@@ -152,7 +152,7 @@ def _create_feature_entries(
                 f"dataset's matrix is stored as {arrays.matrix_format.value} — a group of "
                 "sparse components, not a flat array DLKit's generic HDF5/zarr entry can "
                 "open. Load it via the sparse_io backend and inject it as an in-memory "
-                "feature instead (see dataset.py::with_dataset_arrays)."
+                "feature instead."
             )
         base.append(
             _feature_entry_from_source(

@@ -25,7 +25,6 @@ from neuralls.platform.reporting.figure_writer import finish_group_figure, use_h
 from neuralls.platform.reporting.series_style import resolve_styles
 
 DEFAULT_LINE_MARKER_SIZE = 2.0
-DEFAULT_SCATTER_MARKER_AREA = 4.0
 
 
 def _meta_value(meta: Any, key: str) -> Any:

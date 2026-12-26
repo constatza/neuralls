@@ -8,17 +8,14 @@ import pytest
 from neuralls.domain.solver.reporting.metrics import METRICS, MetricId
 from neuralls.domain.solver.reporting.summary import (
     OUTCOME_COUNTS_SCHEMA,
-    RESIDUAL_CONSISTENCY_SCHEMA,
     SUMMARY_SCHEMA,
     TIMING_NOISE_SCHEMA,
     Population,
     outcome_counts,
-    residual_consistency,
     select,
     summarize,
     timing_noise,
 )
-from neuralls.shared.constants import RESIDUAL_MISMATCH_FACTOR
 from tests import observation_support
 from tests.observation_support import AMG, BROKEN, JACOBI
 
@@ -189,38 +186,6 @@ def test_every_metric_summarizes_with_the_declared_schema(
     assert summarize(unbalanced_observations, MetricId.ITERATIONS, Population.OWN)[
         "method"
     ].to_list() == [AMG, BROKEN, JACOBI]
-
-
-def test_residual_consistency_counts_clean_converged_rows(
-    two_method_observations: pl.DataFrame, unbalanced_observations: pl.DataFrame
-) -> None:
-    result = residual_consistency(two_method_observations)
-
-    assert dict(result.schema) == RESIDUAL_CONSISTENCY_SCHEMA
-    assert result.rows(named=True) == [
-        {"method": AMG, "n_checked": 4, "n_above_threshold": 0, "worst_ratio": 0.5},
-        {"method": JACOBI, "n_checked": 9, "n_above_threshold": 0, "worst_ratio": 0.5},
-    ]
-    broken = (
-        residual_consistency(unbalanced_observations)
-        .filter(pl.col("method") == BROKEN)
-        .row(0, named=True)
-    )
-    assert broken == {"method": BROKEN, "n_checked": 0, "n_above_threshold": 0, "worst_ratio": None}
-
-
-def test_residual_consistency_flags_a_true_residual_far_above_the_threshold(
-    drifted_observations: pl.DataFrame,
-) -> None:
-    amg = (
-        residual_consistency(drifted_observations)
-        .filter(pl.col("method") == AMG)
-        .row(0, named=True)
-    )
-
-    assert RESIDUAL_MISMATCH_FACTOR < 20
-    assert amg["n_above_threshold"] == 1
-    assert amg["worst_ratio"] == pytest.approx(20.0)
 
 
 def test_outcome_counts_tally_every_planned_system_of_each_method_by_outcome(

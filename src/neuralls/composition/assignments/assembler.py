@@ -69,15 +69,6 @@ class AssignmentIdentity:
     dataset_registry_id: str | None = None
     job_registry_id: str | None = None
 
-    @classmethod
-    def from_spec(cls, spec: AssignmentSpec) -> AssignmentIdentity:
-        """Project an already-resolved `AssignmentSpec` back onto its identity fields."""
-        return cls(
-            assignment_id=spec.assignment_id,
-            dataset_registry_id=spec.dataset_id,
-            job_registry_id=spec.job_id,
-        )
-
 
 def load_assignment(
     job_config_path: Path,

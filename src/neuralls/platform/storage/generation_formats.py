@@ -12,8 +12,6 @@ from neuralls.platform.storage.manifest import (
 from neuralls.platform.storage.manifest_io import make_dataset_manifest
 from neuralls.shared.types import LayoutType, MatrixFormat
 
-_HDF5_DEFAULT_CHUNK_ROWS: int = 64
-
 
 @dataclass(frozen=True, slots=True)
 class ArtifactLocation:
@@ -38,15 +36,6 @@ class ManifestLocations:
     solutions: ArtifactLocation
     row_kind: ArtifactLocation
     matrix_sample_index: ArtifactLocation
-
-
-_CSR_NON_ZARR_MESSAGE: str = (
-    "CSR storage is not supported by {format_name} storage. "
-    "Use dataset_format='zarr' or dataset_format='hdf5'."
-)
-_ZARR_MATRIX_STAGING_NAME: str = ".matrix-staging.zarr"
-_ZARR_CSR_STAGING_NAME: str = ".matrix-staging-csr.zarr"
-_HDF5_CSR_STAGING_NAME: str = ".matrix-staging-csr.h5"
 
 
 def _shape_artifact(

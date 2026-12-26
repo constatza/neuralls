@@ -10,8 +10,8 @@ import pytest
 import zarr
 from scipy.sparse import csr_array
 
-from neuralls.platform.storage.csr_layout import build_csr, choose_layout, split_csr
-from neuralls.platform.storage.csr_storage import write_csr_matrix_group
+from neuralls.platform.storage.csr_layout import choose_layout
+from neuralls.platform.storage.csr_storage import describe_csr_matrix_group, open_csr_matrix_stream
 from neuralls.platform.storage.dataset_readers import (
     load_matrix_dense_sample,
     load_matrix_sparse_sample,
@@ -114,34 +114,15 @@ def _csr_dataset(
 ) -> Path:
     """Write a complete CSR dataset (matrix group, rhs, solutions, manifest)."""
     dataset_dir.mkdir(parents=True, exist_ok=True)
-    artifact = write_csr_matrix_group(
-        "zarr",
-        dataset_dir / MATRIX_DATASET_MEMBER,
-        matrices,
-        member_path=MATRIX_DATASET_MEMBER,
+    group_dir = dataset_dir / MATRIX_DATASET_MEMBER
+    stream = open_csr_matrix_stream(
+        "zarr", group_dir, planned_samples=len(matrices), layout=choose_layout(matrices)
     )
+    stream.write_batch(matrices)
+    stream.close()
+    artifact = describe_csr_matrix_group(group_dir, member_path=MATRIX_DATASET_MEMBER)
     _save_manifest(dataset_dir, artifact, *rhs_and_solutions)
     return dataset_dir
-
-
-def test_csr_layout_round_trip_preserves_values_and_structure(
-    distinct_patterns: tuple[csr_array, ...],
-) -> None:
-    original = distinct_patterns[0]
-    parts = split_csr(original)
-    rebuilt = build_csr(parts.indptr, parts.indices, parts.data, parts.shape)
-    assert rebuilt.shape == original.shape
-    assert _same_matrix(rebuilt, original)
-    assert np.array_equal(rebuilt.indptr, original.indptr)
-    assert np.array_equal(rebuilt.indices, original.indices)
-
-
-def test_build_csr_rejects_corrupt_indptr(distinct_patterns: tuple[csr_array, ...]) -> None:
-    parts = split_csr(distinct_patterns[0])
-    corrupt = parts.indptr.copy()
-    corrupt[-1] += 1
-    with pytest.raises(ValueError):
-        build_csr(corrupt, parts.indices, parts.data, parts.shape)
 
 
 def test_choose_layout_broadcasts_only_a_shared_pattern(
@@ -188,24 +169,6 @@ def test_dense_reader_densifies_csr_dataset(
     dense = load_matrix_dense_sample(dataset_dir, 1)
     assert isinstance(dense, np.ndarray)
     np.testing.assert_array_equal(dense, distinct_patterns[1].toarray())
-
-
-def test_mixed_formats_rejected(tmp_path: Path, distinct_patterns: tuple[csr_array, ...]) -> None:
-    mixed = (distinct_patterns[0], distinct_patterns[1].toarray())
-    with pytest.raises(ValueError):
-        write_csr_matrix_group("zarr", tmp_path / "g", mixed, member_path="matrix")
-
-
-def test_csr_rejected_for_non_zarr_formats(
-    tmp_path: Path, distinct_patterns: tuple[csr_array, ...]
-) -> None:
-    with pytest.raises(ValueError):
-        write_csr_matrix_group(
-            "hdf5",
-            tmp_path / "g",
-            distinct_patterns,
-            member_path="matrix",
-        )
 
 
 def test_legacy_dense_manifest_without_matrix_format_loads_dense(

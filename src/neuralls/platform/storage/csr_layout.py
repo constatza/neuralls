@@ -29,21 +29,14 @@ from having to infer dimensions from the pattern, which would be ambiguous for
 trailing empty rows or columns.
 
 The pure conversions and layout packing live in ``neuralls.platform.sparse_io``.
-This module re-exports them under their storage names and keeps the array-level
-``build_csr`` entry point that readers use.
+This module re-exports them under their storage names.
 """
 
 from __future__ import annotations
 
-import numpy as np
-from numpy.typing import NDArray
-from scipy.sparse import csr_array
-
 from neuralls.platform.sparse_io.components import (
     INDEX_DTYPE,
     VALUE_DTYPE,
-    CsrComponents,
-    to_scipy,
 )
 from neuralls.platform.sparse_io.components import (
     to_components as split_csr,
@@ -75,7 +68,6 @@ __all__ = [
     "VALUE_DTYPE",
     "PerSamplePack",
     "SharedPatternPack",
-    "build_csr",
     "choose_layout",
     "indptr_offsets",
     "pack_per_sample",
@@ -83,17 +75,3 @@ __all__ = [
     "shape_table",
     "split_csr",
 ]
-
-
-def build_csr(
-    indptr: NDArray[np.int64],
-    indices: NDArray[np.int64],
-    data: NDArray[np.float64],
-    shape: tuple[int, int],
-) -> csr_array:
-    """Assemble a ``csr_array`` from its three arrays and shape.
-
-    Raises:
-        ValueError: If the lengths are inconsistent or ``indptr[-1] != len(data)``.
-    """
-    return to_scipy(CsrComponents(indptr=indptr, indices=indices, data=data, shape=shape))

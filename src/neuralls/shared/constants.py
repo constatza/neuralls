@@ -8,14 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from neuralls.shared.types import MatrixNormType
-
 # =============================================================================
 # Exit Codes
 # =============================================================================
-EXIT_SUCCESS = 0
 EXIT_FAILURE = 1
-EXIT_KEYBOARD_INTERRUPT = 130
 
 # =============================================================================
 # Default Paths
@@ -23,11 +19,6 @@ EXIT_KEYBOARD_INTERRUPT = 130
 # Dynamically determine project root relative to this file (src/neuralls/constants.py)
 # src/neuralls/shared/constants.py -> src/neuralls/shared -> src/neuralls -> src -> project_root
 DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-
-# Default Experiment Config Filenames
-EXP_MODEL_CONFIG_NAME = "model.toml"
-EXP_DATA_CONFIG_NAME = "data.toml"
-EXP_SOLVER_CONFIG_NAME = "solver.toml"
 
 # =============================================================================
 # CG Solver Defaults
@@ -41,19 +32,15 @@ DEFAULT_ATOL = 1e-14  # Absolute tolerance for convergence (in addition to relat
 
 MAX_TIMING_REPEATS = 10  # Cap on timed (and warm-up) executions per measured region
 
-# Prediction diagnostic thresholds
-PREDICTION_NORM_EPSILON = 1e-12  # Epsilon for safe division in prediction norm ratio
-
 # FCG (Flexible Conjugate Gradient) Algorithm Parameters
 DEFAULT_M_MAX = 20  # Maximum history length for truncated orthogonalization in FCG
-
 
 # =============================================================================
 # Data Generation Defaults
 # =============================================================================
-DEFAULT_NUM_SAMPLES = 6000
 
 DEFAULT_WRITE_BATCH_SIZE = 1024
+"""Rows generated and written per batch. Bounds the working set; does not change output."""
 
 # Default seed and ratios for a dataset's pinned train/validation/test split
 # (see composition/generation/split_pinning.py). A dataset config's `[split]`
@@ -64,7 +51,6 @@ DEFAULT_SPLIT_TEST_RATIO = 0.1
 DEFAULT_SPLIT_VAL_RATIO = 0.1
 # Name of the pinned split file written next to a dataset's manifest.
 SPLIT_FILENAME = "split.json"
-"""Rows generated and written per batch. Bounds the working set; does not change output."""
 
 LF_NEWLINE = "\n"
 """The line ending of every rendered pipeline file, on every OS, so a Windows render matches a
@@ -72,7 +58,6 @@ POSIX one byte for byte."""
 
 # Dataset artifacts (zarr dense format)
 DATASET_MANIFEST_FILENAME = "manifest.json"
-MATRIX_ZARR_DIRNAME = "matrix.zarr"
 PARAMETERS_ZARR_PREFIX = "parameters_"
 """Prefix for per-matrix parameters zarr dirs: ``parameters_0.zarr``, ``parameters_1.zarr``, …"""
 
@@ -86,61 +71,17 @@ DEFAULT_RANDOM_SEED = 42
 # Uncertainty estimates in comparison reports
 BOOTSTRAP_RESAMPLES = 2000
 CONFIDENCE_LEVEL = 0.95
-# The solver's recursive residual and the independently recomputed true residual can drift apart
-# by rounding; a true residual ten times the stopping level is a clear violation, not noise.
-RESIDUAL_MISMATCH_FACTOR = 10.0
 DEFAULT_SHUFFLE = True
-
-# =============================================================================
-# Comparison/Evaluation Defaults
-# =============================================================================
-DEFAULT_TEST_SAMPLE_INDEX = 0  # Which sample to extract for single-sample comparison tasks
-
-
-# =============================================================================
-# Matrix Norm Types (for dataset metadata)
-# =============================================================================
-# Convenience aliases for backward compatibility
-MATRIX_NORM_SPECTRAL = MatrixNormType.SPECTRAL.value
-MATRIX_NORM_FROBENIUS = MatrixNormType.FROBENIUS.value
-MATRIX_NORM_NUCLEAR = MatrixNormType.NUCLEAR.value
-MATRIX_NORM_ONE = MatrixNormType.ONE.value
-MATRIX_NORM_INF = MatrixNormType.INF.value
-
-# Default matrix norm for dataset metadata
-DEFAULT_MATRIX_NORM_TYPE = MatrixNormType.SPECTRAL
-
-
-# =============================================================================
-# File I/O
-# =============================================================================
-FILE_MODE_READ_BINARY = "rb"
-FILE_MODE_WRITE_BINARY = "wb"
-FILE_MODE_READ_TEXT = "r"
-FILE_MODE_WRITE_TEXT = "w"
-FILE_ENCODING_UTF8 = "utf-8"
-
-
-# =============================================================================
-# Noise Analysis
-# =============================================================================
-NOISE_STRATEGY_NONE = "none"
-DEFAULT_NOISE_LEVEL = 0.05
-DEFAULT_NOISE_SEED = None
 
 # =============================================================================
 # Validation Thresholds
 # =============================================================================
-MIN_MATRIX_SIZE = 1
 MIN_TOLERANCE = 1e-15
 MAX_ITERATIONS_UPPER_LIMIT = 1_000_000
 
 # =============================================================================
 # Plot Settings
 # =============================================================================
-DEFAULT_PLOT_DPI = 150
-DEFAULT_PLOT_FIGSIZE = (10, 6)
-DEFAULT_PLOT_STYLE = "seaborn-v0_8-darkgrid"
 
 DEFAULT_LABEL_ROTATION_DEG = 30.0
 """Rotation of report-figure method labels on the x axis; steep enough to fit long labels."""

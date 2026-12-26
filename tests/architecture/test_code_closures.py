@@ -46,7 +46,6 @@ EXCLUDED = {
         FAMILY_BUILDERS,
         "neuralls.composition.solvers",
         "neuralls.domain.solver.comparison",
-        "neuralls.domain.solver.comparison_summary",
         "neuralls.domain.generation.orchestration",
         "neuralls.domain.generation.runner",
         "neuralls.domain.generation.strategies",
