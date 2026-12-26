@@ -14,21 +14,21 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-commit]
-        files: ^(src/|tests/|scripts/|configs/|pyproject\.toml|uv\.lock|\.pre-commit-config\.yaml|\.github/workflows/|README\.md)
+        files: ^(src/|tests/|scripts/|tools/|configs/|pyproject\.toml|uv\.lock|\.pre-commit-config\.yaml|\.github/workflows/|README\.md)
       - id: ruff-format
         name: "ruff: format"
         entry: uv run ruff format .
         language: system
         pass_filenames: false
         stages: [pre-commit]
-        files: ^(src/|tests/|scripts/|configs/|pyproject\.toml|uv\.lock|\.pre-commit-config\.yaml|\.github/workflows/|README\.md)
+        files: ^(src/|tests/|scripts/|tools/|configs/|pyproject\.toml|uv\.lock|\.pre-commit-config\.yaml|\.github/workflows/|README\.md)
       - id: ty
-        name: "ty: src, tests, and scripts"
-        entry: bash -c 'uv run ty check --output-format concise --no-progress $(git ls-files src/ tests/ scripts/ | grep "\.py$")'
+        name: "ty: src, tests, scripts, and tools"
+        entry: bash -c 'uv run ty check --output-format concise --no-progress $(git ls-files src/ tests/ scripts/ tools/ | grep "\.py$")'
         language: system
         pass_filenames: false
         stages: [pre-commit]
-        files: ^(src/|tests/|scripts/|configs/|pyproject\.toml|uv\.lock|\.pre-commit-config\.yaml|\.github/workflows/|README\.md)
+        files: ^(src/|tests/|scripts/|tools/|configs/|pyproject\.toml|uv\.lock|\.pre-commit-config\.yaml|\.github/workflows/|README\.md)
       - id: tach
         name: "tach: architecture check"
         entry: uv run tach check
