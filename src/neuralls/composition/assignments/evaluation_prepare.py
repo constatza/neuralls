@@ -1,10 +1,12 @@
 """Eval-only preparation: turn a case's trained assignments into dlkit run specs.
 
-An assignment is evaluated from the files its ``train-*`` stage wrote: its checkpoint, at the
-place `TrainedModels` names, and its dataset's pinned split. Its fit record is checked first,
-as compare checks it, so a model fit on another split, or a checkpoint that another training
-replaced, is never scored on a test fold it may have trained on. Nothing is looked up in a
-tracking store.
+An assignment is evaluated from the files its ``train-*`` stage wrote, at the places
+`TrainedModels` names, and its dataset's pinned split. Its fit record is checked first, as
+compare checks it, so a model fit on another split, or a checkpoint that another training
+replaced, is never scored on a test fold it may have trained on. The checkpoint evaluated is
+the archived copy the record names: ``model.ckpt`` is shared by every checkout of the machine,
+so another one's training may replace it after the check. Nothing is looked up in a tracking
+store.
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.experiments import AssignmentEntry, CaseConfig
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
-from neuralls.platform.storage.trained_model import TrainedModels
+from neuralls.platform.storage.trained_model import TrainedModels, checkpoint_archive
 from neuralls.platform.tracking.run_names import render_training_label, run_name_text
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.types import AssignmentId
@@ -54,7 +56,7 @@ class EvaluationInputs:
     Attributes:
         job_config_path: The assignment's job config, from the case.
         data_source: The assignment's dataset config or sweep member, from the case.
-        checkpoint: The checkpoint its train stage wrote.
+        checkpoint: The archived copy of the checkpoint its fit record names.
         fit_record: The fit record its train stage wrote beside the checkpoint.
         split_file: The pinned split of its dataset, whose test fold is evaluated.
     """
@@ -117,29 +119,28 @@ def evaluation_inputs(
         MissingEvaluationInputsError: The checkpoint, the fit record or the pinned split does
             not exist.
         InvalidFitRecordError: The fit record is malformed.
+        ArchiveRootUnsetError: The checkpoint archive root is unset.
         StaleFitRecordError: The fit record is of another dataset or split, or the checkpoint
-            is not the one it names.
+            is not the one it names or is not archived.
     """
     assignment_id = AssignmentId(assignment.id)
     job_config_path, data_source = _resolve_config_paths(assignment, configs_dir, cfg)
     dataset_dir = dataset_directory(data_source, settings)
     files = models.files(assignment_id)
-    inputs = EvaluationInputs(
-        job_config_path=job_config_path,
-        data_source=data_source,
-        checkpoint=files.checkpoint,
-        fit_record=files.fit_record,
-        split_file=dataset_dir / SPLIT_FILENAME,
-    )
+    split_file = dataset_dir / SPLIT_FILENAME
     missing = tuple(
-        path
-        for path in (inputs.checkpoint, inputs.fit_record, inputs.split_file)
-        if not path.exists()
+        path for path in (files.checkpoint, files.fit_record, split_file) if not path.exists()
     )
     if missing:
         raise MissingEvaluationInputsError(assignment_id, missing)
-    require_current_model(TrainedModel(assignment_id, files, dataset_dir))
-    return inputs
+    recorded = require_current_model(TrainedModel(assignment_id, files, dataset_dir), settings)
+    return EvaluationInputs(
+        job_config_path=job_config_path,
+        data_source=data_source,
+        checkpoint=checkpoint_archive(settings).path(recorded.record.checkpoint),
+        fit_record=files.fit_record,
+        split_file=split_file,
+    )
 
 
 def _with_eval_runtime_dataset(

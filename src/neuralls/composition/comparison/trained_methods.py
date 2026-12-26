@@ -8,11 +8,12 @@ else the model is stale and nothing runs. A network that takes extra inputs gets
 training recorded, and the md5 of each model's checkpoint is part of the method's identity
 (`RunnableMethod.identity`), so a retrained model makes the results of the old one stale.
 
-Compare and eval also read the checkpoint itself, so before they run they check its md5
-against its record (`require_current_model`); the report reads only the records. Compare then
-loads the archived copy the record names (`RunnableMethod.trained_checkpoints`), not
-``model.ckpt``: every checkout of the machine shares that file, so another one's training may
-replace it after the check, while the archived copy of an md5 never changes.
+Compare and eval also load the model, so before they run they check the md5 of its checkpoint
+and of its archived copy against its record (`require_current_model`); the report reads only
+the records. Both then load the archived copy the record names (compare through
+`RunnableMethod.trained_checkpoints`), not ``model.ckpt``: every checkout of the machine shares
+that file, so another one's training may replace it after the check, while the archived copy
+of an md5 never changes.
 """
 
 from __future__ import annotations
@@ -182,40 +183,37 @@ def recorded_model(model: TrainedModel) -> RecordedModel:
     return RecordedModel(model, record)
 
 
-def require_current_model(model: TrainedModel) -> RecordedModel:
-    """`recorded_model`, with the checkpoint beside the record checked to be the one it names.
+def require_current_model(model: TrainedModel, settings: NeurallsSettings) -> RecordedModel:
+    """`recorded_model`, with the checkpoint checked to be the one the record names, and archived.
 
-    What eval calls before it loads a checkpoint, and compare through
-    `require_current_models`: the record checks the dataset and split, the checkpoint's md5
-    checks that no other training wrote the file since.
+    What eval calls before it loads a model, and compare through `require_current_models`: the
+    record checks the dataset and split, the checkpoint's md5 checks that no other training
+    wrote the file since, and the archive holds the copy that both load.
 
     Raises:
         FileNotFoundError: The checkpoint, the fit record or the dataset's split does not exist.
         InvalidFitRecordError: The fit record is malformed.
-        StaleFitRecordError: The record is of another dataset or split, or the checkpoint's
-            md5 is not the record's (`OTHER_CHECKPOINT`).
+        ArchiveRootUnsetError: The archive root of ``settings`` is unset.
+        StaleFitRecordError: The record is of another dataset or split, the checkpoint's md5
+            is not the record's (`OTHER_CHECKPOINT`), or the archive of ``settings`` holds no
+            copy of the recorded checkpoint (`NOT_ARCHIVED`).
     """
     recorded = recorded_model(model)
     if checkpoint_md5(model.files.checkpoint) != recorded.record.checkpoint:
         raise StaleFitRecordError(StaleFitReason.OTHER_CHECKPOINT, model.assignment)
+    if not checkpoint_archive(settings).holds(recorded.record.checkpoint):
+        raise StaleFitRecordError(StaleFitReason.NOT_ARCHIVED, model.assignment)
     return recorded
 
 
 def require_current_models(models: Iterable[TrainedModel], settings: NeurallsSettings) -> None:
-    """`require_current_model` for each of ``models``, whose archived copy must exist too.
-
-    What compare calls before it runs: it loads the archived copies.
+    """`require_current_model` for each of ``models``: what compare calls before it runs.
 
     Raises:
-        ArchiveRootUnsetError: There is a model to check and the archive root is unset.
-        StaleFitRecordError: As `require_current_model`, or the archive of ``settings`` holds
-            no copy of the recorded checkpoint (`NOT_ARCHIVED`).
-        Every other error of `require_current_model`.
+        Every error of `require_current_model`.
     """
     for model in models:
-        recorded = require_current_model(model)
-        if not checkpoint_archive(settings).holds(recorded.record.checkpoint):
-            raise StaleFitRecordError(StaleFitReason.NOT_ARCHIVED, model.assignment)
+        require_current_model(model, settings)
 
 
 def _with_trained_models(

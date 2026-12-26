@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -39,7 +40,9 @@ from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import AssignmentEntry
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.trained_model import (
+    TrainedModelFiles,
     TrainedModels,
+    checkpoint_archive,
     checkpoint_md5,
     write_fit_record,
 )
@@ -380,16 +383,25 @@ def test_an_untrained_assignment_is_refused_naming_its_missing_files(
     )
 
 
-def test_a_model_fit_on_another_split_is_never_evaluated(
-    two_assignment_case_config: Path,
-    neuralls_settings: NeurallsSettings,
-    trained_models: TrainedModels,
-) -> None:
-    """Its test fold may hold systems the model trained on."""
+@pytest.fixture
+def archived_settings(tmp_path: Path, neuralls_settings: NeurallsSettings) -> NeurallsSettings:
+    """`neuralls_settings` with an empty checkpoint archive."""
+    return neuralls_settings.model_copy(update={"archive_dir": tmp_path / "archive"})
+
+
+@pytest.fixture
+def split_file(neuralls_settings: NeurallsSettings) -> Path:
+    """The pinned split of the dataset the assignment trains on."""
+    path = neuralls_settings.processed_dir / "test-solutions" / "split.json"
+    path.parent.mkdir(parents=True)
+    _write_split(path)
+    return path
+
+
+@pytest.fixture
+def trained_files(trained_models: TrainedModels, split_file: Path) -> TrainedModelFiles:
+    """The assignment's checkpoint and its fit record, whose checkpoint is not archived."""
     files = trained_models.files(AssignmentId("assign-ok"))
-    split_file = neuralls_settings.processed_dir / "test-solutions" / "split.json"
-    split_file.parent.mkdir(parents=True)
-    _write_split(split_file)
     files.checkpoint.parent.mkdir(parents=True)
     files.checkpoint.write_bytes(b"weights")
     write_fit_record(
@@ -404,11 +416,54 @@ def test_a_model_fit_on_another_split_is_never_evaluated(
             tracking=Untracked(),
         ),
     )
+    return files
+
+
+def test_a_trained_assignment_is_evaluated_from_its_archived_checkpoint(
+    two_assignment_case_config: Path,
+    archived_settings: NeurallsSettings,
+    trained_models: TrainedModels,
+    trained_files: TrainedModelFiles,
+) -> None:
+    """Another checkout's training may replace ``model.ckpt`` after the check."""
+    archived = checkpoint_archive(archived_settings).keep(
+        trained_files.checkpoint, checkpoint_md5(trained_files.checkpoint)
+    )
+
+    inputs = _evaluation_inputs_of_first_assignment(
+        two_assignment_case_config, archived_settings, trained_models
+    )
+
+    assert inputs.checkpoint == archived
+
+
+def _change_split(split_file: Path) -> None:
     split_file.write_text('{"train": [3], "validation": [], "test": [0]}', encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        # Its test fold may hold systems the model trained on.
+        (_change_split, StaleFitReason.OTHER_SPLIT),
+        (lambda _split_file: None, StaleFitReason.NOT_ARCHIVED),
+    ],
+    ids=["other-split", "not-archived"],
+)
+def test_a_stale_model_is_never_evaluated(
+    two_assignment_case_config: Path,
+    archived_settings: NeurallsSettings,
+    trained_models: TrainedModels,
+    trained_files: TrainedModelFiles,
+    split_file: Path,
+    change: Callable[[Path], None],
+    reason: StaleFitReason,
+) -> None:
+    change(split_file)
 
     with pytest.raises(StaleFitRecordError) as stale:
         _evaluation_inputs_of_first_assignment(
-            two_assignment_case_config, neuralls_settings, trained_models
+            two_assignment_case_config, archived_settings, trained_models
         )
 
-    assert (stale.value.reason, stale.value.assignment) == (StaleFitReason.OTHER_SPLIT, "assign-ok")
+    assert (stale.value.reason, stale.value.assignment) == (reason, "assign-ok")
