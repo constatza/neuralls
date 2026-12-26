@@ -20,6 +20,7 @@ from neuralls.composition.assignments.job_loader import is_pod_recipe
 from neuralls.composition.assignments.presentation_preflight import (
     prepare_comparison_presentation,
 )
+from neuralls.composition.comparison._method_fit import require_reachable_rank
 from neuralls.composition.comparison.config_assembler import (
     resolve_comparison_config,
     resolve_dataset_dir,
@@ -153,7 +154,7 @@ def prepare_comparison_batch(
     `plan_comparisons` turns every `[[comparisons]]` and `[[comparison_sweeps]]` entry into
     concrete systems first, so each is resolved identically. Any error (a dataset not
     generated, an input that does not fit, a dataset without provenance, two
-    indistinguishable methods) propagates before any method executes.
+    indistinguishable methods, a POD rank above its fit rows) propagates before any method executes.
 
     Returns:
         The prepared batch: one prepared execution per planned system, in plan order.
@@ -191,6 +192,8 @@ def prepare_comparison_batch(
         )
         for planned in plan_comparisons(master_cfg, config_dir, settings)
     )
+    for method in dict.fromkeys(spec for item in items for spec in item.cfg.preconditioners):
+        require_reachable_rank(method, FS_SPLIT_STORE)
     return PreparedComparisonBatch(items=items)
 
 

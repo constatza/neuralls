@@ -200,7 +200,9 @@ uv run neuralls generate-single configs/datasets/train/45x15/gaussian-cg50.toml 
 The batch form materializes every dataset referenced by the case config under
 the resolved processed root, through the same function as `generate-single`.
 Both always write, replacing an existing dataset. The `generate-single` form
-validates one dataset config in isolation.
+validates one dataset config in isolation. A new config under `configs/datasets`,
+`configs/jobs` or `configs/profiles` must still be named by a case before the next
+`neuralls pipeline render`, which refuses one that no case names.
 
 ### 4. Train one case batch
 

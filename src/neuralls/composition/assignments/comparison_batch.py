@@ -114,7 +114,8 @@ def run_compare_unit(
     its fit record of the dataset, its data and its split as they are, its checkpoint the one the record
     names, with its copy in the checkpoint archive, which is what the method loads. All are
     checked before anything runs, so a missing or replaced checkpoint is an
-    error, never the method's own setup failure. ``result_dir`` is then emptied, so it never
+    error, never the method's own setup failure. So are the systems the unit plans and the rank
+    of a POD method. An error up to there leaves ``result_dir`` as it was; it is then emptied, so it never
     mixes two runs. The datasets the method solves and fits on are held from before these checks
     until its outcome is written, and the result keeps their contents' digests from then. The
     method's own failure is recorded as its ``[failed]`` outcome and returned.
@@ -135,6 +136,8 @@ def run_compare_unit(
         MissingCompareInputsError: An input the unit reads does not exist.
         Every error of `hold_datasets`: another process is generating a dataset, or its last
             generation did not finish. ``result_dir`` is untouched.
+        MatrixSelectionError: A sweep selects more matrices than are held out, or none.
+        PODRankAboveFitRowsError: A POD rank exceeds the rows its fit reads.
         DatasetChangedError: A dataset was generated again while the method ran.
         InvalidFitRecordError: A trained model's fit record is malformed.
         StaleFitRecordError: A trained model the method loads is not of its dataset
@@ -153,14 +156,14 @@ def run_compare_unit(
         require_current_models(
             trained_models(method_sources(unit, config_dir, settings, models)), settings
         )
-        if result_dir.exists():
-            shutil.rmtree(result_dir)
         batch = prepare_comparison_batch(unit, unit_path, settings, models)
         device = resolve_device()
         fit_device = batch_fit_device(batch, solver_device=device)
         warm_up_device(device)
         if fit_device != device:
             warm_up_device(fit_device)
+        if result_dir.exists():
+            shutil.rmtree(result_dir)
         sinks = MethodSinks(
             results=FileBenchmarkMethodSink(
                 result_dir,

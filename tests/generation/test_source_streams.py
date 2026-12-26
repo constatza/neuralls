@@ -19,7 +19,7 @@ from scipy.sparse import csr_array
 
 from neuralls.domain.generation.bindings import bind_sources
 from neuralls.domain.generation.file_sources import MatrixReaders
-from neuralls.domain.generation.sample_ids import _enumerate_files
+from neuralls.domain.generation.sample_ids import _enumerate_files, _file_order
 from neuralls.domain.generation.source_streams import (
     EnumerateBy,
     GlobMatrixStream,
@@ -470,7 +470,10 @@ def test_enumerate_by_time_assigns_ids_in_creation_order_and_breaks_ties_by_name
     archive: InMemoryArchiveSource, staggered_files: list[Path]
 ) -> None:
     def names(by: EnumerateBy) -> dict[int, str]:
-        return {i: path.name for i, path in _enumerate_files(staggered_files, by, archive).items()}
+        return {
+            i: path.name
+            for i, path in _enumerate_files(staggered_files, _file_order(by, archive)).items()
+        }
 
     in_creation_order = {0: "file_c.txt", 1: "file_a.txt", 2: "file_b.txt"}
     assert {by: names(by) for by in (EnumerateBy.MTIME, EnumerateBy.CTIME)} == {
@@ -482,7 +485,7 @@ def test_enumerate_by_time_assigns_ids_in_creation_order_and_breaks_ties_by_name
         archive.add(ARCHIVE_DIR / f"tied_{suffix}.txt", np.zeros(1), mtime=1_000_000.0)
         for suffix in ["c", "b", "a"]
     ]
-    tie_order = _enumerate_files(tied, EnumerateBy.MTIME, archive)
+    tie_order = _enumerate_files(tied, _file_order(EnumerateBy.MTIME, archive))
     assert {i: path.name for i, path in tie_order.items()} == {
         0: "tied_a.txt",
         1: "tied_b.txt",
@@ -494,7 +497,7 @@ def test_enumerate_by_ctime_raises_without_creation_times(archive: InMemoryArchi
     paths = [archive.add(ARCHIVE_DIR / name, np.zeros(1), mtime=0.0) for name in ("a.txt", "b.txt")]
 
     with pytest.raises(ValueError, match="creation times"):
-        _enumerate_files(paths, EnumerateBy.CTIME, archive)
+        _enumerate_files(paths, _file_order(EnumerateBy.CTIME, archive))
 
 
 # --- binding ids -----------------------------------------------------------------

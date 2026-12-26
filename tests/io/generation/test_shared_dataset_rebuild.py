@@ -11,10 +11,11 @@ import os
 import stat
 import subprocess
 import sys
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -248,6 +249,9 @@ def test_a_manifest_written_again_with_the_same_bytes_is_a_change(dataset: Path)
             hold.require_unchanged(dataset)
 
 
+_RANDOM: Mapping[str, object] = {"name": "random", "samples": 9}
+
+
 @dataclass(frozen=True, slots=True)
 class Generation:
     """A dataset config that `process_data_from_config` generated once."""
@@ -261,14 +265,16 @@ class Generation:
         process_data_from_config(DatasetFile(self.config), self.settings, self.timings)
 
 
-def _config_document(matrix: Path, dataset_format: str = "hdf5", strategy: str = "random") -> str:
+def _config_document(
+    matrix: Path, dataset_format: str = "hdf5", strategy: Mapping[str, object] = _RANDOM
+) -> str:
     return tomli_w.dumps(
         {
             "id": "shared",
             "source": {"matrix_path": str(matrix), "problem": "Test problem"},
             "generation": {
                 "scaling": {"kind": "none"},
-                "strategy": [{"name": strategy, "samples": 9}],
+                "strategy": [strategy],
             },
             "output": {"dataset_format": dataset_format},
         }
@@ -300,11 +306,16 @@ def test_a_generation_refused_for_a_reader_keeps_the_timing(generation: Generati
 
 @pytest.mark.parametrize(
     "refused",
-    [{"dataset_format": "zarr"}, {"strategy": "rhs_archive"}],
-    ids=["another-format", "archive-without-a-path"],
+    [
+        {"dataset_format": "zarr"},
+        {"strategy": {"name": "rhs_archive", "samples": 9}},
+        {"strategy": {"name": "random", "samples": 9, "misspelled": 1}},
+        {"strategy": {"name": "random", "samples": -1}},
+    ],
+    ids=["another-format", "archive-without-a-path", "unknown-option", "open-ended-count"],
 )
 def test_a_generation_refused_for_its_config_keeps_the_dataset_and_its_timing(
-    generation: Generation, refused: dict[str, str]
+    generation: Generation, refused: dict[str, Any]
 ) -> None:
     before = (dict(generation.timings.timings), _files(generation.dataset))
     matrix = generation.config.parent / "matrix.txt"

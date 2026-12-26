@@ -480,7 +480,8 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
   `split_glob_root` (split a glob into its literal root dir and the remaining, possibly
   multi-segment/recursive, pattern — `Path.glob()` already walks arbitrary depth and `**`
   once given the right root, so no custom traversal is needed), `_build_glob_index`
-  (resolve a glob to `{sample_id: path}`), `is_glob_expression`, and `source_path(expr)`,
+  (resolve a glob to `{sample_id: path}`), its disk-free part `index_matched_files` (which the
+  pipeline render also counts a family's planned members with), `is_glob_expression`, and `source_path(expr)`,
   the lexical classification of a source path expression as `GlobPath(expression)` (whose
   `root` is its `split_glob_root` root) or `FilePath(path)`, with `source_path_text` its
   inverse. Every glob is expanded under the root `split_glob_root` gives, the root a

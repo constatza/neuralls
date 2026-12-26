@@ -13,6 +13,7 @@ from neuralls.composition.assignments.compare_inputs import (
     MissingCompareInputsError,
     compare_inputs,
     require_compare_inputs,
+    unit_configs,
 )
 from neuralls.composition.assignments.report_inputs import (
     ReferenceNotAMethodError,
@@ -30,6 +31,7 @@ from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.models.experiments import ReportSettings
+from neuralls.platform.config.models.preconditioner import NeuralPreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import report_unit
 from neuralls.platform.storage.trained_model import TrainedModels
@@ -153,6 +155,20 @@ def test_compare_inputs_name_its_configs_datasets_and_raw_vectors(
         *inputs.trained_models,
         *inputs.raw_vectors,
     )
+
+
+def test_a_checkpoints_own_job_config_is_one_the_unit_names(
+    case_path: Path, settings: NeurallsSettings
+) -> None:
+    job = case_path.parent.parent.parent / "jobs" / "rebuilt.toml"
+    job.write_text(tomli_w.dumps({"run": {"type": "pod"}, "pod": {"rank": 2}}), encoding="utf-8")
+    case = load_case_config(case_path, settings)
+    method = NeuralPreconditionerConfig(assignment=_NET, config_path=job)
+    compare = case.compare.model_copy(update={"preconditioners": [method]})
+
+    named = unit_configs(case.model_copy(update={"compare": compare}), case_path.parent)
+
+    assert named == (*unit_configs(case, case_path.parent), job)
 
 
 def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_timings(

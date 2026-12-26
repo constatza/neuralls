@@ -11,7 +11,7 @@ render error, since another machine could not read it.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -55,7 +55,14 @@ from neuralls.composition.pipeline.runtime_versions import (
     runtime_versions_document,
 )
 from neuralls.composition.pipeline.train_stage import TrainTarget
-from neuralls.domain.generation.sample_ids import FilePath, GlobPath, SourcePath
+from neuralls.domain.generation.batch_plan import ALL_SAMPLES
+from neuralls.domain.generation.sample_ids import (
+    FilePath,
+    GlobPath,
+    SourcePath,
+    file_name,
+    index_matched_files,
+)
 from neuralls.domain.pipeline.machine import MACHINE_KEY
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath, posix_below, repo_path
 from neuralls.domain.pipeline.stage import (
@@ -86,7 +93,7 @@ from neuralls.platform.config.unit_writer import (
     family_unit_document,
     train_unit_document,
 )
-from neuralls.platform.storage.family_members import MemberRole
+from neuralls.platform.storage.family_members import MemberRole, member_path
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.generation_timing import dataset_timing_location
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SPLIT_FILENAME
@@ -372,8 +379,9 @@ class FamilySliceError(ValueError):
     Attributes:
         reason: Which declaration disagrees.
         dataset: The held-out dataset.
-        held_out: The family's held-out members the dataset reads.
-        declared: The dataset's total ``samples``, or the sweep's ``n``.
+        held_out: The family's members the dataset reads.
+        declared: The dataset's total ``samples`` (-1 when a strategy leaves its count open),
+            or the sweep's ``n``.
     """
 
     def __init__(
@@ -384,7 +392,7 @@ class FamilySliceError(ValueError):
         self.held_out = held_out
         self.declared = declared
         super().__init__(
-            f"Dataset '{dataset}' reads {held_out} held-out family members, but "
+            f"Dataset '{dataset}' reads {held_out} family members, held-out ones among them, but "
             f"{_SLICE_DECLARATIONS[reason]} {declared}."
         )
 
@@ -486,11 +494,17 @@ def _command(launcher: Sequence[str], unit: RepoPath) -> tuple[str, ...]:
 
 @dataclass(frozen=True, slots=True)
 class _FamilyOut:
-    """A family's output directory, as loaded and as the pipeline names it, and its held-out seeds."""
+    """A family's output directory, as loaded and as the pipeline names it, and its member files."""
 
     loaded: Path
     out: RootedPath
-    held_out_seeds: tuple[int, ...]
+    construction: tuple[Path, ...]
+    held_out: tuple[Path, ...]
+
+    @property
+    def members(self) -> tuple[Path, ...]:
+        """Every member file the family writes."""
+        return (*self.construction, *self.held_out)
 
 
 def _family_stage(
@@ -515,10 +529,21 @@ def _family_stage(
         outs=(UncachedOut(out),),
     )
     document = family_unit_document(family.config, UnitLocation(_absolute(unit, roots), roots))
+    loaded, members = family.config.output.dir, family.config.members
     return (
         stage,
         document,
-        _FamilyOut(family.config.output.dir, out, family.config.members.held_out_seeds),
+        _FamilyOut(
+            loaded,
+            out,
+            tuple(
+                member_path(loaded, MemberRole.CONSTRUCTION, seed)
+                for seed in members.construction_seeds
+            ),
+            tuple(
+                member_path(loaded, MemberRole.HELD_OUT, seed) for seed in members.held_out_seeds
+            ),
+        ),
     )
 
 
@@ -707,27 +732,54 @@ def _report_stage(
     return stage, document
 
 
-def _held_out_members(config: DataConfigFile, families: Sequence[_FamilyOut]) -> Iterator[int]:
-    """The held-out member seeds ``config`` reads: none unless its matrices are a held-out slice.
+def _held_out_slice(config: DataConfigFile, families: Sequence[_FamilyOut]) -> int:
+    """How many members ``config`` reads, 0 unless a held-out member is among them.
 
-    A held-out slice globs a family's ``held-out`` member directory; its ``include_indices`` and
-    ``exclude_indices`` filter the members by seed, which is each member's matrix id.
+    The planned members its glob matches, numbered and filtered as generation does
+    (`index_matched_files`). A creation or modification time orders files that do not exist
+    yet, so any order stands in for it: it decides which member gets which id, not how many
+    are read.
+
+    Raises:
+        ValueError: Generation would refuse the glob: two members share an id, or a listed id
+            names none.
     """
     match dataset_inputs(config).matrices:
-        case GlobPath() as glob:
+        case GlobPath(expression=expression) as glob:
             root = glob.root
         case FilePath():
-            return
+            return 0
         case unreachable:
             assert_never(unreachable)
+    held_out = {
+        path
+        for family in families
+        if root.is_relative_to(family.loaded)
+        for path in family.held_out
+        if path.full_match(expression)
+    }
+    if not held_out:
+        return 0
+    members = [
+        path for family in families for path in family.members if path.full_match(expression)
+    ]
     source = config.source
-    for family in families:
-        if root != family.loaded / MemberRole.HELD_OUT.value:
-            continue
-        for seed in family.held_out_seeds:
-            included = source.include_indices is None or seed in source.include_indices
-            if included and seed not in source.exclude_indices:
-                yield seed
+    read = index_matched_files(
+        expression,
+        members,
+        noun="matrix",
+        sample_id_regex=source.sample_id_regex,
+        order=None if source.enumerate_by is None else file_name,
+        include_indices=source.include_indices,
+        exclude_indices=source.exclude_indices,
+    )
+    return len(read) if held_out.intersection(read.values()) else 0
+
+
+def _declared_samples(config: DataConfigFile) -> int:
+    """The rows ``config`` asks for, or ``ALL_SAMPLES`` when a strategy leaves its count open."""
+    samples = [strategy.samples for strategy in config.generation.strategy]
+    return ALL_SAMPLES if ALL_SAMPLES in samples else sum(samples)
 
 
 def _held_out_slices(
@@ -736,15 +788,16 @@ def _held_out_slices(
     """Each held-out family slice's member count, by dataset id.
 
     Raises:
-        FamilySliceError: A slice's total ``samples`` is not its member count.
+        FamilySliceError: A slice's total ``samples`` is not its member count, or is open.
+        ValueError: Every error of `_held_out_slice`.
     """
     slices: dict[DatasetId, int] = {}
     for config in datasets:
-        members = len(tuple(_held_out_members(config, families)))
+        members = _held_out_slice(config, families)
         if members == 0:
             continue
         dataset = DatasetId(config.id)
-        samples = sum(strategy.samples for strategy in config.generation.strategy)
+        samples = _declared_samples(config)
         if samples != members:
             raise FamilySliceError(
                 FamilySliceReason.SAMPLES_NOT_HELD_OUT_COUNT,

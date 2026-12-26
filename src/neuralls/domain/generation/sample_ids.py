@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -28,26 +28,33 @@ class EnumerateBy(StrEnum):
     MTIME = "mtime"
 
 
-def _sort_key_for(path: Path, by: EnumerateBy, source: ArchiveSource) -> float | str:
-    """Return the sort key for *path* under the given *by* strategy."""
+type FileOrder = Callable[[Path], float | str]
+"""The sort key files without an id of their own are numbered by."""
+
+
+def file_name(path: Path) -> str:
+    """The `EnumerateBy.NAME` order."""
+    return path.name
+
+
+def _file_order(by: EnumerateBy, source: ArchiveSource) -> FileOrder:
+    """The sort key of the *by* criterion, reading timestamps from *source*."""
     match by:
         case EnumerateBy.NAME:
-            return path.name
+            return file_name
         case EnumerateBy.CTIME:
-            return source.creation_time(path)
+            return source.creation_time
         case EnumerateBy.MTIME:
-            return source.modified_time(path)
+            return source.modified_time
 
 
-def _enumerate_files(
-    paths: Sequence[Path], by: EnumerateBy, source: ArchiveSource
-) -> dict[int, Path]:
-    """Assign sequential IDs to *paths* sorted by *by*, returning ``{id: path}``.
+def _enumerate_files(paths: Sequence[Path], order: FileOrder) -> dict[int, Path]:
+    """Assign sequential IDs to *paths* sorted by *order*, returning ``{id: path}``.
 
     Keys are computed once per file; equal keys (common after a bulk copy) break
     by file name so ids never depend on the caller's path order.
     """
-    keyed = [(_sort_key_for(p, by, source), p.name, p) for p in paths]
+    keyed = [(order(p), p.name, p) for p in paths]
     keyed.sort(key=lambda item: item[:2])
     return {i: p for i, (_, _, p) in enumerate(keyed)}
 
@@ -226,9 +233,47 @@ def _build_glob_index(
     paths = source.glob(root, pattern)
     if not paths:
         raise FileNotFoundError(f"No {noun} files match glob: {expr}")
+    order = None if enumerate_by is None else _file_order(enumerate_by, source)
+    return index_matched_files(
+        expr,
+        paths,
+        noun=noun,
+        sample_id_regex=sample_id_regex,
+        order=order,
+        include_indices=include_indices,
+        exclude_indices=exclude_indices,
+    )
+
+
+def index_matched_files(
+    expr: str,
+    paths: Sequence[Path],
+    *,
+    noun: str,
+    sample_id_regex: str | None,
+    order: FileOrder | None,
+    include_indices: tuple[int, ...] | None,
+    exclude_indices: tuple[int, ...],
+) -> dict[int, Path]:
+    """``{sample_id: path}`` of the files ``expr`` matched; reads no disk itself.
+
+    Args:
+        expr: The glob expression that matched ``paths``.
+        paths: The matched files.
+        noun: Source kind used in error messages ("matrix" or "vector").
+        sample_id_regex: See `_build_glob_index`.
+        order: Number the files by this key instead of parsing ids out of their names.
+        include_indices: Keep only these sample ids, if given.
+        exclude_indices: Drop these sample ids.
+
+    Raises:
+        ValueError: A name holds no id, two files share one, a listed id names no file, or no
+            file is left.
+    """
+    pattern = split_glob_root(expr)[1]
     mapping = (
-        _enumerate_files(paths, enumerate_by, source)
-        if enumerate_by is not None
+        _enumerate_files(paths, order)
+        if order is not None
         else _index_by_sample_id_regex(
             paths,
             noun=noun,

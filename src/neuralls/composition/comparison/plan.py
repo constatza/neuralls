@@ -162,9 +162,14 @@ class MatrixSelectionError(ValueError):
         self.dataset = dataset
         self.requested = requested
         self.held_out = held_out
+        asks = (
+            f"asks for {requested}"
+            if reason is MatrixSelectionReason.FEWER_HELD_OUT_THAN_FIRST_N
+            else "chooses none (its fraction p rounds to 0)"
+        )
         super().__init__(
-            f"Sweep '{entry}': its selector asks for {requested} of the {held_out} held-out "
-            f"matrices of dataset '{dataset}'."
+            f"Sweep '{entry}': its selector {asks} of the {held_out} held-out matrices of "
+            f"dataset '{dataset}'."
         )
 
 

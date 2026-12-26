@@ -421,6 +421,32 @@ def _local_fit_fingerprint(fit: LocalProlongatorFit) -> int:
     return _tensor_fingerprint(fit.candidates)
 
 
+def _pod_fit_rows(cfg: PODCoarseningConfig, splits: SplitStore) -> list[int]:
+    """The train-fold rows the fit of ``cfg`` reads.
+
+    Raises:
+        PODRankAboveFitRowsError: The rank exceeds them.
+    """
+    train = list(pinned_train_rows(cfg.dataset_dir, splits))
+    rows = train[: cfg.inline_fit_rows(len(train))]
+    if cfg.rank > len(rows):
+        raise PODRankAboveFitRowsError(cfg.rank, len(rows), cfg.dataset_dir)
+    return rows
+
+
+def require_reachable_rank(config: PreconditionerConfig, splits: SplitStore) -> None:
+    """Refuse a POD method whose basis cannot reach its rank, from the pinned split alone.
+
+    Raises:
+        PODRankAboveFitRowsError: The rank exceeds the rows the fit reads.
+    """
+    match config:
+        case AMGPreconditionerConfig(coarsening=PODCoarseningConfig() as pod):
+            _pod_fit_rows(pod, splits)
+        case _:
+            pass
+
+
 def _read_host_inputs(
     cfg: PODCoarseningConfig, *, fit_data: FitDataLoader, splits: SplitStore
 ) -> _HostFitInputs:
@@ -429,12 +455,9 @@ def _read_host_inputs(
     Raises:
         PODRankAboveFitRowsError: The rank exceeds the rows the fit reads.
     """
-    train = list(pinned_train_rows(cfg.dataset_dir, splits))
-    fit_rows = cfg.inline_fit_rows(len(train))
-    if cfg.rank > fit_rows:
-        raise PODRankAboveFitRowsError(cfg.rank, fit_rows, cfg.dataset_dir)
+    rows = _pod_fit_rows(cfg, splits)
     _, solutions = fit_data.dense(cfg.dataset_dir)
-    snapshots = torch.as_tensor(solutions[train][:fit_rows], dtype=FIT_DTYPE)
+    snapshots = torch.as_tensor(solutions[rows], dtype=FIT_DTYPE)
     return _HostFitInputs(snapshots, _host_weight(cfg, fit_data=fit_data, splits=splits))
 
 

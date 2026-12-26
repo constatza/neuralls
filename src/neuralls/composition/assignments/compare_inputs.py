@@ -28,6 +28,7 @@ from neuralls.platform.config.dlkit_bridge import job_profile_files
 from neuralls.platform.config.models.comparison import RawLhsSourceModel, RawRhsSourceModel
 from neuralls.platform.config.models.dataset_source import source_file
 from neuralls.platform.config.models.experiments import CaseConfig
+from neuralls.platform.config.models.preconditioner import iter_checkpoint_refs
 from neuralls.platform.config.registry import resolve_dataset_source, resolve_job_config_path
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
@@ -144,9 +145,16 @@ def unit_configs(unit: CaseConfig, config_dir: Path) -> tuple[Path, ...]:
 
     Each job is followed by the dlkit profile files it merges (`job_profile_files`): compare
     and report load a dlkit job through dlkit's ``load_job``, which reads them. A POD recipe
-    names none.
+    names none. The jobs are the case's own and those a checkpoint ref's ``config_path`` names.
     """
-    jobs = (resolve_job_config_path(unit, config_dir, entry.id) for entry in unit.jobs)
+    jobs = (
+        *(resolve_job_config_path(unit, config_dir, entry.id) for entry in unit.jobs),
+        *(
+            ref.config_path
+            for _, ref in iter_checkpoint_refs(unit.compare.preconditioners)
+            if ref.config_path is not None
+        ),
+    )
     return unique(
         (
             *(

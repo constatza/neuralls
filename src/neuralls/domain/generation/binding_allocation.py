@@ -8,13 +8,13 @@ from typing import Any
 
 from .allocation import archive_units, split_remainder
 from .archive_files import select_archive_files
-from .batch_plan import ALL_SAMPLES, BindingAllocation
+from .batch_plan import ALL_SAMPLES, BindingAllocation, open_ended_count_error
 from .bindings import SystemBinding
 from .counts import resolve_strategy_counts
 from .notices import RowCapSource, RowsCapped
 from .ports import ArchiveSource
 from .seeds import derive_seed
-from .specs import DatasetSpec
+from .specs import DatasetSpec, MixtureSpec, SourceSpec
 from .strategy_properties import (
     _archive_glob_for_strategy,
     _explicit_solution_strategies,
@@ -172,6 +172,28 @@ def _file_backed_archive_globs(
             )
         globs[strategy_name] = glob_pattern
     return globs
+
+
+def require_sized_counts(source: SourceSpec, mixture: MixtureSpec) -> None:
+    """Refuse an open-ended count that no file can size.
+
+    An archive strategy's glob, or the source's explicit solution file, fixes how many rows
+    ``samples = -1`` asks for; a generated strategy has no such end.
+
+    Raises:
+        ValueError: A strategy asks for all samples of nothing countable.
+    """
+    if source.solution_path is not None:
+        return
+    counts = resolve_strategy_counts(mixture.counts, mixture.mix, mixture.total)
+    unsized = [
+        name
+        for name, count in counts.items()
+        if count == ALL_SAMPLES
+        and _archive_glob_for_strategy(name, mixture.strategy_overrides) is None
+    ]
+    if unsized:
+        raise open_ended_count_error(unsized)
 
 
 def _reject_repeated_archive_bindings(

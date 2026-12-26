@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from pydantic import ValidationError
@@ -11,6 +12,7 @@ import neuralls.domain.generation.strategies  # noqa: F401  (registers every str
 from neuralls.shared.enum_codecs import encode_row_kind_array
 from neuralls.shared.types import GenerationStrategyKind, SystemMatrix
 
+from .counts import resolve_strategy_counts
 from .interfaces import (
     ArchiveData,
     ErrorTraceRows,
@@ -20,7 +22,7 @@ from .interfaces import (
 )
 from .notices import SolveNotice
 from .ports import ArchiveSource
-from .runner import run_generation
+from .runner import registered_config_type, run_generation
 from .seeds import derive_strategy_seed
 from .semantics import classify_strategy_row_kind
 from .specs import MixtureSpec
@@ -73,6 +75,33 @@ def _rows_of(strategy_name: str, generated: GeneratedSamples) -> _StrategyRows:
             )
 
 
+def _strategy_options(mixture: MixtureSpec, strategy_name: str, count: int) -> dict[str, Any]:
+    """The options ``strategy_name`` is validated and run with."""
+    options = dict((mixture.strategy_overrides or {}).get(strategy_name, {}))
+    options.setdefault("seed", derive_strategy_seed(mixture.seed, strategy_name))
+    options["samples"] = count
+    return options
+
+
+def _invalid_options(strategy_name: str, error: ValidationError) -> ValueError:
+    return ValueError(f"Invalid configuration for strategy '{strategy_name}': {error}")
+
+
+def require_valid_options(mixture: MixtureSpec) -> None:
+    """Refuse a mixture whose strategies would refuse their options once they run.
+
+    Raises:
+        ValueError: No strategy is active, or an active one's options are unknown, missing or
+            out of range.
+    """
+    counts = resolve_strategy_counts(mixture.counts, mixture.mix, mixture.total)
+    for name, count in counts.items():
+        try:
+            registered_config_type(name).model_validate(_strategy_options(mixture, name, count))
+        except ValidationError as error:
+            raise _invalid_options(name, error) from error
+
+
 def _generate_strategy_rows(
     A: SystemMatrix,
     mixture: MixtureSpec,
@@ -104,9 +133,7 @@ def _generate_strategy_rows(
     Raises:
         ValueError: If the strategy configuration is invalid.
     """
-    cfg = dict((mixture.strategy_overrides or {}).get(strategy_name, {}))
-    cfg.setdefault("seed", derive_strategy_seed(mixture.seed, strategy_name))
-    cfg["samples"] = count
+    cfg = _strategy_options(mixture, strategy_name, count)
 
     effective_archive_solutions = archive_solutions
     if single_solution is not None and archive_solutions is None:
@@ -130,6 +157,6 @@ def _generate_strategy_rows(
             single_rhs=single_rhs,
         )
     except ValidationError as e:
-        raise ValueError(f"Invalid configuration for strategy '{strategy_name}': {e}") from e
+        raise _invalid_options(strategy_name, e) from e
 
     return _rows_of(strategy_name, generated)

@@ -6,7 +6,7 @@ sample data, so the writer can size its outputs from it before generation starts
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from .notices import RowsCapped
@@ -16,6 +16,14 @@ ALL_SAMPLES: int = -1
 
 Its row total is only known after generation, so a plan holding it is not exact.
 """
+
+
+def open_ended_count_error(strategies: Iterable[str]) -> ValueError:
+    """The refusal of strategies whose row count no source fixes."""
+    return ValueError(
+        "Streamed generation needs an exact row count for every strategy; "
+        f"open-ended strategies: {', '.join(strategies)}. Set a concrete count."
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,10 +118,7 @@ class BatchPlan:
             }
         )
         if open_ended:
-            raise ValueError(
-                "Streamed generation needs an exact row count for every strategy; "
-                f"open-ended strategies: {', '.join(open_ended)}. Set a concrete count."
-            )
+            raise open_ended_count_error(open_ended)
 
     @property
     def total_rows(self) -> int:
@@ -175,5 +180,6 @@ __all__ = [
     "BindingAllocation",
     "BindingPlan",
     "StrategyRows",
+    "open_ended_count_error",
     "plan_batches",
 ]

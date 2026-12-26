@@ -271,6 +271,42 @@ def test_a_held_out_slice_disagreeing_with_its_family_is_a_render_error(
     )
 
 
+@pytest.mark.parametrize(
+    ("glob", "source", "samples", "read"),
+    [
+        ("held-out/*[1-9]*.npz", {}, 1, 1),
+        ("*/*.npz", {}, 1, 3),
+        ("*/*.npz", {"enumerate_by": "name", "exclude_indices": (0,)}, 2, 2),
+        ("held-out/*.npz", {}, -1, 1),
+        ("construction/*.npz", {}, 7, 0),
+    ],
+    ids=["narrower-glob", "both-roles", "numbered-by-name", "open-ended", "construction-only"],
+)
+def test_a_held_out_slice_counts_the_members_generation_would_read(
+    render: Render,
+    dataset: DatasetFactory,
+    raw: Path,
+    glob: str,
+    source: dict[str, object],
+    samples: int,
+    read: int,
+) -> None:
+    """Family ``fam`` writes two construction members and holds out one."""
+    config = dataset(
+        "held",
+        raw / "families" / "fam" / glob,
+        strategy=StrategyConfig(name="neutral_ones", samples=samples),
+    )
+    config = config.model_copy(update={"source": config.source.model_copy(update=source)})
+
+    if read in (0, samples):
+        render(_case("one", config))
+        return
+    with pytest.raises(FamilySliceError) as raised:
+        render(_case("one", config))
+    assert (raised.value.held_out, raised.value.declared) == (read, samples)
+
+
 def test_a_config_no_case_names_is_a_render_error() -> None:
     """A profile counts as named when the job merging it is: the case lists both."""
     job, profile, orphan = (

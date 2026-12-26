@@ -70,8 +70,9 @@ and the runtime-versions document.
   `FamilyNotRenderedError(stage, path)`, since no stage builds it; a glob whose literal root is
   under no family out and not under the raw root is `UnlinkedGlobRootError(stage, root)`, since
   it could read another stage's files with no link DVC knows of. A held-out family slice (a
-  `matrix_path` glob over a family's `held-out/` directory) must declare `samples` adding up to
-  the held-out members it reads, after `include_indices`/`exclude_indices`, and a `first_n`
+  `matrix_path` glob matching a held-out member) must declare `samples` adding up to the members
+  it reads, counted from the family's planned files with generation's own id rules
+  (`domain/generation/sample_ids.py::index_matched_files`), and a `first_n`
   sweep of a compare unit over it must select at most that many: else
   `FamilySliceError(reason, dataset, held_out=, declared=)`, `reason`
   `samples_not_held_out_count` or `first_n_above_held_out_count`. Outs: `dataset.h5`, `split.json` and

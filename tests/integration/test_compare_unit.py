@@ -17,6 +17,8 @@ from typing import Any
 import pytest
 import tomli_w
 import torch
+from dlkit.infrastructure.io.index import save_split_indices
+from dlkit.infrastructure.types.split import IndexSplit
 from mlflow.tracking import MlflowClient
 from tests.comparison_support import write_dataset_config
 from tests.fakes.publish_store import RecordingPublishStore
@@ -33,6 +35,7 @@ from neuralls.composition.assignments.comparison_report import StaleResultError
 from neuralls.composition.assignments.report_inputs import ReportTarget
 from neuralls.composition.comparison import _preconditioner_setup, comparison_run
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
+from neuralls.composition.comparison._method_fit import PODRankAboveFitRowsError
 from neuralls.composition.comparison._preconditioner_setup import (
     PreconditionerService,
     RealizedFactCaptureError,
@@ -42,6 +45,7 @@ from neuralls.composition.comparison.models import (
     ResolvedComparisonInput,
     canonical_method_config,
 )
+from neuralls.composition.comparison.plan import MatrixSelectionError
 from neuralls.composition.pipeline.report_stage import run_report_unit_file
 from neuralls.composition.publishing import publish as publish_module
 from neuralls.composition.publishing.publish import (
@@ -99,7 +103,7 @@ from neuralls.platform.reporting.split_records import SPLITS_FILE
 from neuralls.platform.tracking.method_run import METHOD_ARTIFACT_DIR
 from neuralls.platform.tracking.run_writer import GIT_COMMIT_TAG, PARENT_RUN_TAG
 from neuralls.platform.tracking.scope_params import scope_params
-from neuralls.shared.constants import PROJECT_TAG
+from neuralls.shared.constants import PROJECT_TAG, SPLIT_FILENAME
 from neuralls.shared.digest import Digest, content_digest
 from neuralls.shared.types import (
     ComparisonRhsSourceKind,
@@ -357,6 +361,53 @@ def test_an_unreadable_input_raises_and_leaves_no_outcome(
     else:
         assert raised.value is original
     assert not stale.exists()
+
+
+_POD_METHOD = {
+    "name": str(METHODS[0]),
+    "type": "amg",
+    "coarsening": {
+        "method": "pod",
+        "rank": 2,
+        "dataset_dir": "${NEURALLS_PROCESSED_DIR}/solutions",
+    },
+}
+"""A POD method in the place of the first one, of a rank above the one row its fit reads."""
+
+
+@pytest.mark.usefixtures("no_tracking_store")
+@pytest.mark.parametrize(
+    ("section", "change", "error"),
+    [
+        ("comparison_baseline", {"preconditioners": [_POD_METHOD]}, PODRankAboveFitRowsError),
+        ("comparison_sweeps", {"selector": {"kind": "first_n", "n": 3}}, MatrixSelectionError),
+    ],
+    ids=["rank-above-the-fit-rows", "first-n-above-the-held-out-count"],
+)
+def test_a_config_no_run_can_satisfy_keeps_the_earlier_result(
+    checkout: Path,
+    case_path: CaseConfigPath,
+    neuralls_settings: NeurallsSettings,
+    section: str,
+    change: dict[str, object],
+    error: type[Exception],
+) -> None:
+    save_split_indices(
+        IndexSplit(train=(1,), validation=(), test=(0, 2, 3), predict=None),
+        neuralls_settings.processed_dir / "solutions" / SPLIT_FILENAME,
+    )
+    _compare(case_path, neuralls_settings)
+    result = _result_dir(checkout, METHODS[0])
+    before = {path: path.read_bytes() for path in result.rglob("*") if path.is_file()}
+    case: dict[str, Any] = tomllib.loads(case_path.path.read_text(encoding="utf-8"))
+    table = case[section][0] if isinstance(case[section], list) else case[section]
+    table.update(change)
+    case_path.path.write_text(tomli_w.dumps(case), encoding="utf-8")
+
+    with pytest.raises(error):
+        _compare(case_path, neuralls_settings)
+
+    assert {path: path.read_bytes() for path in result.rglob("*") if path.is_file()} == before
 
 
 def test_a_recoverable_setup_failure_completes_the_method_and_spares_the_next(

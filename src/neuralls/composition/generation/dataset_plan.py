@@ -1,7 +1,8 @@
 """What a dataset config asks for, worked out before its build starts.
 
-A build invalidates the dataset already there, so everything the config alone can get wrong is
-refused here first.
+A build invalidates the dataset already there, so what the config alone shows to be wrong (its
+strategies, their options and their row counts) is refused here first. What only the source
+files show, such as a missing matrix, still fails during the build.
 """
 
 from __future__ import annotations
@@ -12,9 +13,11 @@ from typing import Any
 
 from neuralls.composition.generation._archive_resolution import _merge_rhs_archive_options
 from neuralls.composition.generation._context_builder import DataGenerationContext, _build_context
+from neuralls.domain.generation.binding_allocation import require_sized_counts
 from neuralls.domain.generation.plan import GenerationPlan, StrategySpec
 from neuralls.domain.generation.sample_ids import SourcePath, source_path_text
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
+from neuralls.domain.generation.strategy_rows import require_valid_options
 from neuralls.domain.presentation.provenance import DatasetSourceProvenance
 from neuralls.platform.config.models.data_models import (
     DataConfigFile,
@@ -45,12 +48,15 @@ def plan_dataset(config: DataConfigFile) -> PlannedDataset:
     """Plan the dataset ``config`` names, reading and writing nothing.
 
     Raises:
-        ValueError: The config declares no strategy, names no problem, or an archive strategy
-            names no archive.
+        ValueError: The config declares no strategy, names no problem, an archive strategy names
+            no archive, a strategy refuses its options, or its open-ended row count has no file
+            to size it.
         MissingMatrixSourceError: The config names no matrix source.
     """
     context, plan = _build_context(config=config)
     source, mixture = _source_and_mixture(context, plan, config.generation)
+    require_valid_options(mixture)
+    require_sized_counts(source, mixture)
     return PlannedDataset(
         source,
         DatasetSpec(
