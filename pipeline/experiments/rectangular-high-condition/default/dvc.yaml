@@ -7,8 +7,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/rectangular-high-condition/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto.toml
-    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
-    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml
+    - pipeline/data/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json
@@ -27,9 +27,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/rectangular-high-condition/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_rectangula-83d13908d6.toml
-    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
-    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml
-    - configs/jobs/pod/pod-rank10.toml
+    - pipeline/data/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
+    - pipeline/data/units/job/pod_rank10.toml
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json
@@ -48,9 +48,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/rectangular-high-condition/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-83b56dc2b6.toml
-    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
-    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml
-    - configs/jobs/pod/pod-rank10.toml
+    - pipeline/data/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
+    - pipeline/data/units/job/pod_rank10.toml
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json
@@ -69,9 +69,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/rectangular-high-condition/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_rectangul-8efdc4b845.toml
-    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
-    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json
@@ -90,9 +90,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/rectangular-high-condition/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-1b9453980f.toml
-    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
-    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json
@@ -111,8 +111,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/rectangular-high-condition/default/units/compare/ic0.toml
-    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
-    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml
+    - pipeline/data/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json
@@ -131,8 +131,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/rectangular-high-condition/default/units/compare/identity.toml
-    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
-    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml
+    - pipeline/data/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json
@@ -151,8 +151,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/rectangular-high-condition/default/units/compare/jacobi.toml
-    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
-    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml
+    - pipeline/data/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json
@@ -171,10 +171,10 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/rectangular-high-condition/default/units/report.toml
-    - configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml
-    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml
-    - configs/jobs/pod/pod-rank10.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg10-rectangular-high-condition.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml
+    - pipeline/data/units/job/pod_rank10.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - results/rectangular-high-condition/default/compare/identity
     - results/rectangular-high-condition/default/compare/jacobi
     - results/rectangular-high-condition/default/compare/ic0

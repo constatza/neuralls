@@ -15,6 +15,7 @@ from neuralls.composition.pipeline.operations.contract import work_module
 from neuralls.composition.pipeline.operations.registry import KINDS
 from neuralls.composition.pipeline.render import RenderedPipeline, render_pipeline
 from neuralls.composition.pipeline.runtime_versions import RuntimeVersions
+from neuralls.composition.pipeline.workspace import pipeline_files
 from neuralls.domain.pipeline.path_budget import PathBudgetError
 from neuralls.platform.config.context import SymbolicRoots
 from tests.pipeline_support import (
@@ -40,16 +41,34 @@ DATASET = {
     "output": {"dataset_format": "hdf5"},
 }
 
+NET_CONFIGS: dict[str, dict[str, object]] = {
+    "jobs/net.toml": {
+        "run": {"type": "train", "training": "../profiles/training.toml"},
+        "model": {"name": "ScaleEquivariantFFNN", "hidden_size": 2, "num_layers": 1},
+        "data": {"name": "FlexibleDataset", "module": {"name": "ArrayDataModule"}},
+    },
+    "profiles/training.toml": {"training": {"trainer": {"max_epochs": 1}}},
+}
+TRAINED_ON_EVAL: dict[str, object] = {
+    "jobs": [{"id": "net", "path": "../../jobs/net.toml", "architecture": "Tiny Net"}],
+    "assignments": [{"id": "net-eval", "dataset": "eval", "job": "net"}],
+}
+
 
 @pytest.fixture
 def render_cases(tmp_path: Path) -> Callable[..., RenderedPipeline]:
     """Write each case of ``cases`` (by ``<case>/<config>``) over dataset ``eval``; render them."""
 
-    def render(cases: dict[str, dict[str, object]]) -> RenderedPipeline:
+    def render(
+        cases: dict[str, dict[str, object]], rewrite_dataset: bool = True
+    ) -> RenderedPipeline:
         roots = SymbolicRoots.for_checkout(tmp_path)
         configs = tmp_path / "configs"
-        (configs / "datasets").mkdir(parents=True)
-        (configs / "datasets" / "eval.toml").write_text(tomli_w.dumps(DATASET), encoding="utf-8")
+        (configs / "datasets").mkdir(parents=True, exist_ok=True)
+        if rewrite_dataset:
+            (configs / "datasets" / "eval.toml").write_text(
+                tomli_w.dumps(DATASET), encoding="utf-8"
+            )
         loaded = []
         for key, case in cases.items():
             path = configs / "cases" / f"{key}.toml"
@@ -77,7 +96,7 @@ def _experiment_file(config: str) -> list[tuple[object, ...]]:
             f"python -m neuralls stage {directory}/compare/jacobi.toml",
             (
                 f"{directory}/compare/jacobi.toml",
-                "configs/datasets/eval.toml",
+                "pipeline/data/units/dataset/eval.toml",
                 *dataset_files("eval"),
                 "pipeline/code/compare.toml",
                 RUNTIME_VERSIONS,
@@ -90,7 +109,7 @@ def _experiment_file(config: str) -> list[tuple[object, ...]]:
             f"python -m neuralls stage {directory}/report.toml",
             (
                 f"{directory}/report.toml",
-                "configs/datasets/eval.toml",
+                "pipeline/data/units/dataset/eval.toml",
                 result,
                 *dataset_files("eval"),
                 "pipeline/code/report.toml",
@@ -131,6 +150,34 @@ def test_each_experiment_has_its_own_file_and_shares_the_data_file(
         "pipeline/experiments/toy/one/dvc.yaml": _experiment_file("one"),
         "pipeline/experiments/toy/two/dvc.yaml": _experiment_file("two"),
     }
+
+
+def test_only_a_changed_value_in_a_config_changes_a_rendered_file(
+    render_cases: Callable[..., RenderedPipeline], tmp_path: Path
+) -> None:
+    """A comment in a dataset, job or profile config reruns no stage; a value changes the units
+    of what reads it and no ``dvc.yaml``."""
+    configs = tmp_path / "configs"
+    for name, table in NET_CONFIGS.items():
+        (configs / name).parent.mkdir(parents=True, exist_ok=True)
+        (configs / name).write_text(tomli_w.dumps(table), encoding="utf-8")
+    cases = {"toy/one": {**JACOBI_ON_EVAL, **TRAINED_ON_EVAL}}
+    before = pipeline_files(render_cases(cases))
+    edited = [configs / "datasets" / "eval.toml", *(configs / name for name in NET_CONFIGS)]
+
+    def changed() -> set[str]:
+        after = pipeline_files(render_cases(cases, rewrite_dataset=False))
+        return {path.render() for path in after if after[path] != before[path]}
+
+    for path in edited:
+        path.write_text(f"# why\n{path.read_text(encoding='utf-8')}", encoding="utf-8")
+    assert changed() == set()
+
+    profile = configs / "profiles" / "training.toml"
+    profile.write_text(
+        tomli_w.dumps({"training": {"trainer": {"max_epochs": 2}}}), encoding="utf-8"
+    )
+    assert changed() == {"pipeline/data/units/job/net.toml"}
 
 
 def test_an_out_past_windows_path_limit_is_refused(

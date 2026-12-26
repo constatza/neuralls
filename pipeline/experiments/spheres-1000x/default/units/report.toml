@@ -1,12 +1,22 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 operation = "report"
 experiment = "spheres-1000x/default"
-jobs = [
-    { id = "pod_rank10", path = "../../../../../configs/jobs/pod/pod-rank10.toml" },
-    { id = "pod_rank100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparisons = []
 comparison_sweeps = []
+jobs = [
+    { id = "pod_rank10", path = "../../../../data/units/job/pod_rank10.toml" },
+    { id = "pod_rank100", path = "../../../../data/units/job/pod_rank100.toml" },
+]
+datasets = [
+    { unit = "../../../../data/units/dataset/gaussian-cg10-spheres-1000x.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg50-spheres-1000x.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg20-spheres-1000x.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg100-spheres-1000x.toml" },
+    { unit = "../../../../data/units/dataset/smoother-filtered-probes-k10-spheres-1000x.toml" },
+    { unit = "../../../../data/units/dataset/smoother-filtered-probes-k20-spheres-1000x.toml" },
+    { unit = "../../../../data/units/dataset/smoother-filtered-probes-k50-spheres-1000x.toml" },
+    { unit = "../../../../data/units/dataset/smoother-filtered-probes-k100-spheres-1000x.toml" },
+]
 
 [[assignments]]
 id = "pod_rank10-gaussian-cg10-spheres-1000x"
@@ -87,36 +97,6 @@ job = "pod_rank100"
 id = "pod_rank100-smoother-filtered-probes-k100-spheres-1000x"
 dataset = "smoother-filtered-probes-k100-spheres-1000x"
 job = "pod_rank100"
-
-[[datasets]]
-path = "../../../../../configs/datasets/train/spheres-1000x/gaussian-cg10.toml"
-
-[[datasets]]
-path = "../../../../../configs/datasets/train/spheres-1000x/gaussian-cg50.toml"
-
-[[datasets]]
-sweep = "../../../../../configs/datasets/train/spheres-1000x/gaussian-cg-depth.sweep.toml"
-value = 20
-
-[[datasets]]
-sweep = "../../../../../configs/datasets/train/spheres-1000x/gaussian-cg-depth.sweep.toml"
-value = 100
-
-[[datasets]]
-sweep = "../../../../../configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml"
-value = 10
-
-[[datasets]]
-sweep = "../../../../../configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml"
-value = 20
-
-[[datasets]]
-sweep = "../../../../../configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml"
-value = 50
-
-[[datasets]]
-sweep = "../../../../../configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml"
-value = 100
 
 [comparison_baseline]
 rtol = 1e-06

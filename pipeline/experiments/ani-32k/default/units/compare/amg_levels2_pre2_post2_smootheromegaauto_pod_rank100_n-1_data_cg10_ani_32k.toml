@@ -2,16 +2,16 @@
 operation = "compare"
 experiment = "ani-32k/default"
 subject = "amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_ani_32k"
-jobs = [
-    { id = "pod_rank100", path = "../../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparisons = []
 assignments = [
     { id = "pod_rank100-cg10-ani-32k", dataset = "cg10-ani-32k", job = "pod_rank100" },
 ]
+jobs = [
+    { id = "pod_rank100", path = "../../../../../data/units/job/pod_rank100.toml" },
+]
 datasets = [
-    { path = "../../../../../../configs/datasets/train/ani-32k/cg10.toml" },
-    { path = "../../../../../../configs/datasets/test/ani-32k/gaussian-eval.toml" },
+    { unit = "../../../../../data/units/dataset/cg10-ani-32k.toml" },
+    { unit = "../../../../../data/units/dataset/gaussian-eval-ani-32k.toml" },
 ]
 
 [[comparison_sweeps]]
@@ -52,14 +52,3 @@ dimension_factor = "sqrt_n"
 repeats = 3
 warmup = 1
 statistic = "median"
-
-[comparison_baseline.figure_style]
-label_rotation_deg = 30.0
-min_box_samples = 5
-min_violin_samples = 30
-show_titles = false
-
-[comparison_baseline.presentation]
-rendering = "mathtext"
-
-[comparison_baseline.presentation.symbols]

@@ -7,7 +7,7 @@ from pathlib import Path
 from neuralls.composition.generation.default_services import generation_timings_for
 from neuralls.composition.generation.process_data import generate_dataset
 from neuralls.platform.config.context import ConfigContext
-from neuralls.platform.config.loaders import parse_data_config
+from neuralls.platform.config.loaders.dataset import parse_data_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.unit_file import read_unit
 

@@ -1,11 +1,16 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 operation = "report"
 experiment = "rectangular-high-condition/stop-search"
-jobs = [
-    { id = "pod_rank100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparisons = []
 comparison_sweeps = []
+jobs = [
+    { id = "pod_rank100", path = "../../../../data/units/job/pod_rank100.toml" },
+]
+datasets = [
+    { unit = "../../../../data/units/dataset/gaussian-cg0-rectangular-high-condition.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg10-rectangular-high-condition.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg50-rectangular-high-condition.toml" },
+]
 
 [[assignments]]
 id = "pod_rank100-gaussian-cg0-rectangular-high-condition"
@@ -21,15 +26,6 @@ job = "pod_rank100"
 id = "pod_rank100-gaussian-cg50-rectangular-high-condition"
 dataset = "gaussian-cg50-rectangular-high-condition"
 job = "pod_rank100"
-
-[[datasets]]
-path = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg0.toml"
-
-[[datasets]]
-path = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml"
-
-[[datasets]]
-path = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg50.toml"
 
 [comparison_baseline]
 rtol = 1e-06

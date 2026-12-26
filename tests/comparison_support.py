@@ -14,7 +14,7 @@ from neuralls.domain.solver.models.cg_result import CGComparisonResult
 from neuralls.domain.solver.models.provenance import SharedSingleMatrix
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.context import ConfigContext
-from neuralls.platform.config.loaders import parse_case_config
+from neuralls.platform.config.loaders.case import parse_case_config
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import CaseConfig, ComparisonRegistryEntry
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig

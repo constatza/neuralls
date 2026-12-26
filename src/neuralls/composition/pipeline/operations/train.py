@@ -23,7 +23,7 @@ from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.pipeline_files import subject_stage
 from neuralls.platform.config.unit_file import SubjectUnit, unit_document
-from neuralls.platform.config.unit_writer import train_unit_document
+from neuralls.platform.config.unit_writer import cited_units, train_unit_document
 from neuralls.platform.storage.trained_model import checkpoint_location, fit_record_location
 
 
@@ -44,7 +44,7 @@ def train_plan(
             SubjectUnit(key, loaded.assignment),
             train_unit_document(loaded.case, unit_location(unit, roots)),
         ),
-        inputs=pipeline_paths(inputs.files, roots, name),
+        inputs=(*cited_units(loaded.case), *pipeline_paths(inputs.files, roots, name)),
         outs=(
             PlannedOut(
                 UncachedOut(
@@ -69,7 +69,7 @@ def plans(case: LoadedCase, checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
         train_plan(
             case.key,
             unit,
-            train_inputs(unit, config_dir, roots.settings, roots.repo_root),
+            train_inputs(unit, config_dir, roots.settings),
             roots,
         )
         for unit in train_units(case.config, config_dir, roots.settings)

@@ -10,7 +10,7 @@ from neuralls.domain.solver.models.config import (
     ComparisonGeneral,
     SolverParams,
 )
-from neuralls.platform.config.loaders import load_data_config
+from neuralls.platform.config.loaders.dataset import load_data_config
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.experiments import (

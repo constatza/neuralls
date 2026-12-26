@@ -10,7 +10,7 @@ from loguru import logger
 from neuralls.cli.batch import expand_case_configs, run_each
 from neuralls.cli.errors import fail_workflow
 from neuralls.cli.options import CaseConfigsArgument, EnvFileOption, ProfileOption
-from neuralls.composition.assignments.comparison_report import run_case_report
+from neuralls.composition.assignments.comparison_batch import run_case_report
 from neuralls.composition.config import CaseConfigPath, load_case_settings
 
 os.environ.setdefault("MPLBACKEND", "Agg")

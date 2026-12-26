@@ -1,11 +1,11 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 operation = "report"
 experiment = "rectangular-high-condition/study-seed-43"
-jobs = [
-    { id = "pod-c100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparisons = []
 comparison_sweeps = []
+jobs = [
+    { id = "pod-c100", path = "../../../../data/units/job/pod-c100.toml" },
+]
 
 [[assignments]]
 id = "pod-c100-gaussian-cg20-n1000-seed43-rectangular-high-condition"
@@ -18,15 +18,13 @@ dataset = "smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition
 job = "pod-c100"
 
 [[datasets]]
-path = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml"
+unit = "../../../../data/units/dataset/gaussian-cg20-rectangular-high-condition.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20-seed.sweep.toml"
-value = 43
+unit = "../../../../data/units/dataset/gaussian-cg20-n1000-seed43-rectangular-high-condition.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-seed.sweep.toml"
-value = 43
+unit = "../../../../data/units/dataset/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition.toml"
 
 [comparison_baseline]
 rtol = 1e-06

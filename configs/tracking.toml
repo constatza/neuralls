@@ -1,9 +1,0 @@
-# Shared dlkit tracking backend for every neuralls workflow.
-#
-# The MLflow store is per machine, never in this file: set it on the active profile with
-#   uv run neuralls config set tracking-uri http://localhost:5000
-# and check it with `uv run neuralls config show`. MLFLOW_TRACKING_URI overrides the
-# profile for one shell; with neither, runs go to <output_dir>/mlruns/mlflow.db.
-
-[tracking]
-backend = "mlflow"

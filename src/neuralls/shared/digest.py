@@ -7,6 +7,7 @@ JSON-able structure (failing fast on anything it does not understand) and
 
 * ``Cosmetic``: excluded (labels, output locations).
 * ``InputData``: a ``Path`` hashed by file/directory bytes.
+* ``InputDataset``: a dataset directory, identified by its name alone.
 * ``InputConfig``: a ``Path`` to a TOML file hashed by its parsed meaning.
 * no marker: hashed by value (default-include).
 """
@@ -71,12 +72,22 @@ class InputData:
 
 
 @dataclass(frozen=True, slots=True)
+class InputDataset:
+    """Marker: a ``Path`` to a dataset directory, named by the directory's own name, its id.
+
+    Its bytes stay out of the identity: a dataset is rebuilt in place, and what was made from
+    an earlier build is found by the dataset version recorded beside it, not by hashing the
+    directory again wherever a config is digested.
+    """
+
+
+@dataclass(frozen=True, slots=True)
 class InputConfig:
     """Marker: a ``Path`` field hashed semantically via ``toml_digest``."""
 
 
-type Marker = Cosmetic | InputData | InputConfig
-MARKER_TYPES: tuple[type, ...] = (Cosmetic, InputData, InputConfig)
+type Marker = Cosmetic | InputData | InputDataset | InputConfig
+MARKER_TYPES: tuple[type, ...] = (Cosmetic, InputData, InputDataset, InputConfig)
 
 
 def _dumps(structure: Json) -> str:
@@ -250,7 +261,9 @@ def _fields(obj: object, names: list[str], metadata: Mapping[str, tuple[object, 
 
 
 def _select_marker(metadata: tuple[object, ...]) -> Marker | None:
-    found = [m for m in metadata if isinstance(m, Cosmetic | InputData | InputConfig)]
+    found = [
+        m for m in metadata if isinstance(m, Cosmetic | InputData | InputDataset | InputConfig)
+    ]
     if len(found) > 1:
         raise TypeError(f"Field carries multiple identity markers: {found!r}")
     return found[0] if found else None
@@ -264,6 +277,8 @@ def _field_value(value: object, marker: Marker | None) -> Json:
             return None
         case InputData():
             return content_digest(_as_path(value))
+        case InputDataset():
+            return _as_path(value).name
         case InputConfig():
             return toml_digest(_as_path(value))
         case _:

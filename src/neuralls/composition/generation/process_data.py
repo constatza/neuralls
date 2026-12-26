@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from neuralls.composition.generation.dataset_builder import build_dataset, start_build
 from neuralls.composition.generation.dataset_plan import plan_dataset
 from neuralls.composition.generation.ports import GenerationTimingStore
-from neuralls.platform.config.loaders import load_data_config
+from neuralls.platform.config.loaders.dataset import load_data_config
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.settings import NeurallsSettings

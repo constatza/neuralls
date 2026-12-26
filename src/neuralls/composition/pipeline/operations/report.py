@@ -28,7 +28,7 @@ from neuralls.domain.pipeline.paths import RepoPath, RootedPath
 from neuralls.domain.pipeline.stage import CachedOut, StageName
 from neuralls.platform.config.pipeline_files import whole_stage
 from neuralls.platform.config.unit_file import ExperimentUnit, unit_document
-from neuralls.platform.config.unit_writer import case_unit_document
+from neuralls.platform.config.unit_writer import cited_units, report_unit_document
 from neuralls.platform.config.units import report_unit
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.storage.generation_timing import dataset_timing_location
@@ -105,9 +105,9 @@ def plans(case: LoadedCase, checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
             document=unit_document(
                 REPORT,
                 ExperimentUnit(case.key),
-                case_unit_document(narrowed, unit_location(unit, roots)),
+                report_unit_document(narrowed, unit_location(unit, roots)),
             ),
-            inputs=pipeline_paths(inputs.files, roots, name),
+            inputs=(*cited_units(narrowed), *pipeline_paths(inputs.files, roots, name)),
             outs=(PlannedOut(CachedOut(target.report), str(FIGURE_INDEX_FILE)),),
             machine=MachineUse.FREE,
         ),

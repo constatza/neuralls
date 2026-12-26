@@ -7,10 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from neuralls.platform.config.loaders import (
-    load_case_config,
-    load_data_config,
-)
+from neuralls.platform.config.loaders.case import load_case_config
+from neuralls.platform.config.loaders.dataset import load_data_config
 from neuralls.platform.config.models.dataset_source import DatasetFile, source_file
 from neuralls.platform.config.settings import NeurallsSettings
 

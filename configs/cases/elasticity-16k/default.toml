@@ -75,11 +75,11 @@ id = "pod_rank100"
 path = "../../jobs/pod/pod-rank100.toml"
 
 [[jobs]]
-id = "local_sa_eta09"
+id = "local_sa_eta09_levels3"
 path = "../../jobs/pod/local-sa-r2-eta0.9-levels3.toml"
 
 [[jobs]]
-id = "local_sa_eta03"
+id = "local_sa_eta03_levels3"
 path = "../../jobs/pod/local-sa-r2-eta0.3-levels3.toml"
 
 [[comparison_sweeps]]
@@ -96,8 +96,8 @@ job = "pod_rank100"
 
 [[assignments]]
 dataset = "cg10-elasticity-16k"
-job = "local_sa_eta09"
+job = "local_sa_eta09_levels3"
 
 [[assignments]]
 dataset = "cg10-elasticity-16k"
-job = "local_sa_eta03"
+job = "local_sa_eta03_levels3"

@@ -1,11 +1,11 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 operation = "report"
 experiment = "spectral-3d-field/study-depth"
-jobs = [
-    { id = "pod-c100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparisons = []
 comparison_sweeps = []
+jobs = [
+    { id = "pod-c100", path = "../../../../data/units/job/pod-c100.toml" },
+]
 
 [[assignments]]
 id = "pod-c100-gaussian-cg20-n1120-spectral-3d-field"
@@ -58,47 +58,37 @@ dataset = "smoother-filtered-probes-k40-n1120-spectral-3d-field"
 job = "pod-c100"
 
 [[datasets]]
-path = "../../../../../configs/datasets/train/spectral-3d-field/gaussian-cg20.toml"
+unit = "../../../../data/units/dataset/gaussian-cg20-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml"
-value = 1120
+unit = "../../../../data/units/dataset/gaussian-cg20-n1120-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml"
-value = 1120
+unit = "../../../../data/units/dataset/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/gaussian-cg-depth.sweep.toml"
-value = 1
+unit = "../../../../data/units/dataset/gaussian-cg1-n1120-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/gaussian-cg-depth.sweep.toml"
-value = 5
+unit = "../../../../data/units/dataset/gaussian-cg5-n1120-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/gaussian-cg-depth.sweep.toml"
-value = 10
+unit = "../../../../data/units/dataset/gaussian-cg10-n1120-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/gaussian-cg-depth.sweep.toml"
-value = 40
+unit = "../../../../data/units/dataset/gaussian-cg40-n1120-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/smoother-filtered-probes-depth.sweep.toml"
-value = 1
+unit = "../../../../data/units/dataset/smoother-filtered-probes-k1-n1120-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/smoother-filtered-probes-depth.sweep.toml"
-value = 5
+unit = "../../../../data/units/dataset/smoother-filtered-probes-k5-n1120-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/smoother-filtered-probes-depth.sweep.toml"
-value = 10
+unit = "../../../../data/units/dataset/smoother-filtered-probes-k10-n1120-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/smoother-filtered-probes-depth.sweep.toml"
-value = 40
+unit = "../../../../data/units/dataset/smoother-filtered-probes-k40-n1120-spectral-3d-field.toml"
 
 [comparison_baseline]
 rtol = 1e-06

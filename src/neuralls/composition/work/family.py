@@ -6,7 +6,7 @@ from pathlib import Path
 
 from neuralls.composition.generation.family_generation import generate_family
 from neuralls.platform.config.context import ConfigContext
-from neuralls.platform.config.loaders import parse_family_config
+from neuralls.platform.config.loaders.family import parse_family_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.unit_file import read_unit
 

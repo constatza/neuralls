@@ -2,9 +2,9 @@
 operation = "compare"
 experiment = "rectangular-high-condition/default"
 subject = "amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto"
-jobs = []
 comparison_sweeps = []
 assignments = []
+jobs = []
 
 [[comparisons]]
 matrix_dataset = "gaussian-cg10-rectangular-high-condition"
@@ -123,10 +123,10 @@ omega = 62.83185307179586
 kind = "none"
 
 [[datasets]]
-path = "../../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg10.toml"
+unit = "../../../../../data/units/dataset/gaussian-cg10-rectangular-high-condition.toml"
 
 [[datasets]]
-path = "../../../../../../configs/datasets/train/rectangular-high-condition/smoother-filtered-probes.toml"
+unit = "../../../../../data/units/dataset/smoother-filtered-probes-rectangular-high-condition.toml"
 
 [comparison_baseline]
 rtol = 1e-06
@@ -158,14 +158,3 @@ theta = 0.05
 repeats = 3
 warmup = 1
 statistic = "median"
-
-[comparison_baseline.figure_style]
-label_rotation_deg = 30.0
-min_box_samples = 5
-min_violin_samples = 30
-show_titles = false
-
-[comparison_baseline.presentation]
-rendering = "mathtext"
-
-[comparison_baseline.presentation.symbols]

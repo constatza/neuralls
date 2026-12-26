@@ -8,7 +8,7 @@ from neuralls.composition.assignments.comparison_report import run_report_unit
 from neuralls.composition.assignments.report_inputs import ReportTarget
 from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.config.context import ConfigContext
-from neuralls.platform.config.loaders import parse_case_config
+from neuralls.platform.config.loaders.case import parse_case_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.unit_file import read_unit, require_experiment_unit
 

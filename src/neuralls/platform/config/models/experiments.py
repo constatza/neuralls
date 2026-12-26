@@ -42,21 +42,6 @@ from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import FitDeviceSetting, PreconditionerName
 
 
-class SharedTrackingSettings(BaseModel):
-    """Shared dlkit-native tracking settings from configs/tracking.toml [tracking] section.
-
-    The store is per machine (the profile's ``tracking_uri``), never in this shared file,
-    so an unknown key such as a stale ``uri`` fails validation instead of being ignored.
-
-    Attributes:
-        backend: dlkit tracking backend identifier ("mlflow" or "none").
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    backend: str = "mlflow"
-
-
 class RegistryEntry(BaseModel):
     """Single registry entry with an explicit config path.
 

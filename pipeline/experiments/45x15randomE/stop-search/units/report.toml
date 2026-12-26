@@ -1,16 +1,16 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 operation = "report"
 experiment = "45x15randomE/stop-search"
-jobs = [
-    { id = "pod_rank100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparisons = []
 comparison_sweeps = []
+jobs = [
+    { id = "pod_rank100", path = "../../../../data/units/job/pod_rank100.toml" },
+]
 datasets = [
-    { path = "../../../../../configs/datasets/train/45x15randomE/gaussian-cg0.toml" },
-    { path = "../../../../../configs/datasets/train/45x15randomE/gaussian-cg10.toml" },
-    { path = "../../../../../configs/datasets/train/45x15randomE/gaussian-cg50.toml" },
-    { path = "../../../../../configs/datasets/test/45x15randomE/gaussian-eval.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg0-45x15randomE.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg10-45x15randomE.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg50-45x15randomE.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-eval-45x15randomE.toml" },
 ]
 
 [[assignments]]

@@ -7,7 +7,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/93x31/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto.toml
-    - configs/datasets/train/93x31/gaussian-cg10.toml
+    - pipeline/data/units/dataset/gaussian-cg10-93x31.toml
     - ${roots.processed}/gaussian-cg10-93x31/dataset.h5
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
@@ -24,8 +24,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/93x31/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_93x31.toml
-    - configs/datasets/train/93x31/gaussian-cg10.toml
-    - configs/jobs/pod/pod-rank10.toml
+    - pipeline/data/units/dataset/gaussian-cg10-93x31.toml
+    - pipeline/data/units/job/pod_rank10.toml
     - ${roots.processed}/gaussian-cg10-93x31/dataset.h5
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
@@ -42,9 +42,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/93x31/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_93x31.toml
-    - configs/datasets/train/93x31/gaussian-cg10.toml
-    - configs/datasets/train/93x31/smoother-filtered-probes.toml
-    - configs/jobs/pod/pod-rank10.toml
+    - pipeline/data/units/dataset/gaussian-cg10-93x31.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-93x31.toml
+    - pipeline/data/units/job/pod_rank10.toml
     - ${roots.processed}/gaussian-cg10-93x31/dataset.h5
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
@@ -64,8 +64,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/93x31/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_93x31.toml
-    - configs/datasets/train/93x31/gaussian-cg10.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg10-93x31.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-cg10-93x31/dataset.h5
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
@@ -82,9 +82,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/93x31/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_93x31.toml
-    - configs/datasets/train/93x31/gaussian-cg10.toml
-    - configs/datasets/train/93x31/smoother-filtered-probes.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg10-93x31.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-93x31.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-cg10-93x31/dataset.h5
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
@@ -104,7 +104,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/93x31/default/units/compare/ic0.toml
-    - configs/datasets/train/93x31/gaussian-cg10.toml
+    - pipeline/data/units/dataset/gaussian-cg10-93x31.toml
     - ${roots.processed}/gaussian-cg10-93x31/dataset.h5
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
@@ -121,7 +121,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/93x31/default/units/compare/identity.toml
-    - configs/datasets/train/93x31/gaussian-cg10.toml
+    - pipeline/data/units/dataset/gaussian-cg10-93x31.toml
     - ${roots.processed}/gaussian-cg10-93x31/dataset.h5
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
@@ -138,7 +138,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/93x31/default/units/compare/jacobi.toml
-    - configs/datasets/train/93x31/gaussian-cg10.toml
+    - pipeline/data/units/dataset/gaussian-cg10-93x31.toml
     - ${roots.processed}/gaussian-cg10-93x31/dataset.h5
     - ${roots.processed}/gaussian-cg10-93x31/split.json
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json
@@ -155,10 +155,10 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/93x31/default/units/report.toml
-    - configs/datasets/train/93x31/gaussian-cg10.toml
-    - configs/datasets/train/93x31/smoother-filtered-probes.toml
-    - configs/jobs/pod/pod-rank10.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg10-93x31.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-93x31.toml
+    - pipeline/data/units/job/pod_rank10.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - results/93x31/default/compare/identity
     - results/93x31/default/compare/jacobi
     - results/93x31/default/compare/ic0

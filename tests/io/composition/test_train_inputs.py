@@ -9,7 +9,7 @@ import tomli_w
 
 from neuralls.composition.assignments.train_inputs import train_inputs
 from neuralls.composition.assignments.train_units import train_units, trained_assignments
-from neuralls.platform.config.loaders import load_case_config
+from neuralls.platform.config.loaders.case import load_case_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.types import AssignmentId
 from tests.comparison_support import write_dataset_config
@@ -21,7 +21,6 @@ _NET_JOB = {
         "seed": 42,
         "precision": "64",
         "training": "../profiles/training.toml",
-        "tracking": "../tracking.toml",
     },
     "model": {
         "class": "ScaleEquivariantFFNN",
@@ -31,8 +30,7 @@ _NET_JOB = {
     },
     "data": {"class": "FlexibleDataset", "module": {"class": "ArrayDataModule"}},
 }
-"""A train job whose training and tracking sections are profiles; the tracking profile is the
-checkout's shared tracking config, which every train stage reads anyway."""
+"""A train job whose training section is a profile."""
 
 
 @pytest.fixture
@@ -49,9 +47,6 @@ def case_path(tmp_path: Path) -> Path:
     for directory in ("datasets", "jobs", "profiles", "cases/toy"):
         (configs / directory).mkdir(parents=True)
     write_dataset_config(configs / "datasets" / "train.toml", "train")
-    (configs / "tracking.toml").write_text(
-        tomli_w.dumps({"tracking": {"backend": "mlflow"}}), encoding="utf-8"
-    )
     (configs / "profiles" / "training.toml").write_text(
         tomli_w.dumps({"training": {"trainer": {"max_epochs": 1, "accelerator": "cpu"}}}),
         encoding="utf-8",
@@ -88,23 +83,16 @@ def test_trained_assignments_leave_out_pod_recipes(
     assert trained_assignments(case, case_path.parent, settings) == (_NET,)
 
 
-def test_train_inputs_list_each_file_once_in_read_order(
+def test_train_inputs_are_the_datasets_rows_split_and_manifest(
     tmp_path: Path, case_path: Path, settings: NeurallsSettings
 ) -> None:
-    """The job, its profiles in key order, the dataset config, the tracking config (here already
-    listed as a profile), then the dataset's rows, split and manifest."""
     case = load_case_config(case_path, settings)
     (unit,) = train_units(case, case_path.parent, settings)
-    configs = tmp_path / "configs"
     dataset = tmp_path / "processed" / "train"
 
-    inputs = train_inputs(unit, case_path.parent, settings, tmp_path)
+    inputs = train_inputs(unit, case_path.parent, settings)
 
     assert inputs.files == (
-        configs / "jobs" / "net.toml",
-        configs / "profiles" / "training.toml",
-        configs / "tracking.toml",
-        configs / "datasets" / "train.toml",
         dataset / "dataset.h5",
         dataset / "split.json",
         dataset / "manifest.json",

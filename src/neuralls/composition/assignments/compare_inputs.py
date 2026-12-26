@@ -24,12 +24,13 @@ from neuralls.composition.comparison.method_data_origin import (
     TrainedModel,
     method_data_source,
 )
-from neuralls.platform.config.dlkit_bridge import job_profile_files
+from neuralls.platform.config.models.coarsening import NeuralPODCoarseningConfig
 from neuralls.platform.config.models.comparison import RawLhsSourceModel, RawRhsSourceModel
-from neuralls.platform.config.models.dataset_source import source_file
 from neuralls.platform.config.models.experiments import CaseConfig
-from neuralls.platform.config.models.preconditioner import iter_checkpoint_refs
-from neuralls.platform.config.registry import resolve_dataset_source, resolve_job_config_path
+from neuralls.platform.config.models.preconditioner import (
+    AMGPreconditionerConfig,
+    PreconditionerConfig,
+)
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.trained_model import TrainedModels
@@ -46,13 +47,11 @@ record must still match, and the manifest the method is presented with."""
 
 @dataclass(frozen=True, slots=True)
 class CompareInputs:
-    """The files a compare stage reads besides its unit, each listed once.
+    """The files a compare stage reads besides its unit and the units that names.
 
     Attributes:
-        configs: The repository configs the unit names: each dataset config or sweep spec,
-            then each job config with the dlkit profile files it merges.
-        dataset_dirs: Every matrix dataset, then every fit dataset. The method solves or fits
-            on their rows, so compare holds them while it runs (`hold_datasets`).
+        dataset_dirs: Every matrix dataset, then every fit dataset and every one a learned POD
+            basis reads its parameters from. The method solves, fits or predicts from their rows, so compare holds them while it runs (`hold_datasets`).
         training_dataset_dirs: Every dataset a loaded model was trained on. The method runs
             from the model's archived checkpoint, not from these rows.
         trained_models: The checkpoint and fit record of every trained model a method loads,
@@ -60,7 +59,6 @@ class CompareInputs:
         raw_vectors: The vector files of ``raw_lhs`` and ``raw_rhs`` RHS sources.
     """
 
-    configs: tuple[Path, ...]
     dataset_dirs: tuple[Path, ...]
     training_dataset_dirs: tuple[Path, ...]
     trained_models: tuple[Path, ...]
@@ -91,7 +89,7 @@ class CompareInputs:
     @property
     def files(self) -> tuple[Path, ...]:
         """Every input file, each once."""
-        return (*self.configs, *self.dataset_files, *self.trained_models, *self.raw_vectors)
+        return (*self.dataset_files, *self.trained_models, *self.raw_vectors)
 
 
 class MissingCompareInputsError(FileNotFoundError):
@@ -130,39 +128,14 @@ def compare_inputs(
         if isinstance(source := entry.rhs_source, RawLhsSourceModel | RawRhsSourceModel)
     )
     return CompareInputs(
-        configs=unit_configs(unit, config_dir),
-        dataset_dirs=unique((*matrix_dirs, *fit_dataset_dirs(sources))),
+        dataset_dirs=unique(
+            (*matrix_dirs, *fit_dataset_dirs(sources), *parameter_dataset_dirs(sources))
+        ),
         training_dataset_dirs=unique(model.dataset_dir for model in trained),
         trained_models=unique(
             path for model in trained for path in (model.files.checkpoint, model.files.fit_record)
         ),
         raw_vectors=unique(raw_vectors),
-    )
-
-
-def unit_configs(unit: CaseConfig, config_dir: Path) -> tuple[Path, ...]:
-    """The repository configs ``unit`` names: each dataset config or sweep spec, then each job.
-
-    Each job is followed by the dlkit profile files it merges (`job_profile_files`): compare
-    and report load a dlkit job through dlkit's ``load_job``, which reads them. A POD recipe
-    names none. The jobs are the case's own and those a checkpoint ref's ``config_path`` names.
-    """
-    jobs = (
-        *(resolve_job_config_path(unit, config_dir, entry.id) for entry in unit.jobs),
-        *(
-            ref.config_path
-            for _, ref in iter_checkpoint_refs(unit.compare.preconditioners)
-            if ref.config_path is not None
-        ),
-    )
-    return unique(
-        (
-            *(
-                source_file(resolve_dataset_source(unit, config_dir, entry.id))
-                for entry in unit.datasets
-            ),
-            *(path for job in jobs for path in (job, *job_profile_files(job))),
-        )
     )
 
 
@@ -201,6 +174,17 @@ def fit_dataset_dirs(sources: MethodSources) -> tuple[Path, ...]:
     return unique(directory for _, source in sources for directory in _fit_datasets(source))
 
 
+def parameter_dataset_dirs(sources: MethodSources) -> tuple[Path, ...]:
+    """The dataset directory each learned POD basis reads its network's parameters from.
+
+    The network's checkpoint does not pin these rows, so the method holds the dataset and its
+    result records the dataset's version like a fit dataset's.
+    """
+    return unique(
+        directory for spec, _ in sources for directory in _parameter_datasets(spec.config)
+    )
+
+
 def trained_models(sources: MethodSources) -> tuple[TrainedModel, ...]:
     """Every trained model the methods load, each once, in method order."""
     return unique(model for _, source in sources for model in _trained(source))
@@ -215,6 +199,15 @@ def _fit_datasets(source: MethodDataSource) -> tuple[Path, ...]:
             return ()
         case _ as unreachable:
             assert_never(unreachable)
+
+
+def _parameter_datasets(config: PreconditionerConfig) -> tuple[Path, ...]:
+    """The parameter dataset of ``config``: one for a learned POD basis, none otherwise."""
+    match config:
+        case AMGPreconditionerConfig(coarsening=NeuralPODCoarseningConfig() as learned):
+            return (learned.dataset_dir,)
+        case _:
+            return ()
 
 
 def _trained(source: MethodDataSource) -> tuple[TrainedModel, ...]:

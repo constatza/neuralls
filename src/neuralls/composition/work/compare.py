@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from neuralls.composition.assignments.comparison_batch import run_compare_unit
+from neuralls.composition.assignments.compare_method import run_compare_unit
 from neuralls.domain.pipeline.operation import COMPARE
 from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.config.context import ConfigContext
-from neuralls.platform.config.loaders import parse_case_config
+from neuralls.platform.config.loaders.case import parse_case_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.unit_file import read_unit, require_subject_unit
 from neuralls.platform.reporting.result_envelope import result_location

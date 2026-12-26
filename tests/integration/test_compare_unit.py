@@ -69,7 +69,7 @@ from neuralls.domain.pipeline.lock import (
     LockedStage,
     NoLockFile,
 )
-from neuralls.domain.pipeline.operation import REPORT
+from neuralls.domain.pipeline.operation import DATASET, REPORT
 from neuralls.domain.pipeline.revision import LockAt, LockCommit, NoTrackedLock
 from neuralls.domain.pipeline.stage import StageName
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, MatrixProvenance
@@ -77,15 +77,23 @@ from neuralls.domain.solver.models.report_scope import AllMatrixSets
 from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.context import SymbolicRoots
-from neuralls.platform.config.loaders import load_symbolic_case_config
+from neuralls.platform.config.loaders.symbolic import (
+    load_symbolic_case_config,
+    load_symbolic_data_config,
+)
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
 )
+from neuralls.platform.config.pipeline_files import dataset_unit_path
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.config.unit_file import ExperimentUnit, unit_document
-from neuralls.platform.config.unit_writer import UnitLocation, case_unit_document
+from neuralls.platform.config.unit_file import ExperimentUnit, SharedUnit, unit_document
+from neuralls.platform.config.unit_writer import (
+    UnitLocation,
+    data_unit_document,
+    report_unit_document,
+)
 from neuralls.platform.config.units import report_unit
 from neuralls.platform.reporting.benchmark_events import (
     MethodBenchmarkArtifacts,
@@ -454,15 +462,24 @@ def test_a_recoverable_setup_failure_completes_the_method_and_spares_the_next(
 
 
 def _write_report_unit(case_path: CaseConfigPath, checkout: Path) -> Path:
-    """The case's report unit, written where the renderer writes it."""
+    """The case's report unit and the dataset units it cites, written where the renderer does."""
     roots = SymbolicRoots.for_checkout(checkout)
     unit = checkout.joinpath(*experiment_unit_path(case_path.key, REPORT).path.parts)
     unit.parent.mkdir(parents=True)
     case = report_unit(load_symbolic_case_config(case_path.path, roots))
     document = unit_document(
-        REPORT, ExperimentUnit(case_path.key), case_unit_document(case, UnitLocation(unit, roots))
+        REPORT, ExperimentUnit(case_path.key), report_unit_document(case, UnitLocation(unit, roots))
     )
     unit.write_bytes(tomli_w.dumps(document).encode("utf-8"))
+    for entry in case.datasets:
+        path = checkout.joinpath(*dataset_unit_path(entry.id).path.parts)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        dataset = data_unit_document(
+            load_symbolic_data_config(entry.source, roots), UnitLocation(path, roots)
+        )
+        path.write_bytes(
+            tomli_w.dumps(unit_document(DATASET, SharedUnit(), dataset)).encode("utf-8")
+        )
     return unit
 
 

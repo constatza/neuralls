@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from tests.dataset_support import build_test_dataset
 
-from neuralls.composition.generation.default_services import make_solver
+from neuralls.composition.generation.default_solver import make_solver
 from neuralls.domain.generation.file_sources import MatrixReaders
 from neuralls.domain.generation.orchestration import open_batch_stream
 from neuralls.domain.generation.plan import canonicalize_strategy_kind

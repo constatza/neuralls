@@ -37,7 +37,7 @@ from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.dataset_entries import entry_from_path
-from neuralls.platform.config.loaders import load_case_config
+from neuralls.platform.config.loaders.case import load_case_config
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.experiments import AssignmentEntry
 from neuralls.platform.config.settings import NeurallsSettings

@@ -6,7 +6,7 @@ cannot drift. Paths are absolute: under the sentinel roots when the unit was loa
 symbolically for a render, the machine's own when the stage runs.
 
 dlkit merges every dlkit job patch variable (``DLKIT_<SECTION>__<key>``) into each job it loads, so with one set
-the job and profile files would not be the stage's whole input: render and every stage refuse to
+the job unit would not be the stage's whole input: render and every stage refuse to
 run (`dlkit_bridge.require_no_dlkit_overrides`, called by `checkout_render` and
 `pipeline/stage_start.py::start_stage`).
 """
@@ -19,9 +19,6 @@ from typing import Final
 
 from neuralls.composition.assignments.train_units import TrainUnit
 from neuralls.composition.comparison.config_assembler import dataset_directory
-from neuralls.platform.config.dlkit_bridge import job_profile_files
-from neuralls.platform.config.loaders import TRACKING_CONFIG
-from neuralls.platform.config.models.dataset_source import source_file
 from neuralls.platform.config.registry import ResolvedAssignmentBinding, get_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
@@ -34,18 +31,14 @@ train and validation folds it fits on, and the manifest its run is described fro
 
 @dataclass(frozen=True, slots=True)
 class TrainInputs:
-    """The files a train stage reads besides its unit.
+    """The files a train stage reads besides its unit and the units that names.
 
     Attributes:
         binding: The assignment's job config and dataset source.
-        profiles: The dlkit profile files the job merges (`job_profile_files`).
-        tracking_config: The shared dlkit tracking config, `TRACKING_CONFIG` of the checkout.
         dataset_dir: The assignment's dataset directory.
     """
 
     binding: ResolvedAssignmentBinding
-    profiles: tuple[Path, ...]
-    tracking_config: Path
     dataset_dir: Path
 
     @property
@@ -55,19 +48,8 @@ class TrainInputs:
 
     @property
     def files(self) -> tuple[Path, ...]:
-        """Every input file, each once.
-
-        The job, its profiles, the dataset config or sweep spec, the tracking config, then
-        `TRAIN_DATASET_FILES` of the dataset.
-        """
-        files = (
-            self.binding.job_config_path,
-            *self.profiles,
-            source_file(self.binding.data_source),
-            self.tracking_config,
-            *(self.dataset_dir / name for name in TRAIN_DATASET_FILES),
-        )
-        return tuple(dict.fromkeys(files))
+        """`TRAIN_DATASET_FILES` of the dataset."""
+        return tuple(self.dataset_dir / name for name in TRAIN_DATASET_FILES)
 
 
 class MissingTrainInputsError(FileNotFoundError):
@@ -83,32 +65,29 @@ class MissingTrainInputsError(FileNotFoundError):
         self.missing = missing
 
 
-def train_inputs(
-    unit: TrainUnit, config_dir: Path, settings: NeurallsSettings, checkout: Path
-) -> TrainInputs:
+def train_inputs(unit: TrainUnit, config_dir: Path, settings: NeurallsSettings) -> TrainInputs:
     """What the train stage of ``unit`` reads besides the unit itself.
 
     Args:
         unit: A train unit.
         config_dir: Directory the unit's registry paths resolve relative to.
         settings: The roots its dataset config is loaded with.
-        checkout: The checkout holding the shared tracking config.
     """
     binding = get_assignment_binding(unit.case, config_dir, unit.assignment)
     return TrainInputs(
         binding=binding,
-        profiles=job_profile_files(binding.job_config_path),
-        tracking_config=checkout.joinpath(*TRACKING_CONFIG.parts),
         dataset_dir=dataset_directory(binding.data_source, settings),
     )
 
 
 def require_train_inputs(inputs: TrainInputs) -> None:
-    """Fail unless every input of a train stage exists.
+    """Fail unless the job and every dataset file of a train stage exist.
 
     Raises:
         MissingTrainInputsError: Naming every missing input.
     """
-    missing = tuple(path for path in inputs.files if not path.exists())
+    missing = tuple(
+        path for path in (inputs.binding.job_config_path, *inputs.files) if not path.exists()
+    )
     if missing:
         raise MissingTrainInputsError(missing)

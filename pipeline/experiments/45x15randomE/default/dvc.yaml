@@ -7,7 +7,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto.toml
-    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - pipeline/data/units/dataset/gaussian-eval-45x15randomE.toml
     - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-eval-45x15randomE/split.json
     - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
@@ -24,9 +24,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15randome.toml
-    - configs/datasets/train/45x15randomE/gaussian-cg10.toml
-    - configs/datasets/test/45x15randomE/gaussian-eval.toml
-    - configs/jobs/pod/pod-rank10.toml
+    - pipeline/data/units/dataset/gaussian-cg10-45x15randomE.toml
+    - pipeline/data/units/dataset/gaussian-eval-45x15randomE.toml
+    - pipeline/data/units/job/pod_rank10.toml
     - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-eval-45x15randomE/split.json
     - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
@@ -46,9 +46,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-2ee4db8572.toml
-    - configs/datasets/train/45x15randomE/smoother-filtered-probes.toml
-    - configs/datasets/test/45x15randomE/gaussian-eval.toml
-    - configs/jobs/pod/pod-rank10.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-45x15randomE.toml
+    - pipeline/data/units/dataset/gaussian-eval-45x15randomE.toml
+    - pipeline/data/units/job/pod_rank10.toml
     - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-eval-45x15randomE/split.json
     - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
@@ -68,9 +68,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15randome.toml
-    - configs/datasets/train/45x15randomE/gaussian-cg10.toml
-    - configs/datasets/test/45x15randomE/gaussian-eval.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg10-45x15randomE.toml
+    - pipeline/data/units/dataset/gaussian-eval-45x15randomE.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-eval-45x15randomE/split.json
     - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
@@ -90,9 +90,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-7477c43a43.toml
-    - configs/datasets/train/45x15randomE/smoother-filtered-probes.toml
-    - configs/datasets/test/45x15randomE/gaussian-eval.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-45x15randomE.toml
+    - pipeline/data/units/dataset/gaussian-eval-45x15randomE.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-eval-45x15randomE/split.json
     - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
@@ -112,7 +112,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15randomE/default/units/compare/ic0.toml
-    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - pipeline/data/units/dataset/gaussian-eval-45x15randomE.toml
     - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-eval-45x15randomE/split.json
     - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
@@ -129,7 +129,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15randomE/default/units/compare/identity.toml
-    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - pipeline/data/units/dataset/gaussian-eval-45x15randomE.toml
     - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-eval-45x15randomE/split.json
     - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
@@ -146,7 +146,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15randomE/default/units/compare/jacobi.toml
-    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - pipeline/data/units/dataset/gaussian-eval-45x15randomE.toml
     - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-eval-45x15randomE/split.json
     - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
@@ -163,11 +163,11 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15randomE/default/units/report.toml
-    - configs/datasets/train/45x15randomE/gaussian-cg10.toml
-    - configs/datasets/train/45x15randomE/smoother-filtered-probes.toml
-    - configs/datasets/test/45x15randomE/gaussian-eval.toml
-    - configs/jobs/pod/pod-rank10.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg10-45x15randomE.toml
+    - pipeline/data/units/dataset/smoother-filtered-probes-45x15randomE.toml
+    - pipeline/data/units/dataset/gaussian-eval-45x15randomE.toml
+    - pipeline/data/units/job/pod_rank10.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - results/45x15randomE/default/compare/identity
     - results/45x15randomE/default/compare/jacobi
     - results/45x15randomE/default/compare/ic0

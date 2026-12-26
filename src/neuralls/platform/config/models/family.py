@@ -25,7 +25,7 @@ from pydantic import (
     model_validator,
 )
 
-from neuralls.domain.generation.families import (
+from neuralls.domain.generation.family_parameters import (
     MatrixFamily,
     PlaneStrainDiscs,
     RotatedAnisotropy,

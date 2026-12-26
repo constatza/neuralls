@@ -3,18 +3,18 @@ operation = "train"
 experiment = "45x15/default-search"
 subject = "scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15"
 datasets = [
-    { path = "../../../../../../configs/datasets/train/45x15/gaussian-cg50.toml" },
+    { unit = "../../../../../data/units/dataset/gaussian-cg50-45x15.toml" },
 ]
-
-[[jobs]]
-id = "scale-equivariant-embedded-factorized-optuna"
-path = "../../../../../../configs/jobs/45x15/scale-equivariant-embedded-factorized-optuna.toml"
-architecture = "Embedded Scale-Equivariant FFNN"
 
 [[assignments]]
 id = "scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15"
 dataset = "gaussian-cg50-45x15"
 job = "scale-equivariant-embedded-factorized-optuna"
+
+[[jobs]]
+id = "scale-equivariant-embedded-factorized-optuna"
+architecture = "Embedded Scale-Equivariant FFNN"
+path = "../../../../../data/units/job/scale-equivariant-embedded-factorized-optuna.toml"
 
 [comparison_baseline.presentation]
 rendering = "mathtext"

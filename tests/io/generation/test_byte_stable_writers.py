@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 from tests.dataset_support import build_test_dataset
 
-from neuralls.domain.generation.families import RotatedAnisotropy, UniformRange, build_member
+from neuralls.domain.generation.families.members import build_member
+from neuralls.domain.generation.family_parameters import RotatedAnisotropy, UniformRange
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.platform.storage.family_members import MemberRole, member_path, write_member
 from neuralls.shared.types import DatasetFormat, MatrixFormat

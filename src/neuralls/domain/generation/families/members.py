@@ -13,7 +13,7 @@ from neuralls.domain.generation.families.elasticity import (
     disc_moduli,
     plane_strain_discs_system,
 )
-from neuralls.domain.generation.families.models import (
+from neuralls.domain.generation.family_parameters import (
     MatrixFamily,
     PlaneStrainDiscs,
     RotatedAnisotropy,

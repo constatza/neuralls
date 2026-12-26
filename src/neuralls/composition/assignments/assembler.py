@@ -12,7 +12,8 @@ from neuralls.composition.assignments._job_types import DlkitJobConfig, TrainLik
 from neuralls.composition.assignments.job_loader import load_dlkit_job
 from neuralls.composition.assignments.job_materializer import materialize_inference_job
 from neuralls.composition.assignments.runtime_workspace_patcher import patch_runtime_workspace
-from neuralls.platform.config.loaders import load_case_config, load_data_config
+from neuralls.platform.config.loaders.case import load_case_config
+from neuralls.platform.config.loaders.dataset import load_data_config
 from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.workspace import (

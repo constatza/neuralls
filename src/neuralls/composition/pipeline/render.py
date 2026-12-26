@@ -81,7 +81,7 @@ class RenderedPipeline:
 
     Attributes:
         files: Each ``dvc.yaml``: the data stages', then each experiment's, sorted by path.
-        units: Each stage's unit document by its path.
+        units: Each stage's unit document and each job's, by its path.
         code: Each operation's ``pipeline/code/<operation>.toml`` document by its path.
         runtime_versions: The ``pipeline/runtime-versions.toml`` document.
     """
@@ -208,7 +208,7 @@ def render_pipeline(
 
     Args:
         cases: Every case config.
-        checkout: The families and datasets the cases share, and the sentinel roots.
+        checkout: The families, datasets and jobs the cases share, and the sentinel roots.
         sources: The package source the code deps are read from.
         runtime: The locked runtime package versions.
         launcher: The tokens every stage command starts with (`PRODUCTION_LAUNCHER`).
@@ -238,7 +238,10 @@ def render_pipeline(
             for path, file in stages.items()
             if file
         ),
-        units={rendered.unit: rendered.document for file in stages.values() for rendered in file},
+        units={
+            **{job.unit: job.document for job in checkout.jobs},
+            **{rendered.unit: rendered.document for file in stages.values() for rendered in file},
+        },
         code={
             code_path(name): code_closure_document(code_closure(sources, (work_module(operation),)))
             for name, operation in KINDS.items()

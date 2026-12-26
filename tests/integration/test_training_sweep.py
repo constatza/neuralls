@@ -32,7 +32,6 @@ from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.config.loaders import TRACKING_CONFIG
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
@@ -123,12 +122,9 @@ def _write_training_job_config(path: Path, *, experiment_name: str) -> None:
 
 @pytest.fixture
 def checkout(tmp_path: Path) -> Path:
-    """A git checkout holding the case configs and the shared tracking config."""
+    """A git checkout holding the case configs."""
     root = tmp_path / "checkout"
     (root / ".git").mkdir(parents=True)
-    tracking_config = root.joinpath(*TRACKING_CONFIG.parts)
-    tracking_config.parent.mkdir(parents=True)
-    tracking_config.write_text('[tracking]\nbackend = "mlflow"\n', encoding="utf-8")
     return root
 
 

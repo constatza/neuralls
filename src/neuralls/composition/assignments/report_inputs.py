@@ -17,9 +17,9 @@ from neuralls.composition.assignments.compare_inputs import (
     DATASET_FILES_READ,
     fit_dataset_dirs,
     method_sources,
+    parameter_dataset_dirs,
     trained_models,
     unique,
-    unit_configs,
 )
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
 from neuralls.composition.comparison.method_data_origin import MethodDataSource
@@ -142,14 +142,13 @@ class ReportedMethodInput:
 
 @dataclass(frozen=True, slots=True)
 class ReportInputs:
-    """The files a report stage reads besides its unit, each listed once.
+    """The files a report stage reads besides its unit and the units that names.
 
     Attributes:
-        configs: The repository configs the unit names: each dataset config or sweep spec,
-            then each job config with the dlkit profile files it merges.
         methods: Every method of the case, in case order.
         dataset_dirs: Every dataset the report records a pinned split of: the unit's
-            datasets, then each dataset a method was fitted or trained on not among them. The
+            datasets, then each other dataset a method was fitted or trained on or reads its
+            network's parameters from. The
             report holds them while it runs (`hold_datasets`).
         fit_timings: The generation timing file of each dataset a method was fitted or
             trained on, whose generation share the method is charged.
@@ -157,7 +156,6 @@ class ReportInputs:
             model's training wall time and the folds it read.
     """
 
-    configs: tuple[Path, ...]
     methods: tuple[ReportedMethodInput, ...]
     dataset_dirs: tuple[Path, ...]
     fit_timings: Mapping[Path, Path]
@@ -176,10 +174,9 @@ class ReportInputs:
 
     @property
     def files(self) -> tuple[Path, ...]:
-        """Every input path, each once: configs, results, dataset files, timings, fit records."""
+        """Every input path, each once: results, dataset files, timings, fit records."""
         return unique(
             (
-                *self.configs,
                 *(method.result for method in self.methods),
                 *self.dataset_files,
                 *self.fit_timings.values(),
@@ -220,6 +217,7 @@ def report_inputs(
         (
             *(resolve_dataset_dir(unit, config_dir, entry.id, settings) for entry in unit.datasets),
             *charged_dirs,
+            *parameter_dataset_dirs(sources),
         )
     )
     methods = tuple(
@@ -230,7 +228,6 @@ def report_inputs(
         unit.report.reference_preconditioner, [method.name for method in methods]
     )
     return ReportInputs(
-        configs=unit_configs(unit, config_dir),
         methods=methods,
         dataset_dirs=dataset_dirs,
         fit_timings={

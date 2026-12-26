@@ -13,7 +13,12 @@ from neuralls.composition.assignments.compare_units import CompareUnit
 from neuralls.composition.assignments.train_inputs import TrainInputs
 from neuralls.composition.assignments.train_units import TrainUnit
 from neuralls.composition.pipeline.family_slices import FamilySliceError, FamilySliceReason
-from neuralls.composition.pipeline.loaded import ConflictingDatasetConfigError, LoadedCase
+from neuralls.composition.pipeline.loaded import (
+    ConflictingDatasetConfigError,
+    ConflictingJobConfigError,
+    LoadedCase,
+    LoadedJob,
+)
 from neuralls.composition.pipeline.operations.compare import compare_plan
 from neuralls.composition.pipeline.operations.dataset import FamilyNotRenderedError
 from neuralls.composition.pipeline.operations.registry import KINDS
@@ -76,6 +81,19 @@ _KEY = CaseConfigKey("toy", "default")
                 "second_case": RepoPath(PurePosixPath("configs/cases/b/b.toml")),
             },
             id="one-id-two-configs",
+        ),
+        pytest.param(
+            lambda case, dataset, raw: (
+                case("a/a", jobs=(LoadedJob("pod", {"pod": {"rank": 1}}),)),
+                case("b/b", jobs=(LoadedJob("pod", {"pod": {"rank": 2}}),)),
+            ),
+            ConflictingJobConfigError,
+            {
+                "job_id": "pod",
+                "first_case": RepoPath(PurePosixPath("configs/cases/a/a.toml")),
+                "second_case": RepoPath(PurePosixPath("configs/cases/b/b.toml")),
+            },
+            id="one-id-two-jobs",
         ),
     ],
 )
@@ -214,8 +232,6 @@ def test_a_neural_compare_stage_reads_the_checkpoint_and_record_its_train_stage_
                 data_source=DatasetFile(configs / "datasets" / "fit.toml"),
                 job_config_path=configs / "jobs" / "net.toml",
             ),
-            profiles=(),
-            tracking_config=configs / "tracking.toml",
             dataset_dir=processed / "fit",
         ),
         roots,
@@ -224,7 +240,6 @@ def test_a_neural_compare_stage_reads_the_checkpoint_and_record_its_train_stage_
         _KEY,
         CompareUnit(PreconditionerName("neural_net"), config),
         CompareInputs(
-            configs=(configs / "jobs" / "net.toml",),
             dataset_dirs=(),
             training_dataset_dirs=(processed / "fit",),
             trained_models=(
@@ -248,9 +263,7 @@ def test_a_neural_compare_stage_reads_the_checkpoint_and_record_its_train_stage_
             f"python -m neuralls stage {units}/train/net.toml",
             (
                 f"{units}/train/net.toml",
-                "configs/jobs/net.toml",
-                "configs/datasets/fit.toml",
-                "configs/tracking.toml",
+                "pipeline/data/units/dataset/fit.toml",
                 *dataset_files("fit"),
                 "pipeline/code/train.toml",
                 RUNTIME_VERSIONS,
@@ -263,7 +276,7 @@ def test_a_neural_compare_stage_reads_the_checkpoint_and_record_its_train_stage_
             f"python -m neuralls stage {units}/compare/neural_net.toml",
             (
                 f"{units}/compare/neural_net.toml",
-                "configs/jobs/net.toml",
+                "pipeline/data/units/dataset/fit.toml",
                 *dataset_files("fit")[1:],
                 checkpoint,
                 record,

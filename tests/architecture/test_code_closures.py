@@ -1,0 +1,96 @@
+"""A stage's code dep holds no code its work does not use.
+
+``pipeline/code/<operation>.toml`` lists every module a stage can execute, and DVC reruns the
+stage when one changes: a pipeline module in the compare closure would rerun hours of timed
+solves for an edit to the rendering, a compare module in the train closure retrain every model.
+``neuralls pipeline render --check`` keeps the files equal to the rendered closures.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import replace
+
+import pytest
+from tests.architecture_support import REPO_ROOT
+
+from neuralls.composition.pipeline.code_closure import (
+    ModuleName,
+    SourceTree,
+    code_closure,
+    code_closure_document,
+    read_source_tree,
+)
+from neuralls.composition.pipeline.operations.contract import work_module
+from neuralls.composition.pipeline.operations.registry import KINDS
+from neuralls.domain.pipeline.operation import COMPARE
+
+RENDER_ONLY = (
+    "neuralls.composition.pipeline",
+    "neuralls.platform.config.job_unit",
+    "neuralls.platform.config.loaders.symbolic",
+    "neuralls.platform.config.unit_writer",
+)
+"""Plumbing no work function runs; a package excludes its submodules too."""
+FAMILY_BUILDERS = "neuralls.domain.generation.families"
+RUNTIME_ENVIRONMENT = "neuralls.platform.tracking.runtime_environment"
+
+EXCLUDED = {
+    "family": (*RENDER_ONLY, RUNTIME_ENVIRONMENT, "neuralls.platform.config.models.experiments"),
+    "dataset": (*RENDER_ONLY, FAMILY_BUILDERS, RUNTIME_ENVIRONMENT),
+    "train": (
+        *RENDER_ONLY,
+        FAMILY_BUILDERS,
+        "neuralls.composition.solvers",
+        "neuralls.domain.solver.comparison",
+        "neuralls.domain.solver.comparison_summary",
+        "neuralls.domain.generation.orchestration",
+        "neuralls.domain.generation.runner",
+        "neuralls.domain.generation.strategies",
+    ),
+    "compare": (*RENDER_ONLY, FAMILY_BUILDERS, "neuralls.composition.assignments.assembler"),
+    "report": (
+        *RENDER_ONLY,
+        FAMILY_BUILDERS,
+        RUNTIME_ENVIRONMENT,
+        "neuralls.composition.assignments.comparison_execute",
+        "neuralls.composition.solvers",
+    ),
+}
+
+
+@pytest.fixture(scope="module")
+def sources() -> SourceTree:
+    """The package's own source."""
+    return read_source_tree(REPO_ROOT / "src" / "neuralls")
+
+
+@pytest.mark.parametrize("operation", sorted(kind.value for kind in KINDS))
+def test_a_closure_excludes_what_its_work_does_not_use(operation: str) -> None:
+    with (REPO_ROOT / "pipeline" / "code" / f"{operation}.toml").open("rb") as handle:
+        modules = tomllib.load(handle)["modules"]
+    leaked = sorted(
+        name
+        for name in modules
+        for excluded in EXCLUDED[operation]
+        if name == excluded or name.startswith(f"{excluded}.")
+    )
+    assert leaked == []
+
+
+def test_only_an_edit_to_code_compare_runs_changes_its_code_dep(sources: SourceTree) -> None:
+    """``layout.py`` places the rendered files; no compare runs it."""
+    work = work_module(KINDS[COMPARE])
+
+    def document_after_editing(module: str) -> object:
+        name = ModuleName(module)
+        edited = replace(
+            sources.modules[name], text=f"{sources.modules[name].text}\n_EDITED = True\n"
+        )
+        tree = replace(sources, modules={**sources.modules, name: edited})
+        return code_closure_document(code_closure(tree, (work,)))
+
+    before = code_closure_document(code_closure(sources, (work,)))
+
+    assert document_after_editing("neuralls.composition.pipeline.layout") == before
+    assert document_after_editing(work) != before

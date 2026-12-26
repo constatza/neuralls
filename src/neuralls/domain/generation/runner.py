@@ -179,7 +179,7 @@ def run_generation(
         cfg: Strategy configuration dictionary (validated by strategy)
         solver: Tracing solver callable. Required for single-RHS (trace) strategies;
             neuralls does not construct a default solver of its own — inject one via
-            ``neuralls.composition.generation.default_services.make_solver``.
+            ``neuralls.composition.generation.default_solver.make_solver``.
         archive_source: Lists and loads archive files. Required for archive-backed and
             single-RHS strategies; inject the real one from
             ``neuralls.composition.generation.default_services.FS_ARCHIVE_SOURCE``.
@@ -209,7 +209,7 @@ def run_generation(
                 raise ValueError(
                     f"Strategy '{strategy_name}' requires an explicit solver; neuralls does not "
                     "construct a default one. Inject one via "
-                    "neuralls.composition.generation.default_services.make_solver()."
+                    "neuralls.composition.generation.default_solver.make_solver()."
                 )
             result = strategy.generate(
                 matrix,

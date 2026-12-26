@@ -19,10 +19,15 @@ A dataset unit of a sweep member is the member's whole rendered dataset config, 
 stage that builds it reads one file.
 
 Every field is written, defaults included: a unit states exactly what its stage reads, so
-a changed source-code default shows in the unit's diff instead of silently changing a run. A
-train unit (`train_unit_document`) is the one exception by part, not by default: it writes only
-the parts training reads, so the systems and the compare and report settings, which load back
-as their defaults, never retrain a model.
+a changed source-code default shows in the unit's diff instead of silently changing a run. The
+exceptions are by part, not by default: a train unit (`train_unit_document`) leaves out the
+systems and the compare and report settings, and a compare unit (`compare_unit_document`) the
+report settings and the notation. What a unit leaves out loads back as its defaults and can
+never rerun the stage.
+
+A case unit names its datasets and jobs by their rendered data-level units (`dataset_unit_path`,
+`job_unit_path`), never by the configs they were written from: `cited_units` lists those files,
+the stage's deps. So a comment or an unused key of a config reruns nothing.
 """
 
 from __future__ import annotations
@@ -36,11 +41,13 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.platform.config.context import PATH_TEXT, SymbolicRoots
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import (
     DatasetFile,
     DatasetSource,
+    DatasetUnit,
     SweepMember,
     dataset_source_to_toml,
 )
@@ -48,24 +55,30 @@ from neuralls.platform.config.models.experiments import (
     COMPARISON_BASELINE_TABLE,
     CaseConfig,
     DatasetEntry,
+    JobEntry,
     comparison_baseline_table,
 )
 from neuralls.platform.config.models.family import FamilyConfigFile
+from neuralls.platform.config.models.preconditioner import iter_checkpoint_refs
+from neuralls.platform.config.pipeline_files import dataset_unit_path, job_unit_path
 from neuralls.platform.config.unit_file import TomlValue
+from neuralls.shared.types import AssignmentId
 
 _DATASETS_FIELD = "datasets"
+_JOBS_FIELD = "jobs"
+_JOB_PATH_FIELD = "path"
 _COMPARE_FIELD = "compare"
 _REPORT_FIELD = "report"
 _PRESENTATION_FIELD = "presentation"
 _CASE_FIELDS_WRITTEN_APART = frozenset(
-    {_DATASETS_FIELD, _COMPARE_FIELD, _REPORT_FIELD, _PRESENTATION_FIELD}
+    {_DATASETS_FIELD, _JOBS_FIELD, _COMPARE_FIELD, _REPORT_FIELD, _PRESENTATION_FIELD}
 )
-"""Case fields whose TOML shape is not their model's: the flat ``[[datasets]]`` entries and
-the one ``[comparison_baseline]`` table the compare, report and notation parts share."""
+"""Case fields whose TOML shape is not their model's: the ``[[datasets]]`` and ``[[jobs]]`` entries,
+which name their units, and the one ``[comparison_baseline]`` table the compare, report and notation parts share."""
 _TRAIN_UNIT_FIELDS_LEFT_OUT = frozenset({"comparisons", "comparison_sweeps"})
 """Case fields a train unit does not write: training reads no system."""
 _DATASET_ENTRY_FIELDS_WRITTEN_APART = frozenset({"id", "source"})
-"""A ``[[datasets]]`` entry writes its source as flat keys and no ``id``: the loader reads the
+"""A ``[[datasets]]`` entry writes its unit as a flat key and no ``id``: the loader reads the
 id from the dataset config, and rejects an entry that sets one."""
 
 
@@ -156,6 +169,10 @@ class UnitLocation:
         if not self.path.is_relative_to(self.roots.repo_root):
             raise UnitOutsideRepositoryError(self.path, self.roots.repo_root)
 
+    def absolute(self, path: RepoPath) -> Path:
+        """``path`` in the repository of ``roots``."""
+        return self.roots.repo_root.joinpath(*path.path.parts)
+
     def path_text(self, path: Path, field: str) -> str:
         """How the unit file writes ``path``, the value of ``field``; lexical, reads no disk.
 
@@ -179,11 +196,63 @@ class UnitLocation:
         raise StrayAbsolutePathError(path, field)
 
 
-def case_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, TomlValue]:
-    """The case TOML mapping that, written at ``location``, loads back to ``case``.
+class CheckpointJobConfigError(ValueError):
+    """A checkpoint ref with its own ``config_path``, a job config of no ``[[jobs]]`` entry.
 
-    ``case`` is a symbolically loaded unit; `load_symbolic_case_config` of the written
-    mapping with the same roots returns a config equal to it.
+    A stage reads a job only as its rendered unit, which is written per ``[[jobs]]`` entry.
+
+    Attributes:
+        assignment: The assignment whose trained model the ref names.
+        config_path: The job config.
+    """
+
+    def __init__(self, assignment: AssignmentId, config_path: Path) -> None:
+        super().__init__(
+            f"The checkpoint of assignment '{assignment}' names its own job config "
+            f"'{config_path}', which no stage can depend on; drop its config_path."
+        )
+        self.assignment = assignment
+        self.config_path = config_path
+
+
+def cited_units(case: CaseConfig) -> tuple[RepoPath, ...]:
+    """The data-level units the unit of ``case`` names: each dataset's, then each job's.
+
+    Raises:
+        CheckpointJobConfigError: A checkpoint ref names a job config by path.
+    """
+    for _, ref in iter_checkpoint_refs(case.compare.preconditioners):
+        if ref.config_path is not None:
+            raise CheckpointJobConfigError(ref.assignment, ref.config_path)
+    return (
+        *(dataset_unit_path(entry.id) for entry in case.datasets),
+        *(job_unit_path(entry.id) for entry in case.jobs),
+    )
+
+
+def compare_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, TomlValue]:
+    """The compare unit TOML mapping of ``case``, a unit narrowed to one method.
+
+    The report settings and the notation, at their defaults in a compare unit, are left out:
+    compare reads neither. `load_symbolic_case_config` of the mapping written at ``location``
+    returns ``case`` with each dataset and job named by its unit.
+
+    Raises:
+        StrayAbsolutePathError: A path of the case is under no data root and outside the
+            repository.
+    """
+    document = _entries_document(case, location, _CASE_FIELDS_WRITTEN_APART)
+    document[COMPARISON_BASELINE_TABLE] = _model_document(
+        case.compare, location, COMPARISON_BASELINE_TABLE
+    )
+    return document
+
+
+def report_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, TomlValue]:
+    """The report unit TOML mapping of ``case``, a unit narrowed to what the report reads.
+
+    `load_symbolic_case_config` of the mapping written at ``location`` returns ``case`` with
+    each dataset and job named by its unit.
 
     Raises:
         StrayAbsolutePathError: A path of the case is under no data root and outside the
@@ -199,9 +268,10 @@ def case_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, To
 
 
 def train_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, TomlValue]:
-    """The train unit TOML mapping that, written at ``location``, loads back to ``case``.
+    """The train unit TOML mapping of ``case``, a unit narrowed to one assignment.
 
-    ``case`` is a symbolically loaded train unit (`units.narrow_to_assignment`). Only what
+    `load_symbolic_case_config` of the mapping written at ``location`` returns ``case`` with
+    its dataset and job named by their units (`units.narrow_to_assignment`). Only what
     training reads is written: the assignments, jobs and datasets and the notation, as
     ``[comparison_baseline.presentation]``. The systems and the compare and report settings,
     at their defaults in a train unit, are left out and load back as those defaults.
@@ -222,8 +292,12 @@ def train_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, T
 def _entries_document(
     case: CaseConfig, location: UnitLocation, exclude: frozenset[str]
 ) -> dict[str, TomlValue]:
-    """The case's fields but ``exclude``, then its flat ``[[datasets]]`` entries."""
+    """The case's fields but ``exclude``, then its ``[[jobs]]`` and ``[[datasets]]`` entries."""
     document = _model_document(case, location, "", exclude)
+    document[_JOBS_FIELD] = [
+        _job_entry_document(entry, location, f"{_JOBS_FIELD}[{index}]")
+        for index, entry in enumerate(case.jobs)
+    ]
     document[_DATASETS_FIELD] = [
         _dataset_entry_document(entry, location, f"{_DATASETS_FIELD}[{index}]")
         for index, entry in enumerate(case.datasets)
@@ -265,10 +339,22 @@ def family_unit_document(config: FamilyConfigFile, location: UnitLocation) -> di
 def _dataset_entry_document(
     entry: DatasetEntry, location: UnitLocation, field: str
 ) -> dict[str, TomlValue]:
-    """A ``[[datasets]]`` entry: its source's flat keys beside its other fields."""
+    """A ``[[datasets]]`` entry: its dataset's unit beside its other fields."""
+    unit = DatasetUnit(location.absolute(dataset_unit_path(entry.id)))
     return {
-        **_source_document(entry.source, location, field),
+        **_source_document(unit, location, field),
         **_model_document(entry, location, field, _DATASET_ENTRY_FIELDS_WRITTEN_APART),
+    }
+
+
+def _job_entry_document(
+    entry: JobEntry, location: UnitLocation, field: str
+) -> dict[str, TomlValue]:
+    """A ``[[jobs]]`` entry whose path is its job's unit."""
+    unit = location.absolute(job_unit_path(entry.id))
+    return {
+        **_model_document(entry, location, field, frozenset({_JOB_PATH_FIELD})),
+        _JOB_PATH_FIELD: location.path_text(unit, _member(field, _JOB_PATH_FIELD)),
     }
 
 
@@ -341,7 +427,7 @@ def _document(
     for themselves.
     """
     match value, dumped:
-        case DatasetFile() | SweepMember(), _:
+        case DatasetFile() | SweepMember() | DatasetUnit(), _:
             return _source_document(value, location, field)
         case Path(), Path():
             return location.path_text(dumped, field)

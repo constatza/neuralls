@@ -1,0 +1,115 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+[model]
+name = "ScaleEquivariantEmbeddedFactorizedFFNN"
+num_layers = 4
+activation = "gelu"
+bias = true
+dropout = 0.0
+
+[data]
+name = "FlexibleDataset"
+batch_size = 256
+pin_memory = true
+shuffle = true
+
+[data.splits]
+test = 0.1
+val = 0.1
+
+[data.module]
+name = "ArrayDataModule"
+
+[training.trainer]
+max_epochs = 400
+accelerator = "auto"
+enable_checkpointing = true
+
+[[training.trainer.callbacks]]
+name = "EarlyStopping"
+monitor = "val/loss"
+min_delta = 0.0001
+patience = 30
+mode = "min"
+check_finite = true
+
+[training.optimizer.default_optimizer]
+name = "AdamW"
+lr = 0.001
+weight_decay = 0.01
+
+[training.optimizer.default_scheduler]
+name = "ReduceLROnPlateau"
+mode = "min"
+factor = 0.5
+patience = 10
+cooldown = 5
+threshold = 0.0001
+min_lr = 1e-06
+
+[training.loss]
+name = "relative_vector_norm_loss"
+module_path = "dlkit.domain.losses"
+target_key = "targets.y"
+
+[[training.metrics]]
+name = "RelativeVectorNormError"
+module_path = "dlkit.domain.metrics"
+norm_ord = 2
+vector_dim = -1
+
+[plots]
+enabled = true
+loss_curve = true
+parity = true
+residual = true
+error_histogram = true
+residual_vs_index = true
+format = "png"
+dpi = 300
+artifact_dir = "plots"
+max_scatter_points = 5000
+
+[run]
+type = "search"
+seed = 42
+precision = "64"
+
+[search]
+objective = "val/loss"
+n_trials = 100
+
+[search.space."model.project"]
+type = "categorical"
+choices = [
+    true,
+    false,
+]
+
+[search.space."model.num_layers"]
+type = "int"
+low = 1
+high = 6
+
+[search.space."model.activation"]
+type = "categorical"
+choices = [
+    "relu",
+    "gelu",
+    "silu",
+    "tanh",
+    "sigmoid",
+    "leaky_relu",
+    "identity",
+]
+
+[search.space."model.bias"]
+type = "categorical"
+choices = [
+    true,
+    false,
+]
+
+[search.space."model.dropout"]
+type = "float"
+low = 0.0
+high = 0.5

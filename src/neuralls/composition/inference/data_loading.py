@@ -17,7 +17,7 @@ from neuralls.application.inference.models import DataSource, InferenceData
 from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
 )
-from neuralls.platform.config.loaders import load_comparison_config
+from neuralls.platform.config.loaders.comparison import load_comparison_config
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.synthetic import generate_synthetic_test_case

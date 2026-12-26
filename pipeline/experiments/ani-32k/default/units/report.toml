@@ -3,27 +3,37 @@ operation = "report"
 experiment = "ani-32k/default"
 comparisons = []
 comparison_sweeps = []
-assignments = [
-    { id = "pod_rank100-cg10-ani-32k", dataset = "cg10-ani-32k", job = "pod_rank100" },
-    { id = "local_sa_eta09-cg10-ani-32k", dataset = "cg10-ani-32k", job = "local_sa_eta09" },
-    { id = "local_sa_eta03-cg10-ani-32k", dataset = "cg10-ani-32k", job = "local_sa_eta03" },
-]
 datasets = [
-    { path = "../../../../../configs/datasets/train/ani-32k/cg10.toml" },
-    { path = "../../../../../configs/datasets/test/ani-32k/gaussian-eval.toml" },
+    { unit = "../../../../data/units/dataset/cg10-ani-32k.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-eval-ani-32k.toml" },
 ]
+
+[[assignments]]
+id = "pod_rank100-cg10-ani-32k"
+dataset = "cg10-ani-32k"
+job = "pod_rank100"
+
+[[assignments]]
+id = "local_sa_eta09_levels4-cg10-ani-32k"
+dataset = "cg10-ani-32k"
+job = "local_sa_eta09_levels4"
+
+[[assignments]]
+id = "local_sa_eta03_levels4-cg10-ani-32k"
+dataset = "cg10-ani-32k"
+job = "local_sa_eta03_levels4"
 
 [[jobs]]
 id = "pod_rank100"
-path = "../../../../../configs/jobs/pod/pod-rank100.toml"
+path = "../../../../data/units/job/pod_rank100.toml"
 
 [[jobs]]
-id = "local_sa_eta09"
-path = "../../../../../configs/jobs/pod/local-sa-r2-eta0.9-levels4.toml"
+id = "local_sa_eta09_levels4"
+path = "../../../../data/units/job/local_sa_eta09_levels4.toml"
 
 [[jobs]]
-id = "local_sa_eta03"
-path = "../../../../../configs/jobs/pod/local-sa-r2-eta0.3-levels4.toml"
+id = "local_sa_eta03_levels4"
+path = "../../../../data/units/job/local_sa_eta03_levels4.toml"
 
 [comparison_baseline]
 rtol = 1e-06

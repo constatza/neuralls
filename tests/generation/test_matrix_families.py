@@ -8,12 +8,12 @@ import numpy as np
 import pytest
 from scipy.sparse import csr_array
 
-from neuralls.domain.generation.families import (
+from neuralls.domain.generation.families.members import build_member
+from neuralls.domain.generation.family_parameters import (
     MatrixFamily,
     PlaneStrainDiscs,
     RotatedAnisotropy,
     UniformRange,
-    build_member,
 )
 
 ANISOTROPY_SIDE = 6

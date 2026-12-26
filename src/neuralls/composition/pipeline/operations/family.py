@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Final
 
-from neuralls.composition.pipeline.layout import data_unit_path
 from neuralls.composition.pipeline.loaded import LoadedCheckout, LoadedFamily
 from neuralls.composition.pipeline.operations.contract import (
     DataOperation,
@@ -18,6 +17,7 @@ from neuralls.domain.pipeline.operation import FAMILY
 from neuralls.domain.pipeline.paths import RootedPath
 from neuralls.domain.pipeline.stage import StageName, UncachedOut
 from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.pipeline_files import data_unit_path
 from neuralls.platform.config.unit_file import SharedUnit, unit_document
 from neuralls.platform.config.unit_writer import family_unit_document
 

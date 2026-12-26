@@ -27,7 +27,7 @@ DIRTY = DirtyRevision(HEAD)
 def test_only_code_paths_mark_a_revision_dirty() -> None:
     porcelain = {
         "modified-source": [" M src/a.py"],
-        "untracked-unit": ["?? pipeline/units/x.toml"],
+        "untracked-unit": ["?? pipeline/data/units/dataset/x.toml"],
         "stage-definitions": [" M pipeline/data/dvc.yaml"],
         "renamed-into-code": ["R  notes.txt -> src/a.py"],
         "renamed-out-of-code": ["R  src/a.py -> notes.txt"],

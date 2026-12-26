@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from neuralls.composition.generation.ports import GenerationTimingStore, SplitStore
-from neuralls.composition.solvers import solve_pcg_block
-from neuralls.domain.generation.interfaces import FinalIterateSolverCallable
 from neuralls.domain.generation.ports import ArchiveSource
 from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.storage.archive_source import FsArchiveSource
@@ -27,12 +25,3 @@ def generation_timings_for(config_path: Path) -> GenerationTimingStore:
         CheckoutNotFoundError: When no ancestor of ``config_path`` is a checkout root.
     """
     return FsGenerationTimingStore(find_checkout_root(config_path))
-
-
-def make_solver() -> FinalIterateSolverCallable:
-    """The default final-iterate CG solver of the ``residuals``/``cg_errors`` strategies.
-
-    It runs torchalg PCG in this process, one batched solve per block of right-hand sides,
-    keeping only the final iterate (``composition/solvers/README.md`` gives the measurements).
-    """
-    return solve_pcg_block

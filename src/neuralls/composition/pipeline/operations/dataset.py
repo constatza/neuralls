@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from typing import Final, assert_never
 
 from neuralls.composition.generation.dataset_inputs import dataset_inputs, source_dependency
-from neuralls.composition.pipeline.layout import FAMILIES_DIR, data_unit_path
+from neuralls.composition.pipeline.layout import FAMILIES_DIR
 from neuralls.composition.pipeline.loaded import LoadedCheckout, LoadedFamily
 from neuralls.composition.pipeline.operations.contract import (
     DataOperation,
@@ -27,6 +27,7 @@ from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
 from neuralls.domain.pipeline.stage import CachedOut, StageName, UncachedOut
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.models.data_models import DataConfigFile
+from neuralls.platform.config.pipeline_files import dataset_unit_path
 from neuralls.platform.config.settings import RootVariable
 from neuralls.platform.config.unit_file import SharedUnit, unit_document
 from neuralls.platform.config.unit_writer import data_unit_document
@@ -124,7 +125,7 @@ def _plan(config: DataConfigFile, checkout: LoadedCheckout) -> StagePlan:
     require_hdf5(config)
     roots = checkout.roots
     name = StageName.sanitize(f"{DATASET.value}-{config.id}")
-    unit = data_unit_path(DATASET, config.id)
+    unit = dataset_unit_path(config.id)
     inputs = tuple(
         dict.fromkeys(
             _input_dep(source, checkout.families, roots, name)

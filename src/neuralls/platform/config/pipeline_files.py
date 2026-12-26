@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from typing import Final
 
-from neuralls.domain.pipeline.operation import OperationName, subject_segment
+from neuralls.domain.pipeline.operation import DATASET, OperationName, subject_segment
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.domain.pipeline.revision import DVC_LOCK_FILENAME
 from neuralls.domain.pipeline.stage import StageAddress, StageName
@@ -19,10 +19,36 @@ from neuralls.platform.config.case_path import CaseConfigKey
 
 PIPELINE_DIR: Final = PurePosixPath("pipeline")
 DATA_DIR: Final = RepoPath(PIPELINE_DIR / "data")
+UNITS_DIRNAME: Final = "units"
+TOML_SUFFIX: Final = ".toml"
+_JOB_UNITS_DIRNAME: Final = "job"
 EXPERIMENTS_DIR: Final = RepoPath(PIPELINE_DIR / "experiments")
 DVC_FILENAME: Final = "dvc.yaml"
 DATA_FILE: Final = RepoPath(DATA_DIR.path / DVC_FILENAME)
 DATA_LOCK: Final = RepoPath(DATA_DIR.path / DVC_LOCK_FILENAME)
+
+
+def data_unit_path(operation: OperationName, name: str) -> RepoPath:
+    """``pipeline/data/units/<operation>/<name>.toml``."""
+    return RepoPath(DATA_DIR.path / UNITS_DIRNAME / operation.value / f"{name}{TOML_SUFFIX}")
+
+
+def dataset_unit_path(dataset_id: str) -> RepoPath:
+    """The unit of the stage generating ``dataset_id``, which every stage using it reads."""
+    return data_unit_path(DATASET, dataset_id)
+
+
+def job_unit_path(job_id: str) -> RepoPath:
+    """``pipeline/data/units/job/<id>.toml``: the job ``job_id`` with its profiles merged in.
+
+    It is no stage's unit, only a dep of the stages that load the job, so it has no header and
+    dlkit loads it as it lies.
+
+    Raises:
+        SubjectNameError: ``job_id`` is no single path segment every machine accepts.
+    """
+    name = f"{subject_segment(job_id)}{TOML_SUFFIX}"
+    return RepoPath(DATA_DIR.path / UNITS_DIRNAME / _JOB_UNITS_DIRNAME / name)
 
 
 def experiment_dir(key: CaseConfigKey) -> RepoPath:

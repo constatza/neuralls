@@ -11,9 +11,8 @@ import os
 from pathlib import Path
 from typing import Final
 
-from neuralls.composition.assignments.compare_inputs import unit_configs
 from neuralls.composition.pipeline.code_closure import read_source_tree
-from neuralls.composition.pipeline.loaded import LoadedCase, LoadedCheckout, LoadedFamily
+from neuralls.composition.pipeline.loaded import LoadedCase, LoadedCheckout, LoadedFamily, LoadedJob
 from neuralls.composition.pipeline.render import (
     PRODUCTION_LAUNCHER,
     RenderedPipeline,
@@ -30,11 +29,14 @@ from neuralls.domain.pipeline.paths import repo_path
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.dlkit_bridge import require_no_dlkit_overrides
-from neuralls.platform.config.loaders import (
+from neuralls.platform.config.job_unit import read_merged_job
+from neuralls.platform.config.loaders.symbolic import (
     load_symbolic_case_config,
     load_symbolic_data_config,
     load_symbolic_family_config,
 )
+from neuralls.platform.config.models.dataset_source import source_file
+from neuralls.platform.config.registry import resolve_job_config_path
 from neuralls.platform.storage.pipeline_workspace import FsPipelineWorkspace
 
 _CASES_DIR: Final = Path("configs", "cases")
@@ -53,7 +55,7 @@ _PROBE: Final = "uv.lock"
 
 
 def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
-    """Load the case config at ``path`` and the dataset configs it names, with ``roots``.
+    """Load the case config at ``path`` and the dataset and job configs it names, with ``roots``.
 
     Args:
         path: The case config, absolute and inside ``roots.repo_root``.
@@ -61,14 +63,24 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
 
     Raises:
         ConfigOutsideRepositoryError: The case names a config outside the checkout.
+        Every error of `read_merged_job`.
     """
     case = load_symbolic_case_config(path, roots)
+    jobs = tuple(
+        (entry.id, read_merged_job(resolve_job_config_path(case, path.parent, entry.id), roots))
+        for entry in case.jobs
+    )
+    configs = (
+        *(source_file(entry.source) for entry in case.datasets),
+        *(file for _, job in jobs for file in job.files),
+    )
     return LoadedCase(
         path=repo_path(path, roots.repo_root),
         config=case,
         datasets=tuple(load_symbolic_data_config(entry.source, roots) for entry in case.datasets),
+        jobs=tuple(LoadedJob(job_id, job.document) for job_id, job in jobs),
         configs=tuple(
-            repo_path(named, roots.repo_root) for named in unit_configs(case, path.parent)
+            repo_path(file.resolve(), roots.repo_root) for file in dict.fromkeys(configs)
         ),
     )
 

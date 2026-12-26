@@ -11,7 +11,8 @@ from pathlib import Path, PurePosixPath
 import torch
 
 from neuralls.composition.generation.csr_streaming import write_csr_streamed
-from neuralls.composition.generation.default_services import FS_SPLIT_STORE, make_solver
+from neuralls.composition.generation.default_services import FS_SPLIT_STORE
+from neuralls.composition.generation.default_solver import make_solver
 from neuralls.composition.generation.dense_streaming import write_dense_streamed
 from neuralls.composition.generation.generation_log import log_strategy_rows
 from neuralls.composition.generation.split_pinning import pin_split, plan_split

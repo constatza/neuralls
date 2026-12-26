@@ -27,6 +27,7 @@ from neuralls.domain.solver.models.provenance import (
 from neuralls.platform.config.models.comparison import RHS_SOURCE_MODEL_BY_KIND
 from neuralls.platform.config.models.dataset_source import (
     DatasetFile,
+    DatasetUnit,
     SweepMember,
     dataset_source_to_toml,
 )
@@ -85,7 +86,7 @@ def _with_persisted_sources(model: BaseModel, payload: dict[str, Json]) -> dict[
         if name not in type(model).model_fields:
             continue
         match getattr(model, name):
-            case DatasetFile() | SweepMember() as source:
+            case DatasetFile() | SweepMember() | DatasetUnit() as source:
                 out[name] = dict(dataset_source_to_toml(source))
             case BaseModel() as nested if isinstance(written, dict):
                 out[name] = _with_persisted_sources(nested, written)

@@ -23,7 +23,7 @@ from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.pipeline_files import subject_stage
 from neuralls.platform.config.unit_file import SubjectUnit, unit_document
-from neuralls.platform.config.unit_writer import case_unit_document
+from neuralls.platform.config.unit_writer import cited_units, compare_unit_document
 from neuralls.platform.reporting.result_directory import RESULT_FILES
 from neuralls.platform.reporting.result_envelope import result_location
 from neuralls.platform.storage.trained_model import TrainedModels
@@ -43,9 +43,9 @@ def compare_plan(
         document=unit_document(
             COMPARE,
             SubjectUnit(key, loaded.name),
-            case_unit_document(loaded.case, unit_location(unit, roots)),
+            compare_unit_document(loaded.case, unit_location(unit, roots)),
         ),
-        inputs=pipeline_paths(inputs.files, roots, name),
+        inputs=(*cited_units(loaded.case), *pipeline_paths(inputs.files, roots, name)),
         outs=(
             PlannedOut(
                 CachedOut(RepoPath(result_location(key, COMPARE, loaded.name))),

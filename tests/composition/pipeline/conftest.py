@@ -13,7 +13,12 @@ from neuralls.composition.pipeline.code_closure import (
     SourceModule,
     SourceTree,
 )
-from neuralls.composition.pipeline.loaded import LoadedCase, LoadedCheckout, LoadedFamily
+from neuralls.composition.pipeline.loaded import (
+    LoadedCase,
+    LoadedCheckout,
+    LoadedFamily,
+    LoadedJob,
+)
 from neuralls.composition.pipeline.operations.contract import work_module
 from neuralls.composition.pipeline.operations.registry import KINDS
 from neuralls.composition.pipeline.render import RenderedPipeline, render_pipeline
@@ -25,7 +30,7 @@ from neuralls.composition.pipeline.runtime_versions import (
 )
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots
-from neuralls.platform.config.loaders import parse_case_config
+from neuralls.platform.config.loaders.case import parse_case_config
 from neuralls.platform.config.models.data_models import (
     DataConfigFile,
     GenerationConfig,
@@ -106,10 +111,13 @@ def dataset() -> Callable[..., DataConfigFile]:
 
 @pytest.fixture
 def case(roots: SymbolicRoots) -> Callable[..., LoadedCase]:
-    """The case ``<case>/<config>`` naming ``datasets``, with the TOML tables of ``tables``."""
+    """The case ``<case>/<config>`` naming ``datasets`` and ``jobs``, with the TOML tables of ``tables``."""
 
     def build(
-        key: str, *datasets: DataConfigFile, tables: Mapping[str, object] | None = None
+        key: str,
+        *datasets: DataConfigFile,
+        jobs: tuple[LoadedJob, ...] = (),
+        tables: Mapping[str, object] | None = None,
     ) -> LoadedCase:
         path = RepoPath(PurePosixPath("configs/cases", f"{key}.toml"))
         raw = {
@@ -125,7 +133,7 @@ def case(roots: SymbolicRoots) -> Callable[..., LoadedCase]:
             ),
             lambda source: {"id": source.stem},
         )
-        return LoadedCase(path, config, datasets, ())
+        return LoadedCase(path, config, datasets, jobs, ())
 
     return build
 

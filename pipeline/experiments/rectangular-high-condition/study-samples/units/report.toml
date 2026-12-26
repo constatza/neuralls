@@ -1,11 +1,11 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 operation = "report"
 experiment = "rectangular-high-condition/study-samples"
-jobs = [
-    { id = "pod-c100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparisons = []
 comparison_sweeps = []
+jobs = [
+    { id = "pod-c100", path = "../../../../data/units/job/pod-c100.toml" },
+]
 
 [[assignments]]
 id = "pod-c100-gaussian-cg20-n1000-rectangular-high-condition"
@@ -58,41 +58,34 @@ dataset = "smoother-filtered-probes-nu20-rectangular-high-condition-5000"
 job = "pod-c100"
 
 [[datasets]]
-path = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml"
+unit = "../../../../data/units/dataset/gaussian-cg20-rectangular-high-condition.toml"
 
 [[datasets]]
-path = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20-n1000.toml"
+unit = "../../../../data/units/dataset/gaussian-cg20-n1000-rectangular-high-condition.toml"
 
 [[datasets]]
-path = "../../../../../configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-n1000.toml"
+unit = "../../../../data/units/dataset/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20.sweep.toml"
-value = 250
+unit = "../../../../data/units/dataset/gaussian-cg20-rectangular-high-condition-250.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20.sweep.toml"
-value = 500
+unit = "../../../../data/units/dataset/gaussian-cg20-rectangular-high-condition-500.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20.sweep.toml"
-value = 2000
+unit = "../../../../data/units/dataset/gaussian-cg20-rectangular-high-condition-2000.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20.sweep.toml"
-value = 250
+unit = "../../../../data/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-250.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20.sweep.toml"
-value = 500
+unit = "../../../../data/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-500.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20.sweep.toml"
-value = 2000
+unit = "../../../../data/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-2000.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20.sweep.toml"
-value = 5000
+unit = "../../../../data/units/dataset/smoother-filtered-probes-nu20-rectangular-high-condition-5000.toml"
 
 [comparison_baseline]
 rtol = 1e-06

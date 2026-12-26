@@ -1,0 +1,10 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+[run]
+type = "pod"
+
+[pod]
+kind = "local_sa"
+n_levels = 3
+ritz_per_member = 2
+eta = 0.9
+theta = 0.08

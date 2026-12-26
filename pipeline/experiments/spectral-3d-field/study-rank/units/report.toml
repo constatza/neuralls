@@ -1,15 +1,15 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 operation = "report"
 experiment = "spectral-3d-field/study-rank"
-jobs = [
-    { id = "pod-c10", path = "../../../../../configs/jobs/pod/pod-rank10.toml" },
-    { id = "pod-c50", path = "../../../../../configs/jobs/pod/r50.toml" },
-    { id = "pod-c100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
-    { id = "pod-c200", path = "../../../../../configs/jobs/pod/pod-rank200.toml" },
-    { id = "pod-c300", path = "../../../../../configs/jobs/pod/pod-rank300.toml" },
-]
 comparisons = []
 comparison_sweeps = []
+jobs = [
+    { id = "pod-c10", path = "../../../../data/units/job/pod-c10.toml" },
+    { id = "pod-c50", path = "../../../../data/units/job/pod-c50.toml" },
+    { id = "pod-c100", path = "../../../../data/units/job/pod-c100.toml" },
+    { id = "pod-c200", path = "../../../../data/units/job/pod-c200.toml" },
+    { id = "pod-c300", path = "../../../../data/units/job/pod-c300.toml" },
+]
 
 [[assignments]]
 id = "pod-c10-gaussian-cg20-n1120-spectral-3d-field"
@@ -62,15 +62,13 @@ dataset = "smoother-filtered-probes-k20-n1120-spectral-3d-field"
 job = "pod-c300"
 
 [[datasets]]
-path = "../../../../../configs/datasets/train/spectral-3d-field/gaussian-cg20.toml"
+unit = "../../../../data/units/dataset/gaussian-cg20-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml"
-value = 1120
+unit = "../../../../data/units/dataset/gaussian-cg20-n1120-spectral-3d-field.toml"
 
 [[datasets]]
-sweep = "../../../../../configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml"
-value = 1120
+unit = "../../../../data/units/dataset/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml"
 
 [comparison_baseline]
 rtol = 1e-06

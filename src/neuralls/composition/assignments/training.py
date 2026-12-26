@@ -12,6 +12,7 @@ import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 from dlkit.common.results import OptimizationResult
 from dlkit.common.results import TrainingResult as DlkitTrainingResult
@@ -39,7 +40,6 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord
-from neuralls.platform.config.loaders import load_tracking_config
 from neuralls.platform.config.models.workspace import AssignmentWorkspace, RunnableAssignment
 from neuralls.platform.config.registry import ResolvedAssignmentBinding
 from neuralls.platform.config.settings import NeurallsSettings
@@ -57,8 +57,8 @@ from neuralls.platform.storage.trained_model import (
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import render_training_subject, run_name_text
 
-_DEFAULT_TRACKING_BACKEND = "mlflow"
-"""dlkit's tracking backend when the shared tracking config names none."""
+_TRACKING_BACKEND: Final = "mlflow"
+"""dlkit's tracking backend: a training is finalized from the MLflow run it logs."""
 
 
 def _unwrap_execution_result(
@@ -83,12 +83,6 @@ def _unwrap_execution_result(
     if isinstance(result, OptimizationResult):
         return result.as_training_result()
     return result
-
-
-def _tracking_backend(tracking_config: Path) -> str:
-    """The dlkit tracking backend (``"mlflow"`` or ``"none"``) the shared tracking config names."""
-    shared_tracking = load_tracking_config(tracking_config)
-    return shared_tracking.backend if shared_tracking else _DEFAULT_TRACKING_BACKEND
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,7 +112,6 @@ def prepare_training_settings(
     presentation: TrainingPresentation,
     experiment_name: str,
     tracking_store: TrackingStore,
-    tracking_config: Path,
 ) -> PreparedTraining:
     """Resolve one assignment's dataset, config, and dlkit settings for training.
 
@@ -134,7 +127,6 @@ def prepare_training_settings(
         presentation: What the run trains; its name and labels are rendered from it.
         experiment_name: The case config's MLflow experiment.
         tracking_store: The session's store, patched into the job's settings.
-        tracking_config: The shared tracking config naming dlkit's tracking backend.
 
     Returns:
         PreparedTraining ready to pass to ``execute()`` and then
@@ -172,12 +164,7 @@ def prepare_training_settings(
         )
         workflow_settings = patch_model(
             workflow_settings,
-            {
-                "tracking": {
-                    "backend": _tracking_backend(tracking_config),
-                    "uri": tracking_store.uri,
-                }
-            },
+            {"tracking": {"backend": _TRACKING_BACKEND, "uri": tracking_store.uri}},
         )
     except Exception:
         shutil.rmtree(tmp_path, ignore_errors=True)

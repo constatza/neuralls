@@ -7,9 +7,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/spheres-1x/stop-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg0_spheres_1x.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg0.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg50.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg0-spheres-1x.toml
+    - pipeline/data/units/dataset/gaussian-cg50-spheres-1x.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
@@ -28,9 +28,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/spheres-1x/stop-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_1x.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg10.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg50.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg10-spheres-1x.toml
+    - pipeline/data/units/dataset/gaussian-cg50-spheres-1x.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
@@ -49,8 +49,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/spheres-1x/stop-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_1x.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg50.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg50-spheres-1x.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
@@ -66,7 +66,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/spheres-1x/stop-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-spheres-1x.toml
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
@@ -82,7 +82,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/spheres-1x/stop-search/units/compare/ic0.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-spheres-1x.toml
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
@@ -98,7 +98,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/spheres-1x/stop-search/units/compare/identity.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-spheres-1x.toml
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
@@ -114,7 +114,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/spheres-1x/stop-search/units/compare/jacobi.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-spheres-1x.toml
     - ${roots.processed}/gaussian-cg50-spheres-1x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json
@@ -130,10 +130,10 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/spheres-1x/stop-search/units/report.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg0.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg10.toml
-    - configs/datasets/train/spheres-1x/gaussian-cg50.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg0-spheres-1x.toml
+    - pipeline/data/units/dataset/gaussian-cg10-spheres-1x.toml
+    - pipeline/data/units/dataset/gaussian-cg50-spheres-1x.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - results/spheres-1x/stop-search/compare/identity
     - results/spheres-1x/stop-search/compare/jacobi
     - results/spheres-1x/stop-search/compare/ic0

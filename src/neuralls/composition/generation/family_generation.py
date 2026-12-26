@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from neuralls.domain.generation.families import build_member
+from neuralls.domain.generation.families.members import build_member
 from neuralls.platform.config.models.family import FamilyConfigFile, MembersSection
 from neuralls.platform.storage.family_members import (
     MemberRole,

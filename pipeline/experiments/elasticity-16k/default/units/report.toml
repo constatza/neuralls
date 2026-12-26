@@ -4,21 +4,9 @@ experiment = "elasticity-16k/default"
 comparisons = []
 comparison_sweeps = []
 datasets = [
-    { path = "../../../../../configs/datasets/train/elasticity-16k/cg10.toml" },
-    { path = "../../../../../configs/datasets/test/elasticity-16k/gaussian-eval.toml" },
+    { unit = "../../../../data/units/dataset/cg10-elasticity-16k.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-eval-elasticity-16k.toml" },
 ]
-
-[[jobs]]
-id = "pod_rank100"
-path = "../../../../../configs/jobs/pod/pod-rank100.toml"
-
-[[jobs]]
-id = "local_sa_eta09"
-path = "../../../../../configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml"
-
-[[jobs]]
-id = "local_sa_eta03"
-path = "../../../../../configs/jobs/pod/local-sa-r2-eta0.3-levels3.toml"
 
 [[assignments]]
 id = "pod_rank100-cg10-elasticity-16k"
@@ -26,14 +14,26 @@ dataset = "cg10-elasticity-16k"
 job = "pod_rank100"
 
 [[assignments]]
-id = "local_sa_eta09-cg10-elasticity-16k"
+id = "local_sa_eta09_levels3-cg10-elasticity-16k"
 dataset = "cg10-elasticity-16k"
-job = "local_sa_eta09"
+job = "local_sa_eta09_levels3"
 
 [[assignments]]
-id = "local_sa_eta03-cg10-elasticity-16k"
+id = "local_sa_eta03_levels3-cg10-elasticity-16k"
 dataset = "cg10-elasticity-16k"
-job = "local_sa_eta03"
+job = "local_sa_eta03_levels3"
+
+[[jobs]]
+id = "pod_rank100"
+path = "../../../../data/units/job/pod_rank100.toml"
+
+[[jobs]]
+id = "local_sa_eta09_levels3"
+path = "../../../../data/units/job/local_sa_eta09_levels3.toml"
+
+[[jobs]]
+id = "local_sa_eta03_levels3"
+path = "../../../../data/units/job/local_sa_eta03_levels3.toml"
 
 [comparison_baseline]
 rtol = 1e-06

@@ -7,9 +7,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/elasticity-64k/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_elasticity_64k.toml
-    - configs/datasets/train/elasticity-64k/cg10.toml
-    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/cg10-elasticity-64k.toml
+    - pipeline/data/units/dataset/gaussian-eval-elasticity-64k.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5
     - ${roots.processed}/gaussian-eval-elasticity-64k/split.json
     - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json
@@ -28,7 +28,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/elasticity-64k/default/units/compare/amg_levels3_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto.toml
-    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
+    - pipeline/data/units/dataset/gaussian-eval-elasticity-64k.toml
     - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5
     - ${roots.processed}/gaussian-eval-elasticity-64k/split.json
     - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json
@@ -44,9 +44,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/elasticity-64k/default/units/compare/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_s-fcec7cb459.toml
-    - configs/datasets/train/elasticity-64k/cg10.toml
-    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
-    - configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml
+    - pipeline/data/units/dataset/cg10-elasticity-64k.toml
+    - pipeline/data/units/dataset/gaussian-eval-elasticity-64k.toml
+    - pipeline/data/units/job/local_sa_eta09_levels3.toml
     - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5
     - ${roots.processed}/gaussian-eval-elasticity-64k/split.json
     - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json
@@ -65,9 +65,9 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/elasticity-64k/default/units/compare/amg_levels4_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_s-7d89f28575.toml
-    - configs/datasets/train/elasticity-64k/cg10.toml
-    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
-    - configs/jobs/pod/local-sa-r2-eta0.3-levels4.toml
+    - pipeline/data/units/dataset/cg10-elasticity-64k.toml
+    - pipeline/data/units/dataset/gaussian-eval-elasticity-64k.toml
+    - pipeline/data/units/job/local_sa_eta03_levels4.toml
     - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5
     - ${roots.processed}/gaussian-eval-elasticity-64k/split.json
     - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json
@@ -86,7 +86,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/elasticity-64k/default/units/compare/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2.toml
-    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
+    - pipeline/data/units/dataset/gaussian-eval-elasticity-64k.toml
     - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5
     - ${roots.processed}/gaussian-eval-elasticity-64k/split.json
     - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json
@@ -102,7 +102,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/elasticity-64k/default/units/compare/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2.toml
-    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
+    - pipeline/data/units/dataset/gaussian-eval-elasticity-64k.toml
     - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5
     - ${roots.processed}/gaussian-eval-elasticity-64k/split.json
     - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json
@@ -118,7 +118,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/elasticity-64k/default/units/compare/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2.toml
-    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
+    - pipeline/data/units/dataset/gaussian-eval-elasticity-64k.toml
     - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5
     - ${roots.processed}/gaussian-eval-elasticity-64k/split.json
     - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json
@@ -134,7 +134,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/elasticity-64k/default/units/compare/ic0.toml
-    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
+    - pipeline/data/units/dataset/gaussian-eval-elasticity-64k.toml
     - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5
     - ${roots.processed}/gaussian-eval-elasticity-64k/split.json
     - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json
@@ -150,7 +150,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/elasticity-64k/default/units/compare/jacobi.toml
-    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
+    - pipeline/data/units/dataset/gaussian-eval-elasticity-64k.toml
     - ${roots.processed}/gaussian-eval-elasticity-64k/dataset.h5
     - ${roots.processed}/gaussian-eval-elasticity-64k/split.json
     - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json
@@ -166,11 +166,11 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/elasticity-64k/default/units/report.toml
-    - configs/datasets/train/elasticity-64k/cg10.toml
-    - configs/datasets/test/elasticity-64k/gaussian-eval.toml
-    - configs/jobs/pod/pod-rank100.toml
-    - configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml
-    - configs/jobs/pod/local-sa-r2-eta0.3-levels4.toml
+    - pipeline/data/units/dataset/cg10-elasticity-64k.toml
+    - pipeline/data/units/dataset/gaussian-eval-elasticity-64k.toml
+    - pipeline/data/units/job/pod_rank100.toml
+    - pipeline/data/units/job/local_sa_eta09_levels3.toml
+    - pipeline/data/units/job/local_sa_eta03_levels4.toml
     - results/elasticity-64k/default/compare/jacobi
     - results/elasticity-64k/default/compare/ic0
     - results/elasticity-64k/default/compare/amg_levels3_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto

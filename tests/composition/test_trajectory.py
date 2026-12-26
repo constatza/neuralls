@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from scipy.sparse import csr_array
 
-from neuralls.composition.generation.default_services import make_solver
+from neuralls.composition.generation.default_solver import make_solver
 from neuralls.domain.generation.interfaces import FinalIterates, FinalIterateSolverCallable
 from neuralls.domain.generation.strategy_configs import NormSnapshotScaling, NoSnapshotScaling
 from neuralls.domain.generation.trajectory import (

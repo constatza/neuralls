@@ -1,11 +1,14 @@
 """Where a dataset config is read from: its own TOML file, or one member of a sweep spec.
 
 A case names a dataset either by its config file (``path = "..."``) or by a ``*.sweep.toml``
-spec and the swept value (``sweep = "...", value = N``). Both forms are written the same way
-wherever a source is persisted, through ``parse_dataset_source`` and ``dataset_source_to_toml``.
+spec and the swept value (``sweep = "...", value = N``). A stage unit names it by the dataset's
+own stage unit (``unit = "..."``), the rendered config the dataset is generated from, so a
+comment in a dataset config or another value of its sweep changes no unit. Every form is
+written the same way wherever a source is persisted, through ``parse_dataset_source`` and
+``dataset_source_to_toml``.
 
 A source's identity (its ``canonical`` form, so the digest of any config holding it) is the
-content of the dataset config it names: the file's, or the rendered member's. A member's
+content of the dataset config it names: the file's, the rendered member's or the unit's. A member's
 identity therefore changes only when its own rendered config changes, never when its spec
 lists another value.
 """
@@ -23,12 +26,14 @@ from pydantic import BeforeValidator, PlainSerializer, ValidationInfo
 
 from neuralls.platform.config.context import ConfigContext, anchor
 from neuralls.platform.config.sweep_expansion import SweepValue, sweep_member_raw
+from neuralls.platform.config.unit_file import read_unit
 from neuralls.shared.digest import Digest, Json, canonical, toml_data_digest, toml_digest
 
 PATH_KEY = "path"
 SWEEP_KEY = "sweep"
 VALUE_KEY = "value"
-DATASET_SOURCE_KEYS = frozenset({PATH_KEY, SWEEP_KEY, VALUE_KEY})
+UNIT_KEY = "unit"
+DATASET_SOURCE_KEYS = frozenset({PATH_KEY, SWEEP_KEY, VALUE_KEY, UNIT_KEY})
 """The TOML keys a dataset source is written with."""
 
 
@@ -47,13 +52,20 @@ class SweepMember:
     value: SweepValue
 
 
-type DatasetSource = DatasetFile | SweepMember
+@dataclass(frozen=True, slots=True)
+class DatasetUnit:
+    """A dataset config read from the unit file of the stage that generates the dataset."""
+
+    path: Path
+
+
+type DatasetSource = DatasetFile | SweepMember | DatasetUnit
 
 
 class DatasetSourceErrorReason(StrEnum):
     """Why a TOML mapping names no valid dataset source."""
 
-    PATH_AND_SWEEP = "path_and_sweep"
+    SEVERAL_FORMS = "several_forms"
     NO_SOURCE = "no_source"
     INCOMPLETE_SWEEP = "incomplete_sweep"
     BAD_VALUE = "bad_value"
@@ -62,7 +74,7 @@ class DatasetSourceErrorReason(StrEnum):
 
 
 class DatasetSourceError(ValueError):
-    """A TOML mapping names neither, both, or a malformed dataset source."""
+    """A TOML mapping names no dataset source, several, or a malformed one."""
 
     def __init__(self, reason: DatasetSourceErrorReason, message: str) -> None:
         super().__init__(message)
@@ -70,9 +82,9 @@ class DatasetSourceError(ValueError):
 
 
 def source_file(source: DatasetSource) -> Path:
-    """The TOML file a source reads: the dataset config, or the sweep spec."""
+    """The TOML file a source reads: the dataset config, the sweep spec or the dataset's unit."""
     match source:
-        case DatasetFile(path=path):
+        case DatasetFile(path=path) | DatasetUnit(path=path):
             return path
         case SweepMember(sweep=sweep):
             return sweep
@@ -85,6 +97,8 @@ def map_source_file(source: DatasetSource, move: Callable[[Path], Path]) -> Data
             return DatasetFile(move(path))
         case SweepMember(sweep=sweep, value=value):
             return SweepMember(move(sweep), value)
+        case DatasetUnit(path=path):
+            return DatasetUnit(move(path))
 
 
 def sweep_value(value: object) -> SweepValue:
@@ -115,7 +129,7 @@ def _source_path(value: object, key: str, ctx: ConfigContext | None) -> Path:
 
 
 def parse_dataset_source(raw: Mapping[str, object], ctx: ConfigContext | None) -> DatasetSource:
-    """Read ``{path = ...}`` or ``{sweep = ..., value = ...}``.
+    """Read ``{path = ...}``, ``{sweep = ..., value = ...}`` or ``{unit = ...}``.
 
     Args:
         raw: The mapping holding only the source keys.
@@ -123,23 +137,27 @@ def parse_dataset_source(raw: Mapping[str, object], ctx: ConfigContext | None) -
             source) every path must be absolute.
 
     Raises:
-        DatasetSourceError: The mapping holds another key, names both forms, neither, half a
+        DatasetSourceError: The mapping holds another key, names several forms, none, half a
             sweep, a bad value, or a relative path without a context.
     """
     unknown = sorted(str(key) for key in raw if key not in DATASET_SOURCE_KEYS)
     if unknown:
         raise DatasetSourceError(
             DatasetSourceErrorReason.UNKNOWN_KEY,
-            f"A dataset source holds only 'path', or 'sweep' and 'value'; got {unknown}.",
+            f"A dataset source holds only 'path', 'sweep' and 'value', or 'unit'; got {unknown}.",
         )
-    has_path, has_sweep, has_value = (key in raw for key in (PATH_KEY, SWEEP_KEY, VALUE_KEY))
-    if has_path and (has_sweep or has_value):
+    has_path, has_sweep, has_value, has_unit = (
+        key in raw for key in (PATH_KEY, SWEEP_KEY, VALUE_KEY, UNIT_KEY)
+    )
+    if has_path + has_unit + (has_sweep or has_value) > 1:
         raise DatasetSourceError(
-            DatasetSourceErrorReason.PATH_AND_SWEEP,
-            "A dataset is named by 'path' or by 'sweep' and 'value', never both.",
+            DatasetSourceErrorReason.SEVERAL_FORMS,
+            "A dataset is named by one of 'path', 'sweep' with 'value', and 'unit'.",
         )
     if has_path:
         return DatasetFile(_source_path(raw[PATH_KEY], PATH_KEY, ctx))
+    if has_unit:
+        return DatasetUnit(_source_path(raw[UNIT_KEY], UNIT_KEY, ctx))
     if has_sweep and has_value:
         return SweepMember(
             _source_path(raw[SWEEP_KEY], SWEEP_KEY, ctx), sweep_value(raw[VALUE_KEY])
@@ -168,6 +186,8 @@ def dataset_source_to_toml(
             return {PATH_KEY: path_text(path)}
         case SweepMember(sweep=sweep, value=value):
             return {SWEEP_KEY: path_text(sweep), VALUE_KEY: value}
+        case DatasetUnit(path=path):
+            return {UNIT_KEY: path_text(path)}
 
 
 def sweep_member_digest(spec: Mapping[str, Any], value: SweepValue, sweep: Path) -> Digest:
@@ -180,18 +200,21 @@ def sweep_member_digest(spec: Mapping[str, Any], value: SweepValue, sweep: Path)
 
 
 def dataset_source_digest(source: DatasetSource) -> Digest:
-    """The content digest of the dataset config a source names: its file, or its member."""
+    """The content digest of the dataset config a source names."""
     match source:
         case DatasetFile(path=path):
             return toml_digest(path)
         case SweepMember(sweep=sweep, value=value):
             with sweep.open("rb") as handle:
                 return sweep_member_digest(tomllib.load(handle), value, sweep)
+        case DatasetUnit(path=path):
+            return toml_data_digest(read_unit(path).config, path)
 
 
 @canonical.register(DatasetFile)
 @canonical.register(SweepMember)
-def _canonical_source(source: DatasetFile | SweepMember) -> Json:
+@canonical.register(DatasetUnit)
+def _canonical_source(source: DatasetFile | SweepMember | DatasetUnit) -> Json:
     """A source's identity is its dataset config's content, never its location."""
     return dataset_source_digest(source)
 

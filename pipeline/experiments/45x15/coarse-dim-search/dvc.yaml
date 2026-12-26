@@ -7,8 +7,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_45x15.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
-    - configs/jobs/pod/pod-rank10.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
+    - pipeline/data/units/job/pod_rank10.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -25,8 +25,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_45x15.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
-    - configs/jobs/pod/pod-rank100.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
+    - pipeline/data/units/job/pod_rank100.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -43,8 +43,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_45x15.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
-    - configs/jobs/pod/pod-rank200.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
+    - pipeline/data/units/job/pod_rank200.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -61,8 +61,8 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_45x15.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
-    - configs/jobs/pod/pod-rank300.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
+    - pipeline/data/units/job/pod_rank300.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -79,7 +79,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -96,7 +96,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -113,7 +113,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -130,7 +130,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -147,7 +147,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/ic0.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -164,7 +164,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/identity.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -181,7 +181,7 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/compare/jacobi.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
     - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15/split.json
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json
@@ -198,11 +198,11 @@ stages:
     wdir: ../../../..
     deps:
     - pipeline/experiments/45x15/coarse-dim-search/units/report.toml
-    - configs/datasets/train/45x15/gaussian-cg50.toml
-    - configs/jobs/pod/pod-rank10.toml
-    - configs/jobs/pod/pod-rank100.toml
-    - configs/jobs/pod/pod-rank200.toml
-    - configs/jobs/pod/pod-rank300.toml
+    - pipeline/data/units/dataset/gaussian-cg50-45x15.toml
+    - pipeline/data/units/job/pod_rank10.toml
+    - pipeline/data/units/job/pod_rank100.toml
+    - pipeline/data/units/job/pod_rank200.toml
+    - pipeline/data/units/job/pod_rank300.toml
     - results/45x15/coarse-dim-search/compare/identity
     - results/45x15/coarse-dim-search/compare/jacobi
     - results/45x15/coarse-dim-search/compare/ic0

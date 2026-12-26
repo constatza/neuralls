@@ -2,10 +2,10 @@
 operation = "compare"
 experiment = "rectangular-high-condition/study-metric"
 subject = "amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_rectangular_high_condition"
-jobs = [
-    { id = "pod-c100", path = "../../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparison_sweeps = []
+jobs = [
+    { id = "pod-c100", path = "../../../../../data/units/job/pod-c100.toml" },
+]
 
 [[comparisons]]
 matrix_dataset = "gaussian-cg20-rectangular-high-condition"
@@ -72,10 +72,10 @@ dataset = "gaussian-cg20-n1000-rectangular-high-condition"
 job = "pod-c100"
 
 [[datasets]]
-path = "../../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml"
+unit = "../../../../../data/units/dataset/gaussian-cg20-rectangular-high-condition.toml"
 
 [[datasets]]
-path = "../../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20-n1000.toml"
+unit = "../../../../../data/units/dataset/gaussian-cg20-n1000-rectangular-high-condition.toml"
 
 [comparison_baseline]
 rtol = 1e-06
@@ -95,14 +95,3 @@ dimension_factor = "sqrt_n"
 repeats = 3
 warmup = 1
 statistic = "median"
-
-[comparison_baseline.figure_style]
-label_rotation_deg = 30.0
-min_box_samples = 5
-min_violin_samples = 30
-show_titles = false
-
-[comparison_baseline.presentation]
-rendering = "mathtext"
-
-[comparison_baseline.presentation.symbols]

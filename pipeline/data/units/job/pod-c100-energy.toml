@@ -1,0 +1,7 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+[run]
+type = "pod"
+
+[pod]
+rank = 100
+inner_product = "energy"

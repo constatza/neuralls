@@ -23,7 +23,7 @@ from neuralls.platform.config.models.fact_roles import (
     PROVENANCE_ROLE,
 )
 from neuralls.platform.config.models.slugs import slug_number, slug_text
-from neuralls.shared.digest import InputData
+from neuralls.shared.digest import InputDataset
 from neuralls.shared.fact_binding import (
     Fact,
     Show,
@@ -175,7 +175,7 @@ class PODCoarseningConfig(BaseModel):
     """
 
     method: Annotated[Literal["pod"], IDENTITY_ROLE] = "pod"
-    dataset_dir: Annotated[Path, InputData(), PROVENANCE_ROLE] = Field(
+    dataset_dir: Annotated[Path, InputDataset(), PROVENANCE_ROLE] = Field(
         ...,
         description="Generated dataset directory whose `solutions` array supplies POD snapshots.",
     )
@@ -294,7 +294,7 @@ class LocalPODSACoarseningConfig(BaseModel):
     """
 
     method: Annotated[Literal["local_pod_sa"], IDENTITY_ROLE] = "local_pod_sa"
-    dataset_dir: Annotated[Path, InputData(), PROVENANCE_ROLE] = Field(
+    dataset_dir: Annotated[Path, InputDataset(), PROVENANCE_ROLE] = Field(
         ...,
         description="Generated dataset directory whose train-fold matrices are the construction "
         "members of the fit.",
@@ -391,7 +391,7 @@ class NeuralPODCoarseningConfig(NeuralCheckpointRef):
     """
 
     method: Annotated[Literal["neural_pod"], IDENTITY_ROLE] = "neural_pod"
-    dataset_dir: Annotated[Path, InputData(), PROVENANCE_ROLE] = Field(
+    dataset_dir: Annotated[Path, InputDataset(), PROVENANCE_ROLE] = Field(
         ...,
         description="Generated dataset directory whose `params` arrays feed the checkpoint.",
     )

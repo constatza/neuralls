@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from neuralls.composition.generation.default_services import make_solver
+from neuralls.composition.generation.default_solver import make_solver
 from neuralls.domain.generation.runner import run_generation
 from neuralls.domain.generation.trajectory import TrajectoryShortfallError
 from tests.fakes.archive_source import InMemoryArchiveSource

@@ -8,7 +8,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from neuralls.domain.generation.families._csr import canonical_csr
-from neuralls.domain.generation.families.models import UniformRange
+from neuralls.domain.generation.family_parameters import UniformRange
 
 DOFS_PER_NODE = 2
 """Displacement components per node, ``(u_x, u_y)``, interleaved in the dof order."""

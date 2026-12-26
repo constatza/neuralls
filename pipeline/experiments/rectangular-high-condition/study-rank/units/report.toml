@@ -1,15 +1,15 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 operation = "report"
 experiment = "rectangular-high-condition/study-rank"
-jobs = [
-    { id = "pod-c5", path = "../../../../../configs/jobs/pod/r5.toml" },
-    { id = "pod-c10", path = "../../../../../configs/jobs/pod/pod-rank10.toml" },
-    { id = "pod-c20", path = "../../../../../configs/jobs/pod/pod-rank20.toml" },
-    { id = "pod-c50", path = "../../../../../configs/jobs/pod/r50.toml" },
-    { id = "pod-c100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparisons = []
 comparison_sweeps = []
+jobs = [
+    { id = "pod-c5", path = "../../../../data/units/job/pod-c5.toml" },
+    { id = "pod-c10", path = "../../../../data/units/job/pod-c10.toml" },
+    { id = "pod-c20", path = "../../../../data/units/job/pod-c20.toml" },
+    { id = "pod-c50", path = "../../../../data/units/job/pod-c50.toml" },
+    { id = "pod-c100", path = "../../../../data/units/job/pod-c100.toml" },
+]
 
 [[assignments]]
 id = "pod-c5-gaussian-cg20-n1000-rectangular-high-condition"
@@ -62,13 +62,13 @@ dataset = "smoother-filtered-probes-nu20-n1000-rectangular-high-condition"
 job = "pod-c100"
 
 [[datasets]]
-path = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml"
+unit = "../../../../data/units/dataset/gaussian-cg20-rectangular-high-condition.toml"
 
 [[datasets]]
-path = "../../../../../configs/datasets/train/rectangular-high-condition/gaussian-cg20-n1000.toml"
+unit = "../../../../data/units/dataset/gaussian-cg20-n1000-rectangular-high-condition.toml"
 
 [[datasets]]
-path = "../../../../../configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-n1000.toml"
+unit = "../../../../data/units/dataset/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml"
 
 [comparison_baseline]
 rtol = 1e-06

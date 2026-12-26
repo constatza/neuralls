@@ -12,7 +12,7 @@ from neuralls.composition.assignments.compare_units import (
     compare_units,
 )
 from neuralls.platform.config.context import ConfigContext
-from neuralls.platform.config.loaders import parse_case_config
+from neuralls.platform.config.loaders.case import parse_case_config
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,

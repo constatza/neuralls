@@ -9,8 +9,9 @@ from typing import Any
 import pytest
 import tomli_w
 
+from neuralls.domain.pipeline.operation import DATASET
 from neuralls.platform.config.context import SymbolicRoots
-from neuralls.platform.config.loaders import (
+from neuralls.platform.config.loaders.symbolic import (
     load_symbolic_case_config,
     load_symbolic_data_config,
     load_symbolic_family_config,
@@ -21,16 +22,26 @@ from neuralls.platform.config.models.data_models import (
     SourceConfig,
     StrategyConfig,
 )
-from neuralls.platform.config.models.dataset_source import DatasetFile, DatasetSource, SweepMember
+from neuralls.platform.config.models.dataset_source import (
+    DatasetFile,
+    DatasetSource,
+    DatasetUnit,
+    SweepMember,
+)
 from neuralls.platform.config.models.experiments import CaseConfig, CompareSettings, ReportSettings
+from neuralls.platform.config.models.preconditioner import NeuralPreconditionerConfig
 from neuralls.platform.config.settings import RootVariable
+from neuralls.platform.config.unit_file import SharedUnit, unit_document
 from neuralls.platform.config.unit_writer import (
+    CheckpointJobConfigError,
     StrayAbsolutePathError,
     TomlValue,
     UnitLocation,
-    case_unit_document,
+    cited_units,
+    compare_unit_document,
     data_unit_document,
     family_unit_document,
+    report_unit_document,
     train_unit_document,
 )
 from neuralls.platform.config.units import (
@@ -75,7 +86,7 @@ reference_preconditioner = "jacobi"
 preconditioners = [
     {{ type = "jacobi" }},
     {{ type = "amg", coarsening = {{ method = "pod", dataset_dir = "${{NEURALLS_PROCESSED_DIR}}", rank = 4 }} }},
-    {{ type = "neural", architecture = "Graph Net", config_path = "../jobs/job.toml", assignment = "graph_net" }},
+    {{ type = "neural", architecture = "Graph Net", assignment = "graph_net" }},
     {{ type = "neural", architecture = "Other Net", assignment = "other_net" }},
 ]
 
@@ -83,21 +94,21 @@ preconditioners = [
 rendering = "plain"
 """
 
-_UNIT_TO_CONFIGS = "../../../../configs"
-"""From the unit directory `pipeline/units/cases/case` up to the repository's `configs`."""
+_UNIT_TO_DATA_UNITS = "../../../data/units"
+"""From the unit's directory up to the units every experiment shares."""
 
-_BASELINE_KEYS = {*CompareSettings.model_fields, *ReportSettings.model_fields, "presentation"}
+_REPORT_BASELINE_KEYS = {
+    *CompareSettings.model_fields,
+    *ReportSettings.model_fields,
+    "presentation",
+}
 """Every key of the report unit's ``[comparison_baseline]``: a unit states each default it reads."""
-_COMPARE_BASELINE_KEYS = _BASELINE_KEYS - {"reference_preconditioner"}
-"""A compare unit has no report reference, which TOML can only write by leaving it out."""
-
-_PRECONDITIONERS = ("comparison_baseline", "preconditioners")
 
 
 def _unit_location(roots: SymbolicRoots) -> UnitLocation:
     """A unit file in another directory of the repository than the case."""
     return UnitLocation(
-        roots.repo_root / "pipeline" / "units" / "cases" / "case" / "unit.toml", roots
+        roots.repo_root / "pipeline" / "experiments" / "toy" / "default" / "unit.toml", roots
     )
 
 
@@ -151,75 +162,106 @@ def _at(document: dict[str, Any], keys: tuple[str | int, ...]) -> object:
     return value
 
 
+def _citing_units(case: CaseConfig, roots: SymbolicRoots) -> CaseConfig:
+    """``case`` with each dataset and job named by its data-level unit."""
+    units = roots.repo_root / "pipeline" / "data" / "units"
+    return case.model_copy(
+        update={
+            "datasets": [
+                entry.model_copy(update={"source": DatasetUnit(units / f"dataset/{entry.id}.toml")})
+                for entry in case.datasets
+            ],
+            "jobs": [
+                entry.model_copy(update={"path": units / f"job/{entry.id}.toml"})
+                for entry in case.jobs
+            ],
+        }
+    )
+
+
+def _write_dataset_units(case: CaseConfig, roots: SymbolicRoots) -> None:
+    """The unit of each dataset of ``case``, as its generating stage reads it."""
+    for entry in case.datasets:
+        path = roots.repo_root / "pipeline" / "data" / "units" / "dataset" / f"{entry.id}.toml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        config = load_symbolic_data_config(entry.source, roots)
+        document = data_unit_document(config, UnitLocation(path, roots))
+        path.write_text(
+            tomli_w.dumps(unit_document(DATASET, SharedUnit(), document)), encoding="utf-8"
+        )
+
+
 @pytest.mark.parametrize(
-    ("unit_of", "repo_entry", "keys", "expected", "baseline_keys"),
+    ("unit_of", "document_of", "tables", "baseline_keys"),
     [
         pytest.param(
-            _compare_unit(0),
-            lambda repo, tmp_path: repo,
-            ("datasets", 1),
-            {"sweep": f"{_UNIT_TO_CONFIGS}/datasets/gaussian-cg.sweep.toml", "value": 10},
-            _COMPARE_BASELINE_KEYS,
-            id="jacobi",
-        ),
-        pytest.param(
-            _compare_unit(2),
-            lambda repo, tmp_path: repo,
-            (*_PRECONDITIONERS, 0, "config_path"),
-            f"{_UNIT_TO_CONFIGS}/jobs/job.toml",
-            _COMPARE_BASELINE_KEYS,
-            id="neural-with-config-path",
+            _compare_unit(3),
+            compare_unit_document,
+            {"comparisons", "comparison_sweeps"},
+            set(CompareSettings.model_fields),
+            id="compare",
         ),
         pytest.param(
             report_unit,
-            lambda repo, tmp_path: repo,
-            (*_PRECONDITIONERS, 2, "config_path"),
-            f"{_UNIT_TO_CONFIGS}/jobs/job.toml",
-            _BASELINE_KEYS,
+            report_unit_document,
+            {"comparisons", "comparison_sweeps"},
+            _REPORT_BASELINE_KEYS,
             id="report",
+        ),
+        pytest.param(
+            lambda case: narrow_to_assignment(case, AssignmentId("trained")),
+            train_unit_document,
+            set(),
+            {"presentation"},
+            id="train",
         ),
     ],
 )
-def test_a_written_unit_loads_back_equal_and_names_no_absolute_path(
+def test_a_written_unit_loads_back_citing_data_units_and_holds_only_what_its_stage_reads(
     write_symbolic_case: Callable[[str], Path],
     symbolic_repo: Path,
-    tmp_path: Path,
     unit_of: Callable[[CaseConfig], CaseConfig],
-    repo_entry: Callable[[Path, Path], Path],
-    keys: tuple[str | int, ...],
-    expected: object,
+    document_of: Callable[[CaseConfig, UnitLocation], dict[str, Any]],
+    tables: set[str],
     baseline_keys: set[str],
 ) -> None:
+    """The dataset units' own header stays out of the dataset configs read through them."""
     case_path = write_symbolic_case(_CASE.format(rhs_path="${NEURALLS_RAW_DIR}/rhs.txt"))
-    entry = repo_entry(symbolic_repo, tmp_path)
-    roots = SymbolicRoots.for_checkout(entry)
-    unit = unit_of(load_symbolic_case_config(entry / case_path.relative_to(symbolic_repo), roots))
+    roots = SymbolicRoots.for_checkout(symbolic_repo)
+    unit = unit_of(load_symbolic_case_config(case_path, roots))
     location = _unit_location(roots)
-    document = case_unit_document(unit, location)
+    _write_dataset_units(unit, roots)
+    document = document_of(unit, location)
     location.path.parent.mkdir(parents=True)
     location.path.write_text(tomli_w.dumps(document), encoding="utf-8")
 
-    assert load_symbolic_case_config(location.path, roots) == unit
+    loaded = load_symbolic_case_config(location.path, roots)
+
+    assert loaded == _citing_units(unit, roots)
+    assert [load_symbolic_data_config(entry.source, roots) for entry in loaded.datasets] == [
+        load_symbolic_data_config(entry.source, roots) for entry in unit.datasets
+    ]
+    assert document["datasets"][0]["unit"] == f"{_UNIT_TO_DATA_UNITS}/dataset/plain.toml"
     assert [leaf for leaf in _string_leaves(document) if _is_absolute(leaf)] == []
-    assert _at(document, keys) == expected
-    assert set(document["comparison_baseline"]) == baseline_keys
-
-
-def test_a_written_train_unit_loads_back_equal_and_holds_only_what_training_reads(
-    load_case: Callable[[str], CaseConfig], unit_location: UnitLocation
-) -> None:
-    """The systems and the compare and report settings are left out; they load as defaults."""
-    case = load_case("${NEURALLS_RAW_DIR}/rhs.txt")
-    unit = narrow_to_assignment(case, AssignmentId("trained"))
-    document = train_unit_document(unit, unit_location)
-    unit_location.path.parent.mkdir(parents=True)
-    unit_location.path.write_text(tomli_w.dumps(document), encoding="utf-8")
-
-    assert load_symbolic_case_config(unit_location.path, unit_location.roots) == unit
     assert (set(document), set(document["comparison_baseline"])) == (
-        {"datasets", "jobs", "assignments", "comparison_baseline"},
-        {"presentation"},
+        {"datasets", "jobs", "assignments", "comparison_baseline"} | tables,
+        baseline_keys,
     )
+
+
+def test_a_checkpoint_with_its_own_job_config_is_a_render_error(
+    load_case: Callable[[str], CaseConfig], symbolic_repo: Path
+) -> None:
+    """Only a ``[[jobs]]`` entry has a unit a stage can depend on."""
+    case = load_case("${NEURALLS_RAW_DIR}/rhs.txt")
+    job = symbolic_repo / "configs" / "jobs" / "other.toml"
+    method = NeuralPreconditionerConfig(assignment=AssignmentId("trained"), config_path=job)
+    compare = case.compare.model_copy(update={"preconditioners": [method]})
+
+    with pytest.raises(CheckpointJobConfigError) as refused:
+        cited_units(case.model_copy(update={"compare": compare}))
+
+    assert (refused.value.assignment, refused.value.config_path) == ("trained", job)
 
 
 def test_a_path_under_no_root_and_outside_the_repository_is_a_render_error(
@@ -229,7 +271,7 @@ def test_a_path_under_no_root_and_outside_the_repository_is_a_render_error(
     case = load_case(f"{machine.as_posix()}/rhs.txt")
 
     with pytest.raises(StrayAbsolutePathError) as error:
-        case_unit_document(_compare_unit(0)(case), unit_location)
+        compare_unit_document(_compare_unit(0)(case), unit_location)
 
     assert (error.value.path, error.value.field) == (
         machine / "rhs.txt",
@@ -316,7 +358,7 @@ def test_a_written_dataset_or_family_unit_loads_back_equal(
 ) -> None:
     roots = SymbolicRoots.for_checkout(family_repo)
     location = UnitLocation(
-        roots.repo_root / "pipeline" / "units" / "datasets" / "unit.toml", roots
+        roots.repo_root / "pipeline" / "data" / "units" / "dataset" / "unit.toml", roots
     )
     config, document, load_back = write_unit(roots.repo_root, roots, location)
     location.path.parent.mkdir(parents=True)

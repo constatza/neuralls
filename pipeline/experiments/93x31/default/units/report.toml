@@ -1,15 +1,15 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 operation = "report"
 experiment = "93x31/default"
-jobs = [
-    { id = "pod_rank10", path = "../../../../../configs/jobs/pod/pod-rank10.toml" },
-    { id = "pod_rank100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparisons = []
 comparison_sweeps = []
+jobs = [
+    { id = "pod_rank10", path = "../../../../data/units/job/pod_rank10.toml" },
+    { id = "pod_rank100", path = "../../../../data/units/job/pod_rank100.toml" },
+]
 datasets = [
-    { path = "../../../../../configs/datasets/train/93x31/gaussian-cg10.toml" },
-    { path = "../../../../../configs/datasets/train/93x31/smoother-filtered-probes.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg10-93x31.toml" },
+    { unit = "../../../../data/units/dataset/smoother-filtered-probes-93x31.toml" },
 ]
 
 [[assignments]]

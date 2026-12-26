@@ -4,23 +4,8 @@ experiment = "45x15/default-search"
 comparisons = []
 comparison_sweeps = []
 datasets = [
-    { path = "../../../../../configs/datasets/train/45x15/gaussian-cg50.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg50-45x15.toml" },
 ]
-
-[[jobs]]
-id = "scale-equivariant-constant-width-factorized-optuna"
-path = "../../../../../configs/jobs/45x15/scale-equivariant-constant-width-factorized-optuna.toml"
-architecture = "Constant-Width Scale-Equivariant FFNN"
-
-[[jobs]]
-id = "scale-equivariant-constant-width-factorized-relu-optuna"
-path = "../../../../../configs/jobs/45x15/scale-equivariant-constant-width-factorized-relu-optuna.toml"
-architecture = "Constant-Width Scale-Equivariant FFNN ReLU"
-
-[[jobs]]
-id = "scale-equivariant-embedded-factorized-optuna"
-path = "../../../../../configs/jobs/45x15/scale-equivariant-embedded-factorized-optuna.toml"
-architecture = "Embedded Scale-Equivariant FFNN"
 
 [[assignments]]
 id = "scale-equivariant-constant-width-factorized-optuna-gaussian-cg50-45x15"
@@ -36,6 +21,21 @@ job = "scale-equivariant-constant-width-factorized-relu-optuna"
 id = "scale-equivariant-embedded-factorized-optuna-gaussian-cg50-45x15"
 dataset = "gaussian-cg50-45x15"
 job = "scale-equivariant-embedded-factorized-optuna"
+
+[[jobs]]
+id = "scale-equivariant-constant-width-factorized-optuna"
+architecture = "Constant-Width Scale-Equivariant FFNN"
+path = "../../../../data/units/job/scale-equivariant-constant-width-factorized-optuna.toml"
+
+[[jobs]]
+id = "scale-equivariant-constant-width-factorized-relu-optuna"
+architecture = "Constant-Width Scale-Equivariant FFNN ReLU"
+path = "../../../../data/units/job/scale-equivariant-constant-width-factorized-relu-optuna.toml"
+
+[[jobs]]
+id = "scale-equivariant-embedded-factorized-optuna"
+architecture = "Embedded Scale-Equivariant FFNN"
+path = "../../../../data/units/job/scale-equivariant-embedded-factorized-optuna.toml"
 
 [comparison_baseline]
 rtol = 1e-06

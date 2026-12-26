@@ -138,7 +138,15 @@ def read_unit(path: Path) -> UnitFile:
         InvalidUnitError: A header key is missing or malformed.
         tomllib.TOMLDecodeError: The file is no TOML.
     """
-    document = tomllib.loads(path.read_text(encoding="utf-8"))
+    return parse_unit(path, tomllib.loads(path.read_text(encoding="utf-8")))
+
+
+def parse_unit(path: Path, document: Mapping[str, object]) -> UnitFile:
+    """The unit whose file ``path`` holds ``document``.
+
+    Raises:
+        InvalidUnitError: A header key is missing or malformed.
+    """
     return UnitFile(
         operation=_operation(path, document),
         scope=_scope(path, document),

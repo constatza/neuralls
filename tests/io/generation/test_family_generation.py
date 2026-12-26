@@ -12,10 +12,10 @@ from neuralls.composition.generation.family_generation import (
     StaleFamilyMembersError,
     generate_family,
 )
-from neuralls.domain.generation.families import build_member
+from neuralls.domain.generation.families.members import build_member
 from neuralls.domain.generation.file_sources import MatrixReaders
 from neuralls.domain.generation.source_streams import open_matrix_stream
-from neuralls.platform.config.loaders import load_family_config
+from neuralls.platform.config.loaders.family import load_family_config
 from neuralls.platform.config.models.family import FamilyConfigFile
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.archive_source import FsArchiveSource

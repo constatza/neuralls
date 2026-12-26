@@ -16,9 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import assert_never
 
-from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.assignment_subjects import case_notation
-from neuralls.composition.assignments.comparison_batch import NoComparisonsError
 from neuralls.composition.assignments.presentation_preflight import describe_method
 from neuralls.composition.assignments.report_inputs import (
     ReportedMethodInput,
@@ -50,12 +48,10 @@ from neuralls.domain.presentation.planner import prepare_alone
 from neuralls.domain.solver.models.benchmark_events import SolveConverged
 from neuralls.domain.solver.models.report_scope import System
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
-from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
+from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.config.units import report_unit
 from neuralls.platform.reporting.benchmark_events import method_config_digest
 from neuralls.platform.reporting.method_outcome import MethodFailed
 from neuralls.platform.reporting.report_metrics import method_metric_key
@@ -246,30 +242,6 @@ def _report_held(
         shutil.rmtree(report_dir, ignore_errors=True)
         raise
     return report_dir
-
-
-def run_case_report(case_config_path: CaseConfigPath, settings: NeurallsSettings) -> Path:
-    """Load a case config from disk and write its report; return the report directory.
-
-    The case is narrowed to its report unit in memory, so the report reads exactly what the
-    ``report`` stage of the rendered pipeline reads.
-
-    Raises:
-        NoComparisonsError: The case plans no system.
-        CheckoutNotFoundError: The case config is in no git checkout.
-        Every error of `run_report_unit`.
-    """
-    case, _ = load_validated_case_config(case_config_path.path, settings)
-    if not case.comparisons and not case.comparison_sweeps:
-        raise NoComparisonsError
-    path = case_config_path.path
-    return run_report_unit(
-        report_unit(case),
-        case_config_path.config_dir,
-        settings,
-        checkout=find_checkout_root(path),
-        target=ReportTarget(case_config_path.key),
-    )
 
 
 def _read_results(

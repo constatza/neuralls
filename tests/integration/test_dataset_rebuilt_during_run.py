@@ -35,8 +35,8 @@ from neuralls.composition.assignments import (
     training_batch,
 )
 from neuralls.composition.assignments.case_models import case_trained_models
-from neuralls.composition.assignments.comparison_batch import run_comparison_batch
-from neuralls.composition.assignments.comparison_report import StaleResultDataError, run_case_report
+from neuralls.composition.assignments.comparison_batch import run_case_report, run_comparison_batch
+from neuralls.composition.assignments.comparison_report import StaleResultDataError
 from neuralls.composition.assignments.evaluation import eval_batch
 from neuralls.composition.assignments.training_batch import Trained, TrainingFailed, train_case
 from neuralls.composition.comparison._preconditioner_setup import RealizedFactCaptureError
@@ -50,7 +50,7 @@ from neuralls.domain.pipeline.operation import COMPARE, TRAIN
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
-from neuralls.platform.config.loaders import TRACKING_CONFIG, load_case_config
+from neuralls.platform.config.loaders.case import load_case_config
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.config.settings import NeurallsSettings
@@ -134,12 +134,9 @@ def settings(
 
 @pytest.fixture
 def cases(tmp_path: Path) -> Path:
-    """The case directory of a git checkout holding the shared tracking config."""
+    """The case directory of a git checkout."""
     root = tmp_path / "checkout"
     (root / ".git").mkdir(parents=True)
-    tracking_config = root.joinpath(*TRACKING_CONFIG.parts)
-    tracking_config.parent.mkdir(parents=True)
-    tracking_config.write_text('[tracking]\nbackend = "mlflow"\n', encoding="utf-8")
     directory = root / "cases"
     (directory / "datasets").mkdir(parents=True)
     (directory / "jobs").mkdir()

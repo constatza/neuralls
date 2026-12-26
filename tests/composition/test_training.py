@@ -114,10 +114,6 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
             "neuralls.composition.assignments.training.patch_model",
             side_effect=lambda s, _: s,
         ) as mock_patch_model,
-        patch(
-            "neuralls.composition.assignments.training.load_tracking_config",
-            return_value=None,
-        ),
     ):
         prepared = prepare_training_settings(
             binding=binding,
@@ -125,7 +121,6 @@ def test_prepare_training_settings_builds_explicit_mlflow_run_config(
             presentation=training_presentation,
             experiment_name="CustomTrain",
             tracking_store=TRACKING_STORE,
-            tracking_config=Path("configs/tracking.toml"),
         )
     cleanup_prepared_training(prepared)
     scratch_dir.rmtree.assert_called_once_with(scratch_dir.path, ignore_errors=True)

@@ -13,7 +13,6 @@ from neuralls.composition.assignments.compare_inputs import (
     MissingCompareInputsError,
     compare_inputs,
     require_compare_inputs,
-    unit_configs,
 )
 from neuralls.composition.assignments.report_inputs import (
     ReferenceNotAMethodError,
@@ -29,12 +28,15 @@ from neuralls.composition.comparison.method_data_origin import (
 from neuralls.domain.benchmarking.selection import ConfiguredReference
 from neuralls.domain.pipeline.operation import TRAIN
 from neuralls.platform.config.case_path import CaseConfigKey
-from neuralls.platform.config.loaders import load_case_config
+from neuralls.platform.config.loaders.case import load_case_config
+from neuralls.platform.config.models.coarsening import NeuralPODCoarseningConfig
 from neuralls.platform.config.models.experiments import ReportSettings
-from neuralls.platform.config.models.preconditioner import NeuralPreconditionerConfig
+from neuralls.platform.config.models.preconditioner import (
+    AMGPreconditionerConfig,
+)
 from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.config.units import report_unit
+from neuralls.platform.config.units import PreconditionerMethod, narrow_to_method, report_unit
 from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.shared.types import AssignmentId, PreconditionerName
 from tests.comparison_support import write_dataset_config
@@ -122,7 +124,7 @@ def case_path(tmp_path: Path) -> Path:
     return case
 
 
-def test_compare_inputs_name_its_configs_datasets_and_raw_vectors(
+def test_compare_inputs_name_its_datasets_trained_models_and_raw_vectors(
     tmp_path: Path, case_path: Path, settings: NeurallsSettings
 ) -> None:
     case = load_case_config(case_path, settings)
@@ -134,14 +136,6 @@ def test_compare_inputs_name_its_configs_datasets_and_raw_vectors(
 
     net = models.files(_NET)
     assert inputs == CompareInputs(
-        configs=(
-            tmp_path / "configs" / "datasets" / "fit.toml",
-            tmp_path / "configs" / "datasets" / "eval.toml",
-            tmp_path / "configs" / "datasets" / "train.toml",
-            tmp_path / "configs" / "jobs" / "pod.toml",
-            tmp_path / "configs" / "jobs" / "net.toml",
-            tmp_path / "configs" / "profiles" / "training.toml",
-        ),
         dataset_dirs=(processed / "eval", processed / "fit"),
         training_dataset_dirs=(processed / "train",),
         trained_models=(net.checkpoint, net.fit_record),
@@ -158,18 +152,28 @@ def test_compare_inputs_name_its_configs_datasets_and_raw_vectors(
     )
 
 
-def test_a_checkpoints_own_job_config_is_one_the_unit_names(
-    case_path: Path, settings: NeurallsSettings
+def test_a_learned_basiss_parameter_dataset_is_held_like_a_fit_dataset(
+    tmp_path: Path, case_path: Path, settings: NeurallsSettings
 ) -> None:
-    job = case_path.parent.parent.parent / "jobs" / "rebuilt.toml"
-    job.write_text(tomli_w.dumps({"run": {"type": "pod"}, "pod": {"rank": 2}}), encoding="utf-8")
+    """Its network's checkpoint does not pin those rows, so only the dataset's version, kept
+    for every held dataset, shows a result made from an earlier build of them."""
+    parameters = tmp_path / "processed" / "parameters"
     case = load_case_config(case_path, settings)
-    method = NeuralPreconditionerConfig(assignment=_NET, config_path=job)
-    compare = case.compare.model_copy(update={"preconditioners": [method]})
+    learned = AMGPreconditionerConfig(
+        coarsening=NeuralPODCoarseningConfig(
+            dataset_dir=parameters, input_names=("mu",), rank=2, assignment=_NET
+        )
+    )
+    compare = case.compare.model_copy(update={"preconditioners": [learned]})
+    unit = narrow_to_method(
+        case.model_copy(update={"compare": compare}), PreconditionerMethod(learned.name)
+    )
+    models = TrainedModels(_KEY, settings.output_dir, tmp_path)
 
-    named = unit_configs(case.model_copy(update={"compare": compare}), case_path.parent)
-
-    assert named == (*unit_configs(case, case_path.parent), job)
+    assert compare_inputs(unit, case_path.parent, settings, models).dataset_dirs == (
+        tmp_path / "processed" / "eval",
+        parameters,
+    )
 
 
 def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_timings(
@@ -197,15 +201,7 @@ def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_
     )
     results = tmp_path / "results" / "toy" / "default" / "compare"
     timings = tmp_path / "timings" / "datasets"
-    assert (inputs.configs, inputs.dataset_dirs, inputs.fit_timings, inputs.fit_records) == (
-        (
-            tmp_path / "configs" / "datasets" / "fit.toml",
-            tmp_path / "configs" / "datasets" / "eval.toml",
-            tmp_path / "configs" / "datasets" / "train.toml",
-            tmp_path / "configs" / "jobs" / "pod.toml",
-            tmp_path / "configs" / "jobs" / "net.toml",
-            tmp_path / "configs" / "profiles" / "training.toml",
-        ),
+    assert (inputs.dataset_dirs, inputs.fit_timings, inputs.fit_records) == (
         (processed / "fit", processed / "eval", processed / "train"),
         {
             processed / "fit": timings / "fit.toml",

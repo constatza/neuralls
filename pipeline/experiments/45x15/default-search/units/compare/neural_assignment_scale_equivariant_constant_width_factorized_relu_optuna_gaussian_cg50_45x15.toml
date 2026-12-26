@@ -4,13 +4,8 @@ experiment = "45x15/default-search"
 subject = "neural_assignment_scale_equivariant_constant_width_factorized_relu_optuna_gaussian_cg50_45x15"
 comparison_sweeps = []
 datasets = [
-    { path = "../../../../../../configs/datasets/train/45x15/gaussian-cg50.toml" },
+    { unit = "../../../../../data/units/dataset/gaussian-cg50-45x15.toml" },
 ]
-
-[[jobs]]
-id = "scale-equivariant-constant-width-factorized-relu-optuna"
-path = "../../../../../../configs/jobs/45x15/scale-equivariant-constant-width-factorized-relu-optuna.toml"
-architecture = "Constant-Width Scale-Equivariant FFNN ReLU"
 
 [[comparisons]]
 matrix_dataset = "gaussian-cg50-45x15"
@@ -63,6 +58,11 @@ id = "scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x1
 dataset = "gaussian-cg50-45x15"
 job = "scale-equivariant-constant-width-factorized-relu-optuna"
 
+[[jobs]]
+id = "scale-equivariant-constant-width-factorized-relu-optuna"
+architecture = "Constant-Width Scale-Equivariant FFNN ReLU"
+path = "../../../../../data/units/job/scale-equivariant-constant-width-factorized-relu-optuna.toml"
+
 [comparison_baseline]
 rtol = 1e-06
 atol = 1e-14
@@ -81,14 +81,3 @@ dimension_factor = "sqrt_n"
 repeats = 3
 warmup = 1
 statistic = "median"
-
-[comparison_baseline.figure_style]
-label_rotation_deg = 30.0
-min_box_samples = 5
-min_violin_samples = 30
-show_titles = false
-
-[comparison_baseline.presentation]
-rendering = "mathtext"
-
-[comparison_baseline.presentation.symbols]

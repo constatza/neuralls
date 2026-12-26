@@ -8,7 +8,7 @@ from collections.abc import Callable
 import pytest
 
 from neuralls.platform.config.context import ConfigContext
-from neuralls.platform.config.loaders import parse_case_config
+from neuralls.platform.config.loaders.case import parse_case_config
 from neuralls.platform.config.models.experiments import CaseConfig
 from tests.comparison_support import (
     VIRTUAL_CASE_PATH,

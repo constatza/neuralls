@@ -40,6 +40,15 @@ class CompareUnit:
     case: CaseConfig
 
 
+class NoComparisonsError(ValueError):
+    """A case or compare unit that plans no system."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Case config must define at least one [[comparisons]] or [[comparison_sweeps]] entry."
+        )
+
+
 class DuplicateMethodNameError(ValueError):
     """Two compare methods of a case with one result identifier.
 

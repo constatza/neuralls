@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from neuralls.platform.config.context import SymbolicRoots
-from neuralls.platform.config.loaders import (
+from neuralls.platform.config.loaders.symbolic import (
     ConfigOutsideRepositoryError,
     load_symbolic_case_config,
     load_symbolic_data_config,

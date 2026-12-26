@@ -1,15 +1,15 @@
 # Rendered by `neuralls pipeline render`; edit the configs, not this file.
 operation = "report"
 experiment = "spheres-1x/stop-search"
-jobs = [
-    { id = "pod_rank100", path = "../../../../../configs/jobs/pod/pod-rank100.toml" },
-]
 comparisons = []
 comparison_sweeps = []
+jobs = [
+    { id = "pod_rank100", path = "../../../../data/units/job/pod_rank100.toml" },
+]
 datasets = [
-    { path = "../../../../../configs/datasets/train/spheres-1x/gaussian-cg0.toml" },
-    { path = "../../../../../configs/datasets/train/spheres-1x/gaussian-cg10.toml" },
-    { path = "../../../../../configs/datasets/train/spheres-1x/gaussian-cg50.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg0-spheres-1x.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg10-spheres-1x.toml" },
+    { unit = "../../../../data/units/dataset/gaussian-cg50-spheres-1x.toml" },
 ]
 
 [[assignments]]

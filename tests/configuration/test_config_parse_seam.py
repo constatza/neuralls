@@ -8,11 +8,8 @@ from typing import Any
 import pytest
 
 from neuralls.platform.config.context import ConfigContext
-from neuralls.platform.config.loaders import (
-    parse_case_config,
-    parse_data_config,
-    read_dataset_source,
-)
+from neuralls.platform.config.loaders.case import parse_case_config
+from neuralls.platform.config.loaders.dataset import parse_data_config, read_dataset_source
 from neuralls.platform.config.models.dataset_source import (
     DatasetSourceError,
     DatasetSourceErrorReason,
@@ -134,6 +131,7 @@ def test_listing_another_value_leaves_a_members_identity_unchanged() -> None:
 def test_a_dataset_entry_names_exactly_one_source(ctx: ConfigContext) -> None:
     entries = [
         {"path": "datasets/a.toml", "sweep": "datasets/ds.sweep.toml", "value": 10},
+        {"path": "datasets/a.toml", "unit": "units/a.toml"},
         {"sweep": "datasets/ds.sweep.toml"},
         {"display_name": "nothing"},
     ]
@@ -144,7 +142,8 @@ def test_a_dataset_entry_names_exactly_one_source(ctx: ConfigContext) -> None:
         return error.value.reason
 
     assert [reason(entry) for entry in entries] == [
-        DatasetSourceErrorReason.PATH_AND_SWEEP,
+        DatasetSourceErrorReason.SEVERAL_FORMS,
+        DatasetSourceErrorReason.SEVERAL_FORMS,
         DatasetSourceErrorReason.INCOMPLETE_SWEEP,
         DatasetSourceErrorReason.NO_SOURCE,
     ]

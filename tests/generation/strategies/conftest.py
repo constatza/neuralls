@@ -30,7 +30,7 @@ def sample_matrix(spd_matrix: np.ndarray) -> np.ndarray:
 @pytest.fixture
 def residual_solver() -> FinalIterateSolverCallable:
     """Default final-iterate CG solver for the residuals / cg_errors strategies."""
-    from neuralls.composition.generation.default_services import make_solver
+    from neuralls.composition.generation.default_solver import make_solver
 
     return make_solver()
 

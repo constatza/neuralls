@@ -241,7 +241,7 @@ def train_unit(
     """
     archive = checkpoint_archive(settings)
     config_dir = config_path.resolve().parent
-    inputs = train_inputs(unit, config_dir, settings, models.checkout)
+    inputs = train_inputs(unit, config_dir, settings)
     require_train_inputs(inputs)
     with hold_datasets((inputs.dataset_dir,)) as hold:
         return _train_held(unit, config_path, settings, models, inputs, archive, hold)
@@ -285,7 +285,6 @@ def _train_held(
             presentation=presentation,
             experiment_name=experiment_name,
             tracking_store=store,
-            tracking_config=inputs.tracking_config,
         )
         usage = _ChildUsage()
         try:

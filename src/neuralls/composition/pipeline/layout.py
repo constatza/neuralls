@@ -14,15 +14,18 @@ from typing import Final, assert_never
 from neuralls.domain.pipeline.operation import OperationName, subject_segment
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
 from neuralls.platform.config.case_path import CaseConfigKey
-from neuralls.platform.config.pipeline_files import DATA_DIR, PIPELINE_DIR, experiment_dir
+from neuralls.platform.config.pipeline_files import (
+    PIPELINE_DIR,
+    TOML_SUFFIX,
+    UNITS_DIRNAME,
+    experiment_dir,
+)
 from neuralls.platform.config.settings import RootVariable
 
 CODE_DIR: Final = RepoPath(PIPELINE_DIR / "code")
 RUNTIME_VERSIONS_FILE: Final = RepoPath(PIPELINE_DIR / "runtime-versions.toml")
 MACHINE_VARS_FILE: Final = RepoPath(PIPELINE_DIR / "machine.yaml")
 """Each machine's git-ignored data roots and facts; every ``dvc.yaml`` reads it as ``vars``."""
-TOML_SUFFIX: Final = ".toml"
-_UNITS_DIRNAME: Final = "units"
 FAMILIES_DIR: Final = RootedPath(DataRoot.RAW, PurePosixPath("families"))
 """Where every family writes its members, each into the directory its config's stem names.
 
@@ -31,16 +34,11 @@ family has no config (a deleted or misplaced one) from a hand-placed raw file.
 """
 
 
-def data_unit_path(operation: OperationName, name: str) -> RepoPath:
-    """``pipeline/data/units/<operation>/<name>.toml``."""
-    return RepoPath(DATA_DIR.path / _UNITS_DIRNAME / operation.value / f"{name}{TOML_SUFFIX}")
-
-
 def subject_unit_path(key: CaseConfigKey, operation: OperationName, subject: str) -> RepoPath:
     """``units/<operation>/<subject>.toml`` of the experiment ``key``."""
     return RepoPath(
         experiment_dir(key).path
-        / _UNITS_DIRNAME
+        / UNITS_DIRNAME
         / operation.value
         / f"{subject_segment(subject)}{TOML_SUFFIX}"
     )
@@ -48,7 +46,7 @@ def subject_unit_path(key: CaseConfigKey, operation: OperationName, subject: str
 
 def experiment_unit_path(key: CaseConfigKey, operation: OperationName) -> RepoPath:
     """``units/<operation>.toml`` of the experiment ``key``."""
-    return RepoPath(experiment_dir(key).path / _UNITS_DIRNAME / f"{operation.value}{TOML_SUFFIX}")
+    return RepoPath(experiment_dir(key).path / UNITS_DIRNAME / f"{operation.value}{TOML_SUFFIX}")
 
 
 def family_out(name: str) -> RootedPath:

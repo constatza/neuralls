@@ -2,11 +2,11 @@
 operation = "compare"
 experiment = "45x15/coarse-dim-search"
 subject = "amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01"
-jobs = []
 comparison_sweeps = []
 assignments = []
+jobs = []
 datasets = [
-    { path = "../../../../../../configs/datasets/train/45x15/gaussian-cg50.toml" },
+    { unit = "../../../../../data/units/dataset/gaussian-cg50-45x15.toml" },
 ]
 
 [[comparisons]]
@@ -88,14 +88,3 @@ step = 0.01
 repeats = 3
 warmup = 1
 statistic = "median"
-
-[comparison_baseline.figure_style]
-label_rotation_deg = 30.0
-min_box_samples = 5
-min_violin_samples = 30
-show_titles = false
-
-[comparison_baseline.presentation]
-rendering = "mathtext"
-
-[comparison_baseline.presentation.symbols]
