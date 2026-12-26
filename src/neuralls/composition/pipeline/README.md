@@ -152,7 +152,11 @@ one `<case>/<config>` are `DuplicateExperimentError`.
   compare. Out: the cached `reports/<case>/<config>`. The unit document is `report_unit_document`
   of `report_unit(case)`: every method entry and assignment with its job and dataset, the
   datasets the systems are drawn from, the report settings and the notation, with the systems
-  and the other compare settings at their defaults.
+  and the other compare settings at their defaults. Two methods the report would draw under one
+  label, such as a `pod` and a `neural_pod` of one rank on one dataset, are
+  `IndistinctExperimentMethodsError(key, methods)` (`distinct_methods.py`), before any compare
+  runs. The render reads configs only, so it compares methods fitted on one dataset; methods of two
+  datasets whose labels turn out alike are refused by the report.
 - Runtime versions are a dep of every stage: a numerics library upgrade can change the bytes a
   stage generates, and a rerun that writes the same bytes changes no out hash, so nothing
   downstream reruns.

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from typing import Final
 
+from neuralls.composition.assignments.assignment_subjects import case_notation
 from neuralls.composition.assignments.report_inputs import (
     ReportInputs,
     ReportTarget,
     report_inputs,
 )
+from neuralls.composition.pipeline.distinct_methods import require_distinct_methods
 from neuralls.composition.pipeline.layout import experiment_unit_path
 from neuralls.composition.pipeline.loaded import LoadedCase, LoadedCheckout
 from neuralls.composition.pipeline.operations.contract import (
@@ -80,6 +82,7 @@ def plans(case: LoadedCase, checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
     stage's out. The report times nothing, so another machine does not rerun it.
 
     Raises:
+        IndistinctExperimentMethodsError: The report could not tell two of its methods apart.
         FitDatasetNotRenderedError: It charges a fit dataset no dataset stage writes.
         StrayPathError: An input is under no data root and outside the checkout.
         Every error of `report_inputs`.
@@ -96,6 +99,7 @@ def plans(case: LoadedCase, checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
         checkout=roots.repo_root,
         target=target,
     )
+    require_distinct_methods(case.key, inputs.methods, case_notation(narrowed))
     _require_fit_timings_rendered(inputs, checkout, name)
     unit = experiment_unit_path(case.key, REPORT)
     return (

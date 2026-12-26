@@ -368,7 +368,8 @@ dimension), never an energy fraction.
 
 **What a compare checks, and when.** Each check runs once, as early as it can. The render refuses
 what the configs show: two methods of one name (`compare_units.py::case_method_specs`), several
-draws of a source that is one fixed vector (`ComparisonDataBinding`). `run_compare_unit`
+draws of a source that is one fixed vector (`ComparisonDataBinding`), two methods the report could
+not tell apart (`pipeline/distinct_methods.py`). `run_compare_unit`
 checks what needs data, before it empties the result directory:
 
 | State of a matrix or fit dataset | Error |
