@@ -24,6 +24,7 @@ from neuralls.composition.comparison.method_data_origin import (
     TrainedModel,
     method_data_source,
 )
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.coarsening import NeuralPODCoarseningConfig
 from neuralls.platform.config.models.comparison import RawLhsSourceModel, RawRhsSourceModel
 from neuralls.platform.config.models.experiments import CaseConfig
@@ -93,16 +94,21 @@ class CompareInputs:
 
 
 class MissingCompareInputsError(FileNotFoundError):
-    """A compare stage's inputs that do not exist.
+    """A compare stage's inputs that do not exist: a dataset never generated, a model never trained.
 
     Attributes:
         missing: The missing files, in input order.
+        key: The experiment, whose run writes them.
     """
 
-    def __init__(self, missing: tuple[Path, ...]) -> None:
+    def __init__(self, missing: tuple[Path, ...], key: CaseConfigKey) -> None:
         listed = ", ".join(f"'{path}'" for path in missing)
-        super().__init__(f"The compare stage's inputs {listed} do not exist; build them first.")
+        super().__init__(
+            f"The compare stage's inputs {listed} do not exist. `neuralls run {key}` builds them "
+            "first; a raw vector file has to be put there by hand."
+        )
         self.missing = missing
+        self.key = key
 
 
 def compare_inputs(
@@ -139,15 +145,15 @@ def compare_inputs(
     )
 
 
-def require_compare_inputs(inputs: CompareInputs) -> None:
-    """Fail unless every input of a compare stage exists.
+def require_compare_inputs(inputs: CompareInputs, key: CaseConfigKey) -> None:
+    """Fail unless every input of a compare stage of the experiment ``key`` exists.
 
     Raises:
         MissingCompareInputsError: Naming every missing input.
     """
     missing = tuple(path for path in inputs.files if not path.exists())
     if missing:
-        raise MissingCompareInputsError(missing)
+        raise MissingCompareInputsError(missing, key)
 
 
 type MethodSources = tuple[tuple[CaseMethodSpec, MethodDataSource], ...]

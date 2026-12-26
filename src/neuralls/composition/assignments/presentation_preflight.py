@@ -1,9 +1,7 @@
 """Builds the typed scientific presentation of a comparison before anything runs.
 
 Every method is described from its config and validated data origin. A fit or training
-dataset is read from its manifest, and the rows the fit read from its pinned split. Failures (a dataset without provenance, a neural method without a
-display name, two indistinguishable methods) are raised here, before any MLflow run is
-opened or any method executes.
+dataset is read from its manifest, and the rows the fit read from its pinned split.
 """
 
 from __future__ import annotations
@@ -129,10 +127,6 @@ def prepare_comparison_presentation(
 
     ``fit_data`` counts the train-fold matrices a learned local prolongator is fitted on.
     """
-    if set(origins_by_method) != {spec.name for spec in specs} or len(specs) != len(
-        origins_by_method
-    ):
-        raise ValueError("method origins must match the specs")
     candidates = tuple(
         MethodPresentationCandidate(
             PreconditionerName(spec.name),

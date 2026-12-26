@@ -86,8 +86,8 @@ def run_compare_unit(
     Raises:
         NoComparisonsError: The unit plans no system.
         MissingCompareInputsError: An input the unit reads does not exist.
-        Every error of `hold_datasets`: another process is generating a dataset, or its last
-            generation did not finish. ``result_dir`` is untouched.
+        Every error of `hold_datasets`: another process is generating a dataset, its last
+            generation did not finish, or it has no provenance. ``result_dir`` is untouched.
         MatrixSelectionError: A sweep selects more matrices than are held out, or none.
         PODRankAboveFitRowsError: A POD rank exceeds the rows its fit reads.
         DatasetChangedError: A dataset was generated again while the method ran.
@@ -103,12 +103,11 @@ def run_compare_unit(
         raise NoComparisonsError
     config_dir = unit_path.resolve().parent
     inputs = compare_inputs(unit, config_dir, settings, models)
-    require_compare_inputs(inputs)
+    require_compare_inputs(inputs, models.key)
+    sources = method_sources(unit, config_dir, settings, models)
     with hold_datasets(inputs.dataset_dirs) as hold:
-        require_current_models(
-            trained_models(method_sources(unit, config_dir, settings, models)), settings
-        )
-        batch = prepare_comparison_batch(unit, unit_path, settings, models)
+        require_current_models(trained_models(sources), settings)
+        batch = prepare_comparison_batch(unit, unit_path, settings, sources)
         device = resolve_device()
         fit_device = batch_fit_device(batch, solver_device=device)
         warm_up_device(device)

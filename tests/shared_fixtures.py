@@ -198,19 +198,6 @@ def overwrite_row_kind() -> Callable[[Path, list[RowKind]], None]:
     return _overwrite
 
 
-@pytest.fixture
-def stub_input_gate(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Skip the generated-and-pinned-inputs gate for tests that hand-build their datasets.
-
-    The gate has its own tests; end-to-end comparison tests that write a tiny
-    dataset directly (no generation stage) would otherwise be refused as stale.
-    """
-    monkeypatch.setattr(
-        "neuralls.composition.assignments.comparison_prepare.require_current_inputs",
-        lambda *_args, **_kwargs: None,
-    )
-
-
 def _build_diag_matrix_dataset(
     root: Path, matrix_ids: tuple[int, ...], rows: int, dimension: int = 2
 ) -> Path:
@@ -276,35 +263,6 @@ def pin_test_fold() -> Callable[[Path, tuple[int, ...]], None]:
 def larger_single_matrix_dataset(tmp_path: Path) -> Path:
     """A single-matrix dataset of 3x3 systems, to pair with the 2x2 fixtures."""
     return _build_diag_matrix_dataset(tmp_path / "larger", (3,), rows=4, dimension=3)
-
-
-@pytest.fixture
-def stub_planning(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Plan every `[[comparisons]]` entry onto a shared matrix without reading any dataset.
-
-    For batch tests that drive orchestration with mocked configs and have no
-    generated dataset for the planner to classify; planning has its own tests.
-    """
-    from neuralls.composition.comparison.models import MatrixRef, PlannedSystem
-    from neuralls.domain.solver.models.provenance import SharedSingleMatrix
-    from neuralls.platform.config.models.experiments import CaseConfig
-    from neuralls.shared.types import MatrixId
-
-    def _plan(case_cfg: CaseConfig, *_args: object) -> tuple[PlannedSystem, ...]:
-        return tuple(
-            PlannedSystem(
-                entry=entry,
-                matrix=MatrixRef(matrix_id=MatrixId(0), row=0),
-                rhs_row=None,
-                rhs_ordinal=0,
-                provenance=SharedSingleMatrix(raw_matrix_index=0),
-            )
-            for entry in case_cfg.comparisons
-        )
-
-    monkeypatch.setattr(
-        "neuralls.composition.assignments.comparison_prepare.plan_comparisons", _plan
-    )
 
 
 @pytest.fixture(scope="module")

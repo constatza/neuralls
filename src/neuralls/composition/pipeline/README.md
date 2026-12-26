@@ -198,7 +198,7 @@ strategy runs with: its file options replaced by these. No `[source] matrix_path
 `assignments/compare_inputs.py::compare_inputs(unit, config_dir, settings, models) -> CompareInputs(configs,
 dataset_dirs, training_dataset_dirs, trained_models, raw_vectors)` is the one resolver of what a compare stage reads besides its
 unit, each path once: the render declares it and `run_compare_unit` checks it before running
-(`require_compare_inputs`, `MissingCompareInputsError(missing)`), then checks every trained model
+(`require_compare_inputs`, `MissingCompareInputsError(missing, key)`), then checks every trained model
 the method loads with `comparison/trained_methods.py::require_current_models`: its fit record of
 the dataset, its data and its split as they are now, its checkpoint's md5 the one the record names
 (`StaleFitRecordError`: `OTHER_DATA` when the dataset was generated again with other data,

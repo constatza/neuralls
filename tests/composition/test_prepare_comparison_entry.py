@@ -19,10 +19,12 @@ from neuralls.composition.assignments.comparison_resolution import (
     ComparisonResolutionContext,
 )
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
+from neuralls.composition.comparison.method_data_origin import NoFitData
 from neuralls.composition.comparison.models import (
     PlannedSystem,
     ResolvedComparisonInput,
 )
+from neuralls.composition.comparison.trained_methods import resolve_method
 from neuralls.domain.solver.models.provenance import (
     HeldOutMatrix,
 )
@@ -44,7 +46,6 @@ from tests.comparison_support import (
     VIRTUAL_CASE_PATH,
     in_memory_case,
     mock_cfg,
-    no_trained_model,
     planned_system,
 )
 from tests.presentation_support import NO_DATASET_READS
@@ -141,11 +142,11 @@ def prepare_entry(
         settings=neuralls_settings,
         load_dataset=NO_DATASET_READS,
         case_cfg=in_memory_case(),
-        trained=no_trained_model,
     )
 
     def prepare(cfg: ComparisonConfig, planned: PlannedSystem) -> PreparedComparisonExecution:
-        return prepare_comparison_entry(cfg, planned, context)
+        methods = tuple(resolve_method(spec, NoFitData()) for spec in cfg.preconditioners)
+        return prepare_comparison_entry(cfg, methods, planned, context)
 
     return prepare
 

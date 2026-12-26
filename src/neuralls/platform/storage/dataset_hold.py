@@ -27,8 +27,9 @@ from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.manifest import DatasetVersion, manifest_path_for
 from neuralls.platform.storage.manifest_io import read_dataset_version
 from neuralls.platform.storage.split_store import FsSplitStore
-from neuralls.shared.constants import SPLIT_FILENAME
+from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND, SPLIT_FILENAME
 from neuralls.shared.digest import Digest, content_digest
+from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
 
 BUILD_LOCK_FILENAME = "build.lock"
 """The empty file in a dataset directory whose lock a build of the dataset holds."""
@@ -206,8 +207,8 @@ def hold_datasets(dataset_dirs: Iterable[Path]) -> Generator[DatasetHold]:
 
     Raises:
         DatasetInUseError: Another process is writing a dataset.
-        StageInputsStale: A dataset has no pinned split.
-        FileNotFoundError: A dataset has no manifest.
+        StageInputsStale: A dataset has no manifest (`NOT_GENERATED`) or no pinned split
+            (`SPLIT_MISSING`).
         DatasetGenerationIncompleteError: A dataset's last build did not finish.
         MissingDatasetProvenanceError: A dataset was written without a data digest.
     """
@@ -232,11 +233,20 @@ def _start_on(dataset_dir: Path) -> _HeldDataset:
     """A finished dataset as it is now.
 
     The manifest file is recorded before the manifest is read, and compared after: a build that
-    writes in between is refused here, not found at the end of the run.
+    writes in between is refused here, not found at the end of the run. The split is parsed, so a
+    malformed one is refused although nothing but the report may read it.
     """
-    FsSplitStore().require(dataset_dir)
+    if not manifest_path_for(dataset_dir).is_file():
+        raise StageInputsStale(
+            StageInputsStaleReason.NOT_GENERATED,
+            f"Dataset '{dataset_dir}' has not been generated: "
+            f"run `{REGENERATE_DATASETS_COMMAND}` first.",
+        )
+    splits = FsSplitStore()
+    splits.require(dataset_dir)
     manifest = _written_manifest(dataset_dir)
     version = read_dataset_version(dataset_dir)
     if _written_manifest(dataset_dir) != manifest:
         raise DatasetInUseError(dataset_dir)
+    splits.read(dataset_dir)
     return _HeldDataset(manifest, version)

@@ -175,7 +175,7 @@ class BasePreconditionerConfig(BaseModel, ABC):
         Never user-settable: two configs with the same type and fields are
         the same preconditioner and must collide under this key (that
         collision is correct and is exactly what
-        ``result_keys.validate_unique_preconditioner_keys`` catches); two
+        ``compare_units.case_method_specs`` refuses); two
         configs differing in any distinguishing field always produce a
         different key. See ``slug`` — kept config-only
         (never reads a constructed object) so it's available before a

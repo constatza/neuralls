@@ -115,7 +115,7 @@ def case_method_specs(
             case AssignmentMethod(assignment_id=assignment_id):
                 entry = next(entry for entry in case.assignments if entry.id == assignment_id)
                 (generated,) = neural_specs_from_assignments(
-                    (entry,), set(), cfg=case, config_dir=config_dir, settings=settings
+                    (entry,), cfg=case, config_dir=config_dir, settings=settings
                 )
                 specs.append(CaseMethodSpec(method, generated))
             case _ as unreachable:

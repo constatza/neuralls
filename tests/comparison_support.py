@@ -19,7 +19,6 @@ from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import CaseConfig, ComparisonRegistryEntry
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import (
     AssignmentId,
@@ -84,9 +83,6 @@ VIRTUAL_CASE_PATH = Path("virtual/case/experiments.toml")
 """Where an in-memory case config pretends to live; nothing is ever read or written there."""
 
 VIRTUAL_CASE = CaseConfigPath.resolve(VIRTUAL_CASE_PATH)
-
-VIRTUAL_MODELS = TrainedModels(VIRTUAL_CASE.key, Path("virtual/output"), Path("virtual"))
-"""Where the in-memory case's trained models would lie; no test here loads one."""
 
 
 def no_trained_model(assignment: AssignmentId) -> TrainedModel:

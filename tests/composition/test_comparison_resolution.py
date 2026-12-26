@@ -92,7 +92,7 @@ def test_a_train_assignment_is_compared_as_the_model_it_trains(
     cfg, config_dir = _case_config_with_assignment(tmp_path, job_writer=_write_train_job_config)
 
     specs = neural_specs_from_assignments(
-        cfg.assignments, set(), cfg=cfg, config_dir=config_dir, settings=neuralls_settings
+        cfg.assignments, cfg=cfg, config_dir=config_dir, settings=neuralls_settings
     )
 
     assert specs == [
@@ -121,7 +121,6 @@ def test_neural_specs_from_assignments_dispatches_a_pod_recipe_to_a_pod_method(
 
     specs = neural_specs_from_assignments(
         [entry],
-        claimed_ids=set(),
         cfg=cfg,
         config_dir=config_dir,
         settings=neuralls_settings,
@@ -145,7 +144,7 @@ def test_an_inference_assignment_is_refused_naming_it(
 
     with pytest.raises(InferenceAssignmentError) as refused:
         neural_specs_from_assignments(
-            cfg.assignments, set(), cfg=cfg, config_dir=config_dir, settings=neuralls_settings
+            cfg.assignments, cfg=cfg, config_dir=config_dir, settings=neuralls_settings
         )
 
     assert refused.value.assignment == "ffnn_solutions"

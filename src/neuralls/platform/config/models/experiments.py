@@ -6,7 +6,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Literal, cast
+from typing import Annotated, Literal, Self, cast
 
 from pydantic import (
     AliasPath,
@@ -340,6 +340,16 @@ class ComparisonDataBinding(BaseModel):
     display_name: str | None = None
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @model_validator(mode="after")
+    def _one_draw_of_a_fixed_vector(self) -> Self:
+        """Reject several draws of a source that is one fixed vector."""
+        if self.rhs_source.single_draw and self.rhs_count != 1:
+            raise ValueError(
+                f"rhs_source '{self.rhs_source.kind}' is one fixed vector, "
+                f"so rhs_count must be 1, got {self.rhs_count}."
+            )
+        return self
 
 
 class ComparisonRegistryEntry(ComparisonDataBinding):

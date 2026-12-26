@@ -1,9 +1,6 @@
 """Characterization tests for comparison-batch checkpoint-ref iteration.
 
-Pins the observable behavior of the two helpers that walk every
-``(label, ref)`` pair exposed by ``CheckpointRefBearing`` preconditioner
-specs — ``referenced_assignment_ids`` and ``existing_assignment_ids`` — plus
-which coarsening configs ``AMGPreconditionerConfig.checkpoint_refs`` exposes.
+Pins which coarsening configs ``AMGPreconditionerConfig.checkpoint_refs`` exposes.
 """
 
 from __future__ import annotations

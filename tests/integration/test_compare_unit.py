@@ -145,7 +145,7 @@ from neuralls.shared.workflow_failures import (
     ComparisonMatrixPhase,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("stub_input_gate")]
+pytestmark = pytest.mark.integration
 
 METHODS = (PreconditionerName("identity"), PreconditionerName("jacobi"))
 CASE = {

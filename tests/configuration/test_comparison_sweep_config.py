@@ -57,3 +57,19 @@ def test_comparison_sweep_rejects_selectors_that_are_not_a_count_or_ratio() -> N
     ]
 
     assert [accepted(selector) for selector in selectors] == [False, False, False, False, True]
+
+
+def test_a_source_of_one_fixed_vector_takes_one_draw() -> None:
+    def accepted(kind: str, rhs_count: int) -> bool:
+        params = {"path": "/raw/rhs.txt"} if kind == "raw_rhs" else {}
+        try:
+            CaseConfig.model_validate(
+                _raw_case_config(rhs_source={"kind": kind, **params}, rhs_count=rhs_count)
+            )
+        except ValidationError:
+            return False
+        return True
+
+    draws = [("raw_rhs", 1), ("raw_rhs", 2), ("gaussian", 2)]
+
+    assert [accepted(kind, count) for kind, count in draws] == [True, False, True]

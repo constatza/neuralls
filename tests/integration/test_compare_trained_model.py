@@ -51,7 +51,7 @@ from neuralls.platform.storage.trained_model import (
 from neuralls.shared.digest import content_digest
 from neuralls.shared.types import AssignmentId, CostProvenance, DatasetId
 
-pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("stub_input_gate")]
+pytestmark = pytest.mark.integration
 
 ASSIGNMENT = AssignmentId("net")
 TRAINING_WALL_TIME_S = 12.5

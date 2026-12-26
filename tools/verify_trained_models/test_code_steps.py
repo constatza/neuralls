@@ -325,7 +325,6 @@ def compare(
     checkout,
     tmp_path,
     monkeypatch,
-    stub_input_gate,
 ) -> Compare:
     model_files = TrainedModels(case_path.key, neuralls_settings.output_dir, checkout).files(
         AssignmentId("net")

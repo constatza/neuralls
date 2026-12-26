@@ -45,8 +45,8 @@ from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.dataset_hold import BUILD_LOCK_FILENAME, DatasetChangedError
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
-from neuralls.platform.storage.manifest import GenerationInProgress
-from neuralls.platform.storage.manifest_io import read_manifest_state
+from neuralls.platform.storage.manifest import DatasetGenerationIncompleteError
+from neuralls.platform.storage.manifest_io import read_dataset_manifest
 from neuralls.shared import digest
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SPLIT_FILENAME
 
@@ -94,9 +94,12 @@ class Watch:
         """Tell the mark of an unfinished build from a finished one's manifest, once written."""
         if self.tokens and self.tokens[-1] == ("write", "manifest"):
             with unwatched():
-                state = read_manifest_state(self.dataset)
-            marks = isinstance(state, GenerationInProgress)
-            self.tokens[-1] = ("write", "mark" if marks else "final manifest")
+                try:
+                    read_dataset_manifest(self.dataset)
+                    written = "final manifest"
+                except DatasetGenerationIncompleteError:
+                    written = "mark"
+            self.tokens[-1] = ("write", written)
 
 
 _active: list[Watch | None] = [None]

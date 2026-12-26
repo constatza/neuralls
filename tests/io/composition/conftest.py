@@ -12,7 +12,7 @@ import pytest
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.shared.system_scaling import NoScaling, SystemScaling
 from tests import atomic_support
-from tests.dataset_support import build_test_dataset, strip_provenance
+from tests.dataset_support import build_test_dataset
 
 NO_SCALING = NoScaling()
 
@@ -63,15 +63,6 @@ shuffle = true
 [data.module]
 name = "ArrayDataModule"
 """
-
-
-@pytest.fixture
-def stale_dataset_dir(tmp_path: Path, atomic_source: SourceSpec, atomic_spec: DatasetSpec) -> Path:
-    """A generated dataset whose manifest predates provenance."""
-    target = tmp_path / "stale"
-    build_test_dataset(atomic_source, atomic_spec, str(target))
-    strip_provenance(target)
-    return target
 
 
 @pytest.fixture

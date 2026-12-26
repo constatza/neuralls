@@ -226,14 +226,6 @@ def _ordinal_suffix(rhs_count: int, ordinal: int) -> str:
     return f"-{ordinal}" if rhs_count > 1 else ""
 
 
-def _require_rhs_count_fits(source: ComparisonDataBinding, owner: str) -> None:
-    if source.rhs_source.single_draw and source.rhs_count != 1:
-        raise ValueError(
-            f"{owner}: rhs_source '{source.rhs_source.kind}' is one fixed vector, "
-            f"so rhs_count must be 1, got {source.rhs_count}."
-        )
-
-
 @dataclass(frozen=True, slots=True)
 class _MatrixSlot:
     """A matrix to plan systems on, with the held-out rows bound to it."""
@@ -286,7 +278,6 @@ def _plan_comparison(
     entry: ComparisonRegistryEntry, catalog: _DatasetCatalog
 ) -> list[PlannedSystem]:
     owner = f"[[comparisons]] entry '{entry.id}'"
-    _require_rhs_count_fits(entry, owner)
     shape = catalog.shape(entry.matrix_dataset)
     match shape:
         case MultiMatrix(matrix_ids=matrix_ids):
@@ -350,7 +341,6 @@ def _select_matrices(
 
 def _plan_sweep(sweep: ComparisonSweepEntry, catalog: _DatasetCatalog) -> list[PlannedSystem]:
     owner = f"[[comparison_sweeps]] entry '{sweep.id_prefix}'"
-    _require_rhs_count_fits(sweep, owner)
     shape = catalog.shape(sweep.matrix_dataset)
     match shape:
         case SingleMatrix():
@@ -422,7 +412,7 @@ def plan_systems(
 def plan_comparisons(
     case_cfg: CaseConfig, config_dir: Path, settings: NeurallsSettings
 ) -> tuple[PlannedSystem, ...]:
-    """Plan a case's systems; run after the input gate has proven its datasets current."""
+    """Plan a case's systems on datasets the caller holds."""
     dataset_ids = dict.fromkeys(
         entry.matrix_dataset for entry in (*case_cfg.comparisons, *case_cfg.comparison_sweeps)
     )

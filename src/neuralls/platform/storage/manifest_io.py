@@ -24,9 +24,7 @@ from neuralls.platform.storage.manifest import (
     DatasetVersion,
     GenerationInProgress,
     InvalidDatasetManifestError,
-    ManifestState,
     MissingDatasetProvenanceError,
-    NotGenerated,
     dataset_id_of,
     manifest_path_for,
 )
@@ -221,22 +219,6 @@ def stored_dataset_format(dataset_dir: str | Path) -> str | None:
             return _decode_mark(dataset_dir, raw).dataset_format
         case raw:
             return _decode_block(dataset_dir, "matrix", lambda: str(raw["matrix"]["format"]))
-
-
-def read_manifest_state(dataset_dir: str | Path) -> ManifestState:
-    """What the dataset directory's manifest says: no build, an unfinished one, or the dataset.
-
-    Raises:
-        TypeError: If the manifest file is not a JSON object.
-        ValueError: If a finished build's manifest is invalid (see `read_dataset_manifest`).
-    """
-    match _raw_manifest(dataset_dir):
-        case None:
-            return NotGenerated()
-        case {**raw} if _IN_PROGRESS_KEY in raw:
-            return _decode_mark(dataset_dir, raw)
-        case _:
-            return read_dataset_manifest(dataset_dir)
 
 
 def read_dataset_manifest(dataset_dir: str | Path) -> DatasetManifest:

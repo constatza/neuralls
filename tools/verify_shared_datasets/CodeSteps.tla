@@ -21,8 +21,6 @@ RunSteps ==
       "ReadManifest",
       "NoteSplit",
       "CheckManifest",
-      "ReadManifest",
-      "ReadManifest",
       "ReadSplit",
       "ReadManifest",
       "ReadData",

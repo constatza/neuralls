@@ -366,17 +366,28 @@ has its own slug, and two fits that differ only in inner product are distinct me
 Euclidean labels and slugs carry nothing. A POD rank is a mode count (the coarse
 dimension), never an energy fraction.
 
-`comparison/input_gate.py::require_current_inputs` runs before any planning and
-checks that each `matrix_dataset` carries scientific provenance and a pinned
-`split.json` whose fit and test folds share no row (nor, for a multi-matrix dataset, no
-matrix). A missing one raises `StageInputsStale` naming the stage to run (`NO_PROVENANCE`,
-`SPLIT_MISSING`), as does a dataset never generated (no manifest; reason
-`NOT_GENERATED`, naming `REGENERATE_DATASETS_COMMAND`) or one whose last build did not finish
-(`GenerationInProgress` manifest; reason `GENERATION_INCOMPLETE`). Whether a dataset and its split are current
-with its config and sources is DVC's job, not the gate's: the dataset stage's unit holds
-its `[split]`, so a split edit reruns that stage. Comparison never generates, splits or
-trains. A held-out evaluation dataset declares its own fold in its dataset
-TOML (e.g. `test_ratio = 1.0`).
+**What a compare checks, and when.** Each check runs once, as early as it can. The render refuses
+what the configs show: two methods of one name (`compare_units.py::case_method_specs`), several
+draws of a source that is one fixed vector (`ComparisonDataBinding`). `run_compare_unit`
+checks what needs data, before it empties the result directory:
+
+| State of a matrix or fit dataset | Error |
+|---|---|
+| a file it reads is missing: never generated, or no pinned split | `MissingCompareInputsError(missing, key)`, naming `neuralls run <key>` |
+| its last build did not finish | `DatasetGenerationIncompleteError(dataset_dir)` |
+| no scientific provenance | `MissingDatasetProvenanceError(dataset_dir)` |
+| a split that does not parse | `ValueError` naming the file |
+| being generated now | `DatasetInUseError(dataset_dir)` |
+| generated again, or split again, while the method runs | `DatasetChangedError(dataset_dir)` |
+
+All but the first come from `hold_datasets`, which the report enters too; there a dataset without a
+manifest or a split is `StageInputsStale` (`NOT_GENERATED`, `SPLIT_MISSING`). The errors about one
+dataset name `REGENERATE_DATASETS_COMMAND`. Then come the trained models
+(`require_current_models`), and in `prepare_comparison_batch` the methods, resolved once for the
+unit, the planned systems and their inputs. Whether a dataset and its split are current with its
+config and sources is DVC's job: the dataset stage's unit holds its `[split]`, so a split edit
+reruns that stage. Comparison never generates, splits or trains. A held-out evaluation dataset
+declares its own fold in its dataset TOML (e.g. `test_ratio = 1.0`).
 
 For DLKit-supervised training, composition is also the only layer allowed to
 translate repository storage names into runtime dataset-entry names. That
@@ -500,7 +511,7 @@ only decides which metrics are written and when.
 
 **Trained models.** A method that loads a trained model binds it only through its checkpoint ref's required `assignment` (`method_data_origin.py::method_data_source(cfg, lookup)`): the model that assignment's `train-*` stage writes, a `TrainedModel(assignment, files, dataset_dir, train_stage)` from `assignments/case_models.py::case_trained_models`, which reads no file but the dataset config. The method's `MethodDataSource` (`NoFitData | InlineFit | Checkpoints`) is thus known from config alone, so the renderer declares each model's checkpoint and fit record as the compare stage's deps. Compare and the report then pass every method through one function, `comparison/trained_methods.py::resolve_method(config, source) -> RunnableMethod(config, origin)`: it reads each model's fit record (`platform/storage/trained_model.py`), refuses one of another dataset, or of other data or another split than the dataset's `manifest.json` and pinned `split.json` give now (`StaleFitRecordError(reason, assignment, stage)`, reason `OTHER_DATASET`, `OTHER_DATA` or `OTHER_SPLIT`: retrain) and gives a network with extra inputs the names its training recorded. The config never names a checkpoint file: `RunnableMethod.trained_checkpoints(settings)` is the `composition/preconditioners/trained_checkpoints.py::TrainedCheckpoints` (the archived copy, `<archive>/<md5>.ckpt`, of the checkpoint each fit record names; never `model.ckpt`, which every checkout of the machine shares and another training may replace after the check) that `PreconditionerService` hands every preload and build beside the config (`UnresolvedCheckpointError(assignment)` for a ref with none). `RunnableMethod.identity()` is the configuration a result records: the canonical config plus `trained_models = {assignment: md5}` from each fit record, so a retrained model makes the old result stale without the report hashing a checkpoint. Before anything runs, `run_compare_unit` checks every input exists and `require_current_models` checks each checkpoint's md5 against its record (`OTHER_CHECKPOINT`: another training replaced it) and that the archive holds its copy (`NOT_ARCHIVED`). The origin is the closed `MethodDataOrigin` (`NoFitData | InlineFit | CheckpointBased`), so the configuration a result records and the one the report expects of it come from one function. Whether a training dataset was generated again since is answered here, from the fit record's digests, and not left to DVC: DVC hashes a dep after the command and never compares it with the hash from before, so it can call a stage up to date whose model was made from the old data (see the dataset hold above). `comparison/config_assembler.py::dataset_directory(data_source, settings)` is the one definition of a dataset's directory (its config's `[output] data_dir`, else the default data root) that the comparison, training and the pipeline resolvers read.
 
-**Presentation preflight.** `comparison_prepare.py::prepare_comparison_entry` resolves each method (`resolve_method`, above) before presentation or execution, replaces the specs with the resolved configs and carries the origins on `PreparedComparisonExecution`. `assignments/presentation_preflight.py` builds each system's typed scientific presentation inside `prepare_comparison_entry`, before any method executes. `describe_method` describes a config through `composition/preconditioners/descriptions.py`: a `NoFitData` method stays a standalone method, and an `InlineFit` method is qualified by its fit dataset (read through the injected `DatasetPresentationLoader`, `Path -> DatasetPresentation`; the batch runners wire `platform/storage/manifest_io.py::load_dataset_presentation`, tests pass an in-memory mapping) and the rows that fit read: a POD fit's train fold of the split pinned now (`SplitStore` port, `split_pinning.py::pinned_train_rows`), cut to `n_snapshots` by the same `PODCoarseningConfig.inline_fit_rows` the inline fit slices with (the POD label's `N`), and a learned local prolongator's count of distinct train-fold matrices (`reference_matrix.train_matrix_count`). A `CheckpointBased` method whose models were all fit on the same folds of one dataset (`TrainedOn`) is qualified by that dataset and the rows of those folds (`fold_rows`); models fit on several datasets or folds (`TrainedOnSeveral`) qualify none, so that method stands alone. So the dataset appears exactly once and the assignment id never does. `prepare_comparison_presentation` runs the cohort through `domain/presentation/planner.py`. Each `PreparedComparisonExecution` carries the resulting `PreparedComparisonPresentation` and, on construction, proves that the presentation's methods are exactly the specs' names in the same order. `prepare_comparison_batch` returns a `PreparedComparisonBatch` (one item per planned system, in plan order, and the generation timing of every dataset a fit reads), the only type `execute_unit` accepts. A missing dataset provenance or two indistinguishable methods raises out of `prepare_comparison_batch`, so no method executes and no result is written. A missing `display_name` stays absent; no registry id is ever used as a name.
+**Presentation preflight.** `comparison_prepare.py::prepare_comparison_batch` resolves each method once for the unit (`resolve_method`, above); `prepare_comparison_entry` gives every system the resolved configs and carries the origins on `PreparedComparisonExecution`. `assignments/presentation_preflight.py` builds each system's typed scientific presentation inside `prepare_comparison_entry`, before any method executes. `describe_method` describes a config through `composition/preconditioners/descriptions.py`: a `NoFitData` method stays a standalone method, and an `InlineFit` method is qualified by its fit dataset (read through the injected `DatasetPresentationLoader`, `Path -> DatasetPresentation`; the batch runners wire `platform/storage/manifest_io.py::load_dataset_presentation`, tests pass an in-memory mapping) and the rows that fit read: a POD fit's train fold of the split pinned now (`SplitStore` port, `split_pinning.py::pinned_train_rows`), cut to `n_snapshots` by the same `PODCoarseningConfig.inline_fit_rows` the inline fit slices with (the POD label's `N`), and a learned local prolongator's count of distinct train-fold matrices (`reference_matrix.train_matrix_count`). A `CheckpointBased` method whose models were all fit on the same folds of one dataset (`TrainedOn`) is qualified by that dataset and the rows of those folds (`fold_rows`); models fit on several datasets or folds (`TrainedOnSeveral`) qualify none, so that method stands alone. So the dataset appears exactly once and the assignment id never does. `prepare_comparison_presentation` runs the cohort through `domain/presentation/planner.py`. Each `PreparedComparisonExecution` carries the resulting `PreparedComparisonPresentation` and, on construction, proves that the presentation's methods are exactly the specs' names in the same order. `prepare_comparison_batch` returns a `PreparedComparisonBatch` (one item per planned system, in plan order), the only type `execute_unit` accepts. A missing `display_name` stays absent; no registry id is ever used as a name.
 
 Prepared executions key each resolved data origin by method name and require the keys to match the resolved methods. The method-major schedule rejects conflicting origins for one method across planned systems before execution.
 
@@ -525,8 +536,8 @@ The figure sinks keep solver results and style metadata keyed by
 their original preconditioner key and pass a typed `Legend`; they never re-key
 results by presentation text. An assignment-generated
 preconditioner's key is the derived name of the method its job builds, never the optional
-display name. Preparation rejects duplicate keys
-(`result_keys.py::validate_unique_preconditioner_keys`), and execution rejects missing,
+display name. The render refuses two methods of one key
+(`compare_units.py::case_method_specs`, `DuplicateMethodNameError`), and execution rejects missing,
 duplicate, or unexpected evaluation entries as well as a solver result carrying the wrong
 key. Two methods with identical compact structured facts raise
 `DuplicateMethodPresentationError` at preflight, before any method executes; no stable key is
@@ -597,9 +608,8 @@ for `k` full cycles), normalized by vector length the same way as the
 `sinusoidal_field` generation strategy, so it reads as a cycle count
 independent of system size rather than a per-step frequency.
 
-**Planning.** Comparison consumes hashes and never touches datasets: after
-`input_gate.require_current_inputs` proves every dataset is generated and
-has a pinned split, `composition/comparison/plan.py::plan_comparisons`
+**Planning.** Comparison consumes hashes and never changes datasets: while it holds them
+(`hold_datasets`), `composition/comparison/plan.py::plan_comparisons`
 turns every `[[comparisons]]` and `[[comparison_sweeps]]` entry into concrete
 `PlannedSystem` values (`composition/comparison/models.py`). Each carries a
 concrete `ComparisonRegistryEntry` (unique id, derived RHS seed), a
@@ -653,7 +663,7 @@ vector is synthesized, never matrix-scaled), `seeded` (the source consumes the
 per-system seed, so each system gets an independent
 `plan.derive_seed(entry.seed, matrix_id, k)`, a `SeedSequence` of the base and keys,
 and neighbouring systems never share an RHS vector) and `single_draw`
-(`rhs_count` must be 1). `gaussian` and `sinusoidal` are generated and seeded;
+(`rhs_count` must be 1; `ComparisonDataBinding` refuses another when the case is parsed). `gaussian` and `sinusoidal` are generated and seeded;
 `raw_lhs`/`raw_rhs` are one fixed vector (single-draw, not generated); `dataset`
 has none of the three. A new kind needs one source model declaring its traits
 plus one handler registered by kind. The `dataset` kind uses rows of the

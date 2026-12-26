@@ -174,11 +174,6 @@ class InvalidDatasetManifestError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
-class NotGenerated:
-    """No build has written the dataset: its directory holds no manifest."""
-
-
-@dataclass(frozen=True, slots=True)
 class GenerationInProgress:
     """A build of the dataset started and has not finished.
 
@@ -191,10 +186,6 @@ class GenerationInProgress:
     """
 
     dataset_format: str
-
-
-type ManifestState = NotGenerated | GenerationInProgress | DatasetManifest
-"""What a dataset directory's manifest says: no build, an unfinished build, or the dataset."""
 
 
 class DatasetGenerationIncompleteError(ValueError):

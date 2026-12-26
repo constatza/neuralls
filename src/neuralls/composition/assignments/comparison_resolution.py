@@ -21,24 +21,15 @@ from neuralls.composition.assignments.assignment_subjects import (
 from neuralls.composition.assignments.presentation_preflight import (
     DatasetPresentationLoader,
 )
-from neuralls.composition.comparison.method_data_origin import TrainedModelLookup
 from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
 )
 from neuralls.platform.config.models.pod_job import PODJobConfig
-from neuralls.platform.config.models.preconditioner import (
-    PreconditionerConfig,
-    referenced_assignment_ids,
-)
+from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.types import AssignmentId, ComparisonRhsSourceKind
-
-
-def existing_assignment_ids(specs: tuple[PreconditionerConfig, ...]) -> set[str]:
-    """Return assignment ids already claimed by explicit checkpoint-bearing preconditioners."""
-    return set(referenced_assignment_ids(specs))
 
 
 class InferenceAssignmentError(TypeError):
@@ -55,13 +46,12 @@ class InferenceAssignmentError(TypeError):
 
 def neural_specs_from_assignments(
     entries: Sequence[AssignmentEntry],
-    claimed_ids: set[str],
     *,
     cfg: CaseConfig,
     config_dir: Path,
     settings: NeurallsSettings,
 ) -> list[PreconditionerConfig]:
-    """Generate the preconditioner of every assignment no explicit preconditioner claims.
+    """Generate the preconditioner of every one of ``entries``.
 
     Dispatches on each assignment's declared job kind: a POD recipe
     (`PODJobConfig`) yields a complete `AMGPreconditionerConfig` over the assignment's
@@ -72,22 +62,19 @@ def neural_specs_from_assignments(
 
     Args:
         entries: Assignment entries to convert.
-        claimed_ids: Assignment ids already covered by explicit preconditioners.
         cfg: The assignments' owning case config, for job/dataset resolution.
         config_dir: Directory `cfg`'s registry paths resolve relative to.
         settings: Runtime settings used to load each assignment's job/dataset config.
 
     Returns:
-        List of auto-generated preconditioner configs, one per unclaimed entry.
+        List of auto-generated preconditioner configs, one per entry.
 
     Raises:
-        InferenceAssignmentError: An unclaimed assignment's job is an inference job, which
+        InferenceAssignmentError: An assignment's job is an inference job, which
             trains no model.
     """
     specs: list[PreconditionerConfig] = []
     for entry in entries:
-        if entry.id in claimed_ids:
-            continue
         inputs = resolve_assignment_inputs(entry, cfg=cfg, config_dir=config_dir, settings=settings)
         match inputs.job:
             case PODJobConfig() as job:
@@ -119,14 +106,12 @@ class ComparisonResolutionContext:
         load_dataset: Reads a dataset's presentation from its directory, so scope and
             POD method descriptions never touch a manifest directly.
         case_cfg: The loaded case config.
-        trained: The trained model of each of its assignments.
     """
 
     case_config_path: Path
     settings: NeurallsSettings
     load_dataset: DatasetPresentationLoader
     case_cfg: CaseConfig
-    trained: TrainedModelLookup
 
 
 def require_rhs_source_kind(cfg: ComparisonConfig) -> ComparisonRhsSourceKind:

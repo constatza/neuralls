@@ -207,7 +207,7 @@ def test_one_distinguishing_field_changes_the_name() -> None:
     """Configs differing in one distinguishing field are two methods, never one merged key.
 
     Regression: AMG levels/smoothing, aSA and BAMG fields were once left out of
-    the slug, so distinct configs collided in `validate_unique_preconditioner_keys`.
+    the slug, so distinct configs collided in `case_method_specs`.
     """
     assert [
         (base.name, variant.name) for base, variant in DISTINCT_PAIRS if base.name == variant.name

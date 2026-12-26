@@ -142,7 +142,7 @@ def test_compare_inputs_name_its_datasets_trained_models_and_raw_vectors(
         raw_vectors=(tmp_path / "raw" / "lhs.txt",),
     )
     with pytest.raises(MissingCompareInputsError) as raised:
-        require_compare_inputs(inputs)
+        require_compare_inputs(inputs, _KEY)
     assert raised.value.missing == (
         *(processed / "eval" / file for file in _DATASET_FILES),
         *(processed / "fit" / file for file in _DATASET_FILES),
