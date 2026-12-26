@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from collections.abc import Mapping
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -98,14 +100,17 @@ def archive(tmp_path: Path) -> CheckpointArchive:
 
 
 def _finalize(
-    prepared: PreparedTraining, files: TrainedModelFiles, archive: CheckpointArchive
+    prepared: PreparedTraining,
+    files: TrainedModelFiles,
+    archive: CheckpointArchive,
+    artifacts: Mapping[str, Path] | None = None,
 ) -> FitRecord:
     return finalize_prepared_training(
         prepared,
         TrainingResult(
             model_state=None,
             metrics={REPORTED_RUN_ID_METRIC: "r1"},
-            artifacts={},
+            artifacts=dict(artifacts or {}),
             duration_seconds=0.0,
         ),
         wall_time_s=12.5,
@@ -138,6 +143,20 @@ def test_finalization_writes_the_checkpoint_its_archived_copy_and_the_fit_record
         archive.path(record.checkpoint).read_bytes(),
         read_fit_record(files.fit_record),
     ) == (b"weights", b"weights", record)
+
+
+def test_the_reported_best_checkpoint_is_the_model_not_a_newer_file(
+    prepared: PreparedTraining, files: TrainedModelFiles, archive: CheckpointArchive
+) -> None:
+    """The last epoch's weights are newer than the best ones, and look just as valid."""
+    best, last = (prepared.workspace.checkpoint_dir / f"{name}.ckpt" for name in ("best", "last"))
+    best.write_bytes(b"best weights")
+    last.write_bytes(b"last weights")
+    os.utime(best, (0, 0))
+
+    _finalize(prepared, files, archive, {"last_checkpoint": last, "best_checkpoint": best})
+
+    assert files.checkpoint.read_bytes() == b"best weights"
 
 
 def test_the_record_and_archive_hold_the_jobs_own_checkpoint_when_another_checkout_trains(
