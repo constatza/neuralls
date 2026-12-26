@@ -613,7 +613,7 @@ def execute_method_workload(
                 CheckpointLoaders.dlkit(device),
                 checkpoints=checkpoints,
                 coarse_space=fitted_coarse_space(fit),
-                trained=runnable.trained_checkpoints(),
+                trained=runnable.trained_checkpoints(settings),
             ),
             fit=fit,
             params=params,

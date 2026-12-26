@@ -110,7 +110,8 @@ def run_compare_unit(
 
     Every input the unit reads must exist, and every trained model it loads must be current:
     its fit record of the dataset and split as they are, its checkpoint the one the record
-    names. Both are checked before anything runs, so a missing or replaced checkpoint is an
+    names, with its copy in the checkpoint archive, which is what the method loads. All are
+    checked before anything runs, so a missing or replaced checkpoint is an
     error, never the method's own setup failure. ``result_dir`` is then emptied, so it never
     mixes two runs. The method's own failure is recorded as its ``[failed]`` outcome and
     returned.
@@ -131,14 +132,19 @@ def run_compare_unit(
         MissingCompareInputsError: An input the unit reads does not exist.
         InvalidFitRecordError: A trained model's fit record is malformed.
         StaleFitRecordError: A trained model the method loads is not of its current dataset
-            or split, or its checkpoint is not the one its fit record names.
+            or split, its checkpoint is not the one its fit record names, or that one is
+            not archived.
+        ArchiveRootUnsetError: The method loads a trained model and the checkpoint archive
+            root is unset.
         UnitMethodCountError: The unit's systems solve with other than exactly one method.
     """
     if not unit.comparisons and not unit.comparison_sweeps:
         raise NoComparisonsError
     config_dir = unit_path.resolve().parent
     require_compare_inputs(compare_inputs(unit, config_dir, settings, models))
-    require_current_models(trained_models(method_sources(unit, config_dir, settings, models)))
+    require_current_models(
+        trained_models(method_sources(unit, config_dir, settings, models)), settings
+    )
     if result_dir.exists():
         shutil.rmtree(result_dir)
     batch = prepare_comparison_batch(unit, unit_path, settings, models)

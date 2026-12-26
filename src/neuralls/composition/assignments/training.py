@@ -237,7 +237,9 @@ def finalize_prepared_training(
     The assignment's old fit record is removed first; the checkpoint is then copied over
     ``files.checkpoint`` in place and kept in ``archive`` under its md5, and the record,
     which carries that md5, is written last. A finalization stopped halfway so leaves no
-    record, and a record always names the checkpoint beside it. Must be called while
+    record. The md5 and the archived copy are taken from the job's own checkpoint, never from
+    ``files.checkpoint``: every checkout of the machine shares that file, so another one's
+    training may have replaced it since. Must be called while
     ``prepared.tmp_path`` still exists on disk — call ``cleanup_prepared_training(prepared)``
     afterward regardless of outcome.
 
@@ -272,8 +274,8 @@ def finalize_prepared_training(
     )
     remove_fit_record(files.fit_record)
     write_checkpoint(checkpoint, files.checkpoint)
-    md5 = checkpoint_md5(files.checkpoint)
-    archive.keep(files.checkpoint, md5)
+    md5 = checkpoint_md5(checkpoint)
+    archive.keep(checkpoint, md5)
     record = FitRecord(
         wall_time_s=wall_time_s,
         dataset=dataset,

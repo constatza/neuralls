@@ -1,8 +1,8 @@
 """The checkpoint file of each trained model a method loads, handed to its build beside its config.
 
 A checkpoint ref names the assignment whose model it loads, never a file: the file is that
-assignment's ``model.ckpt`` on this machine, which compare resolves from the case
-(`composition/comparison/trained_methods.py`). The build reads the file from here.
+archived copy, on this machine, of the checkpoint the assignment's fit record names, which
+compare resolves (`composition/comparison/trained_methods.py`). The build reads the file from here.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ class TrainedCheckpoints:
     """The checkpoint file of each assignment a method's refs bind.
 
     Attributes:
-        paths: Each assignment's checkpoint on this machine.
+        paths: Each assignment's archived checkpoint on this machine.
     """
 
     paths: Mapping[AssignmentId, Path] = field(default_factory=lambda: MappingProxyType({}))

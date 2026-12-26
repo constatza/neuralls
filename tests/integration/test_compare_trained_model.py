@@ -1,7 +1,7 @@
 """A compare unit loads a trained model from its checkpoint and fit record, never a tracking store.
 
-A ``train`` assignment's method is built from the files its ``train-*`` stage writes: the
-checkpoint under the output root and the fit record in the checkout. Loading the network is
+A ``train`` assignment's method is built from the files its ``train-*`` stage writes: the fit
+record in the checkout and the archived checkpoint it names. Loading the network is
 dlkit's (its own tests), so the build of the neural method is stood in for by an identity; what
 is under test is the checkpoint compare hands it, the fit cost its result records, and the
 refusal to run a model whose checkpoint is missing or is not the one its record names.
@@ -42,6 +42,7 @@ from neuralls.platform.reporting.stored_benchmark import (
     read_result_directory,
 )
 from neuralls.platform.storage.trained_model import (
+    CheckpointArchive,
     TrainedModels,
     checkpoint_md5,
     write_fit_record,
@@ -128,14 +129,32 @@ def case_path(
 
 
 @pytest.fixture
+def archive(tmp_path: Path) -> CheckpointArchive:
+    """The machine's checkpoint archive."""
+    return CheckpointArchive(tmp_path / "archive")
+
+
+@pytest.fixture
+def archived_settings(
+    neuralls_settings: NeurallsSettings, archive: CheckpointArchive
+) -> NeurallsSettings:
+    """`neuralls_settings` with the root of ``archive``."""
+    return neuralls_settings.model_copy(update={"archive_dir": archive.root})
+
+
+@pytest.fixture
 def trained_checkpoint(
-    checkout: Path, case_path: CaseConfigPath, neuralls_settings: NeurallsSettings
+    checkout: Path,
+    case_path: CaseConfigPath,
+    neuralls_settings: NeurallsSettings,
+    archive: CheckpointArchive,
 ) -> Path:
-    """The assignment's checkpoint and fit record, where its train stage writes them."""
+    """The assignment's checkpoint, archived copy and fit record, as its train stage writes them."""
     models = TrainedModels(case_path.key, neuralls_settings.output_dir, checkout)
     files = models.files(ASSIGNMENT)
     files.checkpoint.parent.mkdir(parents=True)
     files.checkpoint.write_bytes(b"checkpoint")
+    archive.keep(files.checkpoint, checkpoint_md5(files.checkpoint))
     training = neuralls_settings.processed_dir / "training"
     write_fit_record(
         files.fit_record,
@@ -192,16 +211,17 @@ def loaded_checkpoints(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
 
 
 @pytest.mark.usefixtures("no_tracking_store")
-def test_a_trained_assignment_is_built_from_its_checkpoint_and_charged_its_recorded_fit(
+def test_a_trained_assignment_is_built_from_its_archived_checkpoint_and_charged_its_recorded_fit(
     case_path: CaseConfigPath,
-    neuralls_settings: NeurallsSettings,
+    archived_settings: NeurallsSettings,
+    archive: CheckpointArchive,
     trained_checkpoint: Path,
     loaded_checkpoints: list[Path],
 ) -> None:
-    (compared,) = run_comparison_batch(case_path, neuralls_settings)
+    (compared,) = run_comparison_batch(case_path, archived_settings)
 
     assert compared.outcome == MethodCompleted()
-    assert set(loaded_checkpoints) == {trained_checkpoint}
+    assert set(loaded_checkpoints) == {archive.path(checkpoint_md5(trained_checkpoint))}
     stored = read_result_directory(ResultDirectory(compared.directory))
     assert isinstance(stored, CompletedResult)
     assert stored.method.fit == Known(TRAINING_WALL_TIME_S, None, CostProvenance.HISTORICAL)
@@ -238,7 +258,7 @@ def _overwrite(checkpoint: Path) -> None:
 )
 def test_a_checkpoint_that_is_not_the_recorded_one_is_refused_before_anything_runs(
     case_path: CaseConfigPath,
-    neuralls_settings: NeurallsSettings,
+    archived_settings: NeurallsSettings,
     trained_checkpoint: Path,
     loaded_checkpoints: list[Path],
     change: Callable[[Path], None],
@@ -248,7 +268,7 @@ def test_a_checkpoint_that_is_not_the_recorded_one_is_refused_before_anything_ru
     change(trained_checkpoint)
 
     with pytest.raises(error) as refused:
-        run_comparison_batch(case_path, neuralls_settings)
+        run_comparison_batch(case_path, archived_settings)
 
     expected = fields(trained_checkpoint)
     assert {name: getattr(refused.value, name) for name in expected} == expected

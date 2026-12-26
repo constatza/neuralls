@@ -14,6 +14,7 @@ import hashlib
 import os
 import shutil
 import tomllib
+import uuid
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -136,9 +137,9 @@ def checkpoint_md5(path: Path) -> CheckpointMd5:
 class CheckpointArchive:
     """The machine's write-once checkpoint archive: each checkpoint kept as ``<md5>.ckpt``.
 
-    A ``model.ckpt`` is overwritten by the next training of its assignment; its archived copy
-    is never overwritten, so a result computed from an older model still finds the model its
-    fit record names.
+    A ``model.ckpt`` is overwritten by the next training of its assignment, in any checkout of
+    the machine; its archived copy is never overwritten, so compare loads the model from here,
+    and a result computed from an older model still finds the model its fit record names.
 
     Attributes:
         root: The archive data root (``NEURALLS_ARCHIVE_DIR``).
@@ -155,7 +156,8 @@ class CheckpointArchive:
 
         Write-once: a copy already archived under ``md5`` holds the same bytes and is kept as
         it is. A new copy is written beside its final name and renamed onto it, so the final
-        name only ever names a complete file.
+        name only ever names a complete file. The staging name is this call's own: two
+        trainings archiving equal checkpoints at once would otherwise empty each other's file.
 
         Raises:
             OSError: The copy could not be written.
@@ -163,10 +165,15 @@ class CheckpointArchive:
         archived = self.path(md5)
         if archived.exists():
             return archived
-        partial = archived.with_name(f"{archived.name}{PARTIAL_SUFFIX}")
+        partial = archived.with_name(f"{archived.name}.{uuid.uuid4().hex}{PARTIAL_SUFFIX}")
         write_checkpoint(source, partial)
         os.replace(partial, archived)
         return archived
+
+    def holds(self, md5: CheckpointMd5) -> bool:
+        """Whether the archive has a copy under ``md5`` whose bytes have that md5."""
+        archived = self.path(md5)
+        return archived.exists() and checkpoint_md5(archived) == md5
 
 
 class ArchiveRootUnsetError(ValueError):

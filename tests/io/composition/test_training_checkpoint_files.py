@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 from dlkit.common.results import TrainingResult
 
+from neuralls.composition.assignments import training
 from neuralls.composition.assignments._training_artifacts import (
     REPORTED_RUN_ID_METRIC,
     MissingCheckpointError,
@@ -29,6 +30,7 @@ from neuralls.platform.storage.trained_model import (
     TrainedModelFiles,
     checkpoint_md5,
     read_fit_record,
+    write_checkpoint,
 )
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.shared.digest import parse_digest
@@ -129,6 +131,30 @@ def test_finalization_writes_the_checkpoint_its_archived_copy_and_the_fit_record
         archive.path(record.checkpoint).read_bytes(),
         read_fit_record(files.fit_record),
     ) == (b"weights", b"weights", record)
+
+
+def test_the_record_and_archive_hold_the_jobs_own_checkpoint_when_another_checkout_trains(
+    prepared: PreparedTraining,
+    files: TrainedModelFiles,
+    archive: CheckpointArchive,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every checkout shares ``model.ckpt``: another training may replace it at any time."""
+    own = prepared.workspace.checkpoint_dir / "epoch.ckpt"
+    own.write_bytes(b"weights")
+
+    def write_then_lose_to_another_training(source: Path, destination: Path) -> None:
+        write_checkpoint(source, destination)
+        destination.write_bytes(b"of another checkout")
+
+    monkeypatch.setattr(training, "write_checkpoint", write_then_lose_to_another_training)
+
+    record = _finalize(prepared, files, archive)
+
+    assert (record.checkpoint, archive.path(record.checkpoint).read_bytes()) == (
+        checkpoint_md5(own),
+        b"weights",
+    )
 
 
 def test_a_finalization_stopped_after_the_checkpoint_leaves_no_fit_record(

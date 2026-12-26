@@ -9,7 +9,10 @@ training recorded, and the md5 of each model's checkpoint is part of the method'
 (`RunnableMethod.identity`), so a retrained model makes the results of the old one stale.
 
 Compare and eval also read the checkpoint itself, so before they run they check its md5
-against its record (`require_current_model`); the report reads only the records.
+against its record (`require_current_model`); the report reads only the records. Compare then
+loads the archived copy the record names (`RunnableMethod.trained_checkpoints`), not
+``model.ckpt``: every checkout of the machine shares that file, so another one's training may
+replace it after the check, while the archived copy of an md5 never changes.
 """
 
 from __future__ import annotations
@@ -38,8 +41,13 @@ from neuralls.composition.preconditioners.trained_checkpoints import (
 )
 from neuralls.platform.config.models.checkpoint_refs import CheckpointRefBearing
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
+from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.benchmark_events import TRAINED_MODELS_KEY
-from neuralls.platform.storage.trained_model import checkpoint_md5, read_fit_record
+from neuralls.platform.storage.trained_model import (
+    checkpoint_archive,
+    checkpoint_md5,
+    read_fit_record,
+)
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.digest import Json, content_digest
 from neuralls.shared.errors import ReasonedError
@@ -58,6 +66,8 @@ class StaleFitReason(StrEnum):
     """The dataset's pinned split changed since the model was fit."""
     OTHER_CHECKPOINT = "other_checkpoint"
     """The checkpoint's md5 is not the one its fit record names: another training wrote it."""
+    NOT_ARCHIVED = "not_archived"
+    """The checkpoint archive holds no copy with the md5 the fit record names."""
 
 
 class StaleFitRecordError(ReasonedError[StaleFitReason], ValueError):
@@ -111,14 +121,20 @@ class RunnableMethod:
                 assert_never(unreachable)
         return payload
 
-    def trained_checkpoints(self) -> TrainedCheckpoints:
-        """The checkpoint file of each trained model the method loads, for its build."""
+    def trained_checkpoints(self, settings: NeurallsSettings) -> TrainedCheckpoints:
+        """The archived checkpoint of each trained model the method loads, for its build.
+
+        Raises:
+            ArchiveRootUnsetError: The method loads a trained model and the archive root of
+                ``settings`` is unset.
+        """
         match self.origin:
             case CheckpointBased(models=models):
+                archive = checkpoint_archive(settings)
                 return TrainedCheckpoints(
                     MappingProxyType(
                         {
-                            recorded.model.assignment: recorded.model.files.checkpoint
+                            recorded.model.assignment: archive.path(recorded.record.checkpoint)
                             for recorded in models
                         }
                     )
@@ -169,8 +185,9 @@ def recorded_model(model: TrainedModel) -> RecordedModel:
 def require_current_model(model: TrainedModel) -> RecordedModel:
     """`recorded_model`, with the checkpoint beside the record checked to be the one it names.
 
-    What compare and eval call before they load a checkpoint: the record checks the dataset
-    and split, the checkpoint's md5 checks that no other training wrote the file since.
+    What eval calls before it loads a checkpoint, and compare through
+    `require_current_models`: the record checks the dataset and split, the checkpoint's md5
+    checks that no other training wrote the file since.
 
     Raises:
         FileNotFoundError: The checkpoint, the fit record or the dataset's split does not exist.
@@ -184,14 +201,21 @@ def require_current_model(model: TrainedModel) -> RecordedModel:
     return recorded
 
 
-def require_current_models(models: Iterable[TrainedModel]) -> None:
-    """`require_current_model` for each of ``models``.
+def require_current_models(models: Iterable[TrainedModel], settings: NeurallsSettings) -> None:
+    """`require_current_model` for each of ``models``, whose archived copy must exist too.
+
+    What compare calls before it runs: it loads the archived copies.
 
     Raises:
-        Every error of `require_current_model`.
+        ArchiveRootUnsetError: There is a model to check and the archive root is unset.
+        StaleFitRecordError: As `require_current_model`, or the archive of ``settings`` holds
+            no copy of the recorded checkpoint (`NOT_ARCHIVED`).
+        Every other error of `require_current_model`.
     """
     for model in models:
-        require_current_model(model)
+        recorded = require_current_model(model)
+        if not checkpoint_archive(settings).holds(recorded.record.checkpoint):
+            raise StaleFitRecordError(StaleFitReason.NOT_ARCHIVED, model.assignment)
 
 
 def _with_trained_models(
