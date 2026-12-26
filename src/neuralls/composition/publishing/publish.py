@@ -122,8 +122,8 @@ def publish_report(
     """Log the report in ``directory`` and the results it read, unless it is already published.
 
     A report the experiment moved past is `Superseded`, by the rendered stages and the locks alone:
-    once the report directory is the locked one, a listed method without a stage makes it so, and
-    once the lock records every method it lists, an input written again. No result is read.
+    once the report directory is the locked one, a listed method without a stage or a compare stage
+    of a method it does not list makes it so, and once the lock records every method it lists, an input written again. No result is read.
 
     Args:
         directory: The report directory, ``reports/<case>/<config>`` of ``checkout``.

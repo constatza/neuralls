@@ -64,6 +64,7 @@ from neuralls.composition.publishing.publish import (
 )
 from neuralls.composition.publishing.session_runs import LOCK_ARTIFACT_FILE, LOCK_COMMIT_TAG
 from neuralls.composition.publishing.verified_report import (
+    AddedStage,
     IncompleteReportError,
     RemovedStage,
     ResultDigestMismatchError,
@@ -863,25 +864,33 @@ def test_a_report_listing_a_method_no_locked_stage_compared_is_not_published(
     assert (raised.value.out, writer.runs, store.experiments) == (IDENTITY_OUT, {}, [])
 
 
+IC0_STAGE = StageName("compare-ic0")
+
+
+@pytest.mark.parametrize(
+    ("rendered", "by"),
+    [
+        (RENDERED - {JACOBI_OUT.stage}, RemovedStage(JACOBI_OUT.stage)),
+        (RENDERED | {IC0_STAGE}, AddedStage(IC0_STAGE)),
+    ],
+    ids=["removed", "added"],
+)
 @pytest.mark.usefixtures("no_tracking_store")
 @pytest.mark.figure_placeholders
-def test_a_report_listing_a_method_since_removed_is_skipped(
-    checkout: Path, report_dir: Path
+def test_a_report_of_other_methods_than_the_experiments_is_skipped(
+    checkout: Path,
+    report_dir: Path,
+    rendered: frozenset[StageName],
+    by: RemovedStage | AddedStage,
 ) -> None:
-    """Nothing is newer than the report, and the removed stage has no lock entry and no result."""
+    """Nothing is newer than the report, and a listed stage has no lock entry and no result."""
     shutil.rmtree(checkout / JACOBI_OUT.path)
     writer = RecordingRunWriter()
     store = RecordingPublishStore(writer)
 
-    outcome = _publish_recorded(
-        report_dir, checkout, writer, store, rendered=RENDERED - {JACOBI_OUT.stage}
-    )
+    outcome = _publish_recorded(report_dir, checkout, writer, store, rendered=rendered)
 
-    assert (outcome, writer.runs, store.experiments) == (
-        Superseded(RemovedStage(JACOBI_OUT.stage)),
-        {},
-        [],
-    )
+    assert (outcome, writer.runs, store.experiments) == (Superseded(by), {}, [])
 
 
 def _nothing() -> None:
@@ -1044,7 +1053,8 @@ def locked_report_dir(checkout: Path, report_dir: Path, monkeypatch: pytest.Monk
     lock.parent.mkdir(parents=True, exist_ok=True)
     stages = locks_document(_locks(checkout))["experiment"]
     lock.write_text(yaml.safe_dump({"schema": "2.0", "stages": stages}), encoding="utf-8")
-    lock.with_suffix(".yaml").write_text(yaml.safe_dump({"stages": stages}), encoding="utf-8")
+    rendered = {stage.value: {} for stage in RENDERED}
+    lock.with_suffix(".yaml").write_text(yaml.safe_dump({"stages": rendered}), encoding="utf-8")
     return report_dir
 
 

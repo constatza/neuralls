@@ -71,6 +71,11 @@ def subject_stage(operation: OperationName, subject: str) -> StageName:
     return StageName.sanitize(f"{operation.value}-{subject_segment(subject)}")
 
 
+def is_subject_stage(stage: StageName, operation: OperationName) -> bool:
+    """Whether ``stage`` is one `subject_stage` names for ``operation``."""
+    return stage.value.startswith(f"{operation.value}-")
+
+
 def whole_stage(operation: OperationName) -> StageName:
     """``<operation>``, for the one stage of its operation in an experiment."""
     return StageName.sanitize(operation.value)
