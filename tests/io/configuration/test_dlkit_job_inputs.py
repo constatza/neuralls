@@ -91,6 +91,27 @@ def test_a_merged_job_is_the_job_dlkit_loads(tmp_path: Path, write_job: JobWrite
             ("training.resume_from_checkpoint",),
             id="absolute-in-the-job",
         ),
+        pytest.param(
+            {"model": {}},
+            {
+                "training": {"resume_from_checkpoint": "runs/last.ckpt"},
+                "search": {"storage": "sqlite:///study.db"},
+                "data": {"root_dir": "arrays"},
+            },
+            "jobs/net.toml",
+            ("training.resume_from_checkpoint", "search.storage", "data.root_dir"),
+            id="fields-dlkit-opens-as-they-are",
+        ),
+        pytest.param(
+            {"model": {}},
+            {
+                "model": {"checkpoint": "file:///runs/net.ckpt"},
+                "data": {"features": [{"path": "file:///arrays/x.npy"}]},
+            },
+            "jobs/net.toml",
+            ("model.checkpoint", "data.features[0].path"),
+            id="file-urls",
+        ),
     ],
 )
 def test_a_job_naming_a_file_no_stage_depends_on_is_refused(

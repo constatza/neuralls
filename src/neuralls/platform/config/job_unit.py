@@ -14,6 +14,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 from dlkit.infrastructure.config.core.sources import DLKitTomlSource
 from dlkit.infrastructure.config.factories import deep_merge
@@ -29,6 +30,17 @@ _PROFILED_SECTIONS: Final = tuple(
     name for name in JobConfig.model_fields if name in RunSettings.model_fields
 )
 """The job sections a ``[run]`` key of the same name may give a profile file for."""
+_FILE_FIELDS: Final = (
+    "data.root",
+    "data.root_dir",
+    "model.checkpoint",
+    "search.storage",
+    "training.resume_from_checkpoint",
+)
+"""Fields that name a file or directory whatever their value. dlkit opens a relative
+``resume_from_checkpoint`` and an SQLite ``storage`` URL as they are, without resolving them, so
+their values do not show it. It reads ``data.root`` under both names."""
+_FILE_URL_SCHEME: Final = "file"
 
 
 class JobNamesFileError(ValueError):
@@ -111,7 +123,10 @@ def read_merged_job(path: Path, roots: SymbolicRoots) -> MergedJob:
 
 
 def _require_no_file(path: Path, document: Mapping[str, Any]) -> None:
-    """Refuse a value of ``document`` that dlkit resolves as a path, or an absolute path.
+    """Refuse a value of ``document`` in a field that names a file, or that names one itself.
+
+    A value names a file when dlkit resolves it as a path, or it is an absolute path or a
+    ``file:`` URL.
 
     Raises:
         JobNamesFileError: Naming every such value.
@@ -120,14 +135,26 @@ def _require_no_file(path: Path, document: Mapping[str, Any]) -> None:
     fields = tuple(
         field
         for field, value in _leaves(document)
-        if isinstance(value, str) and (_is_absolute(value) or resolved.get(field, value) != value)
+        if _is_file_field(field)
+        or (
+            isinstance(value, str) and (_names_a_file(value) or resolved.get(field, value) != value)
+        )
     )
     if fields:
         raise JobNamesFileError(path, fields)
 
 
-def _is_absolute(text: str) -> bool:
-    return PurePosixPath(text).is_absolute() or PureWindowsPath(text).is_absolute()
+def _is_file_field(field: str) -> bool:
+    """Whether ``field`` is one of `_FILE_FIELDS`, or lies inside one given as a table."""
+    return any(field == name or field.startswith(f"{name}.") for name in _FILE_FIELDS)
+
+
+def _names_a_file(text: str) -> bool:
+    return (
+        PurePosixPath(text).is_absolute()
+        or PureWindowsPath(text).is_absolute()
+        or urlsplit(text).scheme == _FILE_URL_SCHEME
+    )
 
 
 def _leaves(value: object, field: str = "") -> Iterator[tuple[str, object]]:
