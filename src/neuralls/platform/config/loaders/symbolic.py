@@ -10,6 +10,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots
 from neuralls.platform.config.loaders.case import parse_case_config
 from neuralls.platform.config.loaders.config_sets import config_set_files
@@ -47,6 +49,20 @@ class ConfigOutsideRepositoryError(ValueError):
         )
 
 
+class InvalidCaseConfigError(ValueError):
+    """A case config does not hold what a case holds.
+
+    Every case is loaded in one render, so the error says which file is wrong.
+
+    Attributes:
+        case: The case config.
+    """
+
+    def __init__(self, case: Path, detail: ValidationError) -> None:
+        self.case = case
+        super().__init__(f"The case '{case}' is wrong: {detail}")
+
+
 def read_repository_config(path: Path, roots: SymbolicRoots) -> Mapping[str, Any]:
     """`load_raw_toml` for a symbolic load: a config outside the repository is rejected unread.
 
@@ -68,10 +84,15 @@ def load_symbolic_case_config(path: Path, roots: SymbolicRoots) -> CaseConfig:
     Raises:
         ConfigOutsideRepositoryError: The case (once resolved), a set, a dataset config or a
             sweep spec is outside the repository.
+        InvalidCaseConfigError: The case config fails its validation.
+        Every other error of `parse_case_config` and `load_raw_toml`.
     """
     ctx = ConfigContext.symbolic(path, roots)
     read = partial(read_repository_config, roots=roots)
-    return parse_case_config(dict(read(ctx.config_path)), ctx, read)
+    try:
+        return parse_case_config(dict(read(ctx.config_path)), ctx, read)
+    except ValidationError as error:
+        raise InvalidCaseConfigError(ctx.config_path, error) from error
 
 
 def symbolic_config_sets(path: Path, roots: SymbolicRoots) -> tuple[Path, ...]:

@@ -2,13 +2,16 @@
 
 A set holds only what its cases have in common. What a case decides itself (the matrix
 dataset, the number of draws, the matrices of a sweep) stays in the case, so no key can be
-set in both places. The recipe and method tables are kept raw here: they are validated as
-part of the case they expand into.
+set in both places. A set's recipes and methods are checked here, so that an error names the
+set; the case takes the raw tables and reads them as its own entries.
 """
 
 from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from neuralls.platform.config.models.comparison import ComparisonRhsSourceModel
+from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 
 
 class SharedRhsRecipe(BaseModel):
@@ -22,7 +25,7 @@ class SharedRhsRecipe(BaseModel):
     """
 
     id: str | None = Field(default=None, min_length=1)
-    rhs_source: dict[str, object]
+    rhs_source: ComparisonRhsSourceModel
     seed: int | None = None
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -39,6 +42,6 @@ class RhsSet(BaseModel):
 class MethodSet(BaseModel):
     """A ``configs/method_sets/<set>.toml`` file: ``[[preconditioners]]``, as a case lists them."""
 
-    preconditioners: tuple[dict[str, object], ...] = Field(min_length=1)
+    preconditioners: tuple[PreconditionerConfig, ...] = Field(min_length=1)
 
     model_config = ConfigDict(extra="forbid", frozen=True)

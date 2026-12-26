@@ -12,7 +12,9 @@ from pydantic import ValidationError
 from neuralls.platform.config.context import ConfigContext, anchor
 from neuralls.platform.config.loaders.case import RepeatedSweepPrefixError, parse_case_config
 from neuralls.platform.config.loaders.config_sets import (
+    ConfigSetNotAPathError,
     ConfigSetNotFoundError,
+    InvalidConfigSetError,
     RhsSetOverrideError,
 )
 from tests.comparison_support import VIRTUAL_CASE_PATH, VIRTUAL_HOME, virtual_settings
@@ -30,7 +32,9 @@ FILES: Mapping[str, Mapping[str, Any]] = {
     "rhs/repeated.toml": {"recipes": [{"id": "wave", **GAUSSIAN}, {"id": "wave", **WAVE}]},
     "rhs/nested.toml": {"recipes": [GAUSSIAN, {"rhs_set": "rhs/two.toml", **WAVE}]},
     "rhs/empty.toml": {"recipes": []},
+    "rhs/typo.toml": {"recipes": [WAVE, {"rhs_source": {"kind": "gaussian", "msk": {}}}]},
     "methods/one.toml": {"preconditioners": [JACOBI]},
+    "methods/typo.toml": {"preconditioners": [IC0, {"type": "bootstrap_amg", "n_level": 7}]},
     "methods/nested.toml": {"method_set": "methods/one.toml", "preconditioners": [IC0]},
 }
 
@@ -145,20 +149,46 @@ def test_a_set_that_is_missing_or_overridden_is_refused_naming_case_and_set(
 
 
 @pytest.mark.parametrize(
-    ("tables", "refused"),
+    ("tables", "key", "value"),
     [
-        (_solving(rhs_set="rhs/nested.toml"), {"extra_forbidden"}),
-        (_solving(rhs_set="rhs/empty.toml"), {"too_short"}),
+        (_solving(rhs_set=["rhs/two.toml"]), "rhs_set", ["rhs/two.toml"]),
+        ({"comparison_baseline": {"method_set": 1}}, "method_set", 1),
+    ],
+)
+def test_a_set_named_by_no_path_is_refused_naming_case_and_key(
+    parse: Any, tables: dict[str, object], key: str, value: object
+) -> None:
+    with pytest.raises(ConfigSetNotAPathError) as error:
+        parse(tables)
+
+    assert vars(error.value) == {"case": VIRTUAL_CASE_PATH, "key": key, "value": value}
+
+
+@pytest.mark.parametrize(
+    ("tables", "set_file", "refused"),
+    [
+        (_solving(rhs_set="rhs/nested.toml"), "rhs/nested.toml", {"extra_forbidden"}),
+        (_solving(rhs_set="rhs/empty.toml"), "rhs/empty.toml", {"too_short"}),
+        (_solving(rhs_set="rhs/typo.toml"), "rhs/typo.toml", {"extra_forbidden"}),
         (
             {"comparison_baseline": {"method_set": "methods/nested.toml"}},
+            "methods/nested.toml",
+            {"extra_forbidden"},
+        ),
+        (
+            {"comparison_baseline": {"method_set": "methods/typo.toml"}},
+            "methods/typo.toml",
             {"extra_forbidden"},
         ),
     ],
 )
-def test_a_set_holds_entries_and_nothing_else(
-    parse: Any, tables: dict[str, object], refused: set[str]
+def test_a_set_that_holds_anything_but_its_entries_is_refused_naming_case_and_set(
+    parse: Any, ctx: ConfigContext, tables: dict[str, object], set_file: str, refused: set[str]
 ) -> None:
-    with pytest.raises(ValidationError) as error:
+    with pytest.raises(InvalidConfigSetError) as error:
         parse(tables)
 
-    assert {item["type"] for item in error.value.errors()} == refused
+    assert vars(error.value) == {"case": VIRTUAL_CASE_PATH, "set_file": anchor(set_file, ctx)}
+    cause = error.value.__cause__
+    assert isinstance(cause, ValidationError)
+    assert {item["type"] for item in cause.errors()} == refused

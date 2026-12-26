@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 
 import pytest
+import tomli_w
 
 from neuralls.composition.pipeline.checkout_render import render_checkout
 from neuralls.composition.pipeline.distinct_methods import IndistinctExperimentMethodsError
@@ -12,6 +13,9 @@ from neuralls.composition.pipeline.render import OrphanConfigError
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.loaders.config_sets import InvalidConfigSetError
+from neuralls.platform.config.loaders.symbolic import InvalidCaseConfigError
+from neuralls.platform.config.loaders.toml_file import ConfigSyntaxError
 from tests.toy_checkout_support import render_toy_checkout
 
 
@@ -111,6 +115,55 @@ def test_methods_a_report_cannot_tell_apart_are_refused(
         return ()
 
     assert indistinct() == refused
+
+
+_CASE_FILE = "cases/toy/default.toml"
+
+
+@pytest.mark.parametrize(
+    ("wrong", "text", "error_type", "named"),
+    [
+        (
+            "rhs/one.toml",
+            "[[recipes",
+            InvalidConfigSetError,
+            {"case": _CASE_FILE, "set_file": "rhs/one.toml"},
+        ),
+        ("datasets/fit.toml", "id = ", ConfigSyntaxError, {"path": "datasets/fit.toml"}),
+        (_CASE_FILE, "[[datasets", ConfigSyntaxError, {"path": _CASE_FILE}),
+        (
+            _CASE_FILE,
+            tomli_w.dumps(_comparing({"type": "bootstrap_amg", "n_level": 7})),
+            InvalidCaseConfigError,
+            {"case": _CASE_FILE},
+        ),
+    ],
+    ids=["set-syntax", "dataset-syntax", "case-syntax", "case-unknown-key"],
+)
+def test_a_wrong_config_is_refused_naming_its_file(
+    toy_configs: dict[str, dict[str, object]],
+    tmp_path: Path,
+    wrong: str,
+    text: str,
+    error_type: type[ValueError],
+    named: dict[str, str],
+) -> None:
+    """One render reads every case, so an error without a file would not say what to correct."""
+    toy_configs["rhs/one.toml"] = {"recipes": [{"rhs_source": {"kind": "gaussian"}}]}
+    toy_configs[_CASE_FILE]["comparisons"] = [
+        {"matrix_dataset": "fit", "rhs_set": "../../rhs/one.toml"}
+    ]
+    configs = tmp_path / "configs"
+    texts = {name: tomli_w.dumps(table) for name, table in toy_configs.items()} | {wrong: text}
+    for name, content in texts.items():
+        file = configs / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content, encoding="utf-8")
+
+    with pytest.raises(error_type) as raised:
+        render_checkout(SymbolicRoots.for_checkout(tmp_path))
+
+    assert vars(raised.value) == {key: configs / name for key, name in named.items()}
 
 
 def test_a_case_naming_sets_renders_what_the_same_case_written_out_renders(

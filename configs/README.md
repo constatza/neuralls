@@ -368,7 +368,9 @@ rhs_source = { kind = "sinusoidal", omega = 6.283185307179586 }
 - One method given twice, by the set and the case or by the set alone, is refused at render
   (`DuplicateMethodNameError`): a case that needs a variant writes its method list itself.
 - A set names no other set and takes no parameters. A missing one is refused
-  (`ConfigSetNotFoundError`), and so is one that no case names (`OrphanConfigError`).
+  (`ConfigSetNotFoundError`), one that is no TOML or holds a wrong key or value
+  (`InvalidConfigSetError`, naming the case and the set file), and one that no case names
+  (`OrphanConfigError`).
 - Rendered units hold the expanded entries, so an edit to a set reruns only the stages whose
   units it changes.
 - Add a set when three or more cases repeat the same block and the set makes the configs
