@@ -88,14 +88,14 @@ duplicating TOML traversal logic in multiple modules.
 
 Case-config auto naming also lives at this boundary, for ids only: auto-generated
 assignment ids are job-first (`{job_id}-{dataset_id}`) and comparison ids derive from
-the dataset ids. A missing `display_name` stays absent; it is an explicit editorial
-title or nothing, and a title is never rebuilt from registry ids (composition
-composes it from the dataset's recorded presentation instead).
+the matrix dataset's id and the RHS kind (`{dataset_id}-{kind}`, with `-masked` for a masked
+source). A title is never rebuilt from registry ids: composition composes it from the
+dataset's recorded presentation.
 Preconditioner descriptions are structured values built in
 `composition/preconditioners/descriptions.py` (see the composition README):
 every algorithmic parameter is shown, including defaults, and neural variants
 are distinguished by a validated `architecture` name (set on the `[[jobs]]` entry,
-`JobEntry.architecture`; a `[[jobs]]` or `[[datasets]]` entry has no `display_name`),
+`JobEntry.architecture`),
 never by assignment identity, job title or class name. A POD method carries
 its fit dataset's recorded presentation (never an id or path), which the renderer
 appends once after ``|``. The plotting API takes the typed presentation, not
