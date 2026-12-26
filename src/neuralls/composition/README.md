@@ -128,19 +128,30 @@ path. Nothing buffers the whole dataset: no accumulator, no whole-payload build,
 writer. The entry point refuses `npy` with a ValueError that names zarr and hdf5 as the
 supported generation formats (`npy` datasets stay readable).
 
-Every checkout of a machine shares the dataset directory, so a build first asks for the HDF5
-lock of an existing `dataset.h5` in mode `"r+"` (`platform/storage/dataset_hold.py::require_no_other_user`):
-mode `"w"` empties the file before a reader's lock refuses it. A locked dataset raises
-`DatasetInUseError` with no file changed; a damaged one is rebuilt. The in-progress manifest
-names the build by a random id, and the build writes its final manifest only while that mark is
-still there (`DatasetChangedError` otherwise), so two builds that race cannot both succeed.
+Every checkout of a machine shares the dataset directory, so a build is started first
+(`dataset_builder.py::start_build`), and `build_dataset` writes only into a started one
+(`DatasetBuild`). Starting takes two locks (`platform/storage/dataset_hold.py`) and fails with
+`DatasetInUseError`, no file changed, when either is taken:
+
+- `lock_build` locks the empty file `build.lock` in the dataset directory until the build ends,
+  so two builds of one dataset never overlap, not even when `dataset.h5` is missing or damaged.
+- `claim_from_readers` opens an existing `dataset.h5` in mode `"r+"`, which a run reading it
+  refuses, while the manifest is replaced with the mark of an unfinished build. Mode `"w"`, which
+  the build writes with, would empty the file before the lock refuses it. From the mark on, a run
+  refuses the dataset by its manifest.
+
+The build then writes the arrays, pins the split and writes the final manifest last, so one that
+stops at any point leaves a dataset every reader refuses and the next build replaces, never new
+data beside an older split.
 
 Train, compare, eval and the report hold every dataset they read for the whole run
 (`dataset_hold.py::hold_datasets`): `dataset.h5` stays open for reading, so a build started
-meanwhile is refused and other readers still get in. A file system may ignore the lock, and
-zarr and npy datasets have none, so a run also digests `manifest.json` and `split.json` when it
-starts and compares them again just before it writes its output. The manifest is enough for the
-data: it holds the digest of `dataset.h5`, and a build replaces it before it touches the data. A
+meanwhile is refused and other readers still get in. A file system may ignore the locks, and
+zarr and npy datasets have none, so a run also records `manifest.json` (its digest and the time
+it was written) and the digest of `split.json` when it starts, and compares them again just
+before it writes its output. The manifest is enough for the data, since a build replaces it
+before it touches the data. Its write time is needed too: a build of an unchanged config can end
+with the bytes it started from, while a run that read in between read a partial file. A
 run whose dataset changed mixed two datasets, so it fails with `DatasetChangedError` and keeps
 nothing:
 
@@ -173,7 +184,9 @@ is now:
 
 Both errors name the command that replaces the output, `dvc repro -f -s <stage>`
 (`StageName.forced_rerun`), since a plain `dvc repro` may skip the stage. Generating a dataset
-again with unchanged config and inputs writes equal bytes and refuses nothing.
+again with unchanged config and inputs refuses nothing as long as it writes the same arrays and
+split. Its manifest may still differ, since a dense spectral `matrix_norm` can vary in its last
+digits from one process to the next; DVC then reruns the stages that depend on it.
 
 Generation always writes, and it overwrites `dataset.h5` (HDF5 mode `"w"`), the manifest
 and `split.json` in place: it never stages a copy and renames it into place, and never
@@ -303,8 +316,9 @@ dataset's `matrix_sample_index` and its config's `[split]` section
 `SplitStore` port (`generation/ports.py`; `platform/storage/split_store.py::FsSplitStore`
 keeps `split.json` in the dataset directory, written in place in the JSON DLKit's reader
 takes, never through DLKit's rename-based writer; wired as `default_services.FS_SPLIT_STORE`)
-right after the dataset is written, replaces it only when its
-content actually changes, and logs when it does. `[split]` changes no generated
+as part of the build (`dataset_builder.py::_finish_dataset`), before the final manifest. It
+always writes and never reads the stored split, which an interrupted build may have cut short;
+an unchanged split gives the same bytes. `[split]` changes no generated
 byte; training and comparison identities include the split file's content digest, so a changed split
 invalidates exactly the models and comparisons that depended on it. Training,
 search, evaluation and comparison (including its POD fits) only read the file (via DLKit's
