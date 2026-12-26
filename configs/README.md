@@ -327,6 +327,51 @@ provenance, so a static name would duplicate them.
 POD rank belongs to the POD recipe, so `study-rank.toml` crosses the two baseline
 datasets with one recipe per rank instead of pretending rank is a dataset axis.
 
+### `configs/rhs/*.toml` and `configs/method_sets/*.toml`
+
+A set holds what several cases would otherwise copy: right-hand-side recipes, or methods
+that need no dataset. A case names it by a path relative to the case file and is read as if
+it had written the set's entries itself:
+
+```toml
+# configs/rhs/gaussian-and-masked.toml
+[[recipes]]
+rhs_source = { kind = "gaussian" }
+seed = 42
+
+[[recipes]]
+rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
+
+# configs/cases/<case>/<config>.toml
+[comparison_baseline]
+method_set = "../../method_sets/amg-dim100.toml"   # [[preconditioners]] entries
+
+[[comparison_baseline.preconditioners]]            # the case's own, after the set's
+name = "bamg"
+type = "bootstrap_amg"
+
+[[comparisons]]                                    # one comparison per recipe of the set
+rhs_set = "../../rhs/gaussian-and-masked.toml"
+matrix_dataset = "gaussian-cg50-45x15"
+
+[[comparisons]]                                    # a recipe written inline
+matrix_dataset = "gaussian-cg50-45x15"
+rhs_source = { kind = "sinusoidal", omega = 6.283185307179586 }
+```
+
+- A recipe holds `rhs_source` and optionally `seed` and `id` (the `id_prefix` of a
+  `[[comparison_sweeps]]` entry). The entry naming the set holds the rest: `matrix_dataset`,
+  `rhs_count` and, in a sweep, `selector`. An entry that also sets a recipe key is refused
+  (`RhsSetOverrideError`).
+- A method name given twice, by the set and the case or by the set alone, is refused
+  (`RepeatedSetMethodError`): a case that needs a variant writes its method list itself.
+- A set names no other set and takes no parameters. A missing one is refused
+  (`ConfigSetNotFoundError`), and so is one that no case names (`OrphanConfigError`).
+- Rendered units hold the expanded entries, so an edit to a set reruns only the stages whose
+  units it changes.
+- Add a set when three or more cases repeat the same block and the set makes the configs
+  shorter overall.
+
 ## Case Anatomy
 
 ```toml
@@ -565,7 +610,7 @@ uv run neuralls run ani-64k/default --list              # the stages of one
   no `rank`, `inner_product` or `n_snapshots`
 - only special model families should define custom `data.features` / `data.targets`
 - keep case configs as registries and bindings, not payload containers
-- every dataset config, sweep spec, job and profile under `configs/` is named by
+- every set, dataset config, sweep spec, job and profile under `configs/` is named by
   some case (a profile through the job that merges it); `neuralls pipeline render`
   refuses one that none names (`OrphanConfigError`), since no stage reads it and
   an edit to it would change nothing that runs

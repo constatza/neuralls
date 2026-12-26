@@ -68,7 +68,8 @@ per id and one `LoadedJob(id, document)` per id; two different configs under one
 `ConflictingDatasetConfigError` or `ConflictingJobConfigError`. `LoadedCase(path, config, datasets,
 jobs, configs)` holds a case, the dataset config of each `[[datasets]]` entry, sweep members
 included, each job with its dlkit profiles merged in (`platform/config/job_unit.py::read_merged_job`)
-and the repository configs all of these were read from, which only the orphan check reads.
+and the repository configs all of these were read from, the shared sets included, which only the
+orphan check reads.
 
 Each job is written once, as `pipeline/data/units/job/<id>.toml`: no stage's unit, so it has no
 header and dlkit loads it as it lies. Train, compare and report units name their datasets and jobs
@@ -184,7 +185,7 @@ one `<case>/<config>` are `DuplicateExperimentError`.
   (`find_checkout_root`), loads `configs/cases/**/*.toml` (`load_case`) and
   `configs/families/**/*.toml` with sentinel roots, reads `src/neuralls` and `uv.lock`, and writes (`write_rendered_checkout`) or
   checks (`check_rendered_checkout`). Before rendering it refuses every `*.toml` under
-  `configs/datasets`, `configs/jobs` and `configs/profiles` that no case's `configs` names
+  `configs/datasets`, `configs/jobs`, `configs/method_sets`, `configs/profiles` and `configs/rhs` that no case's `configs` names
   (`render.py::require_no_orphan_configs`, `OrphanConfigError(paths)`): no stage reads such a
   file, so an edit to it would change nothing that runs.
 
