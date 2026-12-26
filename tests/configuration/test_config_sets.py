@@ -13,15 +13,14 @@ from neuralls.platform.config.context import ConfigContext, anchor
 from neuralls.platform.config.loaders.case import parse_case_config
 from neuralls.platform.config.loaders.config_sets import (
     ConfigSetNotFoundError,
-    RepeatedSetMethodError,
     RhsSetOverrideError,
 )
 from tests.comparison_support import VIRTUAL_CASE_PATH, VIRTUAL_HOME, virtual_settings
 
 GAUSSIAN = {"rhs_source": {"kind": "gaussian"}, "seed": 1}
 WAVE = {"rhs_source": {"kind": "sinusoidal", "omega": 2.0}}
-JACOBI = {"name": "jacobi", "type": "jacobi"}
-IC0 = {"name": "ic0", "type": "ic0"}
+JACOBI = {"type": "jacobi"}
+IC0 = {"type": "ic0"}
 FILES: Mapping[str, Mapping[str, Any]] = {
     "datasets/ds.toml": {"id": "ds"},
     "rhs/two.toml": {"recipes": [GAUSSIAN, {"id": "wave", **WAVE}]},
@@ -29,7 +28,6 @@ FILES: Mapping[str, Mapping[str, Any]] = {
     "rhs/nested.toml": {"recipes": [GAUSSIAN, {"rhs_set": "rhs/two.toml", **WAVE}]},
     "rhs/empty.toml": {"recipes": []},
     "methods/one.toml": {"preconditioners": [JACOBI]},
-    "methods/twice.toml": {"preconditioners": [IC0, IC0]},
     "methods/nested.toml": {"method_set": "methods/one.toml", "preconditioners": [IC0]},
 }
 
@@ -100,23 +98,6 @@ def _solving(**entry: object) -> dict[str, object]:
             RhsSetOverrideError,
             "rhs/two.toml",
             {"keys": ("id", "seed")},
-        ),
-        (
-            {
-                "comparison_baseline": {
-                    "method_set": "methods/one.toml",
-                    "preconditioners": [IC0, JACOBI],
-                }
-            },
-            RepeatedSetMethodError,
-            "methods/one.toml",
-            {"method": "jacobi"},
-        ),
-        (
-            {"comparison_baseline": {"method_set": "methods/twice.toml"}},
-            RepeatedSetMethodError,
-            "methods/twice.toml",
-            {"method": "ic0"},
         ),
     ],
 )

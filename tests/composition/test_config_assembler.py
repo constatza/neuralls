@@ -69,7 +69,7 @@ def test_resolve_comparison_config_binds_the_planned_rows_and_rhs_source(
     case_cfg = CaseConfig.model_validate(
         {
             "datasets": [{"id": "matrix", "source": DatasetFile(Path("datasets/matrix.toml"))}],
-            "comparison_baseline": {"preconditioners": [{"name": "identity", "type": "identity"}]},
+            "comparison_baseline": {"preconditioners": [{"type": "identity"}]},
         }
     )
     entry = ComparisonRegistryEntry(

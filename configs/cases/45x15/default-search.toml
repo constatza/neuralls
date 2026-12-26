@@ -5,19 +5,15 @@ max_iterations = 5000
 m_max = 20
 
 [[comparison_baseline.preconditioners]]
-name = "identity"
 type = "identity"
 
 [[comparison_baseline.preconditioners]]
-name = "jacobi"
 type = "jacobi"
 
 [[comparison_baseline.preconditioners]]
-name = "ic0"
 type = "ic0"
 
 [[comparison_baseline.preconditioners]]
-name = "amg"
 type = "amg"
 coarsening = { method = "aggregation" }
 

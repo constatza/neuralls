@@ -347,7 +347,6 @@ rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
 method_set = "../../method_sets/amg-dim100.toml"   # [[preconditioners]] entries
 
 [[comparison_baseline.preconditioners]]            # the case's own, after the set's
-name = "bamg"
 type = "bootstrap_amg"
 
 [[comparisons]]                                    # one comparison per recipe of the set
@@ -363,8 +362,8 @@ rhs_source = { kind = "sinusoidal", omega = 6.283185307179586 }
   `[[comparison_sweeps]]` entry). The entry naming the set holds the rest: `matrix_dataset`,
   `rhs_count` and, in a sweep, `selector`. An entry that also sets a recipe key is refused
   (`RhsSetOverrideError`).
-- A method name given twice, by the set and the case or by the set alone, is refused
-  (`RepeatedSetMethodError`): a case that needs a variant writes its method list itself.
+- One method given twice, by the set and the case or by the set alone, is refused at render
+  (`DuplicateMethodNameError`): a case that needs a variant writes its method list itself.
 - A set names no other set and takes no parameters. A missing one is refused
   (`ConfigSetNotFoundError`), and so is one that no case names (`OrphanConfigError`).
 - Rendered units hold the expanded entries, so an edit to a set reruns only the stages whose
@@ -395,6 +394,9 @@ job = "pod_rank100"
 Every compare method is a declared `[[comparison_baseline.preconditioners]]` entry or the
 method an assignment generates: a POD recipe assignment the POD method fitted on its dataset, a
 `train` or `search` assignment the neural preconditioner loading the model its train stage wrote.
+A declared entry holds `type` and that type's parameters and no other key, so a mistyped one
+(`n_level = 7`) is refused at render. A method has no `name` key: its name, which its stage, result
+directory and `reference_preconditioner` use, is made from its type and parameters.
 
 A case config has no experiment-name table: its training and evaluation runs both go
 to one MLflow experiment named `<case>/<config>` after its path

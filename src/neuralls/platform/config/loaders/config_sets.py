@@ -7,7 +7,6 @@ if it had written the set's entries itself, so nothing after the loader knows ab
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, Final
@@ -57,25 +56,6 @@ class RhsSetOverrideError(ValueError):
         )
 
 
-class RepeatedSetMethodError(ValueError):
-    """A case and the method set it names, or the set alone, give one method name twice.
-
-    Attributes:
-        case: The case config.
-        set_file: The set.
-        method: The repeated name.
-    """
-
-    def __init__(self, case: Path, set_file: Path, method: str) -> None:
-        self.case = case
-        self.set_file = set_file
-        self.method = method
-        super().__init__(
-            f"The case '{case}' with the method set '{set_file}' names the method "
-            f"'{method}' twice; a set's method cannot be overridden."
-        )
-
-
 def expand_config_sets(
     raw: Mapping[str, Any], ctx: ConfigContext, read_config: RawConfigReader
 ) -> dict[str, Any]:
@@ -87,7 +67,6 @@ def expand_config_sets(
     Raises:
         ConfigSetNotFoundError: A named set does not exist.
         RhsSetOverrideError: An entry sets a key its set's recipes own.
-        RepeatedSetMethodError: A method name is given twice.
         ValidationError: A set file does not hold what its kind holds.
     """
     expanded = dict(raw)
@@ -147,15 +126,11 @@ def _with_method_set(
     baseline: Mapping[str, Any], ctx: ConfigContext, read_config: RawConfigReader
 ) -> dict[str, Any]:
     """The ``[comparison_baseline]`` table listing its set's methods, then its own."""
-    set_file, table = _read_set(baseline[_METHOD_SET], _METHOD_SET, ctx, read_config)
+    _, table = _read_set(baseline[_METHOD_SET], _METHOD_SET, ctx, read_config)
     methods = [*MethodSet.model_validate(table).preconditioners]
     own = baseline.get(_PRECONDITIONERS, [])
     if isinstance(own, list):
         methods.extend(own)
-    names = Counter(method["name"] for method in methods if "name" in method)
-    for name, count in names.items():
-        if count > 1:
-            raise RepeatedSetMethodError(ctx.config_path, set_file, str(name))
     rest = {key: value for key, value in baseline.items() if key != _METHOD_SET}
     return {**rest, _PRECONDITIONERS: methods}
 

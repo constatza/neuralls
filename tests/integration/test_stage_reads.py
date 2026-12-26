@@ -150,9 +150,8 @@ CONFIGS: dict[str, dict[str, object]] = {
             "max_iterations": 20,
             "fit_device": "cpu",
             "preconditioners": [
-                {"name": "jacobi", "type": "jacobi"},
+                {"type": "jacobi"},
                 {
-                    "name": "learned-pod",
                     "type": "amg",
                     "coarsening": {
                         "method": "neural_pod",

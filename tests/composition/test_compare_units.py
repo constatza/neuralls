@@ -11,6 +11,7 @@ from neuralls.composition.assignments.compare_units import (
     DuplicateMethodNameError,
     compare_units,
 )
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.context import ConfigContext
 from neuralls.platform.config.loaders.case import parse_case_config
 from neuralls.platform.config.models.experiments import CaseConfig
@@ -30,6 +31,7 @@ from tests.comparison_support import (
 from tests.presentation_support import pod_spec
 
 POD = pod_spec(Path("virtual/processed/train"), 10)
+KEY = CaseConfigKey("toy", "default")
 JACOBI = StandardPreconditionerConfig(type=PreconditionerType.JACOBI)
 
 
@@ -69,7 +71,7 @@ def test_every_method_is_one_unit_named_by_its_result_identifier(
 ) -> None:
     _generating(monkeypatch, POD)
 
-    units = compare_units(_case("pod-a"), Path("virtual/case"), virtual_settings())
+    units = compare_units(KEY, _case("pod-a"), Path("virtual/case"), virtual_settings())
 
     assert [unit.name for unit in units] == [PreconditionerName("jacobi"), POD.name]
 
@@ -109,7 +111,14 @@ def test_two_methods_of_one_result_name_are_refused_naming_both(
 
     with pytest.raises(DuplicateMethodNameError) as refused:
         compare_units(
-            _case(*assignment_ids, declared=declared), Path("virtual/case"), virtual_settings()
+            KEY,
+            _case(*assignment_ids, declared=declared),
+            Path("virtual/case"),
+            virtual_settings(),
         )
 
-    assert (refused.value.name, refused.value.methods) == (PreconditionerName(name), methods)
+    assert (refused.value.key, refused.value.name, refused.value.methods) == (
+        KEY,
+        PreconditionerName(name),
+        methods,
+    )

@@ -65,7 +65,7 @@ def compare_case(case: CaseConfigPath, settings: NeurallsSettings) -> tuple[Comp
     config = load_case_config(case.path, settings)
     checkout = find_checkout_root(case.path).path
     compared = []
-    for unit in compare_units(config, case.config_dir, settings):
+    for unit in compare_units(case.key, config, case.config_dir, settings):
         directory = checkout.joinpath(*result_location(case.key, COMPARE, unit.name).parts)
         outcome = run_compare_unit(
             unit.case,

@@ -115,7 +115,7 @@ def test_a_case_naming_sets_renders_what_the_same_case_written_out_renders(
     toy_configs: dict[str, dict[str, object]], tmp_path: Path
 ) -> None:
     """So a set is no stage's dep: no rendered file tells the two cases apart."""
-    methods = [{"name": "jacobi", "type": "jacobi"}]
+    methods = [{"type": "jacobi"}]
     recipe = {"rhs_source": {"kind": "gaussian"}, "seed": 3}
     case = toy_configs["cases/toy/default.toml"]
     written_out = {

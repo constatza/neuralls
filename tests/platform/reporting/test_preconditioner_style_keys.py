@@ -27,6 +27,7 @@ from neuralls.platform.config.models.preconditioner_family import (
     pod_color_key,
     preconditioner_family,
 )
+from neuralls.platform.reporting.benchmark_events import METHOD_NAME_KEY
 
 POD_DATASET_DIR = Path("workspace") / "gaussian-cg0-rectangular-high-condition"
 """A stand-in POD fit-dataset directory (no validator requires it exist yet)."""
@@ -54,7 +55,9 @@ def test_a_pod_color_key_is_its_fit_dataset_and_other_configs_have_none() -> Non
 
 def _stored(config: PreconditionerConfig) -> PreconditionerConfig:
     """The config as a report sees it: parsed back from the persisted canonical form."""
-    return parse_preconditioner_config(canonical_method_config(config))
+    persisted = canonical_method_config(config)
+    del persisted[METHOD_NAME_KEY]
+    return parse_preconditioner_config(persisted)
 
 
 def _pod(directory: Path) -> AMGPreconditionerConfig:

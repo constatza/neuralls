@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import assert_never
 
 from neuralls.composition.assignments.comparison_resolution import neural_specs_from_assignments
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
@@ -47,16 +48,34 @@ class DuplicateMethodNameError(ValueError):
     directory.
 
     Attributes:
+        key: The case config.
         name: The shared result identifier.
         methods: The methods sharing it, in case order.
     """
 
-    def __init__(self, name: PreconditionerName, methods: tuple[CompareMethod, ...]) -> None:
+    def __init__(
+        self, key: CaseConfigKey, name: PreconditionerName, methods: tuple[CompareMethod, ...]
+    ) -> None:
+        self.key = key
         self.name = name
         self.methods = methods
         super().__init__(
-            f"Compare methods {methods} are all the method '{name}'; keep one of them."
+            f"Case '{key}' has methods that are all the method '{name}': "
+            f"{', '.join(_described(method) for method in methods)}. Keep one of them; a method "
+            "of the case's method_set cannot be overridden, only left out by writing the list in "
+            "the case."
         )
+
+
+def _described(method: CompareMethod) -> str:
+    """The entry of the case config that declares ``method``."""
+    match method:
+        case PreconditionerMethod(name=name):
+            return f"preconditioner '{name}'"
+        case AssignmentMethod(assignment_id=assignment_id):
+            return f"assignment '{assignment_id}'"
+        case _ as unreachable:
+            assert_never(unreachable)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +98,7 @@ class CaseMethodSpec:
 
 
 def case_method_specs(
-    case: CaseConfig, config_dir: Path, settings: NeurallsSettings
+    key: CaseConfigKey, case: CaseConfig, config_dir: Path, settings: NeurallsSettings
 ) -> tuple[CaseMethodSpec, ...]:
     """Every compare method of ``case`` with its configuration, in `compare_methods` order.
 
@@ -87,6 +106,7 @@ def case_method_specs(
     refused here rather than merged.
 
     Args:
+        key: The case config's key, which a refusal names.
         case: The case config, or a unit narrowed from it.
         config_dir: Directory the case's registry paths resolve relative to.
         settings: Runtime settings, to load an assignment's job and dataset config.
@@ -116,16 +136,17 @@ def case_method_specs(
         by_name[spec.name].append(spec.method)
     for name, named in by_name.items():
         if len(named) > 1:
-            raise DuplicateMethodNameError(name, tuple(named))
+            raise DuplicateMethodNameError(key, name, tuple(named))
     return tuple(specs)
 
 
 def compare_units(
-    case: CaseConfig, config_dir: Path, settings: NeurallsSettings
+    key: CaseConfigKey, case: CaseConfig, config_dir: Path, settings: NeurallsSettings
 ) -> tuple[CompareUnit, ...]:
     """Every compare unit of ``case``, in `compare_methods` order.
 
     Args:
+        key: The case config's key, which a refusal names.
         case: The case config.
         config_dir: Directory the case's registry paths resolve relative to.
         settings: Runtime settings, to load an assignment's job and dataset config.
@@ -136,5 +157,5 @@ def compare_units(
     """
     return tuple(
         CompareUnit(spec.name, narrow_to_method(case, spec.method))
-        for spec in case_method_specs(case, config_dir, settings)
+        for spec in case_method_specs(key, case, config_dir, settings)
     )

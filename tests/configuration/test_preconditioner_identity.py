@@ -1,11 +1,13 @@
 """Tests for the derived, never-user-settable preconditioner `name` (identity slug).
 
-`name` used to be an arbitrary user-typed string; it's now a
-``@computed_field`` derived from each config's own type and distinguishing
+`name` is a ``@computed_field`` derived from each config's own type and distinguishing
 fields (each config's ``slug()``).
 """
 
 from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
 
 from neuralls.platform.config.models.coarsening import (
     AggregationCoarseningConfig,
@@ -25,6 +27,7 @@ from neuralls.platform.config.models.preconditioner import (
     NeuralTransferConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
+    parse_preconditioner_config,
 )
 
 
@@ -214,15 +217,26 @@ def test_one_distinguishing_field_changes_the_name() -> None:
     ] == []
 
 
-def test_name_ignores_a_legacy_name_field() -> None:
-    """A stray `name=` key (old TOML files) never changes the derived name."""
-    configs = [
-        StandardPreconditionerConfig(type=PreconditionerType.IDENTITY),
-        AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig()),
-        BootstrapAMGPreconditionerConfig(),
-    ]
+@pytest.mark.parametrize(
+    ("method", "location"),
+    [
+        ({"type": "jacobi"}, ("jacobi",)),
+        ({"type": "ic0"}, ("ic0",)),
+        ({"type": "amg", "coarsening": {"method": "aggregation"}}, ("amg",)),
+        ({"type": "adaptive_sa_amg"}, ("adaptive_sa_amg",)),
+        ({"type": "bootstrap_amg"}, ("bootstrap_amg",)),
+        ({"type": "neural", "assignment": "a"}, ("neural",)),
+        ({"type": "neural_amg", "prolongation": {"assignment": "a"}}, ("neural_amg",)),
+    ],
+)
+@pytest.mark.parametrize("key", ["name", "n_level"])
+def test_a_key_a_method_does_not_read_is_refused(
+    method: dict[str, object], location: tuple[str, ...], key: str
+) -> None:
+    """A mistyped parameter never becomes a method with that parameter's default."""
+    with pytest.raises(ValidationError) as refused:
+        parse_preconditioner_config({**method, key: 7})
 
-    assert [
-        type(config).model_validate({**config.model_dump(), "name": "some-legacy-name"}).name
-        for config in configs
-    ] == [config.name for config in configs]
+    assert [(error["type"], error["loc"]) for error in refused.value.errors()] == [
+        ("extra_forbidden", (*location, key))
+    ]

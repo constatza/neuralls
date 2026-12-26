@@ -166,12 +166,13 @@ def method_sources(
     """Every compare method of ``unit`` with its data source, read from configs alone.
 
     Raises:
+        DuplicateMethodNameError: Two methods share a result identifier.
         UnknownAssignmentError: A checkpoint ref names an assignment the case does not declare.
     """
     lookup = case_trained_models(unit, config_dir, settings, models)
     return tuple(
         (spec, method_data_source(spec.config, lookup))
-        for spec in case_method_specs(unit, config_dir, settings)
+        for spec in case_method_specs(models.key, unit, config_dir, settings)
     )
 
 

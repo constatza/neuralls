@@ -162,17 +162,15 @@ class BasePreconditionerConfig(BaseModel, ABC):
         description="Fallback preconditioner type when limited.",
     )
 
-    model_config = ConfigDict(
-        extra="ignore",  # Allow extra fields from conversion
-        frozen=True,
-    )
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def name(self) -> str:
         """Deterministic result/plot key, derived from this config's own fields.
 
-        Never user-settable: two configs with the same type and fields are
+        Never user-settable (a ``name`` key is refused like any unknown key):
+        two configs with the same type and fields are
         the same preconditioner and must collide under this key (that
         collision is correct and is exactly what
         ``compare_units.case_method_specs`` refuses); two

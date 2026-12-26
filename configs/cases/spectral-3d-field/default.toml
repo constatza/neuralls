@@ -11,13 +11,11 @@ method_set = "../../method_sets/amg-small-theta.toml"
 # Profile the dense build and solve before re-adding it.
 
 [[comparison_baseline.preconditioners]]
-name = "asa-few-candidates"
 type = "adaptive_sa_amg"
 num_candidates = 3
 theta = 0.05
 
 [[comparison_baseline.preconditioners]]
-name = "bamg"
 type = "bootstrap_amg"
 
 # Matrix source of the comparison sweeps only; no POD method is fitted on it.

@@ -34,7 +34,7 @@ def full_baseline() -> dict[str, object]:
         "m_max": 7,
         "system_scaling": {"kind": "none"},
         "rhs_scaling": "unit",
-        "preconditioners": [{"name": "jacobi", "type": "jacobi"}],
+        "preconditioners": [{"type": "jacobi"}],
         "timing": {"repeats": 3, "warmup": 1, "statistic": "min"},
         "fit_device": "cpu",
         "reference_preconditioner": "jacobi",

@@ -157,7 +157,7 @@ CASE = {
         "max_iterations": 20,
         "m_max": 5,
         "system_scaling": {"kind": "none"},
-        "preconditioners": [{"name": str(name), "type": str(name)} for name in METHODS],
+        "preconditioners": [{"type": str(name)} for name in METHODS],
     },
     "datasets": [{"path": "datasets/solutions.toml"}],
     "comparison_sweeps": [
@@ -392,7 +392,6 @@ def test_an_unreadable_input_raises_and_leaves_no_outcome(
 
 
 _POD_METHOD = {
-    "name": str(METHODS[0]),
     "type": "amg",
     "coarsening": {
         "method": "pod",

@@ -70,7 +70,7 @@ def _case(max_iterations: int, method: str = "jacobi") -> dict[str, object]:
         "comparison_baseline": {
             "rtol": 1e-6,
             "max_iterations": max_iterations,
-            "preconditioners": [{"name": method, "type": method}],
+            "preconditioners": [{"type": method}],
         },
         "datasets": [{"path": "../../datasets/toy.toml"}],
         "comparison_sweeps": [

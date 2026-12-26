@@ -55,7 +55,7 @@ def stored_methods(
         StoredMethod(
             name=method,
             config_digest="sha256:" + "d" * 64,
-            config=parse_preconditioner_config({"name": str(method), "type": "identity"}),
+            config=parse_preconditioner_config({"type": "identity"}),
             presentation=ExecutedMethod(cohort.method(method), ()),
             fit=NotApplicable(),
             systems=provenance_for(PLANNED),

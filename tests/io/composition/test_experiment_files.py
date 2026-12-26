@@ -30,7 +30,7 @@ from tests.pipeline_support import (
 
 JACOBI_ON_EVAL: dict[str, object] = {
     "datasets": [{"path": "../../datasets/eval.toml"}],
-    "comparison_baseline": {"preconditioners": [{"name": "jacobi", "type": "jacobi"}]},
+    "comparison_baseline": {"preconditioners": [{"type": "jacobi"}]},
     "comparisons": [{"matrix_dataset": "eval", "rhs_source": {"kind": "gaussian"}}],
 }
 DATA_ONLY: dict[str, object] = {"datasets": [{"path": "../../datasets/eval.toml"}]}

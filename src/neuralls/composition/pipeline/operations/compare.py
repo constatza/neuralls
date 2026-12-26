@@ -71,7 +71,7 @@ def plans(case: LoadedCase, checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
         compare_plan(
             case.key, unit, compare_inputs(unit.case, config_dir, roots.settings, models), roots
         )
-        for unit in compare_units(case.config, config_dir, roots.settings)
+        for unit in compare_units(case.key, case.config, config_dir, roots.settings)
     )
 
 

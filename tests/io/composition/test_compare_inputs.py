@@ -98,7 +98,7 @@ def case_path(tmp_path: Path) -> Path:
         tomli_w.dumps(
             {
                 "comparison_baseline": {
-                    "preconditioners": [{"name": "jacobi", "type": "jacobi"}],
+                    "preconditioners": [{"type": "jacobi"}],
                 },
                 "datasets": [
                     {"path": "../../datasets/fit.toml"},

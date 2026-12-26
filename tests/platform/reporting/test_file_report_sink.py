@@ -145,7 +145,7 @@ def stored_methods(
         StoredMethod(
             name=PreconditionerName(name),
             config_digest="sha256:" + "d" * 64,
-            config=parse_preconditioner_config({"name": name, "type": "identity"}),
+            config=parse_preconditioner_config({"type": "identity"}),
             presentation=ExecutedMethod(cohort.method(PreconditionerName(name)), ()),
             fit=NO_FIT,
             systems=(SystemProvenance(tag, UNSCALED_CONTEXT),),

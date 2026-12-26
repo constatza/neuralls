@@ -1,32 +1,25 @@
 # Identity, Jacobi and IC(0) beside AMG at each searched coarse dimension.
 [[preconditioners]]
-name = "identity"
 type = "identity"
 
 [[preconditioners]]
-name = "jacobi"
 type = "jacobi"
 
 [[preconditioners]]
-name = "ic0"
 type = "ic0"
 
 [[preconditioners]]
-name = "amg-dim10"
 type = "amg"
 coarsening = { method = "target_dim", target_coarse_dim = 10 }
 
 [[preconditioners]]
-name = "amg-dim100"
 type = "amg"
 coarsening = { method = "target_dim", target_coarse_dim = 100 }
 
 [[preconditioners]]
-name = "amg-dim200"
 type = "amg"
 coarsening = { method = "target_dim", target_coarse_dim = 200 }
 
 [[preconditioners]]
-name = "amg-dim300"
 type = "amg"
 coarsening = { method = "target_dim", target_coarse_dim = 300 }

@@ -48,7 +48,7 @@ def experiments_payload(
             "max_iterations": 10,
             "m_max": 20,
             "system_scaling": {"kind": "none"},
-            "preconditioners": [{"name": "identity", "type": "identity"}],
+            "preconditioners": [{"type": "identity"}],
         },
     }
     if with_comparisons:

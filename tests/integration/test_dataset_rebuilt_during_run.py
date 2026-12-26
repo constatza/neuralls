@@ -205,8 +205,7 @@ def comparison_case(cases: Path, dataset: SharedDataset) -> CaseConfigPath:
     path.write_text(
         tomli_w.dumps(
             {
-                "comparison_baseline": BASELINE
-                | {"preconditioners": [{"name": "jacobi", "type": "jacobi"}]},
+                "comparison_baseline": BASELINE | {"preconditioners": [{"type": "jacobi"}]},
                 "datasets": [{"path": f"datasets/{dataset.config.name}"}],
                 "comparisons": [
                     {"matrix_dataset": str(DATASET), "rhs_source": {"kind": "gaussian"}, "seed": 1}
