@@ -25,14 +25,14 @@ The platform package isolates external integrations and side-effecting helpers.
 - `reporting/`: plotting, figure planning, the report's files, versioned benchmark-event Parquet
   and summary artifacts, compare result directories, and inference output adapters. The report
   is written by concern: `report_sink.py` (`FileReportSink`, the `ReportSink` adapter over an
-  `OpenReport` that `finalize()` turns into a `FinalizedReport`; it writes every scope's figures
+  `open_report.py::OpenReport` that `finalize()` turns into a `FinalizedReport`; it writes every scope's figures
   and `metrics.toml` into the scope's directory under `reports/<case>/<config>`, a system's into
   its RHS type's directory under `systems/<system_key>/` and `system/<system_key>/` metric keys,
-  `system_key` being its planned system id made MLflow-safe, since a system has no directory,
-  and `methods.toml` and `run_names.toml` into the root; `read_methods_file` reads `methods.toml`
+  `report_layout.py::system_key` being its planned system id made MLflow-safe, since a system has no directory,
+  and `methods.toml` and `run_names.toml` into the root), `methods_file.py` (`read_methods_file` reads `methods.toml`
   back as `ListedCompleted(method, path, digest, generation, offline)`, `ListedFailed(method,
-  path, digest)` or `ListedMissing`, `read_metrics_file` a scope's `metrics.toml`, numbers only,
-  never booleans), `run_names_file.py` (`RunNames`: the session's rendered title, each completed
+  path, digest)` or `ListedMissing`), `metrics_file.py` (a scope's `metrics.toml`, numbers only,
+  never booleans), `report_layout.py` (each scope's directory and the keys of its systems), `run_names_file.py` (`RunNames`: the session's rendered title, each completed
   or failed method's rendered name and the name of every scope below the root with its dataset and recipe;
   the report renders them because only it holds the case notation, and publishing reads them
   back instead of the case config with `read_run_names(path, methods)`, which requires a name
@@ -542,7 +542,7 @@ that were not planned, a method stored twice, datasets presented differently by 
 two methods that planned different systems (`PlannedSystemsMismatchError(first, other)`) or ran
 on different machines (`MachineMismatchError(first, other, first_machine, other_machine)`), and
 no completed method at all (`NoCompletedMethodError`). The report root's `methods.toml`
-(`report_sink.py::methods_payload`) lists, per method, the `path` and `digest` of the result it
+(`methods_file.py::methods_payload`) lists, per method, the `path` and `digest` of the result it
 read and its `outcome` (`completed` or `failed`, `reporting/result_envelope.py::OutcomeTable`),
 or for a method without one its path and the outcome `missing`, so a report names the exact
 results it was drawn from and the methods it lacks. A completed method also lists its charged

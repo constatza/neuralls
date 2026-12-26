@@ -36,7 +36,7 @@ from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.reporting.report_sink import report_location
+from neuralls.platform.reporting.report_layout import report_location
 from neuralls.platform.reporting.result_envelope import result_location
 from neuralls.platform.storage.generation_timing import dataset_timing_location
 from neuralls.platform.storage.manifest import dataset_id_of

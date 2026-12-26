@@ -55,7 +55,7 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     parse_preconditioner_config,
 )
-from neuralls.platform.reporting import group_plots, report_sink
+from neuralls.platform.reporting import group_plots, open_report
 from neuralls.platform.reporting.figure_card import card_name
 from neuralls.platform.reporting.figure_formats import FigureTarget, figure_files
 from neuralls.platform.reporting.figure_index import (
@@ -77,19 +77,21 @@ from neuralls.platform.reporting.figure_recipes import group_recipe
 from neuralls.platform.reporting.figure_records import DuplicateFigureNameError
 from neuralls.platform.reporting.group_drawers import FigureData
 from neuralls.platform.reporting.method_outcome import MethodFailed
-from neuralls.platform.reporting.report_metrics import method_metric_key
-from neuralls.platform.reporting.report_sink import (
-    GROUP_REPORT_DIR,
-    METHOD_FIGURE_DIR,
-    METHODS_FILE,
-    METRICS_FILE,
-    SYSTEM_DIR,
-    FileReportSink,
+from neuralls.platform.reporting.methods_file import METHODS_FILE
+from neuralls.platform.reporting.metrics_file import METRICS_FILE
+from neuralls.platform.reporting.open_report import (
     ScopeKeyCollisionError,
     UnknownStoredMethodError,
-    scope_directory,
     scope_run_name,
 )
+from neuralls.platform.reporting.report_layout import (
+    GROUP_REPORT_DIR,
+    METHOD_FIGURE_DIR,
+    SYSTEM_DIR,
+    scope_directory,
+)
+from neuralls.platform.reporting.report_metrics import method_metric_key
+from neuralls.platform.reporting.report_sink import FileReportSink
 from neuralls.platform.reporting.result_directory import ResultSource
 from neuralls.platform.reporting.run_names_file import RUN_NAMES_FILE, RunNames, read_run_names
 from neuralls.platform.reporting.split_records import SPLITS_FILE, encode_split_records
@@ -393,7 +395,7 @@ def test_method_figures_are_drawn_with_the_configured_title_switch(
 ) -> None:
     flags: list[bool] = []
     monkeypatch.setattr(
-        report_sink,
+        open_report,
         "draw_method_figure",
         lambda target, *_, show_titles: flags.append(show_titles) or _touch(target),
     )
@@ -409,7 +411,7 @@ def test_method_figures_are_written_with_cards_citing_their_method_result(
     root: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(report_sink, "draw_method_figure", lambda target, *_, **__: _touch(target))
+    monkeypatch.setattr(open_report, "draw_method_figure", lambda target, *_, **__: _touch(target))
     jacobi = next(method for method in stored_methods if str(method.name) == "jacobi")
 
     sink.register_method_figures(datasets={})

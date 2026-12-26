@@ -236,7 +236,7 @@ SCOPES: dict[str, SinkScope] = {
             ),
             Allowed(
                 FILE_NAME_ID,
-                "platform/reporting/report_sink.py",
+                "platform/reporting/report_layout.py",
                 "system_key",
                 "a system's directory and metric keys inside its RHS type's directory need a "
                 "machine key unique per report; only the planned system id is, and the figure "
@@ -244,7 +244,7 @@ SCOPES: dict[str, SinkScope] = {
             ),
             Allowed(
                 FILE_NAME_ID,
-                "platform/reporting/report_sink.py",
+                "platform/reporting/report_layout.py",
                 "scope_directory",
                 "a scope's directory is a machine key unique per report, the dataset id and the "
                 "recipe key; its figures' human text lives in their cards",

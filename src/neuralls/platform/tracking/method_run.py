@@ -22,7 +22,7 @@ from neuralls.domain.solver.models.cost import (
 )
 from neuralls.domain.solver.reporting.event_frames import decode_setup_frame, decode_solve_frame
 from neuralls.platform.reporting.method_outcome import MethodFailed
-from neuralls.platform.reporting.report_sink import ListedCompleted, ListedResult
+from neuralls.platform.reporting.methods_file import ListedCompleted, ListedResult
 from neuralls.platform.reporting.stored_benchmark import CompletedResult
 from neuralls.platform.storage.facts_codec import encode_method_parameters
 from neuralls.shared.runtime_environment import encode_environment

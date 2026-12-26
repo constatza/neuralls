@@ -36,7 +36,8 @@ from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.pipeline_files import experiment_file
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import fallback_store
-from neuralls.platform.reporting.report_sink import METHODS_FILE, report_location
+from neuralls.platform.reporting.methods_file import METHODS_FILE
+from neuralls.platform.reporting.report_layout import report_location
 from neuralls.platform.storage.dvc_files import read_experiment_stages
 from neuralls.platform.storage.dvc_lock import read_experiment_locks
 

@@ -38,19 +38,20 @@ from neuralls.platform.config.pipeline_files import (
 )
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.method_outcome import MethodFailed
-from neuralls.platform.reporting.report_sink import (
-    MATRIX_SETS_DIR,
+from neuralls.platform.reporting.methods_file import (
     METHODS_FILE,
-    METRICS_FILE,
-    REPORTS_DIRNAME,
-    RHS_TYPES_DIR,
-    ROOT_SCOPE_DIR,
     ListedCompleted,
     ListedFailed,
     ListedMissing,
     ListedResult,
     read_methods_file,
-    read_metrics_file,
+)
+from neuralls.platform.reporting.metrics_file import METRICS_FILE, read_metrics_file
+from neuralls.platform.reporting.report_layout import (
+    MATRIX_SETS_DIR,
+    REPORTS_DIRNAME,
+    RHS_TYPES_DIR,
+    ROOT_SCOPE_DIR,
     report_location,
     scope_directory,
 )

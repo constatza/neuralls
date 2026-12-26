@@ -52,7 +52,7 @@ tolerances, iteration and normalization settings, repeat policy, reference/failu
 the methods drawn, the machine they were timed on and, under `[source]`, each method's result directory with its content digest, the artifacts the figure came from and the checkout revision each method ran at; group figures also get a same-stem `.parquet` of the frame the figure draws, of the kind its recipe names (a per-method summary, a curve's points, per-system pairs, speed-ratio statistics or workload totals). Method
 residual and energy figures use unique method-qualified names; system figures keep short stems
 because a stem only needs to be unique within one directory. `FileReportSink.finalize()`
-(`platform/reporting/report_sink.py`) writes each scope's `metrics.toml` and the root's
+(`platform/reporting/open_report.py`) writes each scope's `metrics.toml` and the root's
 `methods.toml`, then its `FigureRecorder` (`platform/reporting/figure_records.py`) checks that
 every figure has its PNG file and its card and writes `splits.toml` and `figure_index.toml`,
 which cites it, into the report root; reports with no figures still receive an empty index.
@@ -92,7 +92,7 @@ A scope's group figures, cards and tables sit in its `group_reports/` and its me
 own: its per-method metrics and its residual and energy figures (each with its card) go into
 its RHS type's directory, the figures under `systems/<system key>/` and the metrics keyed
 `system/<system key>/{metric}/{method}`, where the key is the planned system id made
-MLflow-safe (`report_sink.py::system_key`; matrix and RHS ordinal alone are not unique, since
+MLflow-safe (`report_layout.py::system_key`; matrix and RHS ordinal alone are not unique, since
 two entries on one dataset and recipe may differ only in seed, method or selection, and two
 ids that sanitize alike raise `ScopeKeyCollisionError`). Directory names and metric keys are
 MLflow-safe, so publishing maps the tree onto runs one to one. The root also holds the method

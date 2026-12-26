@@ -50,9 +50,7 @@ from neuralls.domain.presentation.run_names import (
 )
 from neuralls.domain.solver.models.report_scope import AllMatrixSets
 from neuralls.domain.solver.reporting.report_levels import level_of_scope
-from neuralls.platform.reporting.report_sink import (
-    ROOT_SCOPE_DIR,
-)
+from neuralls.platform.reporting.report_layout import ROOT_SCOPE_DIR
 from neuralls.platform.reporting.stored_benchmark import (
     NoCompletedMethodError,
 )

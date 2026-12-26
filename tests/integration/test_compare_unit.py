@@ -115,13 +115,12 @@ from neuralls.platform.reporting.method_outcome import (
     MethodFailed,
     method_outcome_of,
 )
-from neuralls.platform.reporting.report_sink import (
+from neuralls.platform.reporting.methods_file import METHODS_FILE
+from neuralls.platform.reporting.metrics_file import METRICS_FILE, read_metrics_file
+from neuralls.platform.reporting.report_layout import (
     MATRIX_SETS_DIR,
-    METHODS_FILE,
-    METRICS_FILE,
     RHS_TYPES_DIR,
     ROOT_SCOPE_DIR,
-    read_metrics_file,
     scope_directory,
 )
 from neuralls.platform.reporting.result_envelope import OUTCOME_FILE, read_outcome
