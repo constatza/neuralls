@@ -77,16 +77,18 @@ def _comparing(*methods: dict[str, object]) -> dict[str, object]:
                 _pod("fit"),
                 _pod("other", method="neural_pod", assignment="net", input_names=["x"]),
             ),
-            (
-                "amg_levels2_pre2_post2_smootheromegaauto_pod_rank2_n-1_data_fit",
-                "amg_levels2_pre2_post2_smootheromegaauto_neuralpod_rank2_n-1_assignment_net",
-            ),
-            id="pod-and-neural-pod-of-one-rank-and-fit-dataset",
+            (),
+            id="pod-of-the-train-fold-and-neural-pod-of-train-and-validation",
+        ),
+        pytest.param(
+            _comparing(_pod("fit"), _pod("fit", n_snapshots=1)),
+            (),
+            id="pods-of-one-dataset-and-two-snapshot-counts",
         ),
         pytest.param(
             {"assignments": [{"id": i, "dataset": "fit", "job": "net"} for i in ("net", "twin")]},
             ("neural_assignment_net", "neural_assignment_twin"),
-            id="networks-of-one-architecture-and-fit-dataset",
+            id="networks-of-one-architecture-and-training-dataset",
         ),
         pytest.param(_comparing(_pod("fit"), _pod("other")), (), id="pods-of-two-fit-datasets"),
     ],
@@ -97,7 +99,7 @@ def test_methods_a_report_cannot_tell_apart_are_refused(
     tables: dict[str, object],
     refused: tuple[str, ...],
 ) -> None:
-    """The render reads configs only, so labels over two fit datasets are the report's to compare."""
+    """The configs show equal labels only of methods that read one dataset's rows in one way."""
     toy_configs["cases/toy/default.toml"].update(tables)
 
     def indistinct() -> tuple[str, ...]:
