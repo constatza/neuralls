@@ -43,14 +43,12 @@ def _publish(directory: Path, env_file: Path | None, profile: str | None) -> boo
             logger.info("Published {} as session run {}.", directory, run_id)
         case AlreadyPublished(session_run_id=run_id):
             logger.info("{} is already published as session run {}.", directory, run_id)
-        case Superseded(newer=newer):
+        case Superseded() as superseded:
             logger.info(
-                "Skipped {}: stage '{}' wrote '{}' again after stage '{}' read it. "
+                "Skipped {}: {}. "
                 "The report is published once `neuralls run` has brought it up to date.",
                 directory,
-                newer.writer.value,
-                newer.path,
-                newer.reader.value,
+                superseded.reason(),
             )
         case unreachable:
             assert_never(unreachable)

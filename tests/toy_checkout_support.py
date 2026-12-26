@@ -31,6 +31,7 @@ def render_toy_checkout(
         REPO_ROOT / "src" / "neuralls",
         root / "src" / "neuralls",
         ignore=shutil.ignore_patterns("__pycache__"),
+        dirs_exist_ok=True,
     )
     shutil.copy(REPO_ROOT / "uv.lock", root)
     rendered = render_checkout(SymbolicRoots.for_checkout(root))

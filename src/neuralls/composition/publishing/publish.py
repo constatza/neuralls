@@ -16,7 +16,7 @@ count: the report is published again. `session_runs.py` says what each run holds
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -33,12 +33,14 @@ from neuralls.domain.pipeline.lock import ExperimentLocks
 from neuralls.domain.pipeline.revision import (
     LockCommit,
 )
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.pipeline_files import (
     DATA_LOCK,
     experiment_lock,
 )
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.storage.dvc_files import read_experiment_stages
 from neuralls.platform.storage.dvc_lock import read_experiment_locks
 from neuralls.platform.tracking.mlflow import resolve_session_tracking
 from neuralls.platform.tracking.publish_store import MlflowPublishStore
@@ -115,11 +117,13 @@ def publish_report(
     started: datetime,
     lock_commit: LockCommit,
     locks: ExperimentLocks,
+    rendered: Collection[StageName],
 ) -> PublishOutcome:
     """Log the report in ``directory`` and the results it read, unless it is already published.
 
-    A report older than its inputs is `Superseded`, by the locks alone: once the report directory
-    is the locked one and the lock records every method it lists, no result is read.
+    A report the experiment moved past is `Superseded`, by the rendered stages and the locks alone:
+    once the report directory is the locked one, a listed method without a stage makes it so, and
+    once the lock records every method it lists, an input written again. No result is read.
 
     Args:
         directory: The report directory, ``reports/<case>/<config>`` of ``checkout``.
@@ -133,6 +137,7 @@ def publish_report(
             every listed result must be the outs they record; the entries of the compare and
             report stages, and of the data stages they read, are logged as the session's
             `LOCK_ARTIFACT_FILE`.
+        rendered: The stages the experiment's ``dvc.yaml`` declares.
 
     Raises:
         NotAReportDirectoryError: ``directory`` is not ``reports/<case>/<config>``.
@@ -151,7 +156,7 @@ def publish_report(
             a result was no longer the locked out (caused by `ChangedOutError` or
             `AbsentOutError`).
     """
-    report = verified_report(directory, checkout, locks)
+    report = verified_report(directory, checkout, locks, rendered)
     if isinstance(report, Superseded):
         return report
     stamp = session_stamp(report, started, lock_commit, locks)
@@ -181,6 +186,7 @@ def publish_report_directory(directory: Path, settings: NeurallsSettings) -> Pub
             nothing is published.
         NoExperimentLockError: DVC ran no stage of the experiment in this checkout.
         InvalidDvcLockError: A lock is not DVC's lock document.
+        InvalidDvcFileError: The experiment's ``dvc.yaml`` cannot be read.
         Every error of `publish_report`.
     """
     checkout = find_checkout_root(directory)
@@ -199,4 +205,5 @@ def publish_report_directory(directory: Path, settings: NeurallsSettings) -> Pub
         datetime.now(),
         lock_commit(checkout.path, experiment_lock(key), DATA_LOCK),
         locks,
+        read_experiment_stages(checkout.path, key),
     )

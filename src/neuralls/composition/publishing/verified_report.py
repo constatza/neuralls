@@ -4,7 +4,8 @@ Only what DVC recorded is published: the report directory and each listed result
 have the md5 the experiment's ``dvc.lock`` records for that out, so neither a file edited by hand
 nor a result written outside DVC is logged as a stage's. A report older than its inputs is
 `Superseded`: the locks show that a compare stage or a data stage ran again after the report, or a
-listed result, read its out.
+listed result, read its out. So is one that lists a method the experiment's ``dvc.yaml`` no
+longer has a stage for.
 
 The report must be complete (its ``figure_index.toml``, written last, is there), each listed result
 must still hold the content the report read (its ``content_digest`` equals the one ``methods.toml``
@@ -14,7 +15,7 @@ here. So the published methods are the ones the published figures were drawn fro
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import assert_never
@@ -167,17 +168,41 @@ class ListedOutcomeMismatchError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
-class Superseded:
-    """The report, or a result it lists, is older than an input of it; nothing was written.
+class RemovedStage:
+    """A stage whose out the report lists and which the experiment's ``dvc.yaml`` has no more.
 
-    Retiming a case, a report that failed and a rebuilt dataset all leave the locks so until the
-    report runs again, so this is a state to pass over and not an error.
-
-    Attributes:
-        newer: The first input that was written again.
+    Its method was taken out of the case, so nothing writes or fetches its result again.
     """
 
-    newer: NewerInput
+    stage: StageName
+
+
+@dataclass(frozen=True, slots=True)
+class Superseded:
+    """The experiment moved on after the report was written; nothing was logged.
+
+    Retiming a case, a report that failed, a rebuilt dataset and a method taken out of the case all
+    leave the checkout so until the report runs again, so this is a state to pass over and not an
+    error.
+
+    Attributes:
+        by: The first listed method's stage that is gone, else the first input of the report, or of
+            a result it lists, that was written again.
+    """
+
+    by: NewerInput | RemovedStage
+
+    def reason(self) -> str:
+        """What moved on, as a clause of a log line."""
+        match self.by:
+            case NewerInput(reader=reader, writer=writer, path=path):
+                return f"stage '{writer.value}' wrote '{path}' again after '{reader.value}' read it"
+            case RemovedStage(stage=stage):
+                return (
+                    f"it lists the result of '{stage.value}', a stage its experiment no longer has"
+                )
+            case unreachable:
+                assert_never(unreachable)
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,12 +312,16 @@ def report_key(directory: Path, checkout: CheckoutRoot) -> CaseConfigKey:
 
 
 def verified_report(
-    directory: Path, checkout: CheckoutRoot, locks: ExperimentLocks
+    directory: Path,
+    checkout: CheckoutRoot,
+    locks: ExperimentLocks,
+    rendered: Collection[StageName],
 ) -> VerifiedReport | Superseded:
     """Read the report and each result it lists, once each is checked.
 
     Each must be the out the experiment's lock records, and every result still what the report
-    read. The report's own md5 comes first, since its ``methods.toml`` says which stages count.
+    read. The report's own md5 comes first, since its ``methods.toml`` says which stages count, and
+    a removed stage second, since neither its lock entry nor its result need be there.
     """
     key = report_key(directory, checkout)
     if not (directory / FIGURE_INDEX_FILE).is_file():
@@ -303,12 +332,13 @@ def verified_report(
     locked_directory(report_out, checkout.path)
     digest = content_digest(directory)
     entries = read_methods_file(directory / METHODS_FILE)
-    results = tuple(
-        locked_out(
-            StageOut(key, subject_stage(COMPARE, entry.method), entry.path), locks.experiment
-        )
-        for entry in entries
-    )
+    listed_outs = [
+        StageOut(key, subject_stage(COMPARE, entry.method), entry.path) for entry in entries
+    ]
+    for out in listed_outs:
+        if out.stage not in rendered:
+            return Superseded(RemovedStage(out.stage))
+    results = tuple(locked_out(out, locks.experiment) for out in listed_outs)
     outs = (*results, report_out)
     newer = locks.first_newer_input(out.out.stage for out in outs)
     if newer is not None:

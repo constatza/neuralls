@@ -65,7 +65,9 @@ from neuralls.composition.publishing.publish import (
 from neuralls.composition.publishing.session_runs import LOCK_ARTIFACT_FILE, LOCK_COMMIT_TAG
 from neuralls.composition.publishing.verified_report import (
     IncompleteReportError,
+    RemovedStage,
     ResultDigestMismatchError,
+    Superseded,
     UnknownScopeDirectoryError,
 )
 from neuralls.composition.work import report as report_work
@@ -630,6 +632,8 @@ IDENTITY_OUT, JACOBI_OUT = (
     for name in METHODS
 )
 """The outs of the published case's stages."""
+RENDERED = frozenset(out.stage for out in (IDENTITY_OUT, JACOBI_OUT, REPORT_OUT))
+"""The stages of the published case's ``dvc.yaml``."""
 
 TIMING = LockedFile("timings/datasets/ds.toml", "timing-md5")
 """The data stage's out every compare stage of the case reads."""
@@ -695,6 +699,7 @@ def _publish_recorded(
     store: RecordingPublishStore,
     lock_commit: LockCommit = AT_LOCK_COMMIT,
     locks: ExperimentLocks | None = None,
+    rendered: frozenset[StageName] = RENDERED,
 ) -> PublishOutcome:
     """Publish with ``locks``, by default ones recording the outs as they lie in ``checkout``."""
     return publish_report(
@@ -704,6 +709,7 @@ def _publish_recorded(
         STARTED,
         lock_commit,
         _locks(checkout) if locks is None else locks,
+        rendered,
     )
 
 
@@ -862,6 +868,27 @@ def test_a_report_listing_a_method_no_locked_stage_compared_is_not_published(
     assert (raised.value.out, writer.runs, store.experiments) == (IDENTITY_OUT, {}, [])
 
 
+@pytest.mark.usefixtures("no_tracking_store")
+@pytest.mark.figure_placeholders
+def test_a_report_listing_a_method_since_removed_is_skipped(
+    checkout: Path, report_dir: Path
+) -> None:
+    """Nothing is newer than the report, and the removed stage has no lock entry and no result."""
+    shutil.rmtree(checkout / JACOBI_OUT.path)
+    writer = RecordingRunWriter()
+    store = RecordingPublishStore(writer)
+
+    outcome = _publish_recorded(
+        report_dir, checkout, writer, store, rendered=RENDERED - {JACOBI_OUT.stage}
+    )
+
+    assert (outcome, writer.runs, store.experiments) == (
+        Superseded(RemovedStage(JACOBI_OUT.stage)),
+        {},
+        [],
+    )
+
+
 def _nothing() -> None:
     """Let an upload pass."""
 
@@ -1011,7 +1038,7 @@ def test_a_result_changed_after_its_report_is_not_published(
 
 @pytest.fixture
 def locked_report_dir(checkout: Path, report_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The report directory, with the ``dvc.lock`` that records it and its results.
+    """The report directory, with the experiment's ``dvc.yaml`` and the ``dvc.lock`` recording it.
 
     The checkout is no git repository, so git's view of that lock is stood in for.
     """
@@ -1022,6 +1049,7 @@ def locked_report_dir(checkout: Path, report_dir: Path, monkeypatch: pytest.Monk
     lock.parent.mkdir(parents=True, exist_ok=True)
     stages = locks_document(_locks(checkout))["experiment"]
     lock.write_text(yaml.safe_dump({"schema": "2.0", "stages": stages}), encoding="utf-8")
+    lock.with_suffix(".yaml").write_text(yaml.safe_dump({"stages": stages}), encoding="utf-8")
     return report_dir
 
 

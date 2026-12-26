@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -19,13 +20,14 @@ from typer.testing import CliRunner
 
 from neuralls.cli.main import app
 from neuralls.composition.pipeline.machine import write_machine
+from neuralls.composition.publishing.locked_outs import ChangedOutError
 from neuralls.composition.publishing.publish import (
     Published,
     PublishOutcome,
     PublishTracking,
     publish_report,
 )
-from neuralls.composition.publishing.verified_report import Superseded
+from neuralls.composition.publishing.verified_report import RemovedStage, Superseded
 from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks, NewerInput
 from neuralls.domain.pipeline.revision import LockModified
 from neuralls.domain.pipeline.stage import StageName
@@ -34,7 +36,8 @@ from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.pipeline_files import experiment_file
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import fallback_store
-from neuralls.platform.reporting.report_sink import report_location
+from neuralls.platform.reporting.report_sink import METHODS_FILE, report_location
+from neuralls.platform.storage.dvc_files import read_experiment_stages
 from neuralls.platform.storage.dvc_lock import read_experiment_locks
 
 pytest.importorskip("dvc")
@@ -61,12 +64,12 @@ def _stages(key: CaseConfigKey) -> list[str]:
     return [f"{experiment_file(key).render()}:{name}" for name in ("compare-jacobi", "report")]
 
 
-def _case(max_iterations: int) -> dict[str, object]:
+def _case(max_iterations: int, method: str = "jacobi") -> dict[str, object]:
     return {
         "comparison_baseline": {
             "rtol": 1e-6,
             "max_iterations": max_iterations,
-            "preconditioners": [{"name": "jacobi", "type": "jacobi"}],
+            "preconditioners": [{"name": method, "type": method}],
         },
         "datasets": [{"path": "../../datasets/toy.toml"}],
         "comparison_sweeps": [
@@ -176,6 +179,7 @@ def _publish(checkout: Path, key: CaseConfigKey) -> tuple[PublishOutcome, list[s
         datetime(2026, 12, 22),
         LockModified(),
         read_experiment_locks(checkout, key),
+        read_experiment_stages(checkout, key),
     )
     methods = [run.tags["method_id"] for run in writer.runs.values() if "method_id" in run.tags]
     return outcome, methods
@@ -191,7 +195,8 @@ def test_run_reproduces_an_experiment_and_the_data_it_shares(
     and a run with nothing stale starts nothing. DVC fails a stage that leaves an out unwritten,
     so each run also proves that the outs an operation declares are the ones its work writes. A
     stage that fails ends the run with DVC's exit code. What a run wrote is what its lock records,
-    so its report can be published, until a compare or the data runs again without the report."""
+    so its report can be published, until a compare or the data runs again without the report, or a
+    method it lists leaves the case."""
     matrix = raw_matrices / "a_0.npz"
     content = matrix.read_bytes()
     matrix.write_bytes(b"no archive")
@@ -223,3 +228,14 @@ def test_run_reproduces_an_experiment_and_the_data_it_shares(
     dataset = (machine_settings.processed_dir / "toy" / "dataset.h5").as_posix()
     rebuilt = NewerInput(compare, StageName("dataset-toy"), dataset)
     assert _publish(checkout, TWO) == (Superseded(rebuilt), [])
+
+    render_toy_checkout(
+        checkout, {f"cases/{TWO}.toml": _case(max_iterations=30, method="identity")}
+    )
+    shutil.rmtree(checkout / "results" / "toy" / "two" / "compare" / "jacobi")
+    assert _publish(checkout, TWO) == (Superseded(RemovedStage(compare)), [])
+    skipped = CliRunner().invoke(app, ["publish", str(checkout / report_location(TWO))])
+    assert skipped.exit_code == 0, skipped.output
+    (checkout / report_location(TWO) / METHODS_FILE).write_text("", encoding="utf-8")
+    with pytest.raises(ChangedOutError):
+        _publish(checkout, TWO)
