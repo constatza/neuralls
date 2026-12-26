@@ -41,6 +41,9 @@ jobs:
       - name: Check the module boundaries
         run: uv run tach check
 
+      - name: Check for dead code
+        run: uv run vulture
+
       - name: Check the rendered pipeline
         run: uv run neuralls pipeline render --check
 

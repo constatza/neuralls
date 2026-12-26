@@ -86,8 +86,17 @@ dev = [
     "ruff>=0.13.1",
     "tach>=0.34.0",
     "ty>=0.0.22",
+    "vulture>=2.14",
 ]
 pipeline = ["dvc[ssh]>=3.67,<4"]
+
+[tool.vulture]
+paths = ["src"]
+min_confidence = 80
+# Reviewed names that are unused on purpose:
+# - data_config_path: a parameter of torchalg's `PredictorAdapter.create_predictor` port, which
+#   an adapter must accept though a DLKit checkpoint needs no data config.
+ignore_names = ["data_config_path"]
 
 [tool.ty.analysis]
 respect-type-ignore-comments = true

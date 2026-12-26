@@ -36,6 +36,13 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         files: ^(src/|pyproject\.toml|uv\.lock|tach\.toml|\.pre-commit-config\.yaml|\.github/workflows/|README\.md)
+      - id: vulture
+        name: "vulture: dead code"
+        entry: uv run vulture
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^(src/|pyproject\.toml|uv\.lock|\.pre-commit-config\.yaml)
       - id: pipeline-render
         name: "neuralls: rendered pipeline is current"
         entry: uv run neuralls pipeline render --check
