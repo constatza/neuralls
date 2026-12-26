@@ -19,7 +19,7 @@ from neuralls.composition.pipeline.loaded import (
     LoadedFamily,
     LoadedJob,
 )
-from neuralls.composition.pipeline.operations.contract import work_module
+from neuralls.composition.pipeline.operations.contract import code_entries
 from neuralls.composition.pipeline.operations.registry import KINDS
 from neuralls.composition.pipeline.render import RenderedPipeline, render_pipeline
 from neuralls.composition.pipeline.runtime_versions import (
@@ -140,12 +140,13 @@ def case(roots: SymbolicRoots) -> Callable[..., LoadedCase]:
 
 @pytest.fixture
 def sources() -> SourceTree:
-    """The operations' work modules, empty."""
+    """The modules the operations' code closures start from, empty."""
     return SourceTree(
         "neuralls",
         {
-            work_module(operation): SourceModule(ModuleKind.MODULE, "")
+            module: SourceModule(ModuleKind.MODULE, "")
             for operation in KINDS.values()
+            for module in code_entries(operation)
         },
     )
 

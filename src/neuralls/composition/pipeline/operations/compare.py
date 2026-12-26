@@ -52,7 +52,6 @@ def compare_plan(
                 _LONGEST_RESULT_FILE,
             ),
         ),
-        machine=MachineUse.TIMED,
     )
 
 
@@ -76,4 +75,4 @@ def plans(case: LoadedCase, checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
     )
 
 
-OPERATION: Final = ExperimentOperation(COMPARE, work.run, plans)
+OPERATION: Final = ExperimentOperation(COMPARE, work.run, MachineUse.TIMED, plans)

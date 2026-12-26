@@ -53,7 +53,6 @@ def train_plan(
             ),
             PlannedOut(CachedOut(RepoPath(fit_record_location(key, loaded.assignment)))),
         ),
-        machine=MachineUse.TIMED,
     )
 
 
@@ -76,4 +75,4 @@ def plans(case: LoadedCase, checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
     )
 
 
-OPERATION: Final = ExperimentOperation(TRAIN, work.run, plans)
+OPERATION: Final = ExperimentOperation(TRAIN, work.run, MachineUse.TIMED, plans)

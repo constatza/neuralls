@@ -17,7 +17,7 @@ from neuralls.domain.pipeline.operation import FAMILY
 from neuralls.domain.pipeline.paths import RootedPath
 from neuralls.domain.pipeline.stage import StageName, UncachedOut
 from neuralls.platform.config.context import SymbolicRoots
-from neuralls.platform.config.pipeline_files import data_unit_path
+from neuralls.platform.config.pipeline_files import data_unit_path, subject_stage
 from neuralls.platform.config.unit_file import SharedUnit, unit_document
 from neuralls.platform.config.unit_writer import family_unit_document
 
@@ -48,7 +48,7 @@ def _longest_member(family: LoadedFamily) -> str:
 
 
 def _plan(family: LoadedFamily, roots: SymbolicRoots) -> StagePlan:
-    name = StageName.sanitize(f"{FAMILY.value}-{family.name}")
+    name = subject_stage(FAMILY, family.name)
     unit = data_unit_path(FAMILY, family.name)
     out = data_out_path(family.directory, roots, name)
     if out != family.out:
@@ -61,7 +61,6 @@ def _plan(family: LoadedFamily, roots: SymbolicRoots) -> StagePlan:
         ),
         inputs=(),
         outs=(PlannedOut(UncachedOut(out), _longest_member(family)),),
-        machine=MachineUse.FREE,
     )
 
 
@@ -76,4 +75,4 @@ def plans(checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
     return tuple(_plan(family, checkout.roots) for family in checkout.families)
 
 
-OPERATION: Final = DataOperation(FAMILY, work.run, plans)
+OPERATION: Final = DataOperation(FAMILY, work.run, MachineUse.FREE, plans)

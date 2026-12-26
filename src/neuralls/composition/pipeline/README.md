@@ -37,12 +37,15 @@ raw file.
 
 ## Operations (`operations/`)
 
-An operation is a kind of stage: `DataOperation(name, work, plans)`, whose stages every experiment
-shares, or `ExperimentOperation(name, work, plans)`, whose stages belong to one
+An operation is a kind of stage: `DataOperation(name, work, machine, plans)`, whose stages every experiment
+shares, or `ExperimentOperation(name, work, machine, plans)`, whose stages belong to one
 (`operations/contract.py`). `plans` turns the loaded configs into `StagePlan(name, unit, document,
-inputs, outs, machine)`; `work` is the function a stage calls with its unit file, in
+inputs, outs)`; `work` is the function a stage calls with its unit file, in
 `composition/work/<operation>.py`, which owns everything from reading the unit onwards. The code dep
-of the operation's stages is the import closure of `work`'s module alone. An operation module, this
+of the operation's stages is the import closure of `work`'s module (`code_entries`). `machine` says
+whether its stages are timed: `MachineUse.TIMED` adds the machine facts to their deps and
+`platform/process_threads.py` to their code dep, since `neuralls stage` caps the pools and picks the
+CPUs before the work and a time is comparable only under one placement. An operation module, this
 package and `stage_start.py` are in no closure, so an edit to them reruns nothing; a work module
 must therefore import nothing from `composition.pipeline`.
 
@@ -156,7 +159,7 @@ one `<case>/<config>` are `DuplicateExperimentError`.
 - Commands: `launcher + ("stage", <unit path>)`. Production uses `PRODUCTION_LAUNCHER`
   (`("neuralls",)`), the console script, which is the same on every machine; a path to the
   interpreter would differ per machine and need quoting.
-- Code deps: `code_closure(sources, (work_module(operation),))`, read off the work function, so
+- Code deps: `code_closure(sources, code_entries(operation))`, read off the functions, so
   renaming a module cannot leave a stale entry.
 
 ## Workspace (`workspace.py`, `checkout_render.py`)

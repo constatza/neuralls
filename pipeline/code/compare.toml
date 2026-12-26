@@ -155,6 +155,7 @@ neuralls = "sha256:3bb8843cd9bebc9fd2408006c4de303940ab3c282a6043b0d6e3aa928d378
 "neuralls.platform.dlkit.inference_adapter" = "sha256:a0410a517932af554193bf824234d867a31dfa1bb32ff40a3a243a4436416f02"
 "neuralls.platform.dlkit.predictor_adapter" = "sha256:7a6fe199ca3971bf8b7b4a3342f5f0df038f4e089d5d637beed4ca1129860f59"
 "neuralls.platform.installed_packages" = "sha256:c91c38afe321b196f478f4e18f3d686d350cdd49ef8504acf68f6686cd28a8af"
+"neuralls.platform.process_threads" = "sha256:ee7b654ff25a974c4a1300b102f71bba17f17dd14cc5eb5e2f9f725afd3f321e"
 "neuralls.platform.reporting" = "sha256:ad2e13b69c4fc1fda46413f740f426fc1793cfc6d6da8d226ba619f1aef48be7"
 "neuralls.platform.reporting.benchmark_events" = "sha256:d4019cf3d8e4d7de4492ee42f6af3372d8501713adabdb8a6b773eeb82f33790"
 "neuralls.platform.reporting.method_outcome" = "sha256:62b598720b52b77c59e5a9c2854fc40be37d00779d85aa8d8dbc2ff1da4d5827"

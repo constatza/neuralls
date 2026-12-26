@@ -28,7 +28,7 @@ from neuralls.composition.pipeline.operations.contract import (
     MachineUse,
     Operation,
     StagePlan,
-    work_module,
+    code_entries,
 )
 from neuralls.composition.pipeline.operations.registry import (
     DATA_OPERATIONS,
@@ -165,7 +165,7 @@ def render_stage(operation: Operation, plan: StagePlan, launcher: Sequence[str])
             *(PathDep(path) for path in plan.inputs),
             PathDep(code_path(operation.name)),
             PathDep(RUNTIME_VERSIONS_FILE),
-            *_machine_deps(plan.machine),
+            *_machine_deps(operation.machine),
         ),
         outs=tuple(planned.out for planned in plan.outs),
     )
@@ -243,7 +243,7 @@ def render_pipeline(
             **{rendered.unit: rendered.document for file in stages.values() for rendered in file},
         },
         code={
-            code_path(name): code_closure_document(code_closure(sources, (work_module(operation),)))
+            code_path(name): code_closure_document(code_closure(sources, code_entries(operation)))
             for name, operation in KINDS.items()
         },
         runtime_versions=runtime_versions_document(runtime),

@@ -27,7 +27,7 @@ from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
 from neuralls.domain.pipeline.stage import CachedOut, StageName, UncachedOut
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.models.data_models import DataConfigFile
-from neuralls.platform.config.pipeline_files import dataset_unit_path
+from neuralls.platform.config.pipeline_files import dataset_unit_path, subject_stage
 from neuralls.platform.config.settings import RootVariable
 from neuralls.platform.config.unit_file import SharedUnit, unit_document
 from neuralls.platform.config.unit_writer import data_unit_document
@@ -124,7 +124,7 @@ def _input_dep(
 def _plan(config: DataConfigFile, checkout: LoadedCheckout) -> StagePlan:
     require_hdf5(config)
     roots = checkout.roots
-    name = StageName.sanitize(f"{DATASET.value}-{config.id}")
+    name = subject_stage(DATASET, config.id)
     unit = dataset_unit_path(config.id)
     inputs = tuple(
         dict.fromkeys(
@@ -148,7 +148,6 @@ def _plan(config: DataConfigFile, checkout: LoadedCheckout) -> StagePlan:
             ),
             PlannedOut(CachedOut(RepoPath(dataset_timing_location(DatasetId(config.id))))),
         ),
-        machine=MachineUse.FREE,
     )
 
 
@@ -165,4 +164,4 @@ def plans(checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
     return tuple(_plan(config, checkout) for config in checkout.datasets)
 
 
-OPERATION: Final = DataOperation(DATASET, work.run, plans)
+OPERATION: Final = DataOperation(DATASET, work.run, MachineUse.FREE, plans)

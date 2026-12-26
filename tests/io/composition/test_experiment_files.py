@@ -11,7 +11,7 @@ import tomli_w
 from neuralls.composition.pipeline.checkout_render import load_case
 from neuralls.composition.pipeline.code_closure import ModuleKind, SourceModule, SourceTree
 from neuralls.composition.pipeline.loaded import LoadedCheckout
-from neuralls.composition.pipeline.operations.contract import work_module
+from neuralls.composition.pipeline.operations.contract import code_entries
 from neuralls.composition.pipeline.operations.registry import KINDS
 from neuralls.composition.pipeline.render import RenderedPipeline, render_pipeline
 from neuralls.composition.pipeline.runtime_versions import RuntimeVersions
@@ -77,7 +77,11 @@ def render_cases(tmp_path: Path) -> Callable[..., RenderedPipeline]:
             loaded.append(load_case(path, roots))
         sources = SourceTree(
             "neuralls",
-            {work_module(kind): SourceModule(ModuleKind.MODULE, "") for kind in KINDS.values()},
+            {
+                module: SourceModule(ModuleKind.MODULE, "")
+                for kind in KINDS.values()
+                for module in code_entries(kind)
+            },
         )
         return render_pipeline(
             loaded, LoadedCheckout.of(loaded, (), roots), sources, RuntimeVersions(()), LAUNCHER

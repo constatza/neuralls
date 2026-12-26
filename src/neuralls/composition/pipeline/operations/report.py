@@ -109,9 +109,8 @@ def plans(case: LoadedCase, checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
             ),
             inputs=(*cited_units(narrowed), *pipeline_paths(inputs.files, roots, name)),
             outs=(PlannedOut(CachedOut(target.report), str(FIGURE_INDEX_FILE)),),
-            machine=MachineUse.FREE,
         ),
     )
 
 
-OPERATION: Final = ExperimentOperation(REPORT, work.run, plans)
+OPERATION: Final = ExperimentOperation(REPORT, work.run, MachineUse.FREE, plans)

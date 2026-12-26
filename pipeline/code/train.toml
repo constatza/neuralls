@@ -122,6 +122,7 @@ neuralls = "sha256:3bb8843cd9bebc9fd2408006c4de303940ab3c282a6043b0d6e3aa928d378
 "neuralls.platform.config.unit_file" = "sha256:54528eb79f750d9c1b9ce90137f1fdbda1310e76b462e77c9d9820551c83894a"
 "neuralls.platform.config.units" = "sha256:d5e25cafe97230d482525b5d1b7d6bbde61e989ccf845d197b8df77abf8387fa"
 "neuralls.platform.installed_packages" = "sha256:c91c38afe321b196f478f4e18f3d686d350cdd49ef8504acf68f6686cd28a8af"
+"neuralls.platform.process_threads" = "sha256:ee7b654ff25a974c4a1300b102f71bba17f17dd14cc5eb5e2f9f725afd3f321e"
 "neuralls.platform.reporting" = "sha256:ad2e13b69c4fc1fda46413f740f426fc1793cfc6d6da8d226ba619f1aef48be7"
 "neuralls.platform.reporting.benchmark_events" = "sha256:d4019cf3d8e4d7de4492ee42f6af3372d8501713adabdb8a6b773eeb82f33790"
 "neuralls.platform.reporting.offline_cost_codec" = "sha256:36d1f2e62989929eaacff5210ef61c31942207b6ac7fa852c4fd9d26748f0809"
