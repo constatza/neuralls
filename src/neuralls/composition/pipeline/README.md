@@ -161,14 +161,15 @@ with: its file options replaced by these. No `[source] matrix_path` is
 `MissingMatrixSourceError(dataset_id)`. A family stage reads nothing besides its unit.
 
 `assignments/compare_inputs.py::compare_inputs(unit, config_dir, settings, models) -> CompareInputs(configs,
-dataset_files, trained_models, raw_vectors)` is the one resolver of what a compare stage reads besides its
+dataset_dirs, training_dataset_dirs, trained_models, raw_vectors)` is the one resolver of what a compare stage reads besides its
 unit, each path once: the render declares it and `run_compare_unit` checks it before running
 (`require_compare_inputs`, `MissingCompareInputsError(missing)`), then checks every trained model
 the method loads with `comparison/trained_methods.py::require_current_models`: its fit record of
 the dataset and split as they are now, its checkpoint's md5 the one the record names
 (`StaleFitRecordError`, `OTHER_CHECKPOINT` when another training replaced the file). Both checks
 come before the result directory is emptied, so neither `neuralls compare` nor the stage ever
-runs a model its record does not describe. A fit dataset is the
+runs a model its record does not describe. `dataset_dirs` are the matrix and fit datasets, each
+read whole (`DATASET_FILES_READ`) and held while the method runs (`hold_datasets`). A fit dataset is the
 `InlineFit.fit_dataset` of each method the unit solves with, declared or generated from a POD
 recipe assignment (`fit_dataset_dirs`, from `compare_units.py::case_method_specs`). A method that
 loads trained models adds each model's checkpoint and fit record (`trained_models`, from the
@@ -185,11 +186,11 @@ configuration the case declares, its `MethodDataSource` and its result directory
 `ReportedMethodInput.resolved()` passes them through `comparison/trained_methods.py::resolve_method`,
 as compare does, so the stored result must have run the resolved configuration
 (`StaleResultError` otherwise) and its origin decides the generation share it is charged.
-`dataset_dirs` are the unit's datasets, then each fit dataset not among them; `fit_timings` maps
+`dataset_dirs` are the unit's datasets, then each fit or training dataset not among them; `fit_timings` maps
 each fit or training dataset directory to its generation timing file, and `fit_records` lists the
-fit record of every trained model a method loads. A fit dataset is
-read whole (`dataset.h5`, `split.json`, `manifest.json`), since its files are in its method's
-configuration digest.
+fit record of every trained model a method loads. Every dataset is read whole (`dataset.h5`,
+`split.json`, `manifest.json`) and held while the report is written (`hold_datasets`), which
+needs its manifest to see that it is finished and unchanged.
 
 ## Stage runners (`stage_runner.py`, `stage_start.py`, `family_stage.py`, `dataset_stage.py`, `train_stage.py`, `compare_stage.py`, `report_stage.py`)
 

@@ -134,6 +134,26 @@ mode `"w"` empties the file before a reader's lock refuses it. A locked dataset 
 names the build by a random id, and the build writes its final manifest only while that mark is
 still there (`DatasetChangedError` otherwise), so two builds that race cannot both succeed.
 
+Train, compare, eval and the report hold every dataset they read for the whole run
+(`dataset_hold.py::hold_datasets`): `dataset.h5` stays open for reading, so a build started
+meanwhile is refused and other readers still get in. A file system may ignore the lock, and
+zarr and npy datasets have none, so a run also digests `manifest.json` and `split.json` when it
+starts and compares them again just before it writes its output. The manifest is enough for the
+data: it holds the digest of `dataset.h5`, and a build replaces it before it touches the data. A
+run whose dataset changed mixed two datasets, so it fails with `DatasetChangedError` and keeps
+nothing:
+
+| Run | Holds | Checks before | A changed dataset leaves |
+|---|---|---|---|
+| Train | the training dataset | the old fit record is removed (`training.py::finalize_prepared_training`) | the previous checkpoint and fit record, the session run and its child `FAILED` |
+| Compare | the matrix and fit datasets | either sink writes (`comparison_execute.py::execute_unit`) | a result directory without an outcome, never the method's `[failed]` |
+| Eval | each assignment's dataset | that assignment's outputs are saved | the assignment failed, its run and the session run `FAILED`; assignments on other datasets keep theirs |
+| Report | every recorded dataset | the figure index | no report directory |
+
+The check cannot undo what dlkit has already sent to the tracking store: the metrics, and the
+checkpoint a training uploaded, stay in the failed run. Compare does not hold the dataset a
+loaded model was trained on: it reads none of its rows and runs the archived checkpoint.
+
 Generation always writes, and it overwrites `dataset.h5` (HDF5 mode `"w"`), the manifest
 and `split.json` in place: it never stages a copy and renames it into place, and never
 deletes the previous dataset (a zarr group is reopened with mode `"w"`, which clears it;
@@ -191,7 +211,9 @@ determine, and two generations of one config write byte-equal datasets, manifest
 `process_data_from_config` keeps the timing through the `GenerationTimingStore` port
 (`generation/ports.py`), keyed by the dataset id (`DataConfigFile.id`): it discards the dataset's
 earlier timing before the build and writes the new one after the split is pinned, so a generation
-that fails part-way leaves no timing, never the previous generation's. The production store,
+that fails part-way leaves no timing, never the previous generation's. It tries the dataset's lock
+first, so a refused generation, which leaves the dataset as it is, keeps its timing. (`dvc repro`
+removes the timing file itself before it runs a dataset stage.) The production store,
 `FsGenerationTimingStore`, keeps it at `<checkout>/timings/datasets/<dataset id>.toml`, the
 layout `platform/storage/generation_timing.py::dataset_timing_path` owns.
 `generation/default_services.py::generation_timings_for(config_path)` builds it from the
@@ -731,10 +753,10 @@ method-lifetime peak, which are not reconstructible from only those event
 frames.
 
 A compare unit runs in one process and writes one result directory.
-`comparison_batch.py::run_compare_unit` empties the directory, prepares the unit's systems
+`comparison_batch.py::run_compare_unit` holds the unit's datasets, empties the directory, prepares the unit's systems
 (`prepare_comparison_batch`), resolves the solver device and the fit device
 (`comparison_execute.py::batch_fit_device`), warms both, and hands
-`comparison_execute.py::execute_unit(batch, *, sinks, device, fit_device)` a
+`comparison_execute.py::execute_unit(batch, *, sinks, hold, device, fit_device)` a
 `MethodSinks(results, failures)`: `platform/reporting/result_directory.py::FileBenchmarkMethodSink`
 for the completed workload and `FileWorkflowFailureSink` for a failure, both bound to that
 directory. `execute_unit` requires the unit's systems to solve with exactly one method
@@ -749,7 +771,7 @@ raises as it is): it is recorded as the `[failed]` outcome with its own context 
 method, dataset and matrix id) beside its `exception_type` and `reason`, and raised as
 `MethodExecutionFailed`, which `run_compare_unit` logs before returning the outcome the
 directory records. Every other error (a `MatrixInputError` when a matrix's systems could not be
-read, a fit's unreadable train fold, a persistence failure, a bug) raises and records nothing,
+read, a fit's unreadable train fold, a dataset generated again meanwhile, a persistence failure, a bug) raises and records nothing,
 so a rerun reads the inputs again; so does every error before execution (a config that does not
 load, a dataset not generated). A completed method writes its artifact set, `environment.toml` (the runtime
 environment collected on the solver device, see `platform/README.md`, and `measured_at`, the UTC
@@ -829,9 +851,9 @@ Composition never constructs MLflow objects for evaluation: its client comes fro
 `TrackingServices` (`tracking/services.py`, implemented by
 `platform/tracking/services.py::MlflowTrackingServices`). The CLI passes `MLFLOW_TRACKING`
 explicitly to `eval_batch`; tests substitute a services object built over a fake client
-factory. Training opens no client of its own: dlkit logs its job, and finalization only
-terminates the session parent dlkit opened
-(`platform/tracking/mlflow.py::finalize_session_parent_run`). Nothing in neuralls looks a model up in a tracking
+factory. Training opens no client of its own: dlkit logs its job, and neuralls only sets the
+final status of the session parent dlkit opened, and of a child whose output it discards
+because its dataset changed (`platform/tracking/mlflow.py::terminate_run`). Nothing in neuralls looks a model up in a tracking
 store: a trained model is the files its `train-*` stage wrote.
 
 ## Benchmark timing and references
