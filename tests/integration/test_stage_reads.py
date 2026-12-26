@@ -28,12 +28,13 @@ from neuralls.composition.pipeline.layout import MACHINE_VARS_FILE, RUNTIME_VERS
 from neuralls.composition.pipeline.machine import write_machine
 from neuralls.composition.pipeline.operations.registry import KINDS
 from neuralls.composition.pipeline.stage_runner import run_unit
-from neuralls.domain.pipeline.operation import TRAIN, OperationName
+from neuralls.domain.pipeline.operation import COMPARE, TRAIN, OperationName
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
 from neuralls.domain.pipeline.stage import Stage
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.unit_file import read_unit
+from neuralls.platform.reporting.result_envelope import Completed, read_outcome
 from neuralls.platform.storage.trained_model import (
     CHECKPOINT_FILENAME,
     checkpoint_archive,
@@ -44,6 +45,9 @@ pytestmark = pytest.mark.integration
 
 MEMBERS = "${NEURALLS_RAW_DIR}/families/toy"
 RAW_SOLUTION = "solution.txt"
+RAW_RHS = "rhs.txt"
+PARAMETERS_DIR = "parameters"
+ARCHIVE_DIR = "solutions"
 SIDE = 5
 N_DOFS = (SIDE - 1) ** 2
 
@@ -58,6 +62,22 @@ def _dataset(name: str, members: str, strategy: str, test_ratio: float) -> dict[
     }
 
 
+NETWORK: dict[str, object] = {
+    "model": {
+        "class": "ScaleEquivariantFFNN",
+        "module_path": "dlkit.nn",
+        "hidden_size": 2,
+        "num_layers": 1,
+    },
+    "data": {
+        "class": "FlexibleDataset",
+        "batch_size": 4,
+        "num_workers": 0,
+        "module": {"class": "ArrayDataModule"},
+    },
+}
+"""The model and data sections of every network job."""
+
 CONFIGS: dict[str, dict[str, object]] = {
     "families/toy.toml": {
         "family": {
@@ -71,6 +91,23 @@ CONFIGS: dict[str, dict[str, object]] = {
     },
     "datasets/train.toml": _dataset("train", "construction", "gaussian_forward", 0.0),
     "datasets/eval.toml": _dataset("eval", "held-out", "gaussian_forward", 1.0),
+    "datasets/archived.toml": {
+        **_dataset("archived", "construction", "", 0.0),
+        "source": {
+            "problem": "Toy",
+            "matrix_path": f"{MEMBERS}/construction/*.npz",
+            "parameters_paths": [f"${{NEURALLS_RAW_DIR}}/{PARAMETERS_DIR}/mu_*.txt"],
+        },
+        "generation": {
+            "strategy": [
+                {
+                    "name": "solution_archive",
+                    "samples": -1,
+                    "solutions_glob": f"${{NEURALLS_RAW_DIR}}/{ARCHIVE_DIR}/x_*.txt",
+                }
+            ]
+        },
+    },
     "jobs/net.toml": {
         "run": {
             "type": "train",
@@ -78,17 +115,20 @@ CONFIGS: dict[str, dict[str, object]] = {
             "precision": "64",
             "training": "../profiles/training.toml",
         },
-        "model": {
-            "class": "ScaleEquivariantFFNN",
-            "module_path": "dlkit.nn",
-            "hidden_size": 2,
-            "num_layers": 1,
+        **NETWORK,
+    },
+    "jobs/search.toml": {
+        "run": {
+            "type": "search",
+            "seed": 0,
+            "precision": "64",
+            "training": "../profiles/training.toml",
         },
-        "data": {
-            "class": "FlexibleDataset",
-            "batch_size": 4,
-            "num_workers": 0,
-            "module": {"class": "ArrayDataModule"},
+        **NETWORK,
+        "search": {
+            "objective": "val/loss",
+            "n_trials": 1,
+            "space": {"model.num_layers": {"type": "int", "low": 1, "high": 2}},
         },
     },
     "jobs/pod.toml": {"run": {"type": "pod"}, "pod": {"rank": 2}},
@@ -109,16 +149,33 @@ CONFIGS: dict[str, dict[str, object]] = {
         "comparison_baseline": {
             "max_iterations": 20,
             "fit_device": "cpu",
-            "preconditioners": [{"name": "jacobi", "type": "jacobi"}],
+            "preconditioners": [
+                {"name": "jacobi", "type": "jacobi"},
+                {
+                    "name": "learned-pod",
+                    "type": "amg",
+                    "coarsening": {
+                        "method": "neural_pod",
+                        "dataset_dir": "${NEURALLS_PROCESSED_DIR}/archived",
+                        "assignment": "net-train",
+                        "input_names": ["x"],
+                        "rank": 3,
+                    },
+                },
+            ],
         },
-        "datasets": [{"path": "../../datasets/train.toml"}, {"path": "../../datasets/eval.toml"}],
+        "datasets": [
+            {"path": f"../../datasets/{name}.toml"} for name in ("train", "archived", "eval")
+        ],
         "jobs": [
             {"id": "net", "path": "../../jobs/net.toml", "architecture": "Tiny Net"},
+            {"id": "search", "path": "../../jobs/search.toml", "architecture": "Tiny Net"},
             {"id": "pod", "path": "../../jobs/pod.toml"},
             {"id": "local", "path": "../../jobs/local.toml"},
         ],
         "assignments": [
             {"dataset": "train", "job": "net"},
+            {"dataset": "train", "job": "search"},
             {"dataset": "train", "job": "pod"},
             {"dataset": "train", "job": "local"},
         ],
@@ -140,13 +197,25 @@ CONFIGS: dict[str, dict[str, object]] = {
                         "row_kind": "standard",
                     },
                 ),
+                (
+                    "measured",
+                    {
+                        "kind": "raw_rhs",
+                        "path": f"${{NEURALLS_RAW_DIR}}/{RAW_RHS}",
+                        "row_kind": "standard",
+                    },
+                ),
             )
         ],
     },
 }
-"""A family, two datasets over its members, a network, a POD basis and a local prolongator fitted
-on one of them, and their comparison with Jacobi on the other, for a drawn right-hand side and a
-stored solution: at least one stage of every operation."""
+"""At least one stage of every operation, and each kind of input a stage opens by itself.
+
+A family; three datasets over its members, one of them of archived solutions with parameter
+arrays; a trained and a searched network, a POD basis and a local prolongator fitted on one
+dataset, and a POD basis of what the network predicts from the parameters of the archived one;
+their comparison with Jacobi on the third dataset, for a drawn right-hand side, a stored solution
+and a stored right-hand side."""
 
 
 @pytest.fixture(scope="module")
@@ -164,7 +233,14 @@ def machine(
     """The data roots of a machine whose dlkit and MLflow keep their files in temporary places."""
     root = tmp_path_factory.mktemp("machine")
     (root / "raw").mkdir()
+    archived = np.random.default_rng(0).normal(size=(4, N_DOFS))
     np.savetxt(root / "raw" / RAW_SOLUTION, np.ones(N_DOFS))
+    np.savetxt(root / "raw" / RAW_RHS, np.ones(N_DOFS))
+    (root / "raw" / ARCHIVE_DIR).mkdir()
+    (root / "raw" / PARAMETERS_DIR).mkdir()
+    for index, solution in enumerate(archived):
+        np.savetxt(root / "raw" / ARCHIVE_DIR / f"x_{index}.txt", solution)
+        np.savetxt(root / "raw" / PARAMETERS_DIR / f"mu_{index}.txt", solution)
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tracking_store.as_posix()}")
         patch.setattr(dlkit_env, "internal_dir", str(root / "dlkit"), raising=False)
@@ -246,7 +322,10 @@ def undeclared_reads(
             unit = checkout / stage.cmd[-1]
             operation = read_unit(unit).operation
             with recorded_reads() as log:
-                run_unit(unit, machine)
+                run = run_unit(unit, machine)
+            if operation == COMPARE:
+                # A method that fails is a result too, but one that read only part of its inputs.
+                assert [read_outcome(result) for result in run.written] == [Completed()]
             assert unit in log.read
             known = (*_declared(stage, checkout, machine), *_of_every_stage(checkout))
             found.setdefault(operation, {})[stage.name.value] = [
