@@ -537,6 +537,9 @@ artifacts are not evaluable until the training run is rerun or repaired.
   some case (a profile through the job that merges it); `neuralls pipeline render`
   refuses one that none names (`OrphanConfigError`), since no stage reads it and
   an edit to it would change nothing that runs
+- one dataset or job id names one config in every case; the render refuses two different
+  ones under one id
+- a pipeline job names no file besides its `run.*` profiles; the render refuses one that does
 - an entry naming a dataset or job id the case does not define fails at load
   (`UndefinedRegistryRefError`; `reason` `comparison_dataset`, `sweep_dataset`,
   `assignment_dataset` or `assignment_job`), and a `reference_preconditioner`

@@ -88,7 +88,7 @@ Run the check after changing any of this, or the deps and outs of the `train-*` 
 | `WriteRecord` | `platform/storage/text_files.py::write_checkout_text` |
 | `ReadRecord`, `CheckCheckpoint`, `CheckArchived` | `composition/comparison/trained_methods.py::require_current_model`; `resolve_method` then reads the record again |
 | `LoadArchived` | `RunnableMethod.trained_checkpoints`, then `composition/preconditioners/preloading.py::preload_checkpoints` |
-| `WriteResult` | `composition/assignments/comparison_batch.py::run_compare_unit` |
+| `WriteResult` | `composition/assignments/compare_method.py::run_compare_unit` |
 | `Conflict` | DVC's stage lock, one per checkout; none for commands run by hand |
 
 Paths are under `src/neuralls/`.

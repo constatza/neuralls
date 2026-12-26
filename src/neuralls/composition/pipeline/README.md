@@ -54,10 +54,19 @@ To add an operation, write its work module and its operation module and list it 
 
 `render_pipeline(cases, checkout, sources, runtime, launcher) -> RenderedPipeline` renders configs
 loaded with sentinel roots (`SymbolicRoots`, `loaded.py`). `LoadedCheckout(roots, families,
-datasets)` holds what experiments share: each `LoadedFamily(path, config)` and one dataset config
-per id. `LoadedCase(path, config, datasets, configs)` holds a case, the dataset config of each
-`[[datasets]]` entry, sweep members included, and the repository configs it names
-(`assignments/compare_inputs.py::unit_configs`). Each operation plans its stages; `render_stage`
+datasets, jobs)` holds what experiments share: each `LoadedFamily(path, config)`, one dataset config
+per id and one `LoadedJob(id, document)` per id; two different configs under one id are
+`ConflictingDatasetConfigError` or `ConflictingJobConfigError`. `LoadedCase(path, config, datasets,
+jobs, configs)` holds a case, the dataset config of each `[[datasets]]` entry, sweep members
+included, each job with its dlkit profiles merged in (`platform/config/job_unit.py::read_merged_job`)
+and the repository configs all of these were read from, which only the orphan check reads.
+
+Each job is written once, as `pipeline/data/units/job/<id>.toml`: no stage's unit, so it has no
+header and dlkit loads it as it lies. Train, compare and report units name their datasets and jobs
+by these data-level units (`unit_writer.py::cited_units`, also their deps), never by a file under
+`configs/`: a comment, a key order or an unnamed sweep value there changes no rendered file and
+reruns nothing.
+ Each operation plans its stages; `render_stage`
 adds what every stage shares (command, unit, code, runtime versions, machine params of a timed
 stage). The result holds one `PipelineFile(path, graph)` per `dvc.yaml`, each unit document, each
 code document and the runtime-versions document. A case with no stage gets no file; two cases with
@@ -93,8 +102,7 @@ one `<case>/<config>` are `DuplicateExperimentError`.
   `manifest.json` in `<[output] data_dir, else ${roots.processed}>/<id>/`, uncached, and the
   cached `timings/datasets/<id>.toml`.
 - `train-<assignment>`: one stage per assignment dlkit trains (`assignments/train_units.py::train_units`). Deps: its unit, then every
-  input from `train_inputs`: the job, the dlkit profile files it merges, `configs/tracking.toml`,
-  the dataset config, and `dataset.h5`, `split.json` and `manifest.json` of the assignment's
+  unit it cites (its dataset's and its job's), then every input from `train_inputs`: `dataset.h5`, `split.json` and `manifest.json` of the assignment's
   dataset (a dataset stage's outs, so DVC trains after generating); then
   `pipeline/code/train.toml`, `pipeline/runtime-versions.toml` and the params dep
   `pipeline/machine.yaml: machine`, since the fit record keeps the training's wall time. Outs: the
@@ -108,23 +116,20 @@ one `<case>/<config>` are `DuplicateExperimentError`.
   stage refuse to run with a dlkit job patch variable (`DLKIT_<SECTION>__<key>`) set (`DlkitOverridesError`), since dlkit
   would merge it into every job: render in `checkout_render.py`, every stage once in
   `stage_start.py::start_stage`.
-- `compare-<method>`: one stage per compare method (`assignments/compare_units.py::compare_units`). Deps: its unit, then every input from `compare_inputs`: the
-  dataset configs, sweep specs and job configs the unit names, each job's dlkit profile files
-  (`job_profile_files`: dlkit's `load_job` merges them when compare names or builds the method),
-  `dataset.h5`, `split.json` and
+- `compare-<method>`: one stage per compare method (`assignments/compare_units.py::compare_units`). Deps: its unit, the dataset and job
+  units it cites, then every input from `compare_inputs`: `dataset.h5`, `split.json` and
   `manifest.json` of each matrix dataset and each fit dataset, `split.json` and `manifest.json`
   of each dataset a loaded model was trained on (its fit record must match that split and
   the data digest of that manifest, which also presents the method), each such model's checkpoint and fit record (a train stage's outs,
   so DVC compares after training), and the vector files of `raw_lhs` and `raw_rhs` RHS sources; then `pipeline/code/compare.toml`,
   `pipeline/runtime-versions.toml` and the params dep `pipeline/machine.yaml: machine`, so a unit
   timed on another machine or with another thread count reruns. Out: the cached
-  `results/<case>/<config>/compare/<method>`. The unit document is `case_unit_document` of the narrowed
-  case, notation and report settings at their defaults, so restyling a report reruns no compare.
+  `results/<case>/<config>/compare/<method>`. The unit document is `compare_unit_document` of the narrowed
+  case, without the notation and the report settings, so restyling a report reruns no compare.
   Two methods of one name are refused (`DuplicateMethodNameError`); a case that plans no
   system has no compare stage.
-- `report`: one stage per experiment with a comparison. Deps: its unit, then
-  every input from `report_inputs`: the configs the unit names (each job with its dlkit profile
-  files), every method's result directory
+- `report`: one stage per experiment with a comparison. Deps: its unit, the
+  dataset and job units it cites, then every input from `report_inputs`: every method's result directory
   (each a compare stage's out, so DVC runs the report after them), `dataset.h5` and `split.json`
   of each of the unit's datasets and each fit dataset, whose pinned splits `splits.toml` records,
   the fit record of each trained model a method loads, `manifest.json` of each training dataset,
@@ -133,7 +138,7 @@ one `<case>/<config>` are `DuplicateExperimentError`.
   `FitDatasetNotRenderedError(stage, path)`); then `pipeline/code/report.toml` and
   `pipeline/runtime-versions.toml`. It times nothing, so it reads no machine params: a result,
   dataset, timing, unit or code change reruns it, a new generation timing reruns it and no
-  compare. Out: the cached `reports/<case>/<config>`. The unit document is `case_unit_document`
+  compare. Out: the cached `reports/<case>/<config>`. The unit document is `report_unit_document`
   of `report_unit(case)`: every method entry and assignment with its job and dataset, the
   datasets the systems are drawn from, the report settings and the notation, with the systems
   and the other compare settings at their defaults.
@@ -200,7 +205,7 @@ loads trained models adds each model's checkpoint and fit record (`trained_model
 on.
 
 `assignments/report_inputs.py::report_inputs(unit, config_dir, settings, *, checkout, target) ->
-ReportInputs(configs, methods, dataset_dirs, fit_timings, fit_records)` is the one resolver of what a report
+ReportInputs(methods, dataset_dirs, fit_timings, fit_records)` is the one resolver of what a report
 stage reads besides its unit: the render declares `ReportInputs.files` and
 `assignments/comparison_report.py::run_report_unit` reads exactly what it lists. `methods` holds
 one `ReportedMethodInput(config, source, result)` per method of the case, in case order: the
@@ -230,7 +235,7 @@ a git pin's commit from `direct_url.json`), then enters the machine (below). The
 - `train`: train the assignment through `assignments/training_batch.py::train_unit`
   (`neuralls train`'s core) into its checkpoint and fit record. A failed training raises
   `TrainingFailedError(assignment, error)`, so the stage exits non-zero and DVC records nothing.
-- `compare`: run the one method through `assignments/comparison_batch.py::run_compare_unit`
+- `compare`: run the one method through `assignments/compare_method.py::run_compare_unit`
   (`neuralls compare`'s core) into its result directory
   (`platform/reporting/result_envelope.py::result_location`). The method's own failure is its
   `[failed]` outcome and the stage exits 0.
@@ -268,7 +273,7 @@ wrote another.
 - `checked_machine_vars(checkout, settings)` reads the file (`platform/config/machine_vars.py`)
   and checks the roots and the running machine against it. The device fact is checked against
   `resolve_device()`, the device compare solves on and fits a `fit_device = "auto"` coarse space
-  on (`assignments/comparison_batch.py::run_compare_unit`), so once it matches both resolve to
+  on (`assignments/compare_method.py::run_compare_unit`), so once it matches both resolve to
   the device the file names.
 - `enter_stage_machine(checkout, settings) -> StageMachine(facts, placement)` takes the checked
   vars, then applies `machine.threads` through

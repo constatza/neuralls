@@ -156,7 +156,7 @@ its matrices is one held-out matrix a `[[comparison_sweeps]]` entry can select.
 
 `families/` builds the members of a parametric matrix family from a seed, so a family
 with known construction and held-out members can be written to disk once and read by
-ordinary dataset configs. `families/models.py` holds the family types, each checked at
+ordinary dataset configs. `family_parameters.py` holds the family types, each checked at
 construction:
 
 - `RotatedAnisotropy(side, eps, angle_deg)`: Q1 diffusion `-div(K grad u)` on the unit

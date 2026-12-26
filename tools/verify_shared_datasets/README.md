@@ -78,7 +78,7 @@ Run the check after changing any of this.
 | `HoldData`, `ReleaseData` | `platform/storage/dataset_hold.py::hold_datasets` |
 | `NoteManifest`, `NoteSplit` | `platform/storage/dataset_hold.py::_start_on` |
 | `CheckManifest`, `CheckSplit` | `platform/storage/dataset_hold.py::DatasetHold.require_unchanged`; the first `CheckManifest` is in `_start_on` |
-| `ReadManifest`, `ReadSplit`, `ReadData`, `WriteOutput` | `composition/assignments/comparison_batch.py::run_compare_unit` |
+| `ReadManifest`, `ReadSplit`, `ReadData`, `WriteOutput` | `composition/assignments/compare_method.py::run_compare_unit` |
 
 Paths are under `src/neuralls/`.
 
