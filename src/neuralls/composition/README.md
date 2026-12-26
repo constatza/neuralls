@@ -60,7 +60,7 @@ which cites it, into the report root; reports with no figures still receive an e
 `compare` is compute-only: it times solves and writes each method's raw tables
 (`platform/reporting/benchmark_events.py::MethodBenchmarkArtifacts`), its `summary.toml` with
 the measured `[fit]`, its `environment.toml` and the `datasets.toml` of the data it used into that method's result directory,
-`results/<case>/<config>/<method>` of the checkout holding the case config
+`results/<case>/<config>/compare/<method>` of the checkout holding the case config
 (`platform/reporting/result_directory.py`); it opens no tracking store and reads no generation
 timing. `neuralls report` (`assignments/comparison_report.py::run_report_unit`) never solves,
 times or opens a tracking store. It reads the result directory of every method of the case

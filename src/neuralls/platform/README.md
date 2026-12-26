@@ -493,7 +493,7 @@ config.
 A report root carries `splits.toml` (`reporting/split_records.py`) beside `figure_index.toml`: one table per recorded dataset id (the report unit's datasets and every fit dataset) with the pinned split's content digest, train/validation/test row counts, the matrix ids of the fit (train and validation) and test folds, and the separation (`single_matrix_shared`, whose one matrix is in every fold by design, or `matrix_disjoint`). The report builds each record from the dataset's `split.json` and `dataset.h5` (`domain/solver/models/split_record.py::build_split_record`), so a dataset without a pinned split stops the report, and a split whose fit and test folds share a row, or a matrix of a multi-matrix dataset, is a `ValueError`.
 
 **Result directory.** A compare method run as its own process writes its result directory
-(`results/<case>/<config>/<method>/`) with no tracking store, through
+(`results/<case>/<config>/compare/<method>/`) with no tracking store, through
 `reporting/result_directory.py`. `FileBenchmarkMethodSink` (a `BenchmarkMethodSink`) writes the
 `MethodBenchmarkArtifacts` set above, `environment.toml` (`encode_result_environment`: the
 `RuntimeEnvironment` string codec plus `measured_at`, a `MeasuredAt` UTC instant in ISO 8601 with

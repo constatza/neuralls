@@ -58,7 +58,7 @@ neural and POD-coarsened AMG, which therefore store `Unchecked`); the iteration 
 ## One method per process
 
 In the pipeline each method of a case is timed in its own process: one
-`compare-<case>-<config>-<method>` stage (`neuralls stage <unit>`). `neuralls compare` runs the same
+`compare-<method>` stage of the experiment's `dvc.yaml` (`neuralls stage <unit>`). `neuralls compare` runs the same
 units one after another in one process, so there a later method's CPU peak can include an earlier
 method's. Stages run one after another on one machine, with the thread count
 of `pipeline/machine.yaml` applied at stage start, so no two methods share the machine while one of
@@ -67,16 +67,16 @@ dep of every compare stage: a method timed on another machine, or with another t
 another measurement and reruns.
 
 Retiming a case measures it in one go, every method in a fresh process on the same machine,
-code and current data, then reports it. Its stages are the ancestors of `report-<case>-<config>`
-in `dvc dag --dot`, never a name glob: `compare-<case>-<config>-*` would also match the methods
-of a config named `<config>-<suffix>`. The commands, run by hand in order (no command chains them):
+code and current data, then reports it. Its train, compare and report stages are those of
+`pipeline/experiments/<case>/<config>/dvc.yaml` (`<file>` below), its dataset and family stages the
+ancestors of `<file>:report` in `pipeline/data/dvc.yaml`. The commands, run by hand in order (no command chains them):
 
 ```
 neuralls pipeline render --check                      # stop on a stale rendered pipeline
-dvc repro --no-run-cache <dataset-*, family-*, train-* ancestors>
+dvc repro --no-run-cache <its dataset-*, family-* and train-* stages>
 dvc status <the same stages>                          # refuse while one is listed
-dvc repro -f -s -k <compare-* ancestors>
-dvc repro -s --no-run-cache report-<case>-<config>
+dvc repro -f -s -k <file>:compare-<method> ...        # every compare stage of the file
+dvc repro -s --no-run-cache <file>:report
 ```
 
 The first repro brings the data the timings read up to date; a repro of the report itself would

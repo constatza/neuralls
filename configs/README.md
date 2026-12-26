@@ -358,7 +358,7 @@ A case config has no experiment-name table: its training and evaluation runs bot
 to one MLflow experiment named `<case>/<config>` after its path
 (`cases/spectral-3d-field/default.toml` writes to `spectral-3d-field/default`). Its compare
 methods and its report write files instead: one result directory per method,
-`results/<case>/<config>/<method>` of the checkout, and one report directory,
+`results/<case>/<config>/compare/<method>` of the checkout, and one report directory,
 `reports/<case>/<config>`.
 
 ### Sweeping one dataset config across several samples/cg_iters values
