@@ -346,7 +346,9 @@ missing)` before any child runs, since regenerating ratios would evaluate a diff
 set; the model is then checked as compare checks it
 (`comparison/trained_methods.py::require_current_model`), so a model fit on another dataset or
 split, or a checkpoint another training replaced, is `StaleFitRecordError` and never scored on a
-test fold it may have trained on. There is no `eval-*` stage: evaluation is a view of trained models. The sweep's session
+test fold it may have trained on. `EvaluationInputs.checkpoint` is the archived copy the fit record
+names, as in compare, so a training in another checkout never swaps the model under a running
+evaluation. There is no `eval-*` stage: evaluation is a view of trained models. The sweep's session
 parent is the run dlkit opens; there is no fallback parent run. A failed child lands in
 `EvaluationBatchResult.failed`, the session parent is marked FAILED, and `neuralls eval`
 exits 1.
