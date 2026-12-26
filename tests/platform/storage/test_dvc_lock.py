@@ -8,7 +8,13 @@ import pytest
 
 from neuralls.domain.pipeline.lock import DvcLock, LockedFile, LockedStage, NoLockFile
 from neuralls.domain.pipeline.stage import StageName
-from neuralls.platform.storage.dvc_lock import InvalidDvcLockError, read_dvc_lock
+from neuralls.platform.config.case_path import CaseConfigKey
+from neuralls.platform.storage.dvc_lock import (
+    InvalidDvcLockError,
+    NoExperimentLockError,
+    read_dvc_lock,
+    read_experiment_locks,
+)
 
 LOCK_TEXT = """\
 schema: '2.0'
@@ -62,6 +68,15 @@ def test_a_lock_keeps_each_stage_deps_and_outs_with_their_md5(lock_path: Path) -
 
 def test_a_checkout_without_a_lock_has_no_lock_file(lock_path: Path) -> None:
     assert read_dvc_lock(lock_path) == NoLockFile()
+
+
+def test_an_experiment_without_a_lock_has_run_no_stage(tmp_path: Path) -> None:
+    key = CaseConfigKey("cases", "sweep")
+
+    with pytest.raises(NoExperimentLockError) as raised:
+        read_experiment_locks(tmp_path, key)
+
+    assert raised.value.key == key
 
 
 def test_a_dep_without_its_md5_is_no_lock(lock_path: Path) -> None:

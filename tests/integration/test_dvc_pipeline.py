@@ -7,20 +7,30 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 import scipy.sparse as sp
+from tests.fakes.publish_store import RecordingPublishStore
+from tests.fakes.run_writer import RecordingRunWriter
 from tests.toy_checkout_support import render_toy_checkout
 from typer.testing import CliRunner
 
 from neuralls.cli.main import app
 from neuralls.composition.pipeline.machine import write_machine
+from neuralls.composition.publishing.publish import (
+    Published,
+    PublishOutcome,
+    publish_report,
+)
 from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks
+from neuralls.domain.pipeline.revision import LockModified
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.pipeline_files import experiment_file
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.reporting.report_sink import report_location
 from neuralls.platform.storage.dvc_lock import read_experiment_locks
 
 pytest.importorskip("dvc")
@@ -147,6 +157,22 @@ def _locked(checkout: Path, key: CaseConfigKey) -> tuple[set[str], set[str]]:
             raise AssertionError(missing)
 
 
+def _publish(checkout: Path, key: CaseConfigKey) -> tuple[PublishOutcome, list[str]]:
+    """Publish the experiment's report into memory; what it did and the methods it logged."""
+    writer = RecordingRunWriter()
+    outcome = publish_report(
+        checkout / report_location(key),
+        CheckoutRoot(checkout),
+        RecordingPublishStore(writer),
+        writer,
+        datetime(2026, 12, 22),
+        LockModified(),
+        read_experiment_locks(checkout, key),
+    )
+    methods = [run.tags["method_id"] for run in writer.runs.values() if "method_id" in run.tags]
+    return outcome, methods
+
+
 def test_run_reproduces_an_experiment_and_the_data_it_shares(
     checkout: Path,
     raw_matrices: Path,
@@ -155,7 +181,8 @@ def test_run_reproduces_an_experiment_and_the_data_it_shares(
     """The first run builds the data stage from the other file, the second experiment reuses it,
     and a run with nothing stale starts nothing. DVC fails a stage that leaves an out unwritten,
     so each run also proves that the outs an operation declares are the ones its work writes. A
-    stage that fails ends the run with DVC's exit code."""
+    stage that fails ends the run with DVC's exit code. What a run wrote is what its lock records,
+    so its report can be published."""
     matrix = raw_matrices / "a_0.npz"
     content = matrix.read_bytes()
     matrix.write_bytes(b"no archive")
@@ -165,6 +192,7 @@ def test_run_reproduces_an_experiment_and_the_data_it_shares(
     assert neuralls_run("toy/one") == (0, [DATA_STAGE, *_stages(ONE)])
     assert _locked(checkout, ONE) == ({"compare-jacobi", "report"}, {"dataset-toy"})
     assert not (checkout / "results" / "toy" / "two").exists()
+    assert _publish(checkout, ONE) == (Published("run-1"), ["jacobi"])
 
     assert neuralls_run("toy/two") == (0, _stages(TWO))
     assert _locked(checkout, TWO) == ({"compare-jacobi", "report"}, {"dataset-toy"})

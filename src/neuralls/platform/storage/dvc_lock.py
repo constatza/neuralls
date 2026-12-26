@@ -39,6 +39,21 @@ class InvalidDvcLockError(ValueError):
         self.detail = detail
 
 
+class NoExperimentLockError(ValueError):
+    """An experiment has no ``dvc.lock``: DVC ran no stage of it in this checkout.
+
+    Attributes:
+        key: The experiment.
+    """
+
+    def __init__(self, key: CaseConfigKey) -> None:
+        super().__init__(
+            f"'{experiment_lock(key).render()}' does not exist, so DVC recorded no output of "
+            f"{key}; run `neuralls run {key}` first"
+        )
+        self.key = key
+
+
 class _Model(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
@@ -84,12 +99,17 @@ def read_experiment_locks(checkout: Path, key: CaseConfigKey) -> ExperimentLocks
     """The locks of the experiment ``key`` and of the data stages in ``checkout``.
 
     Raises:
+        NoExperimentLockError: The experiment has no lock.
         InvalidDvcLockError: One of the two is not DVC's lock document.
     """
-    return ExperimentLocks(
-        experiment=read_dvc_lock(checkout.joinpath(*experiment_lock(key).path.parts)),
-        data=read_dvc_lock(checkout.joinpath(*DATA_LOCK.path.parts)),
-    )
+    match read_dvc_lock(checkout.joinpath(*experiment_lock(key).path.parts)):
+        case DvcLock() as experiment:
+            data = read_dvc_lock(checkout.joinpath(*DATA_LOCK.path.parts))
+            return ExperimentLocks(experiment, data)
+        case NoLockFile():
+            raise NoExperimentLockError(key)
+        case unreachable:
+            assert_never(unreachable)
 
 
 def _encoded(files: tuple[LockedFile, ...]) -> list[dict[str, str]]:

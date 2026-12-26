@@ -55,8 +55,8 @@ YAML.
   spells it, `LockedStage(deps, outs)` one stage's entry, `DvcLock(stages)` the entries by
   `StageName`; `restricted_to(names)` keeps the entries of `names` it records. `NoLockFile()` is
   a `dvc.yaml` without one; `LockFile` is either. `out_md5(stage, path)` is the md5 of one out, or
-  `None` when it is not recorded. `ExperimentLocks(experiment, data)` pairs an experiment's lock
-  with the data stages'; `recording(stages)` keeps those stages and the data
+  `None` when it is not recorded. `ExperimentLocks(experiment, data)` pairs an experiment's
+  `DvcLock` with the data stages' `LockFile`; `recording(stages)` keeps those stages and the data
   stages whose outs they read, which is what a publish logs.
 - `machine.py`: the git-ignored `pipeline/machine.yaml`.
   - `RootSpelling(text)`: one root as `dvc.yaml` reads it, non-empty and forward slashes only

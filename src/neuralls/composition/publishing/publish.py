@@ -6,6 +6,10 @@ and logs them into the experiment ``neuralls/<case>/<config>`` as the tree a com
 always had: a session run, one child per method result, and a report root under the session
 with one nested run per matrix set and RHS type.
 
+Only what DVC recorded is published: the report directory and each listed result directory must
+have the md5 the experiment's ``dvc.lock`` records for that out, so neither a file edited by hand
+nor a result written outside DVC is logged as a stage's.
+
 Every read and check comes before the first write: the report must be complete (its
 ``figure_index.toml``, written last, is there), each listed result must still hold the
 content the report read (its ``content_digest`` equals the one ``methods.toml`` records) and
@@ -31,13 +35,14 @@ from typing import Final, Protocol, assert_never
 
 from mlflow.tracking import MlflowClient
 
+from neuralls.composition.publishing.locked_outs import StageOut, locked_directory
 from neuralls.composition.tracking.run_specs import (
     STARTED_AT_TAG,
     iso_timestamp,
     root_run_tags,
     title_tags,
 )
-from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks, NoLockFile
+from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks
 from neuralls.domain.pipeline.operation import COMPARE, REPORT
 from neuralls.domain.pipeline.revision import (
     LockAt,
@@ -83,6 +88,7 @@ from neuralls.platform.reporting.report_sink import (
     ListedResult,
     read_methods_file,
     read_metrics_file,
+    report_location,
     scope_directory,
 )
 from neuralls.platform.reporting.result_envelope import OutcomeTable
@@ -427,13 +433,18 @@ def publish_report(
         started: When the publish started.
         lock_commit: Which commit's locks record the results, tagged on the session,
             and its ``mlflow.source.git.commit`` when it is `LockAt` a commit.
-        locks: The locks of the report's experiment and of the data stages: the entries of
-            the compare and report stages, and of the data stages they read, are logged as
-            the session's `LOCK_ARTIFACT_FILE`.
+        locks: The locks of the report's experiment and of the data stages. The report and
+            every listed result must be the outs they record; the entries of the compare and
+            report stages, and of the data stages they read, are logged as the session's
+            `LOCK_ARTIFACT_FILE`.
 
     Raises:
         NotAReportDirectoryError: ``directory`` is not ``reports/<case>/<config>``.
         IncompleteReportError: The report has no figure index.
+        UnlockedOutError: The lock does not record the report or a listed result.
+        AbsentOutError: A listed result is recorded but not in the checkout.
+        ChangedOutError: The report or a listed result is not the out the lock records.
+        DvcNotInstalledError: The environment has no DVC to compute an out's md5 with.
         ResultDigestMismatchError: A listed result changed after the report read it.
         ListedOutcomeMismatchError: A result holds another outcome than the report lists.
         IncompleteRunNamesError: ``run_names.toml`` names not every method or scope.
@@ -441,7 +452,7 @@ def publish_report(
         NoCompletedMethodError: The report lists no completed method.
         PublishInterruptedError: A write failed after the session was created.
     """
-    report = _read_report(directory, checkout)
+    report = _read_report(directory, checkout, locks.experiment)
     stamp = _session_stamp(report, started, lock_commit, locks)
     experiment_id = store.experiment(report.key.experiment_name)
     match store.published_session(experiment_id, report.digest):
@@ -463,13 +474,15 @@ def publish_report_directory(directory: Path, settings: NeurallsSettings) -> Pub
     Raises:
         GitCommandError: git cannot tell which commit holds the experiment's locks;
             nothing is published.
+        NoExperimentLockError: DVC ran no stage of the experiment in this checkout.
         InvalidDvcLockError: A lock is not DVC's lock document.
         Every error of `publish_report`.
     """
-    store = resolve_session_tracking(settings).store
-    client = MlflowClient(tracking_uri=store.uri)
     checkout = find_checkout_root(directory)
     key = report_key(directory, checkout)
+    locks = read_experiment_locks(checkout.path, key)
+    store = resolve_session_tracking(settings).store
+    client = MlflowClient(tracking_uri=store.uri)
     return publish_report(
         directory,
         checkout,
@@ -477,21 +490,30 @@ def publish_report_directory(directory: Path, settings: NeurallsSettings) -> Pub
         MlflowRunWriter(client),
         datetime.now(),
         lock_commit(checkout.path, experiment_lock(key), DATA_LOCK),
-        read_experiment_locks(checkout.path, key),
+        locks,
     )
 
 
-def _read_report(directory: Path, checkout: CheckoutRoot) -> _ReadReport:
-    """Read the report and each result it lists, checking every result is still what it read."""
+def _read_report(directory: Path, checkout: CheckoutRoot, lock: DvcLock) -> _ReadReport:
+    """Read the report and each result it lists, once each is checked.
+
+    Each must be the out ``lock`` records, and every result still what the report read.
+    """
     key = report_key(directory, checkout)
     if not (directory / FIGURE_INDEX_FILE).is_file():
         raise IncompleteReportError(directory)
+    report_out = StageOut(key, whole_stage(REPORT), report_location(key))
+    locked_directory(report_out, lock, checkout.path)
     digest = content_digest(directory)
     entries = read_methods_file(directory / METHODS_FILE)
     listed = _listed_results(entries)
     names = read_run_names(directory / RUN_NAMES_FILE, [entry.method for entry in listed])
     methods = tuple(
-        _read_result(entry, _unchanged(entry, checkout), names.methods[entry.method])
+        _read_result(
+            entry,
+            _unchanged(entry, _locked_result(key, entry, lock, checkout)),
+            names.methods[entry.method],
+        )
         for entry in listed
     )
     stages = (
@@ -502,7 +524,10 @@ def _read_report(directory: Path, checkout: CheckoutRoot) -> _ReadReport:
 
 
 def _listed_results(entries: Sequence[ListedResult | ListedMissing]) -> tuple[ListedResult, ...]:
-    """The listed methods that have a result directory; a missing one has nothing to publish."""
+    """The listed methods that have a result directory.
+
+    A missing one has nothing to publish, so no lock entry is asked of its compare stage.
+    """
     found: list[ListedResult] = []
     for entry in entries:
         match entry:
@@ -515,13 +540,20 @@ def _listed_results(entries: Sequence[ListedResult | ListedMissing]) -> tuple[Li
     return tuple(found)
 
 
-def _unchanged(listed: ListedResult, checkout: CheckoutRoot) -> Path:
-    """The result directory of ``listed``, holding the content the report read.
+def _locked_result(
+    key: CaseConfigKey, listed: ListedResult, lock: DvcLock, checkout: CheckoutRoot
+) -> Path:
+    """The result directory of ``listed``, as its compare stage's entry in ``lock`` records it."""
+    out = StageOut(key, subject_stage(COMPARE, listed.method), listed.path)
+    return locked_directory(out, lock, checkout.path)
+
+
+def _unchanged(listed: ListedResult, directory: Path) -> Path:
+    """``directory``, the result of ``listed``, holding the content the report read.
 
     Raises:
         ResultDigestMismatchError: Its content changed since.
     """
-    directory = checkout.path / listed.path
     actual = content_digest(directory)
     if actual != listed.digest:
         raise ResultDigestMismatchError(listed.method, listed.path, listed.digest, actual)
@@ -703,13 +735,7 @@ def _log_session(
             for key, value in encode_machine(stamp.machine).items()
         },
     )
-    match stamp.locks.experiment:
-        case DvcLock():
-            writer.log_dict(session_run_id, locks_document(stamp.locks), LOCK_ARTIFACT_FILE)
-        case NoLockFile():
-            pass
-        case unreachable:
-            assert_never(unreachable)
+    writer.log_dict(session_run_id, locks_document(stamp.locks), LOCK_ARTIFACT_FILE)
     for method in report.methods:
         _log_method(writer, experiment_id, session_run_id, method)
     _log_report(writer, experiment_id, session_run_id, report, stamp)

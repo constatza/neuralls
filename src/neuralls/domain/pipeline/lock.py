@@ -101,11 +101,12 @@ class ExperimentLocks:
     """What the checkout's locks record of one experiment and the data it reads.
 
     Attributes:
-        experiment: The lock beside the experiment's ``dvc.yaml``.
+        experiment: The lock beside the experiment's ``dvc.yaml``. An experiment without one
+            has run no stage, so there is nothing of it to pair with the data's.
         data: The lock beside the ``dvc.yaml`` of the data stages every experiment shares.
     """
 
-    experiment: LockFile
+    experiment: DvcLock
     data: LockFile
 
     def recording(self, stages: Iterable[StageName]) -> ExperimentLocks:
@@ -113,13 +114,7 @@ class ExperimentLocks:
 
         Every stage runs at the checkout root, so both locks spell one file alike.
         """
-        match self.experiment:
-            case DvcLock() as lock:
-                experiment = lock.restricted_to(stages)
-            case NoLockFile():
-                return ExperimentLocks(NoLockFile(), NoLockFile())
-            case unreachable:
-                assert_never(unreachable)
+        experiment = self.experiment.restricted_to(stages)
         match self.data:
             case DvcLock() as lock:
                 return ExperimentLocks(experiment, lock.writing(experiment.dep_paths()))
