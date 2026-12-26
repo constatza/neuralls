@@ -354,7 +354,8 @@ as `ExperimentStage(key, operation, subject)` only, so `platform/config/pipeline
 - `neuralls run <address>` (`pipeline_run.py::repro`) raises `StalePipelineError(diff)` unless the
   checkout holds what its configs render, since DVC reads only the rendered files and a stale
   `pipeline/code/*.toml` would leave changed code unrerun. It then starts `dvc repro` as a child
-  process (`platform/dvc_command.py::run_dvc`) and returns its exit code. `run_targets.py` maps the
+  process (`platform/dvc_command.py::run_dvc`) and returns its exit code. A Ctrl-C reaches DVC and
+  its stage from the terminal; `neuralls run` waits until they have stopped. `run_targets.py` maps the
   address to one `RunTarget(address, file, pattern, stages)` per `dvc.yaml`
   (`platform/storage/dvc_files.py::read_dvc_files`), or raises `UnknownAddressError(address, known)`
   or `NoMatchingStageError(address, pattern, stages)`. DVC gets the globs (`--glob
