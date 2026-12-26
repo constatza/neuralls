@@ -80,9 +80,9 @@ The separation is by directory, not by an id list: no `include_indices` or
 dataset.
 
 `neuralls pipeline render` checks each held-out dataset (one whose `matrix_path`
-globs a family's `held-out/` directory) against its family config: its strategies'
-`samples` must add up to the held-out member count it reads (after any
-`include_indices`/`exclude_indices`), and a `first_n` sweep over it may select at
+glob matches a held-out member of a family) against its family config: its strategies'
+`samples` must add up to the number of members it reads (those the glob matches, after any
+`include_indices`/`exclude_indices`; `samples = -1` is refused), and a `first_n` sweep over it may select at
 most that many matrices (`FamilySliceError`, `reason` `samples_not_held_out_count`
 or `first_n_above_held_out_count`). For example, a family with held-out seeds
 100-104 and a dataset with `samples = 6` fails to render: generation would give one
@@ -402,7 +402,7 @@ A dataset family that only needs to vary in sample count or CG iterations
   [[dataset_sweeps]]
   label = "cg-samples"
   sweep = "../../datasets/train/rectangular-high-condition/gaussian-cg20.sweep.toml"
-  values = [250, 500, 2000]
+  values = [500, 2000]
 
   [[assignment_sweeps]]
   dataset_sweep = "cg-samples"
