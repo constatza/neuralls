@@ -25,10 +25,8 @@ from neuralls.domain.solver.reporting.event_frames import (
     build_solve_frame,
     decode_setup_frame,
     decode_solve_frame,
-    validate_decoded_solve_frame,
 )
 from neuralls.shared.device import Agreed, Diverged, RepeatAgreement, SingleRun, Unchecked
-from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.types import (
     ComputeDevice,
     DatasetId,
@@ -204,7 +202,9 @@ def one_system_per_solve_outcome(
 def test_a_frame_with_each_kind_of_solve_outcome_is_accepted(
     one_system_per_solve_outcome: tuple[SolveAttempt, ...],
 ) -> None:
-    validate_decoded_solve_frame(build_solve_frame(one_system_per_solve_outcome))
+    frame = build_solve_frame(one_system_per_solve_outcome)
+
+    assert decode_solve_frame(frame) == one_system_per_solve_outcome
 
 
 def _with_columns(frame: pl.DataFrame, system_id: str, columns: dict[str, object]) -> pl.DataFrame:
@@ -220,43 +220,27 @@ def _with_columns(frame: pl.DataFrame, system_id: str, columns: dict[str, object
 
 
 @pytest.mark.parametrize(
-    ("system_id", "columns", "rule"),
+    ("system_id", "columns"),
     [
-        ("raised", {"iterations": 5}, "must have 0 iterations"),
+        ("raised", {"iterations": 5}),
+        ("capped", {"rhs_norm": 0.0}),
+        ("capped", {"final_relative_residual": float("nan")}),
+        ("converged", {"failure_reason": "limit"}),
+        ("converged", {"solve_status": "lost"}),
+        ("converged", {"solve_status": None}),
+        ("converged", {"solve_s": -1.0}),
+        ("converged", {"samples_s": [0.1, float("inf")]}),
+        ("converged", {"method": ""}),
+        ("converged", {"dataset": None}),
+        ("converged", {"system_id": "capped"}),
     ],
 )
-def test_cross_column_violations_name_the_system_and_the_rule(
+def test_a_row_that_states_no_solve_attempt_is_refused(
     one_system_per_solve_outcome: tuple[SolveAttempt, ...],
     system_id: str,
     columns: dict[str, object],
-    rule: str,
 ) -> None:
     frame = _with_columns(build_solve_frame(one_system_per_solve_outcome), system_id, columns)
 
-    with pytest.raises(ValueError, match=f"{system_id!r}.*{rule}"):
-        validate_decoded_solve_frame(frame)
-
-
-def test_failed_solve_frame_rejects_convergence_only_residual() -> None:
-    frame = pl.DataFrame(
-        {
-            "setup_event_id": ["setup"],
-            "system_id": ["system"],
-            "dataset": ["ds"],
-            "recipe": [recipe_key(GAUSSIAN)],
-            "matrix_id": [0],
-            "rhs_ordinal": [0],
-            "method": ["jacobi"],
-            "solve_s": [1.0],
-            "samples_s": [[1.0]],
-            "peak_memory_bytes": [None],
-            "memory_status": ["unknown"],
-            "solve_status": ["failed"],
-            "iterations": [1],
-            "final_relative_residual": [float("nan")],
-            "failure_reason": ["limit"],
-        }
-    )
-
     with pytest.raises(ValueError):
-        validate_decoded_solve_frame(frame)
+        decode_solve_frame(frame)

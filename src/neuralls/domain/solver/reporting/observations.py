@@ -18,7 +18,7 @@ iterations is a legitimate count for a solved zero right-hand side and for an ex
 ``SETUP_FAILED`` and ``NOT_ATTEMPTED`` have no solve row. The join of the planned systems with
 the setup events decides them: a planned system with no solve row is ``SETUP_FAILED`` when its
 matrix's setup failed and ``NOT_ATTEMPTED`` otherwise.
-``validate_decoded_solve_frame`` rejects stored rows that contradict the table above.
+``decode_solve_frame`` rejects stored rows that contradict the table above.
 
 The observation view (``observations``) joins the four stored frames of one method into one row
 per planned system. It is computed in memory from the stored parquets and never persisted; the

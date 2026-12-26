@@ -546,7 +546,7 @@ def written_with_history(
         (
             _with_columns("setup_events", setup_s=-1.0),
             _read_setup,
-            "^setup time must be finite and non-negative$",
+            "^'setup_s' must be finite and non-negative$",
         ),
         (
             _with_columns("solve_attempts", setup_event_id="missing"),

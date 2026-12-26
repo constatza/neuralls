@@ -190,6 +190,11 @@ class Diverged:
     first: int
     other: int
 
+    def __post_init__(self) -> None:
+        """Refuse two equal fingerprints: those repeats agreed."""
+        if self.first == self.other:
+            raise ValueError(f"diverged repeats have one fingerprint: {self.first}")
+
 
 type RepeatAgreement = SingleRun | Unchecked | Agreed | Diverged
 

@@ -8,7 +8,7 @@ import pytest
 from neuralls.domain.solver.reporting.event_frames import (
     CONVERGENCE_SCHEMA,
     build_convergence_frame,
-    validate_decoded_convergence_frame,
+    validate_convergence_frame,
 )
 from neuralls.shared.types import PreconditionerName, SystemId
 from tests.convergence_support import cg_result
@@ -39,4 +39,4 @@ def test_a_repeated_method_system_iteration_is_rejected() -> None:
     frame = build_convergence_frame(METHOD, ((SystemId("s"), cg_result([1.0, 0.5])),))
 
     with pytest.raises(ValueError, match="duplicate convergence row"):
-        validate_decoded_convergence_frame(pl.concat([frame, frame]))
+        validate_convergence_frame(pl.concat([frame, frame]))

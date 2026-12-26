@@ -37,7 +37,6 @@ from neuralls.domain.solver.models.system_provenance import SystemProvenance
 from neuralls.domain.solver.reporting.event_frames import (
     build_solve_frame,
     decode_solve_frame,
-    validate_decoded_solve_frame,
 )
 from neuralls.domain.solver.true_residual import (
     NonFiniteResidual,
@@ -125,7 +124,7 @@ def test_a_measurement_state_disagreeing_with_its_columns_is_rejected(
     )
 
     with pytest.raises(ValueError):
-        validate_decoded_solve_frame(frame)
+        decode_solve_frame(frame)
 
 
 def test_measured_values_must_be_finite_and_non_negative() -> None:

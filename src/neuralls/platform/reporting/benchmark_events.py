@@ -41,9 +41,9 @@ from neuralls.domain.solver.reporting.event_frames import (
     build_setup_frame,
     build_solve_frame,
     decode_planned_systems_frame,
-    validate_decoded_convergence_frame,
-    validate_decoded_setup_frame,
-    validate_decoded_solve_frame,
+    decode_setup_frame,
+    decode_solve_frame,
+    validate_convergence_frame,
     validate_setup_solve_frame_links,
 )
 from neuralls.platform.reporting.offline_cost_codec import encode_fit_stage
@@ -258,24 +258,23 @@ def _exclude_none_value(value: Json) -> Json:
 
 
 def read_setup_events(path: Path) -> pl.DataFrame:
-    """Read and schema-check a setup-event Parquet artifact."""
+    """Read a setup-event Parquet artifact, refused unless every row decodes to an event."""
     frame = _read_frame(path, SETUP_EVENT_SCHEMA)
-    validate_decoded_setup_frame(frame)
-    _validate_unique_setup_ids(frame)
+    decode_setup_frame(frame)
     return frame
 
 
 def read_convergence(path: Path) -> pl.DataFrame:
     """Read and validate a per-iteration convergence Parquet artifact."""
     frame = _read_frame(path, CONVERGENCE_SCHEMA)
-    validate_decoded_convergence_frame(frame)
+    validate_convergence_frame(frame)
     return frame
 
 
 def read_solve_attempts(path: Path, *, setup_events_path: Path | None = None) -> pl.DataFrame:
-    """Read solve attempts and optionally validate each setup-event link."""
+    """Read solve attempts, refused unless every row decodes, and check each setup-event link."""
     frame = _read_frame(path, SOLVE_ATTEMPT_SCHEMA)
-    validate_decoded_solve_frame(frame)
+    decode_solve_frame(frame)
     setup_path = setup_events_path or path.with_name("setup_events.parquet")
     if setup_events_path is not None or setup_path.exists():
         setup_frame = read_setup_events(setup_path)
@@ -306,12 +305,6 @@ def _read_frame(path: Path, schema: dict[str, pl.DataType | type[pl.DataType]]) 
     if frame.schema != expected:
         raise BenchmarkSchemaMismatchError(path, frame.schema)
     return frame
-
-
-def _validate_unique_setup_ids(frame: pl.DataFrame) -> None:
-    ids = frame.get_column("setup_event_id").to_list()
-    if len(ids) != len(set(ids)):
-        raise ValueError("duplicate setup event ID")
 
 
 def _write_summary(workload: MethodWorkload, summary: MethodWorkloadSummary, path: Path) -> None:

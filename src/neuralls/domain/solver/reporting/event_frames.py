@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass
-from math import isfinite
+from collections.abc import Collection, Mapping, Sequence
 from typing import assert_never
 
 import polars as pl
@@ -48,7 +46,9 @@ from neuralls.shared.types import (
 DIVERGED_REPEAT_STATUS = "diverged"
 """The stored ``repeat_status`` of an event whose timing repeats gave different fingerprints."""
 
-SETUP_EVENT_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
+type _Schema = dict[str, pl.DataType | type[pl.DataType]]
+
+SETUP_EVENT_SCHEMA: _Schema = {
     "setup_event_id": pl.String,
     "dataset": pl.String,
     "matrix_id": pl.Int64,
@@ -67,7 +67,7 @@ SETUP_EVENT_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "repeat_other_fingerprint": pl.Int64,
 }
 
-SOLVE_ATTEMPT_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
+SOLVE_ATTEMPT_SCHEMA: _Schema = {
     "setup_event_id": pl.String,
     "system_id": pl.String,
     "dataset": pl.String,
@@ -95,7 +95,7 @@ SOLVE_ATTEMPT_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "repeat_other_iterations": pl.Int64,
 }
 
-CONVERGENCE_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
+CONVERGENCE_SCHEMA: _Schema = {
     "method": pl.String,
     "system_id": pl.String,
     "iteration": pl.Int32,
@@ -103,7 +103,7 @@ CONVERGENCE_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "energy_error_rel": pl.Float64,
 }
 
-PLANNED_SYSTEM_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
+PLANNED_SYSTEM_SCHEMA: _Schema = {
     "system_id": pl.String,
     "dataset": pl.String,
     "recipe": pl.String,
@@ -121,6 +121,57 @@ PLANNED_SYSTEM_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "system_scaling": pl.String,
     "rhs_scaling": pl.String,
 }
+
+
+type _StateColumns = Mapping[str, Mapping[str, tuple[str, ...]]]
+"""The columns each state of a status column sets, by status column."""
+
+
+def _repeat_states(value: str) -> Mapping[str, tuple[str, ...]]:
+    return {
+        "single": (),
+        "unchecked": (),
+        "agreed": (),
+        DIVERGED_REPEAT_STATUS: (f"repeat_first_{value}", f"repeat_other_{value}"),
+    }
+
+
+_MEMORY_STATES = {"measured": ("peak_memory_bytes",), "unknown": ()}
+
+_SETUP_STATES: _StateColumns = {
+    "setup_status": {
+        "completed": ("memo_warm_setup_s", "memo_warm_samples_s"),
+        "failed": ("failure_reason",),
+    },
+    "memory_status": _MEMORY_STATES,
+    "repeat_status": _repeat_states("fingerprint"),
+}
+
+_SOLVE_STATES: _StateColumns = {
+    "solve_status": {
+        "converged": ("final_relative_residual",),
+        "failed": ("failure_reason",),
+    },
+    "memory_status": _MEMORY_STATES,
+    "residual_status": {"measured": ("rhs_norm", "true_residual_rel"), "unmeasured": ()},
+    "reference_status": {
+        "solved": ("reference_true_residual_rel",),
+        "unavailable": ("reference_reason",),
+    },
+    "repeat_status": _repeat_states("iterations"),
+}
+
+_BROKEN_OUTCOMES = {
+    "a measured residual has a nonzero RHS norm; a zero right-hand side is stored unmeasured": (
+        (pl.col("residual_status") == "measured") & (pl.col("rhs_norm") == 0)
+    ),
+    "a failure with an unmeasured residual (the solver raised or diverged) has 0 iterations": (
+        (pl.col("solve_status") == "failed")
+        & (pl.col("residual_status") == "unmeasured")
+        & (pl.col("iterations") != 0)
+    ),
+}
+"""What no solve attempt does, by the rule it breaks: a row `solve_outcome` would misread."""
 
 
 def build_convergence_frame(
@@ -229,8 +280,14 @@ def build_solve_frame(attempts: Collection[SolveAttempt]) -> pl.DataFrame:
 
 
 def decode_setup_frame(frame: pl.DataFrame) -> tuple[MatrixSetupEvent, ...]:
-    """Rebuild the setup events a validated setup frame serializes."""
-    validate_decoded_setup_frame(frame)
+    """Rebuild the setup events a stored setup frame serializes.
+
+    Raises:
+        ValueError: The frame states no valid setup event in some row, or one setup twice.
+    """
+    _require_valid_columns(frame, SETUP_EVENT_SCHEMA, _SETUP_STATES)
+    _require_unique(frame, ("setup_event_id",), "setup event ID")
+    _require_unique(frame, ("dataset", "matrix_id", "method"), "setup key")
     return tuple(
         MatrixSetupEvent(
             event_id=SetupEventId(row["setup_event_id"]),
@@ -247,17 +304,30 @@ def decode_setup_frame(frame: pl.DataFrame) -> tuple[MatrixSetupEvent, ...]:
                     memo_warm_samples_s=tuple(row["memo_warm_samples_s"]),
                 )
                 if row["setup_status"] == "completed"
-                else SetupFailed(reason=row["failure_reason"] or "")
+                else SetupFailed(reason=row["failure_reason"])
             ),
-            repeats=_decode_repeats(row, _SETUP_REPEAT_COLUMNS),
+            repeats=_decode_repeats(
+                row["repeat_status"],
+                row["repeat_first_fingerprint"],
+                row["repeat_other_fingerprint"],
+            ),
         )
         for row in frame.iter_rows(named=True)
     )
 
 
 def decode_solve_frame(frame: pl.DataFrame) -> tuple[SolveAttempt, ...]:
-    """Rebuild the solve attempts a validated solve frame serializes."""
-    validate_decoded_solve_frame(frame)
+    """Rebuild the solve attempts a stored solve frame serializes.
+
+    Raises:
+        ValueError: The frame states no valid solve attempt in some row, or solves one system
+            twice.
+    """
+    _require_valid_columns(frame, SOLVE_ATTEMPT_SCHEMA, _SOLVE_STATES)
+    _require_unique(frame, ("system_id",), "solve system ID")
+    for rule, broken in _BROKEN_OUTCOMES.items():
+        for system_id in frame.filter(broken).get_column("system_id"):
+            raise ValueError(f"solve {system_id!r}: {rule}")
     return tuple(
         SolveAttempt(
             setup_event_id=SetupEventId(row["setup_event_id"]),
@@ -276,47 +346,31 @@ def decode_solve_frame(frame: pl.DataFrame) -> tuple[SolveAttempt, ...]:
                     final_relative_residual=row["final_relative_residual"],
                 )
                 if row["solve_status"] == "converged"
-                else SolveFailed(iterations=row["iterations"], reason=row["failure_reason"] or "")
+                else SolveFailed(iterations=row["iterations"], reason=row["failure_reason"])
             ),
-            residual=_decode_residual(row),
-            exact_reference=_decode_reference_outcome(row),
+            residual=(
+                MeasuredResidual(row["rhs_norm"], row["true_residual_rel"])
+                if row["residual_status"] == "measured"
+                else UnmeasuredResidual()
+            ),
+            exact_reference=(
+                ExactSolutionSolved(row["reference_true_residual_rel"])
+                if row["reference_status"] == "solved"
+                else ExactSolutionUnavailable(row["reference_reason"])
+            ),
             solve_device=ComputeDevice(row["solve_device"]),
-            repeats=_decode_repeats(row, _SOLVE_REPEAT_COLUMNS),
+            repeats=_decode_repeats(
+                row["repeat_status"],
+                row["repeat_first_iterations"],
+                row["repeat_other_iterations"],
+            ),
         )
         for row in frame.iter_rows(named=True)
     )
 
 
-def _decode_residual(row: dict[str, object]) -> ResidualMeasurement:
-    match row["residual_status"]:
-        case "measured":
-            return MeasuredResidual(
-                rhs_norm=_finite_number(row["rhs_norm"], "RHS norm"),
-                true_residual_rel=_finite_number(row["true_residual_rel"], "true residual"),
-            )
-        case _:
-            return UnmeasuredResidual()
-
-
-@dataclass(frozen=True, slots=True)
-class _RepeatColumns:
-    """The columns holding what a diverged repeat disagreed on, and what that value is."""
-
-    first: str
-    other: str
-    value: str
-
-
-_SOLVE_REPEAT_COLUMNS = _RepeatColumns(
-    "repeat_first_iterations", "repeat_other_iterations", "iterations"
-)
-_SETUP_REPEAT_COLUMNS = _RepeatColumns(
-    "repeat_first_fingerprint", "repeat_other_fingerprint", "fingerprint"
-)
-
-
-def _decode_repeats(row: dict[str, object], columns: _RepeatColumns) -> RepeatAgreement:
-    match row["repeat_status"]:
+def _decode_repeats(status: str, first: int, other: int) -> RepeatAgreement:
+    match status:
         case "single":
             return SingleRun()
         case "unchecked":
@@ -324,28 +378,11 @@ def _decode_repeats(row: dict[str, object], columns: _RepeatColumns) -> RepeatAg
         case "agreed":
             return Agreed()
         case _:
-            return Diverged(
-                first=_required_int(row[columns.first], f"first repeat {columns.value}"),
-                other=_required_int(row[columns.other], f"divergent repeat {columns.value}"),
-            )
+            return Diverged(first=first, other=other)
 
 
-def _decode_reference_outcome(row: dict[str, object]) -> ExactReference:
-    match row["reference_status"]:
-        case "solved":
-            return ExactSolutionSolved(
-                _finite_number(row["reference_true_residual_rel"], "reference true residual")
-            )
-        case _:
-            return ExactSolutionUnavailable(_required_text(row["reference_reason"], "reason"))
-
-
-def _decode_memory(status: str, peak_memory_bytes: int | None) -> PeakMemory:
-    match status:
-        case "measured":
-            return MeasuredPeakMemory(_required_int(peak_memory_bytes, "peak memory bytes"))
-        case _:
-            return UnknownPeakMemory()
+def _decode_memory(status: str, peak_memory_bytes: int) -> PeakMemory:
+    return MeasuredPeakMemory(peak_memory_bytes) if status == "measured" else UnknownPeakMemory()
 
 
 def build_planned_systems_frame(systems: Collection[SystemProvenance]) -> pl.DataFrame:
@@ -379,40 +416,40 @@ def build_planned_systems_frame(systems: Collection[SystemProvenance]) -> pl.Dat
 
 
 def decode_planned_systems_frame(frame: pl.DataFrame) -> tuple[SystemProvenance, ...]:
-    """Validate a decoded planned-systems frame and rebuild its typed rows."""
-    systems: list[SystemProvenance] = []
-    seen: set[str] = set()
-    for row in frame.to_dicts():
-        system_id = _required_text(row["system_id"], "system ID")
-        if system_id in seen:
-            raise ValueError(f"duplicate planned system ID: {system_id!r}")
-        seen.add(system_id)
-        tag = SystemTag(
-            dataset=DatasetId(_required_text(row["dataset"], "dataset")),
-            recipe=parse_recipe_key(_required_text(row["recipe"], "recipe")),
-            matrix_id=MatrixId(_required_int(row["matrix_id"], "matrix ID")),
-            rhs_ordinal=_required_int(row["rhs_ordinal"], "RHS ordinal"),
-            system_id=SystemId(system_id),
-        )
-        solver = SolverTimingContext(
-            rtol=_finite_positive(row["rtol"], "rtol"),
-            atol=_finite_non_negative_float(row["atol"], "atol"),
-            max_iterations=_required_int(row["max_iterations"], "max iterations"),
-            stopping_criterion=_required_text(row["stopping_criterion"], "stopping criterion"),
-            m_max=_required_int(row["m_max"], "m_max"),
-            reference_precision_margin=_finite_non_negative_float(
-                row["reference_precision_margin"], "reference precision margin"
+    """Rebuild the planned systems a stored planned-systems frame serializes.
+
+    Raises:
+        ValueError: The frame states no valid system in some row, or plans one twice.
+    """
+    _require_valid_columns(frame, PLANNED_SYSTEM_SCHEMA, {})
+    _require_unique(frame, ("system_id",), "planned system ID")
+    if (frame["rtol"] == 0).any():
+        raise ValueError("rtol must be positive")
+    return tuple(
+        SystemProvenance(
+            SystemTag(
+                dataset=DatasetId(row["dataset"]),
+                recipe=parse_recipe_key(row["recipe"]),
+                matrix_id=MatrixId(row["matrix_id"]),
+                rhs_ordinal=row["rhs_ordinal"],
+                system_id=SystemId(row["system_id"]),
             ),
-            timing_repeats=_required_int(row["timing_repeats"], "timing repeats"),
-            timing_warmup=_required_int(row["timing_warmup"], "timing warmup"),
-            timing_statistic=_required_text(row["timing_statistic"], "timing statistic"),
-            system_scaling=parse_system_scaling(
-                json.loads(_required_text(row["system_scaling"], "system scaling"))
+            SolverTimingContext(
+                rtol=row["rtol"],
+                atol=row["atol"],
+                max_iterations=row["max_iterations"],
+                stopping_criterion=row["stopping_criterion"],
+                m_max=row["m_max"],
+                reference_precision_margin=row["reference_precision_margin"],
+                timing_repeats=row["timing_repeats"],
+                timing_warmup=row["timing_warmup"],
+                timing_statistic=row["timing_statistic"],
+                system_scaling=parse_system_scaling(json.loads(row["system_scaling"])),
+                rhs_scaling=RhsScaling(row["rhs_scaling"]),
             ),
-            rhs_scaling=RhsScaling(_required_text(row["rhs_scaling"], "RHS scaling")),
         )
-        systems.append(SystemProvenance(tag, solver))
-    return tuple(systems)
+        for row in frame.iter_rows(named=True)
+    )
 
 
 def validate_setup_solve_frame_links(setup_frame: pl.DataFrame, solve_frame: pl.DataFrame) -> None:
@@ -440,216 +477,73 @@ def validate_setup_solve_frame_links(setup_frame: pl.DataFrame, solve_frame: pl.
             raise ValueError(f"solve attempt/setup identity mismatch for {event_id!r}")
 
 
-def validate_decoded_setup_frame(frame: pl.DataFrame) -> None:
-    """Reapply setup-event invariants after an untrusted frame is decoded."""
-    setup_keys: set[tuple[str, int, str]] = set()
-    for row in frame.to_dicts():
-        event_id = _required_text(row["setup_event_id"], "setup event ID")
-        dataset = _required_text(row["dataset"], "dataset")
-        method = _required_text(row["method"], "method")
-        matrix_id = _required_int(row["matrix_id"], "matrix ID")
-        _finite_non_negative(row["setup_s"], "setup time")
-        _validate_samples(row["samples_s"])
-        _validate_memory(row["peak_memory_bytes"], row["memory_status"])
-        status = _required_text(row["setup_status"], "setup status")
-        reason = row["failure_reason"]
-        if status not in {"completed", "failed"}:
-            raise ValueError(f"unknown setup status: {status!r}")
-        if status == "failed" and not isinstance(reason, str):
-            raise ValueError(f"failed setup {event_id!r} is missing a failure reason")
-        if status == "completed" and reason is not None:
-            raise ValueError(f"completed setup {event_id!r} has a failure reason")
-        warm = (row["memo_warm_setup_s"], row["memo_warm_samples_s"])
-        if status == "completed":
-            _finite_non_negative(warm[0], "memo-warm setup time")
-            _validate_samples(warm[1])
-            if not warm[1]:
-                raise ValueError(f"completed setup {event_id!r} has no memo-warm samples")
-        elif warm != (None, None):
-            raise ValueError(f"failed setup {event_id!r} has memo-warm timings")
-        _validate_repeat_columns(row, event_id, _SETUP_REPEAT_COLUMNS)
-        key = (dataset, matrix_id, method)
-        if key in setup_keys:
-            raise ValueError("duplicate setup key for dataset, matrix, and method")
-        setup_keys.add(key)
+def validate_convergence_frame(frame: pl.DataFrame) -> None:
+    """Refuse a stored convergence frame with an impossible value or a repeated iteration.
 
-
-def validate_decoded_solve_frame(frame: pl.DataFrame) -> None:
-    """Reapply solve-attempt invariants after an untrusted frame is decoded."""
-    seen_systems: set[str] = set()
-    for row in frame.to_dicts():
-        _required_text(row["setup_event_id"], "setup event ID")
-        system_id = _required_text(row["system_id"], "system ID")
-        _required_text(row["dataset"], "dataset")
-        parse_recipe_key(_required_text(row["recipe"], "recipe"))
-        _required_int(row["matrix_id"], "matrix ID")
-        _required_int(row["rhs_ordinal"], "RHS ordinal")
-        _required_text(row["method"], "method")
-        _finite_non_negative(row["solve_s"], "solve time")
-        _validate_samples(row["samples_s"])
-        _validate_memory(row["peak_memory_bytes"], row["memory_status"])
-        status = _required_text(row["solve_status"], "solve status")
-        _required_int(row["iterations"], "iterations")
-        residual = row["final_relative_residual"]
-        reason = row["failure_reason"]
-        if status not in {"converged", "failed"}:
-            raise ValueError(f"unknown solve status: {status!r}")
-        if status == "converged":
-            if residual is None:
-                raise ValueError(f"converged solve {system_id!r} is missing a residual")
-            _finite_non_negative(residual, "final relative residual")
-            if reason is not None:
-                raise ValueError(f"converged solve {system_id!r} has a failure reason")
-        else:
-            if residual is not None:
-                raise ValueError(f"failed solve {system_id!r} has a final relative residual")
-            if not isinstance(reason, str):
-                raise ValueError(f"failed solve {system_id!r} is missing a failure reason")
-        _validate_residual_columns(row, system_id)
-        _validate_outcome_columns(row, system_id)
-        _validate_repeat_columns(row, system_id, _SOLVE_REPEAT_COLUMNS)
-        if system_id in seen_systems:
-            raise ValueError(f"duplicate solve system ID: {system_id!r}")
-        seen_systems.add(system_id)
-
-
-def _validate_residual_columns(row: dict[str, object], system_id: str) -> None:
-    """Payload columns of the extra residual measurements must agree with their status."""
-    match row["residual_status"]:
-        case "measured":
-            _finite_non_negative_float(row["rhs_norm"], "RHS norm")
-            _finite_non_negative_float(row["true_residual_rel"], "true relative residual")
-        case "unmeasured":
-            if row["rhs_norm"] is not None or row["true_residual_rel"] is not None:
-                raise ValueError(f"unmeasured residual of {system_id!r} carries a value")
-        case other:
-            raise ValueError(f"unknown residual status: {other!r}")
-    reason = row["reference_reason"]
-    match row["reference_status"]:
-        case "solved":
-            _finite_non_negative_float(row["reference_true_residual_rel"], "reference residual")
-            if reason is not None:
-                raise ValueError(f"solved reference of {system_id!r} has a reason")
-        case "unavailable":
-            if row["reference_true_residual_rel"] is not None:
-                raise ValueError(f"unavailable reference of {system_id!r} carries a residual")
-            if not isinstance(reason, str) or not reason:
-                raise ValueError(f"unavailable reference of {system_id!r} is missing a reason")
-        case other:
-            raise ValueError(f"unknown reference status: {other!r}")
-
-
-def _validate_outcome_columns(row: dict[str, object], system_id: str) -> None:
-    """Status columns must agree with the facts ``solve_outcome`` reads from them.
-
-    A failed solve with an unmeasured residual is a solver that raised or returned a non-finite
-    iterate, which stores no iteration count (0). A measured residual needs a nonzero
-    right-hand side: a zero one has no relative residual and is stored unmeasured.
+    Raises:
+        ValueError: It has one.
     """
-    rhs_norm = row["rhs_norm"]
-    if row["residual_status"] == "measured" and rhs_norm == 0.0:
-        raise ValueError(
-            f"measured residual of {system_id!r} has a zero RHS norm; "
-            "a zero right-hand side is stored unmeasured"
-        )
-    if (
-        row["solve_status"] == "failed"
-        and row["residual_status"] == "unmeasured"
-        and row["iterations"] != 0
-    ):
-        raise ValueError(
-            f"failed solve {system_id!r} with an unmeasured residual "
-            "(the solver raised or diverged) must have 0 iterations"
-        )
+    _require_valid_columns(frame, CONVERGENCE_SCHEMA, {}, optional=frozenset({"energy_error_rel"}))
+    _require_unique(frame, ("method", "system_id", "iteration"), "convergence row")
 
 
-def _validate_repeat_columns(row: dict[str, object], subject: str, columns: _RepeatColumns) -> None:
-    """The divergence columns of the repeat agreement exist exactly when the repeats diverged."""
-    carries_values = row[columns.first] is not None or row[columns.other] is not None
-    match row["repeat_status"]:
-        case "single" | "unchecked" | "agreed":
-            if carries_values:
-                raise ValueError(f"non-diverged repeats of {subject!r} carry a {columns.value}")
-        case "diverged":
-            first = _required_int(row[columns.first], f"first repeat {columns.value}")
-            other = _required_int(row[columns.other], f"divergent repeat {columns.value}")
-            if first == other:
-                raise ValueError(f"diverged repeats of {subject!r} have an equal {columns.value}")
-        case other_status:
-            raise ValueError(f"unknown repeat status: {other_status!r}")
+def _require_valid_columns(
+    frame: pl.DataFrame,
+    schema: _Schema,
+    states: _StateColumns,
+    *,
+    optional: frozenset[str] = frozenset(),
+) -> None:
+    """Refuse a frame whose columns state no value a domain object could hold.
+
+    Every column has ``schema``'s type, a column that belongs to a state is set exactly in its
+    rows, every other one always unless it is ``optional``, no text is empty and every number is
+    finite and non-negative.
+    """
+    if frame.schema != pl.Schema(schema):
+        raise ValueError(f"unexpected event frame schema: {frame.schema}")
+    for status, variants in states.items():
+        _require_state(frame, status, variants)
+        optional |= frozenset().union(*variants.values())
+    for column in frame:
+        if column.name not in optional and column.has_nulls():
+            raise ValueError(f"{column.name!r} has a missing value")
+        _require_possible_values(column)
 
 
-def validate_decoded_convergence_frame(frame: pl.DataFrame) -> None:
-    """Reapply convergence-row invariants after an untrusted frame is decoded."""
-    seen: set[tuple[str, str, int]] = set()
-    for row in frame.to_dicts():
-        key = (
-            _required_text(row["method"], "method"),
-            _required_text(row["system_id"], "system ID"),
-            _required_int(row["iteration"], "iteration"),
-        )
-        _finite_non_negative(row["residual_rel"], "relative residual")
-        if row["energy_error_rel"] is not None:
-            _finite_non_negative(row["energy_error_rel"], "relative energy error")
-        if key in seen:
-            raise ValueError(f"duplicate convergence row: {key!r}")
-        seen.add(key)
+def _require_state(
+    frame: pl.DataFrame, status: str, variants: Mapping[str, tuple[str, ...]]
+) -> None:
+    """Refuse an unknown ``status`` and a row whose set columns are not those of its state."""
+    stated = pl.col(status).is_in(list(variants)).fill_null(value=False)
+    checks = [
+        pl.col(column).is_not_null() == (pl.col(status) == state)
+        for state, columns in variants.items()
+        for column in columns
+    ]
+    wrong = frame.filter(~pl.all_horizontal(stated, *checks))
+    if not wrong.is_empty():
+        raise ValueError(f"columns disagree with {status!r}: {wrong.row(0, named=True)}")
 
 
-def _finite_number(value: object, name: str) -> float:
-    if not isinstance(value, (float, int)) or isinstance(value, bool) or not isfinite(value):
-        raise ValueError(f"{name} must be a finite number")
-    return float(value)
+def _require_possible_values(column: pl.Series) -> None:
+    """Refuse an empty text and a number that is not finite and non-negative.
+
+    A failure reason may be empty: an exception can carry no message.
+    """
+    if column.dtype == pl.String:
+        if column.name != "failure_reason" and (column == "").any():
+            raise ValueError(f"{column.name!r} must be a non-empty string")
+        return
+    numbers = column.explode() if column.dtype == pl.List else column
+    if not (numbers.is_finite() & (numbers >= 0)).all():
+        raise ValueError(f"{column.name!r} must be finite and non-negative")
 
 
-def _finite_positive(value: object, name: str) -> float:
-    number = _finite_number(value, name)
-    if number <= 0:
-        raise ValueError(f"{name} must be positive")
-    return number
-
-
-def _finite_non_negative_float(value: object, name: str) -> float:
-    number = _finite_number(value, name)
-    if number < 0:
-        raise ValueError(f"{name} must be non-negative")
-    return number
-
-
-def _required_text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value:
-        raise ValueError(f"{name} must be a non-empty string")
-    return value
-
-
-def _required_int(value: object, name: str) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise ValueError(f"{name} must be a non-negative integer")
-    return value
-
-
-def _finite_non_negative(value: object, name: str) -> None:
-    if not isinstance(value, (float, int)) or isinstance(value, bool):
-        raise TypeError(f"{name} must be finite and non-negative")
-    if not isfinite(float(value)) or value < 0:
-        raise ValueError(f"{name} must be finite and non-negative")
-
-
-def _validate_samples(value: object) -> None:
-    if not isinstance(value, list):
-        raise TypeError("timing samples must be a list")
-    for sample in value:
-        _finite_non_negative(sample, "timing sample")
-
-
-def _validate_memory(value: object, status: object) -> None:
-    if status == "unknown":
-        if value is not None:
-            raise ValueError("unknown memory must not carry peak bytes")
-    elif status == "measured":
-        _required_int(value, "peak memory bytes")
-    else:
-        raise ValueError(f"unknown memory status: {status!r}")
+def _require_unique(frame: pl.DataFrame, key: tuple[str, ...], name: str) -> None:
+    repeated = frame.select(key).filter(pl.struct(key).is_duplicated())
+    if not repeated.is_empty():
+        raise ValueError(f"duplicate {name}: {repeated.row(0)}")
 
 
 def _memory_fields(memory: PeakMemory) -> tuple[int | None, str]:

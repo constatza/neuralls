@@ -38,7 +38,7 @@ from neuralls.domain.solver.reporting.aggregation import summarize_method_worklo
 from neuralls.domain.solver.reporting.event_frames import (
     build_convergence_frame,
     build_solve_frame,
-    validate_decoded_solve_frame,
+    decode_solve_frame,
 )
 from neuralls.domain.solver.reporting.observations import Outcome, solve_outcome
 from neuralls.platform.config.models.preconditioner import (
@@ -578,7 +578,7 @@ def test_a_non_finite_iterate_is_stored_as_a_solver_error_beside_a_good_solve(
         Outcome.CONVERGED,
         Outcome.SOLVER_ERROR,
     ]
-    validate_decoded_solve_frame(build_solve_frame(workload.solve_attempts))
+    decode_solve_frame(build_solve_frame(workload.solve_attempts))
     convergence = build_convergence_frame(workload.method, workload.diagnostics)
     assert set(convergence["system_id"]) == {str(good.system_id)}
 

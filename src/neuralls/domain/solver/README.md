@@ -67,7 +67,10 @@ unattempted systems and cannot be ranked.
 
 `reporting/event_frames.py` is the Polars serialization boundary. Nullable
 columns encode closed event variants only in normalized frames; core domain
-objects remain variant-based.
+objects remain variant-based. A stored frame is refused (`ValueError`) before its rows are
+decoded unless its columns have the declared schema, the columns a status names are set exactly
+in the rows of that status, every number is finite and non-negative and no identity repeats;
+the platform readers decode what they read, so a stored table that yields no events is refused there.
 
 `validate_setup_solve_frame_links` is the shared frame-level link check: each
 solve links to exactly one completed setup with matching dataset, matrix, and
@@ -384,7 +387,7 @@ drawn only for one recipe on one matrix set.
 Every planned system ends in exactly one **outcome** (`reporting/observations.py::Outcome`).
 `solve_outcome` / `solve_outcome_expr` derive it from the stored `solve_status` and
 `residual_status` columns, never from an iteration count (zero iterations is a valid count for a
-solved zero right-hand side and for `max_iterations = 0`). `validate_decoded_solve_frame` rejects
+solved zero right-hand side and for `max_iterations = 0`). `decode_solve_frame` rejects
 rows that contradict the derivation: a failed solve with an unmeasured residual must store 0
 iterations, and a measured residual needs a nonzero right-hand side.
 
