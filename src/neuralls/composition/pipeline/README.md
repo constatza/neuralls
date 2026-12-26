@@ -340,7 +340,7 @@ collapse every closure to `src/neuralls`, so a stage's code dep is its file-leve
   Without the first step, `-s` would time a stale `dataset.h5`. No command chains them.
 - Before any `repro` the compute machine runs `neuralls pipeline render --check` and stops
   if it fails: a stale `pipeline/code/*.toml` would leave changed code unrerun.
-- The run branch commits `dvc.lock` after every repro, and the compute machine's DVC store
+- The run branch commits every `pipeline/**/dvc.lock` after every repro, and the compute machine's DVC store
   holds the only copy of every past result and report. `dvc gc` is only ever run with
   `--all-commits`, which keeps every out any commit's lock names. `dvc gc -w` keeps only the
   workspace's outs and deletes every earlier lock commit's results.

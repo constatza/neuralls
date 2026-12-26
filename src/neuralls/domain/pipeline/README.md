@@ -1,8 +1,8 @@
 # domain/pipeline
 
-Pure DVC pipeline graph: the stages `neuralls pipeline render` writes to `dvc.yaml`, and the
+Pure DVC pipeline graph: the stages of each `dvc.yaml` `neuralls pipeline render` writes, and the
 document itself as plain data. No I/O, clock or environment; it depends only on `neuralls.shared`
-(`tach.toml`). Composition builds the stages (one builder function per stage kind) and writes the
+(`tach.toml`). Composition builds the stages (one adapter per operation) and writes the
 YAML.
 
 ## Types
@@ -20,33 +20,43 @@ YAML.
   - `StageName(value)`: `[a-z0-9-]+` (DVC reserves `@` for `foreach` and rejects `/`);
     `StageName.sanitize(text)` lowercases and turns every run of other characters into one
     hyphen, trimmed (`dataset/cg10_ANI-64k` gives `dataset-cg10-ani-64k`). `StageNameError(text)`.
-    `forced_rerun()` is `dvc repro -f -s <name>`, the command errors about outdated outs give:
-    DVC may call the stage that wrote them up to date.
   - `Dep = PathDep(RepoPath | RootedPath) | ParamsDep(file: RepoPath, keys)`; a params dep names
     at least one key (`ParamsDepError(file)`), since DVC reads a keyless entry as the whole file.
   - `Out = CachedOut(RepoPath) | UncachedOut(RootedPath)`. Data on the share is never cached
     (too large) and never deleted before a rerun (deleting a file a past run opened fails on the
     share), so its stage overwrites it in place.
-  - `Stage(name, cmd, deps, outs)`: one type for every stage kind. It rejects an empty command
+  - `Stage(name, cmd, deps, outs)`: one type for every operation. It rejects an empty command
     (`EmptyCommandError`), an unsafe token (`UnsafeCommandTokenError(stage, token)`) and a path
     named twice among deps and outs, or a params file named twice
     (`DuplicateStagePathError(stage, path)`).
   - `PipelineGraph(stages)`: stages in render order; two with one name raise
     `DuplicateStageNameError(name)`.
-- `dvc_document.py`: `to_dvc_document(graph, vars_files)`, the `dvc.yaml` mapping.
+  - `PipelineFile(path, graph)`: one `dvc.yaml` and its stages.
+  - `StageAddress(file, name)`: a stage of the checkout, `<file>:<name>` for DVC.
+    `forced_rerun()` is `dvc repro -f -s <file>:<name>`, the command errors about outdated outs
+    give: DVC may call the stage that wrote them up to date.
+- `operation.py`: `OperationName(value)` and the built-in names; `subject_segment(name)`, a
+  subject as one path segment of at most `SUBJECT_LIMIT` characters, a longer name shortened with
+  a hash of the whole (`SubjectNameError(text)`).
+- `path_budget.py`: `require_path_budget(stage, out, longest_file)` refuses an out whose longest
+  path would reach Windows' 260 characters (`PathBudgetError(stage, out, length)`).
+- `dvc_document.py`: `to_dvc_document(file, vars_files)`, the `dvc.yaml` mapping.
 - `revision.py`: `checkout_revision_of(head, porcelain)`, the revision a result records, a
   `shared/runtime_environment.py::CheckoutRevision`: `DirtyRevision(head)` only when a
   `git status --porcelain` line (either side of a rename, quoted or not) names a path under
-  `CODE_PATHS` (`src`, `configs`, `pipeline`, `dvc.yaml`, `pyproject.toml`, `uv.lock`), else
-  `CleanRevision(head)`. The run branch's `dvc.lock` and stage outs (`results/`, `reports/`,
+  `CODE_PATHS` (`src`, `configs`, `pipeline`, `pyproject.toml`, `uv.lock`), else
+  `CleanRevision(head)`. The run branch's `dvc.lock` files, though under `pipeline`, and stage outs (`results/`, `reports/`,
   `timings/`, `fits/`) change with every run and never mark a result dirty.
-  `lock_commit_of(head, tracked, lock_status)` is the `LockCommit` a publish tags: `LockAt(head)`
-  when git tracks `dvc.lock` and the working one is the commit's, `LockModified()` when it
-  differs (changed, staged or deleted), `NoTrackedLock()` when git tracks none.
+  `lock_commit_of(head, experiment_lock, tracked, lock_status)` is the `LockCommit` a publish tags:
+  `LockAt(head)` when git tracks the experiment's lock and it and the data stages' lock are the
+  commit's, `LockModified()` when one differs, `NoTrackedLock()` when git does not track the
+  experiment's.
 - `lock.py`: what a `dvc.lock` records. `LockedFile(path, md5)` is a dep or out as the lock
   spells it, `LockedStage(deps, outs)` one stage's entry, `DvcLock(stages)` the entries by
   `StageName`; `restricted_to(names)` keeps the entries of `names` it records. `NoLockFile()` is
-  a checkout without one; `CheckoutLock` is either. A publish logs its case's entries.
+  a `dvc.yaml` without one; `LockFile` is either. `ExperimentLocks(experiment, data)` pairs an
+  experiment's lock with the data stages'; `recording(stages)` keeps those stages and the data
+  stages whose outs they read, which is what a publish logs.
 - `machine.py`: the git-ignored `pipeline/machine.yaml`.
   - `RootSpelling(text)`: one root as `dvc.yaml` reads it, non-empty and forward slashes only
     (`InvalidRootSpellingError(text)`); `RootSpelling.of(path)` is `path.as_posix()`.
@@ -64,8 +74,8 @@ YAML.
 
 ## Rendering rules
 
-- `vars`: the vars files in the given order; omitted when there are none.
-- `stages`: graph order; per stage the keys `cmd`, `deps`, `params`, `outs`, an empty one
+- `vars`: the vars files in the given order, relative to the `dvc.yaml` as DVC reads them; omitted when there are none.
+- `stages`: graph order; per stage the keys `cmd`, `wdir` (the checkout root), `deps`, `params`, `outs`, an empty one
   omitted. Deps and outs keep the order the builder gives, so one set of inputs always renders
   one file and the builder groups them (unit, configs, data, code).
 - `cmd`: the tokens joined with single spaces, never quoted. Each token must match

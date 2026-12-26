@@ -485,7 +485,7 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
   the lexical classification of a source path expression as `GlobPath(expression)` (whose
   `root` is its `split_glob_root` root) or `FilePath(path)`, with `source_path_text` its
   inverse. Every glob is expanded under the root `split_glob_root` gives, the root a
-  pipeline stage declares as its dependency (`composition/pipeline/inputs.py`). Sample ids come from
+  pipeline stage declares as its dependency (`composition/generation/dataset_inputs.py`). Sample ids come from
   wherever the glob's own wildcard put the varying part: `_id_source_text` uses the matched
   directory's name when the glob's leaf (filename) segment is a literal constant (e.g.
   `*/K_ff.mtx` — a directory-per-sample layout), otherwise the matched file's stem (today's
