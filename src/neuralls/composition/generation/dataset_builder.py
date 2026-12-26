@@ -21,10 +21,7 @@ from neuralls.domain.generation.provenance import describe_dataset_generation
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
 from neuralls.platform.config.models.data_models import SplitConfig
-from neuralls.platform.storage.dataset_hold import (
-    claim_from_readers,
-    lock_build,
-)
+from neuralls.platform.storage.dataset_hold import claim_from_readers, lock_build
 from neuralls.platform.storage.dataset_readers import load_described_matrix_sample_index
 from neuralls.platform.storage.dense_stream import STREAMED_DENSE_FORMATS
 from neuralls.platform.storage.manifest import (
@@ -75,7 +72,7 @@ def _guard_format_conflict(dataset_dir: Path, intended: DatasetFormat) -> None:
 
 @dataclass(frozen=True, slots=True)
 class DatasetBuild:
-    """A started build (`start_build`): nothing else reads or writes its dataset until it ends.
+    """A started build (`start_build`): no other build writes its dataset, and no run accepts it.
 
     Attributes:
         directory: The dataset directory.
@@ -142,7 +139,6 @@ def _finish_dataset(
         manifest: The manifest describing them.
         presentation: The dataset's finished scientific presentation.
         split: The partition to pin for the arrays' matrix bindings.
-        mark: What this build marked the dataset with when it started.
 
     Raises:
         DatasetProvenanceMismatchError: If the manifest records no sample count or one that

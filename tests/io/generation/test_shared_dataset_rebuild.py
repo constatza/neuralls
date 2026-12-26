@@ -6,7 +6,9 @@ another reason than the lock.
 
 from __future__ import annotations
 
+import errno
 import os
+import stat
 import subprocess
 import sys
 from collections.abc import Callable, Generator
@@ -25,14 +27,21 @@ from neuralls.composition.generation.process_data import process_data_from_confi
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.storage import dataset_hold
 from neuralls.platform.storage.dataset_hold import (
+    BUILD_LOCK_FILENAME,
     DatasetChangedError,
     DatasetInUseError,
     hold_datasets,
+    is_lock_refusal,
 )
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
-from neuralls.platform.storage.manifest import DatasetGenerationIncompleteError, manifest_path_for
-from neuralls.platform.storage.manifest_io import read_dataset_manifest
+from neuralls.platform.storage.manifest import (
+    DatasetGenerationIncompleteError,
+    DatasetVersion,
+    manifest_path_for,
+)
+from neuralls.platform.storage.manifest_io import read_dataset_manifest, read_dataset_version
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.digest import Digest, content_digest
 
@@ -43,17 +52,24 @@ _LATER_NS = 1_000_000
 """Further apart than the time resolution of any file system the tests run on."""
 
 _HOLDER = """
-import sys, h5py
-with h5py.File(sys.argv[1], sys.argv[2]):
-    print("open", flush=True)
+import sys, filelock, h5py
+path, mode = sys.argv[1:]
+with filelock.FileLock(path) if mode == "lock" else h5py.File(path, mode):
+    print("held", flush=True)
     sys.stdin.read()
 """
-"""Holds the file open until its standard input closes."""
+"""Holds the file until its standard input closes."""
+
+_WINDOWS_REFUSAL = (
+    "Unable to synchronously open file (unable to lock file, errno = 0, "
+    "error message = 'No error', Win32 GetLastError() = 33)"
+)
+"""What HDF5 says on Windows about a file another process has open."""
 
 
 @contextmanager
-def _open_elsewhere(path: Path, mode: str) -> Generator[None]:
-    """Hold ``path`` open in another process, in h5py's ``mode``."""
+def _held_elsewhere(path: Path, mode: str) -> Generator[None]:
+    """Hold ``path`` in another process, open in h5py's ``mode`` or locked, then kill it."""
     with subprocess.Popen(
         [sys.executable, "-c", _HOLDER, str(path), mode],
         stdin=subprocess.PIPE,
@@ -61,9 +77,11 @@ def _open_elsewhere(path: Path, mode: str) -> Generator[None]:
         text=True,
     ) as holder:
         assert holder.stdout is not None
-        assert holder.stdout.readline() == "open\n"
-        yield
-        holder.communicate()
+        try:
+            assert holder.stdout.readline() == "held\n"
+            yield
+        finally:
+            holder.kill()
 
 
 type Build = Callable[[DatasetSpec], Path]
@@ -93,6 +111,12 @@ def replacement_spec(atomic_spec: DatasetSpec) -> DatasetSpec:
     return replace(atomic_spec, mixture=replace(atomic_spec.mixture, seed=_REPLACEMENT_SEED))
 
 
+def _write_again(path: Path) -> None:
+    """Leave ``path`` as writing the same bytes to it later would."""
+    later = path.stat().st_mtime_ns + _LATER_NS
+    os.utime(path, ns=(later, later))
+
+
 def _files(dataset: Path) -> dict[str, Digest]:
     names = (HDF5_FILENAME, SPLIT_FILENAME, manifest_path_for(dataset).name)
     return {name: content_digest(dataset / name) for name in names}
@@ -104,7 +128,7 @@ def test_a_rebuild_is_refused_while_a_run_reads_the_dataset(
     before = _files(dataset)
 
     with (
-        _open_elsewhere(dataset / HDF5_FILENAME, "r"),
+        _held_elsewhere(dataset / HDF5_FILENAME, "r"),
         pytest.raises(DatasetInUseError) as refused,
     ):
         build(replacement_spec)
@@ -112,26 +136,70 @@ def test_a_rebuild_is_refused_while_a_run_reads_the_dataset(
     assert (refused.value.dataset_dir, _files(dataset)) == (dataset, before)
 
 
-@pytest.mark.parametrize("damaged", [False, True], ids=["whole", "without-data"])
-def test_a_build_is_refused_while_another_one_runs(
-    build: Build, dataset: Path, replacement_spec: DatasetSpec, damaged: bool
+def test_a_build_is_refused_until_another_one_ends(
+    build: Build, dataset: Path, atomic_spec: DatasetSpec
 ) -> None:
-    """Also when there is no ``dataset.h5`` whose own lock could refuse it."""
-    if damaged:
-        (dataset / HDF5_FILENAME).unlink()
+    """There is no ``dataset.h5`` whose own lock could refuse it, and the other one is killed."""
+    reference = dataset_content_digest(dataset)
+    (dataset / HDF5_FILENAME).unlink()
 
-    with start_build(dataset, "hdf5"), pytest.raises(DatasetInUseError) as refused:
+    with (
+        _held_elsewhere(dataset / BUILD_LOCK_FILENAME, "lock"),
+        pytest.raises(DatasetInUseError) as refused,
+    ):
+        build(atomic_spec)
+    build(atomic_spec)
+
+    assert (refused.value.dataset_dir, dataset_content_digest(dataset)) == (dataset, reference)
+
+
+def test_a_build_that_may_not_replace_the_data_changes_nothing(
+    build: Build, dataset: Path, replacement_spec: DatasetSpec
+) -> None:
+    before = _files(dataset)
+    (dataset / HDF5_FILENAME).chmod(stat.S_IREAD)
+
+    with pytest.raises(PermissionError):
         build(replacement_spec)
 
-    assert refused.value.dataset_dir == dataset
+    assert _files(dataset) == before
+
+
+@pytest.mark.parametrize(
+    ("error", "refusal"),
+    [
+        (BlockingIOError(errno.EAGAIN, "unable to lock file"), True),
+        (OSError(0, _WINDOWS_REFUSAL), True),
+        (OSError("Unable to synchronously open file (file signature not found)"), False),
+        (PermissionError(errno.EACCES, "unable to open file"), False),
+    ],
+    ids=["posix", "windows", "damaged", "no-permission"],
+)
+def test_only_a_lock_held_elsewhere_is_a_refusal(error: OSError, refusal: bool) -> None:
+    assert is_lock_refusal(error) is refusal
 
 
 def test_a_run_is_refused_while_the_dataset_is_written(dataset: Path) -> None:
     with (
-        _open_elsewhere(dataset / HDF5_FILENAME, "r+"),
+        _held_elsewhere(dataset / HDF5_FILENAME, "r+"),
         pytest.raises(DatasetInUseError) as refused,
         hold_datasets((dataset,)),
     ):
+        pass
+
+    assert refused.value.dataset_dir == dataset
+
+
+def test_a_run_is_refused_when_a_build_writes_the_manifest_while_it_starts(
+    dataset: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def read_as_a_build_ends(dataset_dir: Path) -> DatasetVersion:
+        _write_again(manifest_path_for(dataset_dir))
+        return read_dataset_version(dataset_dir)
+
+    monkeypatch.setattr(dataset_hold, "read_dataset_version", read_as_a_build_ends)
+
+    with pytest.raises(DatasetInUseError) as refused, hold_datasets((dataset,)):
         pass
 
     assert refused.value.dataset_dir == dataset
@@ -164,10 +232,8 @@ def test_a_dataset_a_killed_build_left_truncated_is_rebuilt(
 
 def test_a_manifest_written_again_with_the_same_bytes_is_a_change(dataset: Path) -> None:
     """What a rebuild of an unchanged config leaves where the file system ignores locks."""
-    manifest = manifest_path_for(dataset)
     with hold_datasets((dataset,)) as hold:
-        later = manifest.stat().st_mtime_ns + _LATER_NS
-        os.utime(manifest, ns=(later, later))
+        _write_again(manifest_path_for(dataset))
 
         with pytest.raises(DatasetChangedError):
             hold.require_unchanged(dataset)
@@ -186,14 +252,14 @@ class Generation:
         process_data_from_config(DatasetFile(self.config), self.settings, self.timings)
 
 
-def _config_document(matrix: Path, dataset_format: str) -> str:
+def _config_document(matrix: Path, dataset_format: str = "hdf5", strategy: str = "random") -> str:
     return tomli_w.dumps(
         {
             "id": "shared",
             "source": {"matrix_path": str(matrix), "problem": "Test problem"},
             "generation": {
                 "scaling": {"kind": "none"},
-                "strategy": [{"name": "random", "samples": 9}],
+                "strategy": [{"name": strategy, "samples": 9}],
             },
             "output": {"dataset_format": dataset_format},
         }
@@ -205,7 +271,7 @@ def generation(tmp_path: Path, neuralls_settings: NeurallsSettings) -> Generatio
     matrix = tmp_path / "matrix.txt"
     np.savetxt(matrix, 2.0 * np.eye(2))
     config = tmp_path / "shared.toml"
-    config.write_text(_config_document(matrix, "hdf5"), encoding="utf-8")
+    config.write_text(_config_document(matrix), encoding="utf-8")
     timings = InMemoryGenerationTimingStore()
     dataset = process_data_from_config(DatasetFile(config), neuralls_settings, timings)
     return Generation(config, neuralls_settings, timings, dataset)
@@ -215,7 +281,7 @@ def test_a_generation_refused_for_a_reader_keeps_the_timing(generation: Generati
     before = dict(generation.timings.timings)
 
     with (
-        _open_elsewhere(generation.dataset / HDF5_FILENAME, "r"),
+        _held_elsewhere(generation.dataset / HDF5_FILENAME, "r"),
         pytest.raises(DatasetInUseError),
     ):
         generation.again()
@@ -223,15 +289,22 @@ def test_a_generation_refused_for_a_reader_keeps_the_timing(generation: Generati
     assert generation.timings.timings == before
 
 
-def test_a_generation_refused_for_its_format_keeps_the_timing(generation: Generation) -> None:
-    before = dict(generation.timings.timings)
+@pytest.mark.parametrize(
+    "refused",
+    [{"dataset_format": "zarr"}, {"strategy": "rhs_archive"}],
+    ids=["another-format", "archive-without-a-path"],
+)
+def test_a_generation_refused_for_its_config_keeps_the_dataset_and_its_timing(
+    generation: Generation, refused: dict[str, str]
+) -> None:
+    before = (dict(generation.timings.timings), _files(generation.dataset))
     matrix = generation.config.parent / "matrix.txt"
-    generation.config.write_text(_config_document(matrix, "zarr"), encoding="utf-8")
+    generation.config.write_text(_config_document(matrix, **refused), encoding="utf-8")
 
     with pytest.raises(ValueError):
         generation.again()
 
-    assert generation.timings.timings == before
+    assert (generation.timings.timings, _files(generation.dataset)) == before
 
 
 def test_the_manifest_names_the_data_it_describes(

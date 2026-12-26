@@ -569,7 +569,7 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
   (`[[generation.strategy]]`) are declared in the same TOML file
 
 Config-driven generation entrypoints now live in
-`neuralls.composition.generation.processing`, which wires the generation domain
+`neuralls.composition.generation.process_data`, which wires the generation domain
 to the default final-iterate CG solver (`FinalIterateSolverCallable`, `interfaces.py`).
 
 ## Dataset Storage

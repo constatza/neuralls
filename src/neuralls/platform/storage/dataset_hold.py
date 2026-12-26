@@ -33,6 +33,9 @@ from neuralls.shared.digest import Digest, content_digest
 BUILD_LOCK_FILENAME = "build.lock"
 """The empty file in a dataset directory whose lock a build of the dataset holds."""
 
+_WINDOWS_LOCK_VIOLATION = "Win32 GetLastError() = 33"
+"""How HDF5 reports ERROR_LOCK_VIOLATION: only in the message, with an ``errno`` of 0."""
+
 
 class DatasetInUseError(RuntimeError):
     """Another process has the dataset open, so this one cannot use it now.
@@ -66,9 +69,17 @@ class DatasetChangedError(RuntimeError):
 def is_lock_refusal(error: OSError) -> bool:
     """Whether HDF5 refused to open a file because another process holds its lock.
 
-    The one place that decides it: any other error means a damaged or unreadable file.
+    The one place that decides it, for every platform.
     """
-    return isinstance(error, BlockingIOError)
+    return isinstance(error, BlockingIOError) or _WINDOWS_LOCK_VIOLATION in str(error)
+
+
+def _is_damage(error: OSError) -> bool:
+    """Whether HDF5 could read the file but it is no whole HDF5 file, as a killed build leaves it.
+
+    The operating system had nothing to say then, so the error has no ``errno``.
+    """
+    return error.errno is None
 
 
 @contextmanager
@@ -84,29 +95,32 @@ def lock_build(dataset_dir: Path) -> Generator[None]:
     """
     dataset_dir.mkdir(parents=True, exist_ok=True)
     try:
-        with FileLock(dataset_dir / BUILD_LOCK_FILENAME, timeout=0):
-            yield
+        held = FileLock(dataset_dir / BUILD_LOCK_FILENAME).acquire(timeout=0)
     except Timeout as error:
         raise DatasetInUseError(dataset_dir) from error
+    with held:
+        yield
 
 
 def claim_from_readers(dataset_dir: Path) -> AbstractContextManager[object]:
     """Keep every run out of the dataset's ``dataset.h5``, or fail and change nothing.
 
     Opened for reading and writing, which asks for the exclusive lock but, unlike the mode a
-    build writes with, does not empty the file first. A file that is missing or does not open
-    for any other reason, such as one a killed build left half written, is in nobody's use and
-    is there to be replaced, so nothing is locked.
+    build writes with, does not empty the file first. A file that is missing, or damaged as a
+    killed build leaves it, is in nobody's use and is there to be replaced, so nothing is locked.
 
     Raises:
         DatasetInUseError: A run has the file open.
+        OSError: The file cannot be opened for writing, so a build could not replace it.
     """
     try:
         return h5py.File(dataset_dir / HDF5_FILENAME, "r+")
     except OSError as error:
         if is_lock_refusal(error):
             raise DatasetInUseError(dataset_dir) from error
-        return nullcontext()
+        if isinstance(error, FileNotFoundError) or _is_damage(error):
+            return nullcontext()
+        raise
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,10 +231,12 @@ def _open_for_reading(dataset_dir: Path) -> h5py.File:
 def _start_on(dataset_dir: Path) -> _HeldDataset:
     """A finished dataset as it is now.
 
-    The manifest file is recorded before the manifest is read: a build that starts in between
-    is then either refused here or seen as a change at the end, never taken as what the run
-    started on.
+    The manifest file is recorded before the manifest is read, and compared after: a build that
+    writes in between is refused here, not found at the end of the run.
     """
     FsSplitStore().require(dataset_dir)
     manifest = _written_manifest(dataset_dir)
-    return _HeldDataset(manifest, read_dataset_version(dataset_dir))
+    version = read_dataset_version(dataset_dir)
+    if _written_manifest(dataset_dir) != manifest:
+        raise DatasetInUseError(dataset_dir)
+    return _HeldDataset(manifest, version)

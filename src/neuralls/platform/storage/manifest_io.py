@@ -39,7 +39,6 @@ from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId
 _IN_PROGRESS_KEY = "generation_in_progress"
 """The only key of an unfinished build's manifest; no dataset manifest has it."""
 _IN_PROGRESS_FORMAT_KEY = "format"
-_IN_PROGRESS_BUILD_KEY = "build"
 _PROVENANCE_KEY = "provenance"
 _DATA_DIGEST_KEY = "data_digest"
 _MANIFEST_INDENT = 2
@@ -219,11 +218,7 @@ def stored_dataset_format(dataset_dir: str | Path) -> str | None:
         case None:
             return None
         case {**raw} if _IN_PROGRESS_KEY in raw:
-            return _decode_block(
-                dataset_dir,
-                _IN_PROGRESS_KEY,
-                lambda: str(raw[_IN_PROGRESS_KEY][_IN_PROGRESS_FORMAT_KEY]),
-            )
+            return _decode_mark(dataset_dir, raw).dataset_format
         case raw:
             return _decode_block(dataset_dir, "matrix", lambda: str(raw["matrix"]["format"]))
 

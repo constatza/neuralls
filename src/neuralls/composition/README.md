@@ -138,7 +138,12 @@ Every checkout of a machine shares the dataset directory, so a build is started 
 - `claim_from_readers` opens an existing `dataset.h5` in mode `"r+"`, which a run reading it
   refuses, while the manifest is replaced with the mark of an unfinished build. Mode `"w"`, which
   the build writes with, would empty the file before the lock refuses it. From the mark on, a run
-  refuses the dataset by its manifest.
+  refuses the dataset by its manifest. A missing or damaged `dataset.h5` is in nobody's use and is
+  not claimed; one that cannot be opened for another reason, such as its permissions, ends the
+  build with that error, no file changed.
+
+A config that cannot be generated is refused before either lock (`dataset_plan.py::plan_dataset`),
+so the dataset already there stays usable.
 
 The build then writes the arrays, pins the split and writes the final manifest last, so one that
 stops at any point leaves a dataset every reader refuses and the next build replaces, never new
@@ -149,7 +154,8 @@ Train, compare, eval and the report hold every dataset they read for the whole r
 meanwhile is refused and other readers still get in. A file system may ignore the locks, and
 zarr and npy datasets have none, so a run also records `manifest.json` (its digest and the time
 it was written) and the digest of `split.json` when it starts, and compares them again just
-before it writes its output. The manifest is enough for the data, since a build replaces it
+before it writes its output. The manifest is also compared right after it is read, so a run that
+starts in a build's last moment is refused at once. The manifest is enough for the data, since a build replaces it
 before it touches the data. Its write time is needed too: a build of an unchanged config can end
 with the bytes it started from, while a run that read in between read a partial file. A
 run whose dataset changed mixed two datasets, so it fails with `DatasetChangedError` and keeps
@@ -257,8 +263,8 @@ The report reads the same layout through an `FsGenerationTimingStore` of the che
 the case config (see Offline cost below). `timings/` is git-ignored: DVC caches and pushes it from the machine that ran
 the stage.
 
-The CSR layout is the configured `[output].sparsity_pattern`, passed through `process_config`,
-`_execute_plan` and the executors into `build_dataset`. `shared` maps to `SHARED_PATTERN` (one
+The CSR layout is the configured `[output].sparsity_pattern`, which
+`process_data_from_config` passes to `build_dataset`. `shared` maps to `SHARED_PATTERN` (one
 indptr/indices, data of shape (N, nnz)); the stream raises on the first sample whose pattern
 differs from sample 0, before the dataset is committed. `ragged` (the default) maps to
 `MANY_MATRICES`. The layout is never inferred from the data, so the generation path never calls

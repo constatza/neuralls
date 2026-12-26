@@ -17,7 +17,7 @@ from neuralls.composition.generation.dataset_builder import (
     build_dataset,
     start_build,
 )
-from neuralls.composition.generation.processing import process_config
+from neuralls.composition.generation.dataset_plan import plan_dataset
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
 from neuralls.platform.config.models.data_models import DataConfigFile, SplitConfig
@@ -76,8 +76,15 @@ def build_test_dataset(
 
 def generate_config(config: DataConfigFile, data_dir: Path) -> Path:
     """Generate the dataset ``config`` names under ``data_dir``; return its directory."""
+    planned = plan_dataset(config)
     with start_build(data_dir / config.id, config.output.dataset_format) as build:
-        return process_config(config, build).directory
+        return build_dataset(
+            planned.source,
+            planned.spec,
+            build,
+            source_provenance=planned.source_provenance,
+            split=planned.split,
+        ).directory
 
 
 def strip_provenance(dataset_dir: str | Path) -> None:

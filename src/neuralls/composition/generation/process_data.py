@@ -6,9 +6,9 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from neuralls.composition.generation.dataset_builder import start_build
+from neuralls.composition.generation.dataset_builder import build_dataset, start_build
+from neuralls.composition.generation.dataset_plan import plan_dataset
 from neuralls.composition.generation.ports import GenerationTimingStore
-from neuralls.composition.generation.processing import process_config
 from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.settings import NeurallsSettings
@@ -29,7 +29,8 @@ def process_data_from_config(
     The dataset's earlier timing is discarded once the build has started and the new one kept
     in ``timings``, outside the dataset directory, only once the dataset and its split are
     written: a generation that fails part-way leaves no timing, never the previous
-    generation's. A generation that is refused leaves the dataset and its timing as they are.
+    generation's. A generation that is refused, for its config or because the dataset is in use,
+    leaves the dataset and its timing as they are.
 
     Args:
         source: Where the dataset configuration is read from.
@@ -40,6 +41,8 @@ def process_data_from_config(
         Path to output dataset directory.
 
     Raises:
+        ValueError: The config cannot be generated; nothing changed if the config alone
+            shows it (`plan_dataset`).
         DatasetInUseError: Another run reads or generates the dataset; nothing changed.
     """
     config = load_data_config(source, settings)
@@ -47,17 +50,21 @@ def process_data_from_config(
     config = config.model_copy(update={"output": config.output.with_data_dir(data_dir)})
 
     dataset = DatasetId(config.id)
-    with start_build(data_dir / config.id, config.output.dataset_format) as build:
-        timings.discard(dataset)
-        try:
-            generated = process_config(
-                config,
+    try:
+        planned = plan_dataset(config)
+        with start_build(data_dir / config.id, config.output.dataset_format) as build:
+            timings.discard(dataset)
+            generated = build_dataset(
+                planned.source,
+                planned.spec,
                 build,
+                source_provenance=planned.source_provenance,
+                split=planned.split,
                 matrix_format=config.output.matrix_format,
                 sparsity_pattern=config.output.sparsity_pattern,
                 matrix_replication=config.output.matrix_replication,
             )
-        except ValidationError as exc:
-            raise ValueError(str(exc)) from exc
-        timings.write(dataset, generated.timing)
+            timings.write(dataset, generated.timing)
+    except ValidationError as exc:
+        raise ValueError(str(exc)) from exc
     return generated.directory

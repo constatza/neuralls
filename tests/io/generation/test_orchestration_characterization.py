@@ -279,7 +279,7 @@ def test_rhs_archive_only_executor_produces_solved_pairs(
 ) -> None:
     """The rhs-archive-only executor branch solves each archived RHS against the matrix.
 
-    This is the one _execute_plan branch with no other end-to-end coverage; it
+    This is the one `plan_dataset` branch with no other end-to-end coverage; it
     pins that `source.rhs_path` reaches the strategy as an archive glob (not as
     a per-binding RHS stream) and that A=2I yields solutions of exactly rhs/2.
     """
