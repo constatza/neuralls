@@ -54,18 +54,19 @@ from neuralls.composition.publishing.locked_outs import (
     UnlockedOutError,
 )
 from neuralls.composition.publishing.publish import (
-    LOCK_ARTIFACT_FILE,
-    LOCK_COMMIT_TAG,
     AlreadyPublished,
-    IncompleteReportError,
     Published,
     PublishInterruptedError,
     PublishOutcome,
     PublishTracking,
-    ResultDigestMismatchError,
-    UnknownScopeDirectoryError,
     publish_report,
     publish_report_directory,
+)
+from neuralls.composition.publishing.session_runs import LOCK_ARTIFACT_FILE, LOCK_COMMIT_TAG
+from neuralls.composition.publishing.verified_report import (
+    IncompleteReportError,
+    ResultDigestMismatchError,
+    UnknownScopeDirectoryError,
 )
 from neuralls.composition.work import report as report_work
 from neuralls.domain.pipeline.lock import (

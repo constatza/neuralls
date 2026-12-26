@@ -14,9 +14,9 @@ from neuralls.composition.config import load_case_settings
 from neuralls.composition.publishing.publish import (
     AlreadyPublished,
     Published,
-    Superseded,
     publish_report_directory,
 )
+from neuralls.composition.publishing.verified_report import Superseded
 from neuralls.shared.constants import EXIT_FAILURE
 
 ReportDirectoriesArgument = Annotated[

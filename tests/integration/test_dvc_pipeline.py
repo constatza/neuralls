@@ -23,9 +23,9 @@ from neuralls.composition.publishing.publish import (
     Published,
     PublishOutcome,
     PublishTracking,
-    Superseded,
     publish_report,
 )
+from neuralls.composition.publishing.verified_report import Superseded
 from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks, NewerInput
 from neuralls.domain.pipeline.revision import LockModified
 from neuralls.domain.pipeline.stage import StageName

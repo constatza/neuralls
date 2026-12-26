@@ -145,20 +145,20 @@ SCOPES: dict[str, SinkScope] = {
             ),
             Allowed(
                 RUN_NAME_TEXT,
-                "composition/publishing/publish.py",
-                "_open_session",
+                "composition/publishing/session_runs.py",
+                "open_session",
                 "the session root is named by render_session_run_name of its typed name; it holds "
                 "no scientific text, so publishing renders it without the case notation",
             ),
             Allowed(
                 RUN_NAME_TEXT,
-                "composition/publishing/publish.py",
+                "composition/publishing/session_runs.py",
                 "_log_report",
                 "the report root is named by render_session_run_name, like its session",
             ),
             Allowed(
                 RUN_NAME_TEXT,
-                "composition/publishing/publish.py",
+                "composition/publishing/session_runs.py",
                 "_log_method",
                 "a completed method's run is named by the text the report rendered into "
                 "run_names.toml; a failed method has no presentation and is named by its id",
