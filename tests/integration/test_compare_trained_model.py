@@ -23,7 +23,7 @@ from tests.comparison_support import write_dataset_config
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.composition.assignments.compare_inputs import MissingCompareInputsError
-from neuralls.composition.comparison import _preconditioner_setup, comparison_run
+from neuralls.composition.comparison import _preconditioner_setup, _setup_timing
 from neuralls.composition.comparison.trained_methods import StaleFitReason, StaleFitRecordError
 from neuralls.composition.preconditioners.trained_checkpoints import TrainedCheckpoints
 from neuralls.domain.solver.models.cost import FitFolds, Known
@@ -188,7 +188,7 @@ def loaded_checkpoints(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     """Record the checkpoint each neural preload is handed; build an identity in its place."""
     loaded: list[Path] = []
     identity = parse_preconditioner_config({"type": "identity"})
-    original_build = comparison_run._build_scheduled
+    original_build = _setup_timing._build_scheduled
 
     def preload(
         config: PreconditionerConfig,
@@ -208,7 +208,7 @@ def loaded_checkpoints(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
         return original_build(service, matrix, config)
 
     monkeypatch.setattr(_preconditioner_setup, "preload_checkpoints", preload)
-    monkeypatch.setattr(comparison_run, "_build_scheduled", build)
+    monkeypatch.setattr(_setup_timing, "_build_scheduled", build)
     return loaded
 
 

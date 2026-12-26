@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import torch
 
-from neuralls.composition.comparison import comparison_run
+from neuralls.composition.comparison import _setup_timing, comparison_run
 from neuralls.composition.comparison._method_fit import NoMethodFit
 from neuralls.composition.comparison._preconditioner_setup import PreconditionerService
 from neuralls.composition.comparison.method_data_origin import NoFitData
@@ -96,13 +96,12 @@ def test_setup_failure_is_an_incomplete_zero_attempt_workload(
     captured_log: CapturedLog,
 ) -> None:
     """The executor must retain a failed setup without inventing solve attempts."""
-    from neuralls.composition.comparison import comparison_run
     from neuralls.composition.comparison.comparison_run import execute_method_workload
 
     def fail_setup(*args: object, **kwargs: object) -> object:
         raise RuntimeError("setup broke")
 
-    monkeypatch.setattr(comparison_run, "_build_scheduled", fail_setup)
+    monkeypatch.setattr(_setup_timing, "_build_scheduled", fail_setup)
     method = ResolvedMethod(StandardPreconditionerConfig(type=PreconditionerType.IDENTITY))
 
     messages = captured_log("WARNING")
@@ -366,14 +365,14 @@ def test_io_reference_and_reporting_stay_outside_online_timers(
         trace.append("setup-timer:end")
         return TimedRuns(value, 1.0, (0.5, 1.5), 10)
 
-    monkeypatch.setattr(comparison_run, "repeat_timed_outcome", timed_setup)
-    build = comparison_run._build_scheduled_and_bind
+    monkeypatch.setattr(_setup_timing, "repeat_timed_outcome", timed_setup)
+    build = _setup_timing._build_scheduled_and_bind
 
     def build_and_bind(*args: object, **kwargs: object) -> object:
         trace.append("convert-bind")
         return build(*args, **kwargs)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(comparison_run, "_build_scheduled_and_bind", build_and_bind)
+    monkeypatch.setattr(_setup_timing, "_build_scheduled_and_bind", build_and_bind)
     monkeypatch.setattr(
         comparison_run,
         "compute_reference_solution",

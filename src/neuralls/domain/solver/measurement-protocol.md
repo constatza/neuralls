@@ -207,7 +207,7 @@ torchalg's placement decides the solve device (see "Solve").
    never resident at once. A failure here is the matrix's setup failure with the measured timing,
    and no fresh timing follows.
 2. *Fresh-memo timing.* Every execution, warm-up included, runs inside torchalg's `fresh_memos()`
-   (`comparison_run.py::_build_with_fresh_memos`), which clears all memos on entry, so the timing
+   (`_setup_timing.py::_build_with_fresh_memos`), which clears all memos on entry, so the timing
    does not depend on the order of the two. This is the stored `setup_s`, `samples_s` and
    agreement, and the first timed build of this timing is the object that serves the solves.
 

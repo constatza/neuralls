@@ -12,7 +12,7 @@ import pytest
 import torch
 from torchalg.preconditioners.base import Preconditioner
 
-from neuralls.composition.comparison import _preconditioner_setup, comparison_run
+from neuralls.composition.comparison import _preconditioner_setup, _setup_timing, comparison_run
 from neuralls.composition.comparison._method_fit import NoMethodFit
 from neuralls.composition.comparison._preconditioner_setup import (
     PreconditionerService,
@@ -110,7 +110,7 @@ def counters(monkeypatch: pytest.MonkeyPatch, method: ResolvedMethod) -> _Counte
             solve_device=ComputeDevice.CPU,
         )
 
-    monkeypatch.setattr(comparison_run, "_build_scheduled", build)
+    monkeypatch.setattr(_setup_timing, "_build_scheduled", build)
     monkeypatch.setattr(_preconditioner_setup, "describe_realized_preconditioner", capture)
     monkeypatch.setattr(comparison_run, "solve_system", solve)
     monkeypatch.setattr(comparison_run, "compute_reference_solution", lambda *a, **k: NO_REFERENCE)
@@ -213,7 +213,7 @@ def test_partial_setup_failure_keeps_only_the_successful_matrix_systems(
     prepared_method: PreparedMethodFactory,
     execute: Executor,
 ) -> None:
-    succeed = comparison_run._build_scheduled
+    succeed = _setup_timing._build_scheduled
 
     def fail_first_matrix(
         service: PreconditionerService, matrix: torch.Tensor, cfg: PreconditionerConfig
@@ -222,7 +222,7 @@ def test_partial_setup_failure_keeps_only_the_successful_matrix_systems(
             raise RuntimeError("setup broke on matrix 1")
         return succeed(service, matrix, cfg)
 
-    monkeypatch.setattr(comparison_run, "_build_scheduled", fail_first_matrix)
+    monkeypatch.setattr(_setup_timing, "_build_scheduled", fail_first_matrix)
 
     workload = execute(
         method, matrix_bundles, prepared_method(str(method.name)), solver_params, neuralls_settings

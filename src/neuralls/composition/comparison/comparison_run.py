@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from typing import assert_never
 
-import numpy as np
 import torch
 from loguru import logger
 from torchalg.preconditioners.base import Preconditioner
-from torchalg.utils.weak_cache import fresh_memos
 
 from neuralls.composition.comparison._method_fit import (
     FittedLocalSA,
@@ -23,13 +21,12 @@ from neuralls.composition.comparison._method_fit import (
 )
 from neuralls.composition.comparison._preconditioner_setup import (
     PreconditionerService,
-    _bind_extra_inputs,
     _load_extra_inputs,
-    _schedule_preconditioner,
     capture_system_realizations,
     setup_config_for_matrix,
     setup_fingerprint,
 )
+from neuralls.composition.comparison._setup_timing import FailedSetup, SetupTiming, time_setup
 from neuralls.composition.comparison.method_data_origin import (
     CheckpointBased,
     InlineFit,
@@ -64,7 +61,6 @@ from neuralls.domain.solver.models.benchmark_events import (
     ExactSolutionUnavailable,
     MatrixSetupEvent,
     MeasuredPeakMemory,
-    SetupCompleted,
     SetupFailed,
     SolveAttempt,
     SolveConverged,
@@ -77,7 +73,7 @@ from neuralls.domain.solver.models.config import SolverParams
 from neuralls.domain.solver.models.cost import FitStage
 from neuralls.domain.solver.models.energy_error import EnergyErrorFailed, EnergyErrorUnavailable
 from neuralls.domain.solver.models.plot_style import PreconditionerPlotStyle
-from neuralls.platform.config.models.preconditioner import PreconditionerConfig, PreconditionerType
+from neuralls.platform.config.models.preconditioner import PreconditionerType
 from neuralls.platform.config.models.preconditioner_family import (
     pod_color_key,
     preconditioner_family,
@@ -86,16 +82,12 @@ from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.benchmark_events import method_config_digest
 from neuralls.platform.tracking.run_names import render_dataset_label, render_method_label
 from neuralls.shared.device import (
-    FailedTimedRuns,
-    TimedRuns,
     Unchecked,
     WorkloadMemoryObserver,
     is_out_of_memory,
     release_device_memory,
-    repeat_timed_outcome,
 )
 from neuralls.shared.scientific_description.policy import NotationPolicy
-from neuralls.shared.timing import TimingRepeatPolicy
 from neuralls.shared.types import (
     ComputeDevice,
     DatasetId,
@@ -107,8 +99,6 @@ from neuralls.shared.types import (
 _CPU = torch.device("cpu")
 _LOG_NOTATION = NotationPolicy.default()
 """What log lines call methods and datasets: the case's own notation is the report's."""
-MIN_WARM_MEMO_WARMUP = 1
-"""Warm-memo timing needs one warm-up execution to fill the memos it then keeps."""
 
 
 def _breakdown_result(name: str, *, rhs: torch.Tensor, error: str) -> CGComparisonResult:
@@ -145,40 +135,6 @@ def _breakdown_result(name: str, *, rhs: torch.Tensor, error: str) -> CGComparis
         error=f"Preconditioner failed: {error}",
         energy_error=EnergyErrorUnavailable("the preconditioner failed to build"),
     )
-
-
-def _build_scheduled(
-    service: PreconditionerService, matrix: torch.Tensor, cfg: PreconditionerConfig
-) -> Preconditioner:
-    """Construct, `.setup()` and schedule-wrap one preconditioner — the timed unit of a build."""
-    return _schedule_preconditioner(cfg, matrix, service.create_preconditioner(matrix, cfg))
-
-
-def _build_scheduled_and_bind(
-    service: PreconditionerService,
-    matrix: torch.Tensor,
-    cfg: PreconditionerConfig,
-    staged_inputs: tuple[np.ndarray, ...],
-) -> Preconditioner:
-    """Build one method and perform required conversion/binding in setup time."""
-    scheduled = _build_scheduled(service, matrix, cfg)
-    _bind_extra_inputs(scheduled, matrix, staged_inputs)
-    return scheduled
-
-
-def _build_with_fresh_memos(
-    service: PreconditionerService,
-    matrix: torch.Tensor,
-    cfg: PreconditionerConfig,
-    staged_inputs: tuple[np.ndarray, ...],
-) -> Preconditioner:
-    """Build one method with every torchalg memo cleared, so it pays its per-matrix memoized work.
-
-    Timed repeats of one build share the matrix object, which keys torchalg's memos (the
-    Jacobi damping estimate); without clearing, only the warm-up would pay for them.
-    """
-    with fresh_memos():
-        return _build_scheduled_and_bind(service, matrix, cfg, staged_inputs)
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,15 +183,6 @@ class MatrixBundleResult:
     realizations: tuple[SystemRealization, ...]
 
 
-@dataclass(frozen=True, slots=True)
-class _SetupTiming:
-    """What a setup measured before failing (all zero when it failed before being timed)."""
-
-    seconds: float = 0.0
-    samples_seconds: tuple[float, ...] = ()
-    peak_memory_bytes: int = 0
-
-
 def _setup_failed(
     run: _MethodRun,
     bundle: MatrixWorkload,
@@ -243,7 +190,7 @@ def _setup_failed(
     *,
     error: Exception,
     dataset_text: str,
-    timing: _SetupTiming,
+    timing: SetupTiming,
 ) -> MatrixBundleResult:
     """Record a recoverable setup failure: one failed event and a breakdown for every system.
 
@@ -404,23 +351,6 @@ def _setup_event_id(run: _MethodRun, bundle: MatrixWorkload) -> SetupEventId:
     return SetupEventId(f"{run.method.name}:{bundle.dataset}:{int(bundle.matrix_id)}")
 
 
-def _time_setup(
-    run: _MethodRun,
-    bundle: MatrixWorkload,
-    matrix: torch.Tensor,
-    build: Callable[[], Preconditioner],
-    policy: TimingRepeatPolicy,
-) -> TimedRuns[Preconditioner] | FailedTimedRuns:
-    """Time one build under ``policy``, fingerprinting what each repeat built."""
-    name = PreconditionerName(run.method.name)
-    return repeat_timed_outcome(
-        build,
-        policy,
-        device=matrix.device,
-        fingerprint=lambda built: setup_fingerprint(built, name, bundle),
-    )
-
-
 def _execute_on_device(
     run: _MethodRun, bundle: MatrixWorkload, matrix: torch.Tensor, dataset_text: str
 ) -> MatrixBundleResult:
@@ -437,71 +367,41 @@ def _execute_on_device(
         if not is_out_of_memory(exc):
             raise
         return _setup_failed(
-            run, bundle, event_id, error=exc, dataset_text=dataset_text, timing=_SetupTiming()
+            run, bundle, event_id, error=exc, dataset_text=dataset_text, timing=SetupTiming()
         )
     setup_config = setup_config_for_matrix(method.config, bundle.dataset, bundle.matrix_id)
-    # Warm-memo timing first, so its build is released before the fresh build that feeds the
-    # solves exists; `fresh_memos()` clears the memos on entry, so the fresh timing does not
-    # depend on this order. Its warm-up is at least one execution: with none, the first warm
-    # sample would pay the memo miss and the median would no longer be the memoized-free time.
-    # Its agreement is unused: `repeat_timed_outcome` already logs a `Diverged` warning, and
-    # only the fresh agreement is stored.
-    warm_setup = _time_setup(
-        run,
-        bundle,
+    name = PreconditionerName(method.name)
+    setup = time_setup(
+        run.service,
         matrix,
-        lambda: _build_scheduled_and_bind(run.service, matrix, setup_config, staged_inputs),
-        replace(run.params.timing, warmup=max(MIN_WARM_MEMO_WARMUP, run.params.timing.warmup)),
-    )
-    run.observer.observe_operation(warm_setup.peak_memory_bytes)
-    if isinstance(warm_setup, FailedTimedRuns):
-        return _setup_failed(
-            run,
-            bundle,
-            event_id,
-            error=warm_setup.error,
-            dataset_text=dataset_text,
-            timing=_SetupTiming(
-                warm_setup.seconds, warm_setup.samples_seconds, warm_setup.peak_memory_bytes
-            ),
-        )
-    outcome = SetupCompleted(
-        memo_warm_s=warm_setup.seconds, memo_warm_samples_s=warm_setup.samples_seconds
-    )
-    del warm_setup
-    release_device_memory()
-    timed_setup = _time_setup(
-        run,
-        bundle,
-        matrix,
-        lambda: _build_with_fresh_memos(run.service, matrix, setup_config, staged_inputs),
+        setup_config,
+        staged_inputs,
         run.params.timing,
+        fingerprint=lambda built: setup_fingerprint(built, name, bundle),
+        observer=run.observer,
     )
-    run.observer.observe_operation(timed_setup.peak_memory_bytes)
-    if isinstance(timed_setup, FailedTimedRuns):
+    if isinstance(setup, FailedSetup):
         return _setup_failed(
             run,
             bundle,
             event_id,
-            error=timed_setup.error,
+            error=setup.error,
             dataset_text=dataset_text,
-            timing=_SetupTiming(
-                timed_setup.seconds, timed_setup.samples_seconds, timed_setup.peak_memory_bytes
-            ),
+            timing=setup.timing,
         )
     setup_event = MatrixSetupEvent(
         event_id=event_id,
         dataset=bundle.dataset,
         matrix_id=bundle.matrix_id,
         method=method.name,
-        setup_s=timed_setup.seconds,
-        samples_s=timed_setup.samples_seconds,
-        peak_memory=MeasuredPeakMemory(timed_setup.peak_memory_bytes),
-        outcome=outcome,
+        setup_s=setup.fresh.seconds,
+        samples_s=setup.fresh.samples_seconds,
+        peak_memory=MeasuredPeakMemory(setup.fresh.peak_memory_bytes),
+        outcome=setup.warm,
         setup_device=ComputeDevice(matrix.device.type),
-        repeats=timed_setup.agreement,
+        repeats=setup.agreement,
     )
-    return _solve_bundle(run, bundle, matrix, timed_setup.value, setup_event, dataset_text)
+    return _solve_bundle(run, bundle, matrix, setup.preconditioner, setup_event, dataset_text)
 
 
 def _operand_device(run: _MethodRun) -> torch.device:
@@ -535,7 +435,7 @@ def _execute_matrix_bundle(
                 _setup_event_id(run, bundle),
                 error=error,
                 dataset_text=dataset_text,
-                timing=_SetupTiming(),
+                timing=SetupTiming(),
             )
         case NoMethodFit() | FittedPOD() | FittedLocalSA():
             pass

@@ -32,7 +32,7 @@ from neuralls.composition.assignments import comparison_execute, comparison_sche
 from neuralls.composition.assignments.comparison_execute import MatrixInputError
 from neuralls.composition.assignments.comparison_report import StaleResultError
 from neuralls.composition.assignments.report_inputs import ReportTarget
-from neuralls.composition.comparison import _preconditioner_setup, comparison_run
+from neuralls.composition.comparison import _preconditioner_setup, _setup_timing
 from neuralls.composition.comparison._input_resolution import resolve_comparison_input
 from neuralls.composition.comparison._method_fit import PODRankAboveFitRowsError
 from neuralls.composition.comparison._preconditioner_setup import (
@@ -307,7 +307,7 @@ def _fail_realized_facts(monkeypatch: pytest.MonkeyPatch, *methods: str) -> None
 
 def _fail_setup(monkeypatch: pytest.MonkeyPatch, *methods: str) -> None:
     """Fail building each of ``methods`` on every matrix: a recoverable setup failure."""
-    original_build = comparison_run._build_scheduled
+    original_build = _setup_timing._build_scheduled
 
     def build(
         service: PreconditionerService, matrix: torch.Tensor, config: PreconditionerConfig
@@ -316,7 +316,7 @@ def _fail_setup(monkeypatch: pytest.MonkeyPatch, *methods: str) -> None:
             raise RuntimeError("injected recoverable setup failure")
         return original_build(service, matrix, config)
 
-    monkeypatch.setattr(comparison_run, "_build_scheduled", build)
+    monkeypatch.setattr(_setup_timing, "_build_scheduled", build)
 
 
 def test_a_method_failing_while_it_executes_is_its_failed_outcome_at_its_matrix(

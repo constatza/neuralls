@@ -40,7 +40,7 @@ from tests.io.composition.test_training_checkpoint_files import (
     prepared,
 )
 
-from neuralls.composition.comparison import comparison_run
+from neuralls.composition.comparison import _setup_timing, comparison_run
 from neuralls.composition.comparison.trained_methods import StaleFitRecordError
 from neuralls.composition.preconditioners import checkpoint_store
 from neuralls.platform.config.models.preconditioner import (
@@ -356,10 +356,10 @@ def compare(
         return Network()
 
     monkeypatch.setattr(checkpoint_store.DLKitAdapter, "create_predictor", create_predictor)
-    build = comparison_run._build_scheduled
+    build = _setup_timing._build_scheduled
     identity = parse_preconditioner_config({"type": "identity"})
     monkeypatch.setattr(
-        comparison_run,
+        _setup_timing,
         "_build_scheduled",
         lambda service, matrix, config: build(
             service, matrix, identity if isinstance(config, NeuralPreconditionerConfig) else config
