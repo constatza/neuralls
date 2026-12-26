@@ -68,9 +68,9 @@ matrix family:
 - `configs/cases/45x15randomE/` — parametric family (~100 matrices, randomized
   Young's moduli)
 - `configs/cases/93x31/`
-- `configs/cases/rectangular-high-condition/` — includes focused POD-only
-  `win.toml`, `samples.toml`, and `rank.toml` parameter studies for CG-error
-  and smoother-filtered-probe datasets
+- `configs/cases/rectangular-high-condition/` — includes the POD-only parameter
+  studies `study-*.toml` (rank, samples, depth, inner product, snapshot seed) for
+  CG-error and smoother-filtered-probe datasets
 - `configs/cases/spheres-1000x/`, `spheres-50x/`, `spheres-1x/` — sphere-RVE
   matrices at decreasing sphere/matrix stiffness contrast
 
@@ -208,8 +208,8 @@ NEURALLS_PROFILE=quick uv run --group pipeline neuralls run 45x15/default
 ```
 
 After a config edit, `uv run neuralls pipeline render` renders the pipeline again. It
-refuses a config under `configs/datasets`, `configs/jobs` or `configs/profiles` that no case
-names.
+refuses a config under `configs/datasets`, `configs/jobs`, `configs/method_sets`,
+`configs/profiles` or `configs/rhs` that no case names.
 
 See "Running An Experiment" in `configs/README.md`.
 
@@ -219,7 +219,7 @@ See "Running An Experiment" in `configs/README.md`.
 uv run neuralls eval configs/cases/45x15/default-search.toml --env-file .env.windows --metric mae
 ```
 
-Evaluates trained assignment checkpoints on their logged test splits and logs
+Evaluates trained assignment checkpoints on their datasets' pinned test splits and logs
 a batch metric plot to MLflow. Restrict to specific assignments with repeated
 `--assignment <id>` flags.
 

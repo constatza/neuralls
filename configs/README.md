@@ -403,10 +403,10 @@ A declared entry holds `type` and that type's parameters and no other key, so a 
 (`n_level = 7`) is refused at render. A method has no `name` key: its name, which its stage, result
 directory and `reference_preconditioner` use, is made from its type and parameters.
 
-A case config has no experiment-name table: its training and evaluation runs both go
-to one MLflow experiment named `<case>/<config>` after its path
-(`cases/spectral-3d-field/default.toml` writes to `spectral-3d-field/default`). Its compare
-methods and its report write files instead: one result directory per method,
+A case config has no experiment-name table: its training, evaluation and published comparison
+runs all go to one MLflow experiment named `neuralls/<case>/<config>` after its path
+(`cases/spectral-3d-field/default.toml` writes to `neuralls/spectral-3d-field/default`). Its
+compare methods and its report write files, which `neuralls publish` logs there: one result directory per method,
 `results/<case>/<config>/compare/<method>` of the checkout, and one report directory,
 `reports/<case>/<config>`.
 
@@ -540,18 +540,20 @@ DLKit remains the validator for the final workflow object.
 
 ## Eval-Only Runs
 
-Use `neuralls eval <case.toml>` after training to score completed assignment
-checkpoints on their original logged test splits:
+Use `neuralls eval <case.toml>` after training to score the trained assignments on the
+pinned test split of their datasets:
 
 ```bash
-uv run neuralls eval configs/cases/93x31/evaluate-all.toml --metric mae
+uv run neuralls eval configs/cases/45x15/default-search.toml --metric mae
 ```
 
 The eval workflow reads existing `[[assignments]]`; it does not define a
-separate registry. For each assignment it finds the latest FINISHED training
-run, downloads its checkpoint and `splits/*.json` artifact from MLflow, and
-passes that split file to DLKit via `data.splits.filepath`. Runs without split
-artifacts are not evaluable until the training run is rerun or repaired.
+separate registry. For each assignment it reads the fit record its `train-*` stage
+wrote, loads the archived checkpoint that record names, and passes the dataset's pinned
+`split.json` to DLKit via `data.splits.filepath`; it looks nothing up in MLflow. A
+missing checkpoint, fit record or split stops the case before any evaluation runs
+(`MissingEvaluationInputsError`), and so does a model fitted on another dataset or split
+than the one pinned now (`StaleFitRecordError`): rerun the assignment's `train-*` stage.
 
 ## Running An Experiment
 

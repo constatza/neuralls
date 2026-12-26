@@ -92,6 +92,9 @@ pipeline = ["dvc[ssh]>=3.67,<4"]
 
 [tool.vulture]
 paths = ["src"]
+# At 80 % vulture reports unused imports and arguments and unreachable code. It does not report
+# unused functions, classes or methods: it rates them at 60 %, and that level also reports those
+# only a framework calls (pydantic validators, typer commands).
 min_confidence = 80
 # Reviewed names that are unused on purpose:
 # - data_config_path: a parameter of torchalg's `PredictorAdapter.create_predictor` port, which
