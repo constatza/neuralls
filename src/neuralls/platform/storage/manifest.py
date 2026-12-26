@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NewType
 
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, REGENERATE_DATASETS_COMMAND
+from neuralls.shared.digest import Digest
 from neuralls.shared.system_scaling import SystemScaling
 from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId
 
@@ -75,6 +77,21 @@ class PersistedMatrixScaling:
 
 
 @dataclass(frozen=True, slots=True)
+class DatasetStamp:
+    """What a finished build says about the dataset it wrote.
+
+    Attributes:
+        presentation: Structured scientific description of the dataset: its source problem and
+            every generation strategy.
+        data: Content digest of the file (``dataset.h5``) or store (``dataset.zarr``) holding
+            the arrays, so whatever is made from the dataset can name the data it read.
+    """
+
+    presentation: DatasetPresentation
+    data: Digest
+
+
+@dataclass(frozen=True, slots=True)
 class DatasetManifest:
     """Typed view over the dataset manifest contract.
 
@@ -83,9 +100,9 @@ class DatasetManifest:
     kept in the checkout's ``timings/`` instead (`platform/storage/generation_timing.py`).
 
     Attributes:
-        provenance: Structured scientific description of the dataset (its source
-            problem and every generation strategy), stamped after writing. None means the dataset has no scientific provenance and must be
-            regenerated before it can be trained on, compared, or labelled.
+        stamp: The dataset's provenance and data digest, set once its arrays are written.
+            None means the dataset has no scientific provenance and must be regenerated
+            before it can be trained on, compared, or labelled.
     """
 
     matrix: DatasetArtifact
@@ -95,7 +112,7 @@ class DatasetManifest:
     params: tuple[DatasetArtifact, ...] = ()
     row_kind: DatasetArtifact | None = None
     matrix_sample_index: DatasetArtifact | None = None
-    provenance: DatasetPresentation | None = None
+    stamp: DatasetStamp | None = None
 
 
 class MissingDatasetProvenanceError(ValueError):
@@ -133,6 +150,10 @@ class NotGenerated:
     """No build has written the dataset: its directory holds no manifest."""
 
 
+BuildId = NewType("BuildId", str)
+"""Names one run of a dataset build; random, so two builds of one config differ."""
+
+
 @dataclass(frozen=True, slots=True)
 class GenerationInProgress:
     """A build of the dataset started and has not finished.
@@ -143,9 +164,12 @@ class GenerationInProgress:
 
     Attributes:
         dataset_format: The storage format the build writes.
+        build: The build. It finishes only while the manifest still names it, so of two
+            builds of one dataset at once, the one whose mark was replaced fails.
     """
 
     dataset_format: str
+    build: BuildId
 
 
 type ManifestState = NotGenerated | GenerationInProgress | DatasetManifest

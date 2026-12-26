@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
@@ -16,10 +17,12 @@ from neuralls.platform.storage.facts_codec import (
     encode_dataset_presentation,
 )
 from neuralls.platform.storage.manifest import (
+    BuildId,
     DatasetArtifact,
     DatasetGenerationIncompleteError,
     DatasetManifest,
     DatasetScaling,
+    DatasetStamp,
     GenerationInProgress,
     InvalidDatasetManifestError,
     ManifestState,
@@ -28,12 +31,16 @@ from neuralls.platform.storage.manifest import (
     manifest_path_for,
 )
 from neuralls.platform.storage.text_files import write_share_text
+from neuralls.shared.digest import MalformedDigestError, parse_digest
 from neuralls.shared.system_scaling import parse_system_scaling
 from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId
 
 _IN_PROGRESS_KEY = "generation_in_progress"
 """The only key of an unfinished build's manifest; no dataset manifest has it."""
 _IN_PROGRESS_FORMAT_KEY = "format"
+_IN_PROGRESS_BUILD_KEY = "build"
+_PROVENANCE_KEY = "provenance"
+_DATA_DIGEST_KEY = "data_digest"
 _MANIFEST_INDENT = 2
 
 
@@ -65,7 +72,7 @@ def _decode_block[T](dataset_dir: str | Path, field: str, decode: Callable[[], T
     """Decode one manifest block, reporting a missing or malformed block as an invalid manifest."""
     try:
         return decode()
-    except (KeyError, TypeError, ValidationError) as error:
+    except (KeyError, TypeError, ValidationError, MalformedDigestError) as error:
         raise InvalidDatasetManifestError(dataset_dir, field) from error
 
 
@@ -80,9 +87,10 @@ def manifest_to_dict(manifest: DatasetManifest) -> dict[str, Any]:
     """
     payload = asdict(manifest)
     payload["scaling"] = _encode_scaling(manifest.scaling)
-    payload.pop("provenance")
-    if manifest.provenance is not None:
-        payload["provenance"] = encode_dataset_presentation(manifest.provenance)
+    payload.pop("stamp")
+    if manifest.stamp is not None:
+        payload[_PROVENANCE_KEY] = encode_dataset_presentation(manifest.stamp.presentation)
+        payload[_DATA_DIGEST_KEY] = manifest.stamp.data
     payload["matrix"]["shape"] = list(manifest.matrix.shape)
     payload["rhs"]["shape"] = list(manifest.rhs.shape)
     payload["solutions"]["shape"] = list(manifest.solutions.shape)
@@ -130,14 +138,58 @@ def save_dataset_manifest(dataset_dir: str | Path, manifest: DatasetManifest) ->
     _write_manifest(dataset_dir, manifest_to_dict(manifest))
 
 
-def mark_generation_in_progress(dataset_dir: str | Path, dataset_format: str) -> None:
-    """Replace the dataset's manifest with `GenerationInProgress`, creating its directory.
+def mark_generation_in_progress(
+    dataset_dir: str | Path, dataset_format: str
+) -> GenerationInProgress:
+    """Replace the dataset's manifest with a new build's mark, creating its directory.
 
     A build calls it before it opens the dataset's store, so until its final manifest
     replaces this one every reader sees an unfinished build, not the previous dataset.
+
+    Returns:
+        The mark, which the build must still find before it writes its final manifest
+        (`holds_mark`).
     """
+    mark = GenerationInProgress(dataset_format, BuildId(uuid.uuid4().hex))
     Path(dataset_dir).mkdir(parents=True, exist_ok=True)
-    _write_manifest(dataset_dir, {_IN_PROGRESS_KEY: {_IN_PROGRESS_FORMAT_KEY: dataset_format}})
+    _write_manifest(dataset_dir, _encode_mark(mark))
+    return mark
+
+
+def holds_mark(dataset_dir: str | Path, mark: GenerationInProgress) -> bool:
+    """Whether the dataset's manifest is still ``mark``: no other build has started since.
+
+    A missing manifest, or one another build is writing at this moment, is not ``mark``.
+    """
+    try:
+        return _raw_manifest(dataset_dir) == _encode_mark(mark)
+    except TypeError, json.JSONDecodeError:
+        return False
+
+
+def _encode_mark(mark: GenerationInProgress) -> dict[str, Any]:
+    return {
+        _IN_PROGRESS_KEY: {
+            _IN_PROGRESS_FORMAT_KEY: mark.dataset_format,
+            _IN_PROGRESS_BUILD_KEY: mark.build,
+        }
+    }
+
+
+def _decode_mark(dataset_dir: str | Path, raw: dict[str, Any]) -> GenerationInProgress:
+    """The build an unfinished build's manifest names.
+
+    Raises:
+        InvalidDatasetManifestError: The manifest names no format or no build.
+    """
+    return _decode_block(
+        dataset_dir,
+        _IN_PROGRESS_KEY,
+        lambda: GenerationInProgress(
+            str(raw[_IN_PROGRESS_KEY][_IN_PROGRESS_FORMAT_KEY]),
+            BuildId(str(raw[_IN_PROGRESS_KEY][_IN_PROGRESS_BUILD_KEY])),
+        ),
+    )
 
 
 def _raw_manifest(dataset_dir: str | Path) -> dict[str, Any] | None:
@@ -182,13 +234,19 @@ def stored_dataset_format(dataset_dir: str | Path) -> str | None:
     """The storage format the dataset at ``dataset_dir`` was, or is being, written in.
 
     Only the format is read, so a manifest from an older version still answers instead of
-    failing to decode. None when no build ever wrote the directory.
+    failing to decode. None when no build ever wrote the directory, or when the manifest is
+    not JSON: a build killed while writing it left half a file, which must not stop the
+    rebuild that replaces it.
 
     Raises:
         TypeError: If the manifest file is not a JSON object.
         InvalidDatasetManifestError: If the manifest names no format.
     """
-    match _raw_manifest(dataset_dir):
+    try:
+        manifest = _raw_manifest(dataset_dir)
+    except json.JSONDecodeError:
+        return None
+    match manifest:
         case None:
             return None
         case {**raw} if _IN_PROGRESS_KEY in raw:
@@ -212,13 +270,7 @@ def read_manifest_state(dataset_dir: str | Path) -> ManifestState:
         case None:
             return NotGenerated()
         case {**raw} if _IN_PROGRESS_KEY in raw:
-            return GenerationInProgress(
-                _decode_block(
-                    dataset_dir,
-                    _IN_PROGRESS_KEY,
-                    lambda: str(raw[_IN_PROGRESS_KEY][_IN_PROGRESS_FORMAT_KEY]),
-                )
-            )
+            return _decode_mark(dataset_dir, raw)
         case _:
             return read_dataset_manifest(dataset_dir)
 
@@ -236,7 +288,8 @@ def read_dataset_manifest(dataset_dir: str | Path) -> DatasetManifest:
         FileNotFoundError: If the manifest file does not exist.
         DatasetGenerationIncompleteError: If the dataset's last build did not finish.
         ValueError: If the manifest is invalid; ``InvalidDatasetManifestError`` (naming the
-            block) when its ``scaling`` or ``provenance`` block cannot be decoded.
+            block) when its ``scaling``, ``provenance`` or ``data_digest`` block cannot be
+            decoded.
     """
     raw = load_dataset_manifest(dataset_dir)
 
@@ -279,14 +332,40 @@ def read_dataset_manifest(dataset_dir: str | Path) -> DatasetManifest:
             if raw.get("matrix_sample_index") is not None
             else None
         ),
-        provenance=(
-            _decode_block(
-                dataset_dir, "provenance", lambda: decode_dataset_presentation(raw["provenance"])
-            )
-            if raw.get("provenance") is not None
-            else None
+        stamp=_decode_stamp(dataset_dir, raw),
+    )
+
+
+def _decode_stamp(dataset_dir: str | Path, raw: dict[str, Any]) -> DatasetStamp | None:
+    """The stamp of a finished build; None when the manifest has neither of its blocks.
+
+    Raises:
+        InvalidDatasetManifestError: One block is missing or malformed.
+    """
+    if _PROVENANCE_KEY not in raw and _DATA_DIGEST_KEY not in raw:
+        return None
+    return DatasetStamp(
+        presentation=_decode_block(
+            dataset_dir,
+            _PROVENANCE_KEY,
+            lambda: decode_dataset_presentation(raw[_PROVENANCE_KEY]),
+        ),
+        data=_decode_block(
+            dataset_dir, _DATA_DIGEST_KEY, lambda: parse_digest(raw[_DATA_DIGEST_KEY])
         ),
     )
+
+
+def read_dataset_stamp(dataset_dir: str | Path) -> DatasetStamp:
+    """Return the dataset's provenance and data digest.
+
+    Raises:
+        MissingDatasetProvenanceError: If the dataset was written without them.
+    """
+    stamp = read_dataset_manifest(dataset_dir).stamp
+    if stamp is None:
+        raise MissingDatasetProvenanceError(dataset_dir)
+    return stamp
 
 
 def load_dataset_presentation(dataset_dir: str | Path) -> DatasetPresentation:
@@ -295,10 +374,7 @@ def load_dataset_presentation(dataset_dir: str | Path) -> DatasetPresentation:
     Raises:
         MissingDatasetProvenanceError: If the dataset was written without provenance.
     """
-    provenance = read_dataset_manifest(dataset_dir).provenance
-    if provenance is None:
-        raise MissingDatasetProvenanceError(dataset_dir)
-    return provenance
+    return read_dataset_stamp(dataset_dir).presentation
 
 
 def make_dataset_manifest(
@@ -310,7 +386,6 @@ def make_dataset_manifest(
     params: tuple[DatasetArtifact, ...] = (),
     row_kind: DatasetArtifact | None = None,
     matrix_sample_index: DatasetArtifact | None = None,
-    provenance: DatasetPresentation | None = None,
 ) -> DatasetManifest:
     """Construct a typed dataset manifest.
 
@@ -322,10 +397,9 @@ def make_dataset_manifest(
         params: Optional parameter artifact descriptors.
         row_kind: Optional row-kind artifact descriptor.
         matrix_sample_index: Optional per-row matrix binding artifact descriptor.
-        provenance: Optional scientific provenance, stamped after writing.
 
     Returns:
-        Immutable DatasetManifest.
+        Immutable DatasetManifest, not yet stamped.
     """
     return DatasetManifest(
         matrix=matrix,
@@ -335,5 +409,4 @@ def make_dataset_manifest(
         params=params,
         row_kind=row_kind,
         matrix_sample_index=matrix_sample_index,
-        provenance=provenance,
     )

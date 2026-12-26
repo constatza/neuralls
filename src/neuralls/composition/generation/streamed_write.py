@@ -8,6 +8,7 @@ exactly those pieces so neither streaming module has to repeat them.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import partial
 
 from neuralls.composition.generation.default_services import FS_ARCHIVE_SOURCE
@@ -15,11 +16,12 @@ from neuralls.composition.generation.generation_log import log_planned_notices
 from neuralls.domain.generation.file_sources import MatrixReaders
 from neuralls.domain.generation.orchestration import BatchStream, open_batch_stream
 from neuralls.domain.generation.ports import ArrayStore
+from neuralls.domain.generation.sample_writer import StrategyRowCount
 from neuralls.domain.generation.scalar_aggregate import ScaleSummary
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.platform.storage.archive_source import CachingArchiveSource
 from neuralls.platform.storage.dense_stream import StreamedManifestFacts
-from neuralls.platform.storage.manifest import DatasetScaling
+from neuralls.platform.storage.manifest import DatasetManifest, DatasetScaling
 from neuralls.platform.storage.matrix_readers import read_dense_npy, read_matrix
 from neuralls.shared.types import LayoutType, MatrixFormat
 
@@ -27,6 +29,19 @@ _READERS = MatrixReaders(
     generic=partial(read_matrix, lazy=True),
     dense=partial(read_dense_npy, lazy=True),
 )
+
+
+@dataclass(frozen=True, slots=True)
+class StreamedDataset:
+    """What one streamed run left in the dataset directory: its arrays, not yet its manifest.
+
+    Attributes:
+        manifest: The manifest describing the arrays, not yet stamped or written.
+        strategy_rows: Rows each strategy wrote, as recorded by the sample writer.
+    """
+
+    manifest: DatasetManifest
+    strategy_rows: tuple[StrategyRowCount, ...]
 
 
 def open_prepared_stream(

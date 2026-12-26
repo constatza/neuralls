@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import torch
 
@@ -13,26 +13,34 @@ from neuralls.composition.generation.csr_streaming import write_csr_streamed
 from neuralls.composition.generation.default_services import make_solver
 from neuralls.composition.generation.dense_streaming import write_dense_streamed
 from neuralls.composition.generation.generation_log import log_strategy_rows
+from neuralls.composition.generation.streamed_write import StreamedDataset
 from neuralls.domain.generation.interfaces import FinalIterateSolverCallable
 from neuralls.domain.generation.provenance import describe_dataset_generation
-from neuralls.domain.generation.sample_writer import StrategyRowCount
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
+from neuralls.platform.storage.dataset_hold import (
+    DatasetChangedError,
+    require_no_other_user,
+)
 from neuralls.platform.storage.dense_stream import STREAMED_DENSE_FORMATS
+from neuralls.platform.storage.manifest import (
+    DatasetManifest,
+    DatasetStamp,
+    GenerationInProgress,
+)
 from neuralls.platform.storage.manifest_io import (
+    holds_mark,
     mark_generation_in_progress,
-    read_dataset_manifest,
     save_dataset_manifest,
     stored_dataset_format,
 )
 from neuralls.shared.device import ResourceUsage, track_resource_usage
+from neuralls.shared.digest import content_digest
 from neuralls.shared.types import DatasetFormat, MatrixFormat, MatrixReplication, SparsityPattern
 
 _GENERATION_DEVICE = torch.device("cpu")
 
-type StreamedWriter = Callable[
-    [SourceSpec, DatasetSpec, Path, DatasetFormat], tuple[StrategyRowCount, ...]
-]
+type StreamedWriter = Callable[[SourceSpec, DatasetSpec, Path, DatasetFormat], StreamedDataset]
 
 _TRACING_STRATEGIES = ("residuals", "cg_errors")
 
@@ -77,25 +85,39 @@ class DatasetProvenanceMismatchError(ValueError):
         )
 
 
-def _stamp_dataset_provenance(dataset_dir: Path, presentation: DatasetPresentation) -> None:
-    """Record the provenance of the freshly written dataset.
+def _finish_dataset(
+    dataset_dir: Path,
+    manifest: DatasetManifest,
+    presentation: DatasetPresentation,
+    mark: GenerationInProgress,
+) -> None:
+    """Write the final manifest of the freshly written dataset, with its provenance and digest.
 
-    Runs after the storage backend has written both the arrays and the manifest.
+    Runs once the arrays are written. The build's own mark must still be the manifest: another
+    build that started meanwhile wrote into the same files, so neither its data nor this
+    build's is whole.
 
     Args:
-        dataset_dir: Directory holding the dataset just written.
+        dataset_dir: Directory holding the arrays just written.
+        manifest: The manifest describing them.
         presentation: The dataset's finished scientific presentation.
+        mark: What this build marked the dataset with when it started.
 
     Raises:
         DatasetProvenanceMismatchError: If the manifest records no sample count or one that
             differs from the rows the presentation says were generated.
+        DatasetChangedError: If another build has started on the dataset.
     """
-    manifest = read_dataset_manifest(dataset_dir)
     persisted_rows = manifest.matrix.logical_sample_count
     recorded_rows = presentation.generation.generated_rows
     if persisted_rows != recorded_rows:
         raise DatasetProvenanceMismatchError(dataset_dir, recorded_rows, persisted_rows)
-    save_dataset_manifest(dataset_dir, replace(manifest, provenance=presentation))
+    # Every array lies in one container: `dataset.h5`, or the zarr group `dataset.zarr`.
+    container = PurePosixPath(manifest.rhs.path).parts[0]
+    stamp = DatasetStamp(presentation, content_digest(dataset_dir / container))
+    if not holds_mark(dataset_dir, mark):
+        raise DatasetChangedError(dataset_dir)
+    save_dataset_manifest(dataset_dir, replace(manifest, stamp=stamp))
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,11 +181,14 @@ def build_dataset(
 ) -> GeneratedDataset:
     """Build a persisted dataset by streaming batches from the generator to storage.
 
-    Always writes, replacing a dataset already at `dataset_dir` in place. Before the store
-    opens, the manifest is replaced by `GenerationInProgress`; the storage backend writes the
-    final manifest once the arrays are written, and the provenance is stamped into it last,
-    so a build that fails part-way leaves a dataset every reader refuses. The generation's
-    cost is returned, not stored.
+    Always writes, replacing a dataset already at `dataset_dir` in place, unless another
+    process still has it open: every checkout of the machine shares the directory, and opening
+    the store empties the file even when a reader's lock then refuses it. So the lock is tried
+    first, and a refused build changes no file. Before the store opens, the manifest is
+    replaced by this build's `GenerationInProgress`; the final manifest, with the provenance
+    and the data's digest, is written once the arrays are, and only if that mark is still
+    there. A build that fails part-way, or that another build overtook, so leaves a dataset
+    every reader refuses. The generation's cost is returned, not stored.
 
     Args:
         source: Where the run reads its matrix/RHS/solution/parameter samples from.
@@ -186,24 +211,30 @@ def build_dataset(
             dataset was written in another format, or if a strategy count is open-ended.
         DatasetProvenanceMismatchError: If the rows the strategies wrote differ from the
             sample count the storage backend persisted.
+        DatasetInUseError: If another process has the existing dataset open; nothing changed.
+        DatasetChangedError: If another build started on the dataset during this one.
     """
     _refuse_non_generation_format(dataset_format)
     dataset_path = Path(dataset_dir)
     _guard_format_conflict(dataset_path, dataset_format)
     streamed_writer = _streamed_writer_for(matrix_format, sparsity_pattern, matrix_replication)
-    mark_generation_in_progress(dataset_path, dataset_format)
+    require_no_other_user(dataset_path)
+    mark = mark_generation_in_progress(dataset_path, dataset_format)
     # Generation stays on the CPU: numpy/scipy sampling, and the residual PCG
     # runs on CPU tensors (composition/solvers/torchalg_runner.py), so the
     # measurement must not report CUDA memory for work that never reaches it.
     with track_resource_usage(_GENERATION_DEVICE) as usage:
-        realized = streamed_writer(
+        written = streamed_writer(
             source, _with_default_solvers(spec, make_solver()), dataset_path, dataset_format
         )
-    log_strategy_rows(realized)
-    _stamp_dataset_provenance(
+    log_strategy_rows(written.strategy_rows)
+    _finish_dataset(
         dataset_path,
+        written.manifest,
         DatasetPresentation(
-            source=source_provenance, generation=describe_dataset_generation(spec, realized)
+            source=source_provenance,
+            generation=describe_dataset_generation(spec, written.strategy_rows),
         ),
+        mark,
     )
     return GeneratedDataset(dataset_path, usage())

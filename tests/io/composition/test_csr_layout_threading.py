@@ -14,7 +14,7 @@ import pytest
 
 from neuralls.composition.generation import dataset_builder
 from neuralls.composition.generation.process_data import process_data_from_config
-from neuralls.domain.generation.sample_writer import StrategyRowCount
+from neuralls.composition.generation.streamed_write import StreamedDataset
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
@@ -78,7 +78,7 @@ def recorded_settings(monkeypatch: pytest.MonkeyPatch) -> list[_Recorded]:
         *,
         sparsity_pattern: SparsityPattern,
         matrix_replication: MatrixReplication,
-    ) -> tuple[StrategyRowCount, ...]:
+    ) -> StreamedDataset:
         recorded.append((sparsity_pattern, matrix_replication))
         return original(
             source,

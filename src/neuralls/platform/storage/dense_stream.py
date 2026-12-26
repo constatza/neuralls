@@ -1,8 +1,10 @@
-"""Streamed dense persistence: open a dense ArrayStore for a run, then write its manifest.
+"""Streamed dense persistence: open a dense ArrayStore for a run, then describe what it holds.
 
 The arrays are written by SampleWriter into the store opened here, at the same paths the
 buffered zarr and hdf5 writers use, so readers see one layout whichever path produced it.
-The manifest is written last, from the shapes the writer reports.
+The manifest is assembled last, from the shapes the writer reports; the build that ran the
+writer writes it (`composition/generation/dataset_builder.py`), once it has checked that no
+other build took the dataset over.
 """
 
 from __future__ import annotations
@@ -36,8 +38,11 @@ from neuralls.platform.storage.generation_formats import (
     _zarr_member_location,
     build_dense_manifest,
 )
-from neuralls.platform.storage.manifest import DatasetArtifact, DatasetScaling
-from neuralls.platform.storage.manifest_io import save_dataset_manifest
+from neuralls.platform.storage.manifest import (
+    DatasetArtifact,
+    DatasetManifest,
+    DatasetScaling,
+)
 from neuralls.shared.constants import PARAMETERS_ZARR_PREFIX
 from neuralls.shared.types import DatasetFormat, LayoutType, MatrixFormat
 
@@ -74,14 +79,14 @@ def csr_matrix_container(dataset_dir: Path, dataset_format: DatasetFormat) -> Pa
     return dataset_dir / locations.matrix.path
 
 
-def save_csr_stream_manifest(
+def csr_stream_manifest(
     dataset_dir: Path,
     dataset_format: DatasetFormat,
     artifacts: DatasetArtifacts,
     facts: StreamedManifestFacts,
     summary: SparseSummary,
-) -> None:
-    """Write the manifest for a streamed CSR dataset, after its matrix and arrays are complete.
+) -> DatasetManifest:
+    """The manifest of a streamed CSR dataset whose matrix and arrays are complete.
 
     The non-matrix fields come from the same builder as the dense manifest. The matrix
     descriptor matches the buffered writer of each format: zarr records the descriptor read
@@ -96,6 +101,9 @@ def save_csr_stream_manifest(
             layout comes from ``summary``, which the CSR writer chose.
         summary: Sample count and layout reported by the CSR stream's ``close``.
 
+    Returns:
+        The manifest, not yet stamped.
+
     Raises:
         ValueError: If a required array (rhs, solutions) is missing from ``artifacts``, or
             the format has no streamed dense backend.
@@ -106,7 +114,7 @@ def save_csr_stream_manifest(
     matrix_shape, layout = _csr_matrix_shape_and_layout(
         dataset_dir, dataset_format, locations, summary
     )
-    manifest = build_dense_manifest(
+    return build_dense_manifest(
         locations=locations,
         matrix_shape=matrix_shape,
         rhs_shape=rhs.shape,
@@ -118,7 +126,6 @@ def save_csr_stream_manifest(
         matrix_sample_index_shape=_shape_or_none(artifacts, MATRIX_SAMPLE_INDEX_NAME),
         matrix_format=MatrixFormat.CSR,
     )
-    save_dataset_manifest(dataset_dir, manifest)
 
 
 def _csr_matrix_shape_and_layout(
@@ -165,19 +172,20 @@ def open_dense_array_store(dataset_dir: Path, dataset_format: DatasetFormat) -> 
             raise ValueError(f"Streamed dense storage does not support format {dataset_format!r}.")
 
 
-def save_dense_stream_manifest(
-    dataset_dir: Path,
+def dense_stream_manifest(
     dataset_format: DatasetFormat,
     artifacts: DatasetArtifacts,
     facts: StreamedManifestFacts,
-) -> None:
-    """Write the manifest for a streamed dense dataset, after its arrays are complete.
+) -> DatasetManifest:
+    """The manifest of a streamed dense dataset whose arrays are complete.
 
     Args:
-        dataset_dir: Directory holding the dataset arrays.
         dataset_format: The format the arrays were written in.
         artifacts: Arrays reported by the writer's ``finalize``.
         facts: Run-level values for the manifest.
+
+    Returns:
+        The manifest, not yet stamped.
 
     Raises:
         ValueError: If a required array (rhs, solutions, matrix) is missing from ``artifacts``,
@@ -187,7 +195,7 @@ def save_dense_stream_manifest(
     rhs = _required(artifacts, RHS_NAME)
     solutions = _required(artifacts, SOLUTIONS_NAME)
     matrix = _required(artifacts, MATRIX_NAME)
-    manifest = build_dense_manifest(
+    return build_dense_manifest(
         locations=locations,
         matrix_shape=matrix.shape,
         rhs_shape=rhs.shape,
@@ -198,7 +206,6 @@ def save_dense_stream_manifest(
         row_kind_shape=_shape_or_none(artifacts, ROW_KIND_NAME),
         matrix_sample_index_shape=_shape_or_none(artifacts, MATRIX_SAMPLE_INDEX_NAME),
     )
-    save_dataset_manifest(dataset_dir, manifest)
 
 
 def _manifest_addressing(dataset_format: DatasetFormat) -> tuple[ManifestLocations, MemberLocator]:
@@ -250,7 +257,7 @@ __all__ = [
     "STREAMED_DENSE_FORMATS",
     "StreamedManifestFacts",
     "csr_matrix_container",
+    "csr_stream_manifest",
+    "dense_stream_manifest",
     "open_dense_array_store",
-    "save_csr_stream_manifest",
-    "save_dense_stream_manifest",
 ]

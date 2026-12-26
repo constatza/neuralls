@@ -10,15 +10,16 @@ from scipy.sparse import csr_array
 
 from neuralls.composition.generation.generation_log import logged_batches, logged_scale_summary
 from neuralls.composition.generation.streamed_write import (
+    StreamedDataset,
     manifest_facts,
     open_prepared_stream,
     release_after_failure,
 )
-from neuralls.domain.generation.sample_writer import MatrixLookup, SampleWriter, StrategyRowCount
+from neuralls.domain.generation.sample_writer import MatrixLookup, SampleWriter
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.platform.storage.dense_stream import (
+    dense_stream_manifest,
     open_dense_array_store,
-    save_dense_stream_manifest,
 )
 from neuralls.shared.types import DatasetFormat, LayoutType, SystemMatrix
 
@@ -28,7 +29,7 @@ def write_dense_streamed(
     spec: DatasetSpec,
     dataset_dir: Path,
     dataset_format: DatasetFormat,
-) -> tuple[StrategyRowCount, ...]:
+) -> StreamedDataset:
     """Generate a dense dataset batch by batch into ``dataset_dir``.
 
     Memory is bounded by ``spec.write_batch_size`` rows plus one matrix, not by the dataset.
@@ -45,7 +46,7 @@ def write_dense_streamed(
         dataset_format: ``zarr`` or ``hdf5``.
 
     Returns:
-        Rows each strategy wrote, as recorded by the sample writer.
+        The arrays' manifest, for the build to write, and the rows each strategy wrote.
 
     Raises:
         ValueError: If the written rows differ from the plan.
@@ -66,13 +67,10 @@ def write_dense_streamed(
         release_after_failure(store)
         raise
     layout = LayoutType.BROADCAST_SINGLE if stream.single_matrix else LayoutType.MANY_MATRICES
-    save_dense_stream_manifest(
-        dataset_dir,
-        dataset_format,
-        artifacts,
-        manifest_facts(spec, logged_scale_summary(stream), layout),
+    manifest = dense_stream_manifest(
+        dataset_format, artifacts, manifest_facts(spec, logged_scale_summary(stream), layout)
     )
-    return artifacts.strategy_rows
+    return StreamedDataset(manifest, artifacts.strategy_rows)
 
 
 def _dense_lookup(matrix_for: Callable[[int], SystemMatrix]) -> MatrixLookup:

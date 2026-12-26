@@ -3,7 +3,7 @@
 The dense arrays (rhs, solutions, row kind, matrix sample index, parameters) go through
 SampleWriter into the same store the dense streamed path uses. The CSR matrix goes through
 the CSR stream at the manifest's matrix address. Both are written in place into the dataset
-directory, the manifest last.
+directory; the build writes the manifest afterwards.
 """
 
 from __future__ import annotations
@@ -14,19 +14,20 @@ from scipy.sparse import csr_array
 
 from neuralls.composition.generation.generation_log import logged_batches, logged_scale_summary
 from neuralls.composition.generation.streamed_write import (
+    StreamedDataset,
     manifest_facts,
     open_prepared_stream,
     release_after_failure,
 )
 from neuralls.domain.generation.orchestration import BatchStream
-from neuralls.domain.generation.sample_writer import SampleWriter, StrategyRowCount
+from neuralls.domain.generation.sample_writer import SampleWriter
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.platform.sparse_io.protocol import SparseStreamWriter
 from neuralls.platform.storage.csr_storage import open_csr_matrix_stream
 from neuralls.platform.storage.dense_stream import (
     csr_matrix_container,
+    csr_stream_manifest,
     open_dense_array_store,
-    save_csr_stream_manifest,
 )
 from neuralls.shared.types import (
     DatasetFormat,
@@ -46,7 +47,7 @@ def write_csr_streamed(
     *,
     sparsity_pattern: SparsityPattern,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
-) -> tuple[StrategyRowCount, ...]:
+) -> StreamedDataset:
     """Generate a CSR dataset batch by batch into ``dataset_dir``.
 
     Written in place like ``write_dense_streamed``: a failed run leaves a partial dataset that
@@ -65,7 +66,7 @@ def write_csr_streamed(
             ``duplicate_per_sample`` stores one copy per row.
 
     Returns:
-        Rows each strategy wrote, as recorded by the sample writer.
+        The arrays' manifest, for the build to write, and the rows each strategy wrote.
 
     Raises:
         ValueError: If the written rows differ from the plan.
@@ -97,14 +98,14 @@ def write_csr_streamed(
         release_after_failure(store)
         _close_after_failure(csr_writer)
         raise
-    save_csr_stream_manifest(
+    manifest = csr_stream_manifest(
         dataset_dir,
         dataset_format,
         artifacts,
         manifest_facts(spec, logged_scale_summary(stream), summary.layout),
         summary,
     )
-    return artifacts.strategy_rows
+    return StreamedDataset(manifest, artifacts.strategy_rows)
 
 
 def _write_batches(

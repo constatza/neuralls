@@ -76,7 +76,7 @@ def _require_generated(dataset_id: str, dataset_dir: Path) -> None:
                 f"Dataset '{dataset_id}' at '{dataset_dir}' is partial: its last build did "
                 f"not finish. Run `{REGENERATE_DATASETS_COMMAND}` to rebuild it.",
             )
-        case DatasetManifest(provenance=None):
+        case DatasetManifest(stamp=None):
             raise StageInputsStale(
                 StageInputsStaleReason.NO_PROVENANCE,
                 f"Dataset '{dataset_id}' at '{dataset_dir}' has no scientific provenance (it "
