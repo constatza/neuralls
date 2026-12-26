@@ -50,6 +50,12 @@ jobs:
       - name: Check that the trained-model check can still fail
         run: python3 tools/verify_trained_models/check.py --self-test
 
+      - name: Check that a dataset checkouts share stays whole
+        run: python3 tools/verify_shared_datasets/check.py
+
+      - name: Check that the shared-dataset check can still fail
+        run: python3 tools/verify_shared_datasets/check.py --self-test
+
   test-windows:
     runs-on: windows-latest
     strategy:
