@@ -715,8 +715,7 @@ Dataset storage is split by responsibility:
   and the zarr and hdf5 backends selected by format name through `registry.backend_for`. See
   `sparse_io/README.md`.
 - `storage/csr_storage.py`: `open_csr_matrix_stream`, the streamed CSR matrix writer used by generation
-  (zarr or hdf5, one sample at a time), `write_csr_matrix_group`, a whole-group zarr writer kept for
-  reader fixtures (rejects dense or mixed samples; it is not on the generation path), and
+  (zarr or hdf5, one sample at a time) and
   `describe_csr_matrix_group`, which reads the manifest descriptor back from a zarr group.
 - `storage/dataset_readers.py`: manifest-driven read helpers and explicit resolved dataset contracts;
   `load_matrix_sparse_sample` reads one CSR sample through the backend registered for the artifact's

@@ -55,8 +55,6 @@ an expected absence (no usable iterate, no energy history); `Failed` is a metric
 which the comparison run reports to the operator while keeping the solve. `error_history_a_rel` is a derived view of the exact
 curve for the convergence frame and plots.
 
-`comparison_summary.py::format_results_summary` heads each summary line with the method's description, rendered from the `ConfiguredMethodPresentation` it is given for every result (a result without one raises `MissingMethodPresentationError`).
-
 `models/workload.py` represents a method summary as either complete or
 explicitly incomplete. Both variants retain planned, attempted, and converged
 RHS counts, the workload setup, solve and online sums of the cost vocabulary (pair and
@@ -268,9 +266,7 @@ over the method's own population on the matrix; `mean` is null, never 0, when no
 defines the metric. A common population would empty every cell of a matrix on which any method
 failed, which is what the breakdown is meant to show. A per-matrix metric (`SETUP_S`) raises
 `ValueError`, since it has no RHS to average over.
-`residual_consistency(obs)` counts, per method, converged systems whose true residual exceeds
-`RESIDUAL_MISMATCH_FACTOR` times the stopping level and reports the worst ratio; classification
-is never changed by it. `timing_noise(obs)` gives the median `timing_spread` per method and
+`timing_noise(obs)` gives the median `timing_spread` per method and
 `n_diverged`, its events (each matrix setup once, each solve) whose repeat agreement is
 `Diverged` (from the view's `setup_repeat_status` and `solve_repeat_status`; their samples are
 kept in every statistic), and
