@@ -58,9 +58,8 @@ neural and POD-coarsened AMG, which therefore store `Unchecked`); the iteration 
 ## One method per process
 
 In the pipeline each method of a case is timed in its own process: one
-`compare-<method>` stage of the experiment's `dvc.yaml` (`neuralls stage <unit>`). `neuralls compare` runs the same
-units one after another in one process, so there a later method's CPU peak can include an earlier
-method's. Stages run one after another on one machine, with the thread count
+`compare-<method>` stage of the experiment's `dvc.yaml` (`neuralls stage <unit>`), so no method's CPU peak
+includes an earlier method's. Stages run one after another on one machine, with the thread count
 of `pipeline/machine.yaml` applied at stage start, so no two methods share the machine while one of
 them is timed. The machine facts (host, CPU model, logical CPU count, threads, device) are a params
 dep of every compare stage: a method timed on another machine, or with another thread count, is

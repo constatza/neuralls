@@ -15,7 +15,9 @@ from neuralls.composition.generation.family_generation import (
 from neuralls.domain.generation.families.members import build_member
 from neuralls.domain.generation.file_sources import MatrixReaders
 from neuralls.domain.generation.source_streams import open_matrix_stream
-from neuralls.platform.config.loaders.family import load_family_config
+from neuralls.platform.config.context import ConfigContext
+from neuralls.platform.config.loaders.family import parse_family_config
+from neuralls.platform.config.loaders.toml_file import load_raw_toml
 from neuralls.platform.config.models.family import FamilyConfigFile
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.archive_source import FsArchiveSource
@@ -57,7 +59,7 @@ def family_config(tmp_path: Path, neuralls_settings: NeurallsSettings) -> Family
     path = tmp_path / "family.toml"
     path.write_text(FAMILY_TOML, encoding="utf-8")
     settings = neuralls_settings.model_copy(update={"raw_dir": tmp_path / "raw"})
-    return load_family_config(path, settings)
+    return parse_family_config(load_raw_toml(path), ConfigContext.for_file(path, settings))
 
 
 def _ids(glob: str) -> tuple[int, ...]:

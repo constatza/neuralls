@@ -13,12 +13,11 @@ import numpy as np
 import pytest
 
 from neuralls.composition.generation import dataset_builder
-from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.composition.generation.streamed_write import StreamedDataset
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
-from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.types import DatasetFormat, MatrixReplication, SparsityPattern
+from tests.case_run_support import generate_from_file
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 _DATASET_ID = "sparsity-threading"
@@ -110,8 +109,8 @@ def test_output_layout_settings_reach_the_streamed_csr_writer(
     extra_line: str | None,
     expected: _Recorded,
 ) -> None:
-    process_data_from_config(
-        DatasetFile(make_csr_config(extra_line)),
+    generate_from_file(
+        make_csr_config(extra_line),
         neuralls_settings,
         InMemoryGenerationTimingStore(),
     )

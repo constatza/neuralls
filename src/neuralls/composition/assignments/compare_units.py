@@ -1,7 +1,6 @@
 """A case's compare units: one per method, each named by the method's result identifier.
 
-`neuralls compare` runs them one after another and the pipeline renders one stage per unit,
-so both see the same methods under the same names. The name of a method an assignment
+The pipeline renders one stage per unit. The name of a method an assignment
 generates is the slug of the method its job builds, which only loading that job tells.
 """
 

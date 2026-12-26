@@ -1,6 +1,6 @@
 id = "cg10-ani-16k"
 
-# Construction members of configs/families/ani-16k.toml (`neuralls generate-family`);
+# Construction members of configs/families/ani-16k.toml (its `family-*` stage);
 # the matrix id of each file is its member seed. The held-out members are in
 # configs/datasets/test/ani-16k/gaussian-eval.toml.
 [source]

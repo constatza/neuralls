@@ -18,11 +18,11 @@ import torch
 from dlkit.infrastructure.io.index import save_split_indices
 from dlkit.infrastructure.types.split import IndexSplit
 from mlflow.tracking import MlflowClient
+from tests.case_run_support import compare_case
 from tests.comparison_support import write_dataset_config
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.composition.assignments.compare_inputs import MissingCompareInputsError
-from neuralls.composition.assignments.comparison_batch import run_comparison_batch
 from neuralls.composition.comparison import _preconditioner_setup, comparison_run
 from neuralls.composition.comparison.trained_methods import StaleFitReason, StaleFitRecordError
 from neuralls.composition.preconditioners.trained_checkpoints import TrainedCheckpoints
@@ -220,7 +220,7 @@ def test_a_trained_assignment_is_built_from_its_archived_checkpoint_and_charged_
     trained_checkpoint: Path,
     loaded_checkpoints: list[Path],
 ) -> None:
-    (compared,) = run_comparison_batch(case_path, archived_settings)
+    (compared,) = compare_case(case_path, archived_settings)
 
     assert compared.outcome == MethodCompleted()
     assert set(loaded_checkpoints) == {archive.path(checkpoint_md5(trained_checkpoint))}
@@ -270,7 +270,7 @@ def test_a_checkpoint_that_is_not_the_recorded_one_is_refused_before_anything_ru
     change(trained_checkpoint)
 
     with pytest.raises(error) as refused:
-        run_comparison_batch(case_path, archived_settings)
+        compare_case(case_path, archived_settings)
 
     expected = fields(trained_checkpoint)
     assert {name: getattr(refused.value, name) for name in expected} == expected

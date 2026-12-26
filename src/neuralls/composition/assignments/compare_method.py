@@ -2,8 +2,7 @@
 
 A compare unit is a case narrowed to one method (`compare_units`). Running it plans and
 prepares its systems, executes the method once over them and writes the method's result
-directory (`FileBenchmarkMethodSink`). The ``compare-*`` stages and `neuralls compare` both run
-`run_compare_unit`.
+directory (`FileBenchmarkMethodSink`). Every ``compare-*`` stage runs `run_compare_unit`.
 
 A failure of the method itself, while it executes, is its result: ``outcome.toml`` holds
 ``[failed]`` and the run returns normally. Any other error (a config that does not load, a
@@ -75,8 +74,8 @@ def run_compare_unit(
 
     Args:
         unit: The compare unit: a case narrowed to one method.
-        unit_path: Where the unit, or the case it was narrowed from, lives; its directory
-            anchors the unit's registry paths. It is not read here.
+        unit_path: Where the unit lives; its directory anchors the unit's registry paths. It
+            is not read here.
         settings: Runtime settings.
         models: Where the trained models of the unit's case config lie.
         result_dir: The method's result directory.

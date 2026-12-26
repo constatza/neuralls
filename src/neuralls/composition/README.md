@@ -4,7 +4,7 @@ The composition package owns wiring and config-driven assembly.
 
 ## Package Map
 
-- `assignments/`: registry loading, assignment wiring, training, eval, comparison, inference. Training is four modules: `train_units.py` (`train_units(case, config_dir, settings)`: one `TrainUnit` per assignment dlkit trains, the case narrowed to that assignment; a POD recipe assignment has none), `train_inputs.py` (`train_inputs(unit, config_dir, settings)`: the dataset files a train stage reads besides its unit, which the renderer declares and the stage checks), `training_batch.py` (`train_unit(unit, config_path, settings, models)` runs one unit as a dlkit multirun sweep of one child and returns `Trained` or `TrainingFailed`; `train_case(case_path, settings)` trains each train unit of a case, rendered in memory, in case order) and `training.py` (settings preparation from the assignment's `ResolvedAssignmentBinding`, then finalization: the assignment's old fit record removed, the job's checkpoint copied to the assignment's `model.ckpt`, a write-once copy kept as `<md5>.ckpt` in the checkpoint archive (`CheckpointArchive`, which `train_unit` resolves before anything runs, `ArchiveRootUnsetError` when the archive root is unset), and the fit record carrying that md5 written last, at the places `platform/storage/trained_model.py::TrainedModels` names, so a finalization stopped halfway leaves no record and a record always names the checkpoint beside it). Evaluation is three modules: `evaluation_prepare.py` (`prepare_eval_run_specs` and the `PreparedEvaluation` family: case and assignments to dlkit run specs), `evaluation.py` (`EvaluationRunResult`, `EvaluationBatchResult`, the sweep, child finalization and `eval_batch`) and `evaluation_metric_report.py` (`write_eval_metric_report`). Comparison runs as per-method compare units, a pipeline of modules: `compare_units.py` (`CompareUnit(name, case)`: the case narrowed to one compare method, named by the method's result identifier; `compare_units(case, config_dir, settings)` returns one per method in method order, refusing two methods of one name with `DuplicateMethodNameError(name, methods)`), `comparison_resolution.py` (the method specs assignments generate), `case_models.py` (`case_trained_models(case, config_dir, settings, models)`: the `TrainedModelLookup` of a case's assignments, each assignment's model files and dataset directory, `UnknownAssignmentError` for an assignment the case lacks), `comparison_prepared.py` (`PreparedComparisonExecution`, `PreparedComparisonBatch`), `comparison_prepare.py` (per-system validation, data origins and presentation), `comparison_schedule.py` (method -> matrix -> RHS schedule and input loading), `comparison_execute.py` (`execute_unit`, the unit's one method run into its `MethodSinks(results, failures)`, plus the unit's fit device, dataset presentations and solver timing contexts), and `compare_method.py`: `run_compare_unit(unit, unit_path, settings, *, models, result_dir) -> MethodOutcome` runs one unit into its result directory, and `run_comparison_batch(path, settings)` loads the case config from disk, runs every unit in turn and returns one `ComparedMethod(name, directory, outcome)` per method. The report workflow is `comparison_report.py`: `run_report_unit(unit, config_dir, settings, *, checkout, target)` writes one case config's report from its methods' result directories and returns the report directory. `comparison_batch.py` runs a whole case from its config and is in no stage's code: `run_comparison_batch(path, settings)` runs each compare unit in turn, `run_case_report(path, settings)` loads the case config from disk and narrows it to its report unit (`platform/config/units.py::report_unit`) in memory, so `neuralls report` reads exactly what the `report-*` stage reads.
+- `assignments/`: registry loading, assignment wiring, training, eval, comparison, inference. Training is four modules: `train_units.py` (`train_units(case, config_dir, settings)`: one `TrainUnit` per assignment dlkit trains, the case narrowed to that assignment; a POD recipe assignment has none), `train_inputs.py` (`train_inputs(unit, config_dir, settings)`: the dataset files a train stage reads besides its unit, which the renderer declares and the stage checks), `training_batch.py` (`train_unit(unit, config_path, settings, models)` runs one unit as a dlkit multirun sweep of one child and returns `Trained` or `TrainingFailed`) and `training.py` (settings preparation from the assignment's `ResolvedAssignmentBinding`, then finalization: the assignment's old fit record removed, the job's checkpoint copied to the assignment's `model.ckpt`, a write-once copy kept as `<md5>.ckpt` in the checkpoint archive (`CheckpointArchive`, which `train_unit` resolves before anything runs, `ArchiveRootUnsetError` when the archive root is unset), and the fit record carrying that md5 written last, at the places `platform/storage/trained_model.py::TrainedModels` names, so a finalization stopped halfway leaves no record and a record always names the checkpoint beside it). Evaluation is three modules: `evaluation_prepare.py` (`prepare_eval_run_specs` and the `PreparedEvaluation` family: case and assignments to dlkit run specs), `evaluation.py` (`EvaluationRunResult`, `EvaluationBatchResult`, the sweep, child finalization and `eval_batch`) and `evaluation_metric_report.py` (`write_eval_metric_report`). Comparison runs as per-method compare units, a pipeline of modules: `compare_units.py` (`CompareUnit(name, case)`: the case narrowed to one compare method, named by the method's result identifier; `compare_units(case, config_dir, settings)` returns one per method in method order, refusing two methods of one name with `DuplicateMethodNameError(name, methods)`), `comparison_resolution.py` (the method specs assignments generate), `case_models.py` (`case_trained_models(case, config_dir, settings, models)`: the `TrainedModelLookup` of a case's assignments, each assignment's model files and dataset directory, `UnknownAssignmentError` for an assignment the case lacks), `comparison_prepared.py` (`PreparedComparisonExecution`, `PreparedComparisonBatch`), `comparison_prepare.py` (per-system validation, data origins and presentation), `comparison_schedule.py` (method -> matrix -> RHS schedule and input loading), `comparison_execute.py` (`execute_unit`, the unit's one method run into its `MethodSinks(results, failures)`, plus the unit's fit device, dataset presentations and solver timing contexts), and `compare_method.py`: `run_compare_unit(unit, unit_path, settings, *, models, result_dir) -> MethodOutcome` runs one unit into its result directory. The report workflow is `comparison_report.py`: `run_report_unit(unit, config_dir, settings, *, checkout, target)` writes one case config's report from its methods' result directories and returns the report directory.
 - `comparison/`: single-run comparison assembly around application/domain logic
 - `generation/`: config-driven dataset orchestration, dataset persistence wiring, and default services (`default_services.py` holds the final-iterate CG solver and `FS_ARCHIVE_SOURCE`, the production `ArchiveSource` that `domain/generation` reads archive files through; each streamed generation run wraps it in its own `CachingArchiveSource`). `family_generation.py::generate_family(config)` builds and writes every member of a family config, replacing existing files, and returns the written paths in order. A dataset's generation takes every source path from `pipeline/inputs.py::dataset_inputs` (`DataGenerationContext.inputs`): the matrices, parameter files, solution bindings and RHS stream, each archive strategy's files (its own glob, else the generation-level or `[source]` fallback) and each synthetic strategy's own `solutions_glob` and `rhs_glob`, so it reads exactly what its stage declares. A build rewrites its dataset in place: before the store opens it replaces `manifest.json` with `GenerationInProgress`, which every reader refuses, and the final manifest replaces that once the dataset is written
 - `work/`: what each pipeline stage does with its unit file, one module per operation (`family`, `dataset`, `train`, `compare`, `report`). `run(unit, settings)` owns everything from reading the unit onwards and returns what it wrote; its module is the root of the operation's code closure, so it imports nothing from `composition.pipeline`
@@ -63,7 +63,7 @@ which cites it, into the report root; reports with no figures still receive an e
 the measured `[fit]`, its `environment.toml` and the `datasets.toml` of the data it used into that method's result directory,
 `results/<case>/<config>/compare/<method>` of the checkout holding the case config
 (`platform/reporting/result_directory.py`); it opens no tracking store and reads no generation
-timing. `neuralls report` (`assignments/comparison_report.py::run_report_unit`) never solves,
+timing. The report stage (`assignments/comparison_report.py::run_report_unit`) never solves,
 times or opens a tracking store. It reads the result directory of every method of the case
 (`assignments/report_inputs.py::report_inputs`, the resolver the `report-*` stage's deps are
 rendered from): a method without one draws no figure and is listed as `missing`, one whose
@@ -180,7 +180,7 @@ A model or a result also outlives the run, and its dataset may be generated agai
 DVC does not always see that: it hashes a stage's deps after the command and never compares them
 with the hashes from before it, so when another checkout generates the dataset during or after a
 run, DVC can record the new hash beside outs made from the old data and call the stage up to
-date. A run started with `neuralls train` or `neuralls compare` is not in DVC's record at all.
+date. A stage run by hand with `neuralls stage` is not in DVC's record at all.
 So whatever is made from a dataset names its contents, a
 `platform/storage/manifest.py::DatasetVersion(dataset, data_digest, split_digest)` taken from the
 hold, so it is what the run started on (`DatasetHold.version`, `versions`; `dataset.h5` is not
@@ -253,7 +253,7 @@ a `GeneratedDataset`: the directory and a `shared/device.py::ResourceUsage` (wal
 memory). The timing is never written into the dataset directory: the comparison
 depends on `manifest.json`, so the manifest holds only what the config and the generated data
 determine, and two generations of one config write byte-equal datasets, manifest included.
-`process_data_from_config` keeps the timing through the `GenerationTimingStore` port
+`generate_dataset` keeps the timing through the `GenerationTimingStore` port
 (`generation/ports.py`), keyed by the dataset id (`DataConfigFile.id`): it discards the dataset's
 earlier timing before the build and writes the new one after the split is pinned, so a generation
 that fails part-way leaves no timing, never the previous generation's. It tries the dataset's lock
@@ -269,7 +269,7 @@ the case config (see Offline cost below). `timings/` is git-ignored: DVC caches 
 the stage.
 
 The CSR layout is the configured `[output].sparsity_pattern`, which
-`process_data_from_config` passes to `build_dataset`. `shared` maps to `SHARED_PATTERN` (one
+`generate_dataset` passes to `build_dataset`. `shared` maps to `SHARED_PATTERN` (one
 indptr/indices, data of shape (N, nnz)); the stream raises on the first sample whose pattern
 differs from sample 0, before the dataset is committed. `ragged` (the default) maps to
 `MANY_MATRICES`. The layout is never inferred from the data, so the generation path never calls
@@ -341,7 +341,7 @@ expanded back to rows, so every row belonging to one matrix lands in the same
 fold. `assignments/runtime_split_patcher.py::patch_split_settings` points
 `settings.data.splits.filepath` at the pinned file for every
 `TrainLikeJobConfig` kind and raises `StageInputsStale` (naming
-`neuralls generate`) when none exists; the job's own `data.splits` ratios are
+`REGENERATE_DATASETS_COMMAND`) when none exists; the job's own `data.splits` ratios are
 not consulted. `job_materializer.py::materialize_training_job` runs this stage
 right after dataset entries are injected.
 
@@ -372,7 +372,7 @@ checks that each `matrix_dataset` carries scientific provenance and a pinned
 `split.json` whose fit and test folds share no row (nor, for a multi-matrix dataset, no
 matrix). A missing one raises `StageInputsStale` naming the stage to run (`NO_PROVENANCE`,
 `SPLIT_MISSING`), as does a dataset never generated (no manifest; reason
-`NOT_GENERATED`, naming `neuralls generate`) or one whose last build did not finish
+`NOT_GENERATED`, naming `REGENERATE_DATASETS_COMMAND`) or one whose last build did not finish
 (`GenerationInProgress` manifest; reason `GENERATION_INCOMPLETE`). Whether a dataset and its split are current
 with its config and sources is DVC's job, not the gate's: the dataset stage's unit holds
 its `[split]`, so a split edit reruns that stage. Comparison never generates, splits or
@@ -461,7 +461,7 @@ For MLflow naming, composition propagates one experiment name per case config:
 `CaseConfigPath.key.experiment_name`, `neuralls/<case>/<config>` from the config's path, every
 experiment under the project's namespace.
 
-Every entry point takes `NeurallsSettings` as a required argument: only the CLI loads settings, and composition never builds settings of its own. The case config path is a `CaseConfigPath` (`platform/config/case_path.py`, re-exported by `composition/config.py`): its constructor rejects a relative path, and the CLI builds it once with `CaseConfigPath.resolve(config)`. `run_comparison_batch`, `train_case`, `run_case_report` and `eval_batch` take it instead of a `Path`, unwrap `.path` (or `.config_dir`) for the planning and preparation code below them, and never resolve anything themselves. The session tag `case_config_path` therefore always carries the absolute spelling, and no new entry point can forget to resolve it; the tag is informational only, since an absolute path differs between machines. A dataset input digest is path-independent.
+Every entry point takes `NeurallsSettings` as a required argument: only the CLI loads settings, and composition never builds settings of its own. The case config path is a `CaseConfigPath` (`platform/config/case_path.py`, re-exported by `composition/config.py`): its constructor rejects a relative path, and the CLI builds it once with `CaseConfigPath.resolve(config)`. `eval_batch` takes it instead of a `Path`, unwraps `.path` (or `.config_dir`) for the preparation code below it, and never resolves anything itself. The session tag `case_config_path` therefore always carries the absolute spelling; the tag is informational only, since an absolute path differs between machines. A dataset input digest is path-independent.
 
 Training and evaluation of one case config both write to that experiment; the entry points
 derive it once from their `CaseConfigPath`, so no case config declares experiment names.
@@ -505,7 +505,7 @@ only decides which metrics are written and when.
 
 Prepared executions key each resolved data origin by method name and require the keys to match the resolved methods. The method-major schedule rejects conflicting origins for one method across planned systems before execution.
 
-**CLI, log and summary text.** Results carry typed presentations, never display strings: `EvaluationRunResult.presentation` is a `TrainingPresentation`. A compared method is a `ComparedMethod(name, directory, outcome)`: the CLI prints its result directory, which ends in the method's result identifier, and its `MethodCompleted | MethodFailed` outcome. `composition/display.py::generation_label` is the CLI's text of a generated dataset. Training and evaluation batches log `render_training_label(presentation)`; the bar charts they upload label each bar with `training_legend` and the label-map JSON stores `assignment_label` beside the machine `assignment_id`. `training_presentations` rejects two assignments that render alike (`IndistinguishableTrainingError`) before any run opens. Per-method and per-matrix log lines in `execute_method_workload` name the method and dataset by their presentations (`datasets` is an explicit argument), and a skipped report group is named by its scope. `GenerationResult` carries the dataset's stamped presentation. The `cli-and-logs` scope of `tests/architecture/test_human_facing_text_contract.py` allows no id-bearing log line.
+**CLI, log and summary text.** Results carry typed presentations, never display strings: `EvaluationRunResult.presentation` is a `TrainingPresentation`. A compare stage prints its result directory, which ends in the method's result identifier; the `MethodCompleted | MethodFailed` outcome is in its `outcome.toml`. Training and evaluation batches log `render_training_label(presentation)`; the bar charts they upload label each bar with `training_legend` and the label-map JSON stores `assignment_label` beside the machine `assignment_id`. `training_presentations` rejects two assignments that render alike (`IndistinguishableTrainingError`) before any run opens. Per-method and per-matrix log lines in `execute_method_workload` name the method and dataset by their presentations (`datasets` is an explicit argument), and a skipped report group is named by its scope. The `cli-and-logs` scope of `tests/architecture/test_human_facing_text_contract.py` allows no id-bearing log line.
 
 **MLflow run naming.** `tracking/run_specs.py` builds every run spec from typed presentations and returns a `NamedRun` (never text): every session root run (training and evaluation) is `SessionRunName(stage, started, revision)`, rendered `"{stage} · {YYYY-MM-DD HH:MM} · {revision}"` (e.g. `train · 2026-11-18 07:26 · d5d807fe`): `session_stage` maps the `phase` tag value to the stage word (`train`, `eval`, `compare`, `report`), and the revision is the neuralls checkout's commit, `-dirty` only after a code change (`platform/tracking/runtime_environment.py::neuralls_revision`, the same reader `collect_runtime_environment` uses) as a `SessionRevision` (`session_revision`: `OneRevision`, cut to 8 characters with any `-dirty` suffix kept, or `Unreported`, left out); a published compare session whose methods ran at several is `MixedRevisions`, rendered `mixed revisions`. Sessions of one config share an experiment, so stage, start and revision tell them apart; what a training or evaluation session ran on is its scientific title, `session_title`, which `SessionRunTags` renders into the `title` tag and the run description (`mlflow.note.content`) beside `neuralls.config` (the config key's experiment name), `neuralls.stage`, `neuralls.project`, the unchanged `phase` lookup tag and the ISO `started_at`; only a comparison session labels its dataset title as a comparison matrix set. Training and evaluation runs are `TrainingRunName`/`EvaluationRunName` over a `TrainingSubject`. `assignments/assignment_subjects.py::training_subject` describes what an assignment trains (its neural architecture, qualified by its dataset and the train and validation rows of its pinned split the job reads; an explicit assignment `display_name` becomes an editorial title beside the dataset; a POD recipe has no training subject, since the comparison fits it), and `training_presentations` builds all of them before the first run opens, so a missing provenance or architecture name aborts the batch. Tags keep `*_id` and `*_label` apart (`TrainingRunTags.assignment_id`/`assignment_label`). The ad-hoc `run_inference` entry point opens no MLflow run: it has no presentation to name one by.
 
@@ -829,10 +829,8 @@ time read just before the method executes), `datasets.toml` and, last, the `[com
 failed one writes `datasets.toml` and its `[failed]` outcome. The clock is
 read here, in the shell, and handed to the sink as a `MeasuredAt`. No tracking store is opened.
 
-`neuralls compare` runs every unit of a case in turn (`run_comparison_batch`); the DVC
-pipeline runs each unit as its own `compare-*` stage through `neuralls stage` (see
-`pipeline/README.md`). Both call `run_compare_unit`, so a method's result directory is the
-same whichever ran it.
+The DVC pipeline runs each unit as its own `compare-*` stage through `neuralls stage` (see
+`pipeline/README.md`), whose work is `run_compare_unit`.
 
 **Checkpoint loading and device wiring.** Loading a checkpoint is file I/O that a
 deployment pays once, not algorithmic setup cost, so no kind's measured setup
@@ -960,31 +958,22 @@ restart protocol with an explicit success distribution.
 
 ## Stage functions: DVC orders them, nothing in neuralls chains them
 
-There are four stage functions, each invocable through its own CLI command. No neuralls
+There are four stage functions, each the work of one kind of stage. No neuralls
 function sequences them: the rendered DVC pipeline (`pipeline/README.md`) orders the
 `family-*`, `dataset-*`, `train-*`, `compare-*` and `report-*` stages and decides which are stale, and on
 the compute machine `dvc repro` runs them, each in its own `neuralls stage` process.
 
-1. **Generate** — `generation/multi_generation.py::generate_batch()`, called by
-   `neuralls generate`. It writes every dataset of the case through
-   `generation/process_data.py::process_data_from_config`, the function `neuralls
-   generate-single` and the `dataset-*` stage call, replacing existing datasets; it keeps no
-   identity and never skips. Each generation's timing goes to the `GenerationTimingStore` it
-   is given; the report reads the same `timings/datasets/<dataset id>.toml` back for the
-   offline cost.
-2. **Train** — `assignments/training_batch.py::train_unit()`, called by the `train-*` stage
-   on its unit file and by `neuralls train` (`train_case`) on each train unit of a case,
-   rendered in memory. It dispatches dlkit's own "multirun"/sweep mechanism with one child and
-   rewrites the assignment's checkpoint and fit record. This is the *only* training
-   implementation. `neuralls train` logs each outcome as it finishes, prints `N of M
-   assignments failed.` to stderr when any failed and then exits 1.
-3. **Compare** — `assignments/comparison_batch.py::run_comparison_batch()`, called by
-   `neuralls compare`, for a case config that declares `[[comparisons]]` or
-   `[[comparison_sweeps]]`. It runs every compare unit and rewrites each method's result
-   directory.
-4. **Report** — `assignments/comparison_batch.py::run_case_report()`, called by `neuralls
-   report`, under the same condition. It rewrites the case config's report directory from the
-   result directories compare wrote.
+1. **Generate** — `generation/process_data.py::generate_dataset()`, by a `dataset-*` stage. It
+   writes the one dataset of its unit, replacing an existing one; it keeps no identity and never
+   skips. The generation's timing goes to the `GenerationTimingStore` it is given; the report
+   reads the same `timings/datasets/<dataset id>.toml` back for the offline cost.
+2. **Train** — `assignments/training_batch.py::train_unit()`, by a `train-*` stage. It
+   dispatches dlkit's own "multirun"/sweep mechanism with one child and rewrites the
+   assignment's checkpoint and fit record. This is the *only* training implementation.
+3. **Compare** — `assignments/compare_method.py::run_compare_unit()`, by a `compare-*` stage. It
+   runs the one method of its unit and rewrites that method's result directory.
+4. **Report** — `assignments/comparison_report.py::run_report_unit()`, by the `report` stage. It
+   rewrites the case config's report directory from the result directories compare wrote.
 
 Each runs in a process of its own, so no CUDA allocator state passes from one to the next.
 Within the training sweep, `train_unit` registers a dlkit `LifecycleHooks` callback

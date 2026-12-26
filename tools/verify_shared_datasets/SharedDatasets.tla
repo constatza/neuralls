@@ -132,7 +132,7 @@ ReadRefused(p) == DataLockHeeded /\ writer \notin {"free", p}
 WriteRefused(p) == DataLockHeeded /\ (writer \notin {"free", p} \/ readers \ {p} # {})
 
 -----------------------------------------------------------------------------
-(* Building: process_data_from_config                                          *)
+(* Building: generate_dataset                                                  *)
 
 \* lock_build: a refusal is DatasetInUseError.
 TakeBuildLock(b) ==

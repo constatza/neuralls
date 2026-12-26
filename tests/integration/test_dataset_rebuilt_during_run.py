@@ -26,6 +26,7 @@ from dlkit.common.results import MultiRunResult
 from dlkit.common.results import TrainingResult as DlkitTrainingResult
 from dlkit.engine.workflows.multi_run import MultiRunSpec
 from mlflow.tracking import MlflowClient
+from tests.case_run_support import compare_case, generate_from_file, report_case, train_case
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 from neuralls.composition.assignments import (
@@ -35,24 +36,21 @@ from neuralls.composition.assignments import (
     training_batch,
 )
 from neuralls.composition.assignments.case_models import case_trained_models
-from neuralls.composition.assignments.comparison_batch import run_case_report, run_comparison_batch
 from neuralls.composition.assignments.comparison_report import StaleResultDataError
 from neuralls.composition.assignments.evaluation import eval_batch
-from neuralls.composition.assignments.training_batch import Trained, TrainingFailed, train_case
+from neuralls.composition.assignments.training_batch import Trained, TrainingFailed
 from neuralls.composition.comparison._preconditioner_setup import RealizedFactCaptureError
 from neuralls.composition.comparison.trained_methods import (
     StaleFitReason,
     StaleFitRecordError,
     recorded_model,
 )
-from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.composition.stale_output import ExperimentStage
 from neuralls.domain.pipeline.operation import COMPARE, TRAIN
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
 from neuralls.platform.config.loaders.case import load_case_config
-from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.result_envelope import OUTCOME_FILE
@@ -172,9 +170,7 @@ def dataset(
             "output": {"data_dir": str(data_dir)},
         }
         path.write_text(tomli_w.dumps(document), encoding="utf-8")
-        return process_data_from_config(
-            DatasetFile(path), settings, InMemoryGenerationTimingStore()
-        )
+        return generate_from_file(path, settings, InMemoryGenerationTimingStore())
 
     seeds = {"data_seed": SEED, "split_seed": SEED}
     config = cases / "datasets" / f"{DATASET}.toml"
@@ -410,13 +406,13 @@ def test_a_result_made_before_a_rebuild_is_refused_by_the_report(
 ) -> None:
     if method_fails:
         monkeypatch.setattr(comparison_execute, "execute_method_workload", _fail_the_method)
-    (compared,) = run_comparison_batch(comparison_case, settings)
+    (compared,) = compare_case(comparison_case, settings)
     solved_on = read_dataset_version(dataset.directory)
 
     dataset.rebuild()
 
     with pytest.raises(StaleResultDataError) as stale:
-        run_case_report(comparison_case, settings)
+        report_case(comparison_case, settings)
     assert (stale.value.directory, stale.value.datasets, stale.value.stage) == (
         compared.directory,
         (solved_on,),
@@ -444,7 +440,7 @@ def test_a_compared_method_whose_dataset_was_rebuilt_is_an_error_without_an_outc
     monkeypatch.setattr(comparison_execute, "execute_method_workload", execute_over_a_rebuild)
 
     with pytest.raises(DatasetChangedError) as changed:
-        run_comparison_batch(comparison_case, settings)
+        compare_case(comparison_case, settings)
 
     result = (
         comparison_case.path.parent.parent
@@ -468,13 +464,13 @@ def test_a_report_whose_dataset_was_rebuilt_writes_no_figure_index(
     settings: NeurallsSettings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    run_comparison_batch(comparison_case, settings)
+    compare_case(comparison_case, settings)
     monkeypatch.setattr(
         comparison_report, "report_all_levels", lambda *_args, **_kwargs: dataset.rebuild()
     )
 
     with pytest.raises(DatasetChangedError) as changed:
-        run_case_report(comparison_case, settings)
+        report_case(comparison_case, settings)
 
     report = comparison_case.path.parent.parent / "reports" / "cases" / "comparison"
     assert (changed.value.dataset_dir, (report / FIGURE_INDEX_FILE).exists()) == (
@@ -486,8 +482,9 @@ def test_a_report_whose_dataset_was_rebuilt_writes_no_figure_index(
 _REGENERATE = """
 import json, sys
 from pathlib import Path
-from neuralls.composition.generation.process_data import process_data_from_config
+from neuralls.composition.generation.process_data import generate_dataset
 from neuralls.platform.config.checkout import CheckoutRoot
+from neuralls.platform.config.loaders.dataset import load_data_config
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.dataset_hold import DatasetInUseError
@@ -496,7 +493,7 @@ config, processed, output, checkout = map(Path, sys.argv[1:])
 settings = NeurallsSettings(processed_dir=processed, output_dir=output)
 try:
     timings = FsGenerationTimingStore(CheckoutRoot(checkout))
-    process_data_from_config(DatasetFile(config), settings, timings)
+    generate_dataset(load_data_config(DatasetFile(config), settings), settings, timings)
 except DatasetInUseError as refused:
     print(json.dumps(str(refused.dataset_dir)))
 """

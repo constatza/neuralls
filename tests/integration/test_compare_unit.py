@@ -22,16 +22,13 @@ import yaml
 from dlkit.infrastructure.io.index import save_split_indices
 from dlkit.infrastructure.types.split import IndexSplit
 from mlflow.tracking import MlflowClient
+from tests.case_run_support import ComparedMethod, compare_case
 from tests.comparison_support import write_dataset_config
 from tests.fakes.publish_store import RecordingPublishStore
 from tests.fakes.run_writer import RecordingRunWriter
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.composition.assignments import comparison_execute, comparison_schedule
-from neuralls.composition.assignments.comparison_batch import (
-    ComparedMethod,
-    run_comparison_batch,
-)
 from neuralls.composition.assignments.comparison_execute import MatrixInputError
 from neuralls.composition.assignments.comparison_report import StaleResultError
 from neuralls.composition.assignments.report_inputs import ReportTarget
@@ -209,7 +206,7 @@ def _result_dir(checkout: Path, method: PreconditionerName) -> Path:
 
 
 def _compare(case_path: CaseConfigPath, settings: NeurallsSettings) -> tuple[ComparedMethod, ...]:
-    return run_comparison_batch(case_path, settings)
+    return compare_case(case_path, settings)
 
 
 @pytest.fixture

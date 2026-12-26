@@ -203,7 +203,7 @@ the method loads with `comparison/trained_methods.py::require_current_models`: i
 the dataset, its data and its split as they are now, its checkpoint's md5 the one the record names
 (`StaleFitRecordError`: `OTHER_DATA` when the dataset was generated again with other data,
 `OTHER_CHECKPOINT` when another training replaced the file). Both checks
-come before the result directory is emptied, so neither `neuralls compare` nor the stage ever
+come before the result directory is emptied, so the stage never
 runs a model its record does not describe. `dataset_dirs` are the matrix and fit datasets, each
 read whole (`DATASET_FILES_READ`) and held while the method runs (`hold_datasets`). A fit dataset is the
 `InlineFit.fit_dataset` of each method the unit solves with, declared or generated from a POD
@@ -238,18 +238,18 @@ installed runtime packages against `pipeline/runtime-versions.toml` (`require_in
 `installed_pin`, which reads `platform/installed_packages.py`: a release pin's installed version,
 a git pin's commit from `direct_url.json`), then enters the machine (below). The work of each operation:
 
-- `family`: write the family's members (`generate-family`'s core).
-- `dataset`: build the dataset through `generation/process_data.py::generate_dataset`
-  (`generate-single`'s core), its timing kept in the checkout holding the unit.
+- `family`: write the family's members (`generation/family_generation.py::generate_family`).
+- `dataset`: build the dataset through `generation/process_data.py::generate_dataset`,
+  its timing kept in the checkout holding the unit.
 - `train`: train the assignment through `assignments/training_batch.py::train_unit`
-  (`neuralls train`'s core) into its checkpoint and fit record. A failed training raises
+  into its checkpoint and fit record. A failed training raises
   `TrainingFailedError(assignment, error)`, so the stage exits non-zero and DVC records nothing.
 - `compare`: run the one method through `assignments/compare_method.py::run_compare_unit`
-  (`neuralls compare`'s core) into its result directory
+  into its result directory
   (`platform/reporting/result_envelope.py::result_location`). The method's own failure is its
   `[failed]` outcome and the stage exits 0.
 - `report`: write the report through `assignments/comparison_report.py::run_report_unit`
-  (`neuralls report`'s core) into `reports/<case>/<config>`.
+  into `reports/<case>/<config>`.
 
 The family, dataset and train stages overwrite their outs on a data root in place and never delete or rename a previous run's file:
 outs on a data root are `persist: true`, and a share refuses to delete or rename a file a past

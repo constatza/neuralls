@@ -1,6 +1,6 @@
 # Verify trained models
 
-This tool checks one promise: **when `neuralls compare` finishes, its result names the trained model that really produced the numbers.** If the promise broke, a figure could credit one network with another network's results, and nothing in the report would show it.
+This tool checks one promise: **when a compare stage finishes, its result names the trained model that really produced the numbers.** If the promise broke, a figure could credit one network with another network's results, and nothing in the report would show it.
 
 ```sh
 python3 tools/verify_trained_models/check.py
@@ -50,7 +50,7 @@ They are checked in three situations, for one assignment in two checkouts:
 
 - `taking-turns.cfg`: 3 trainings and 2 compares that never overlap.
 - `overlapping.cfg`: 2 trainings and 1 compare that overlap across checkouts. Within one checkout, DVC's lock keeps them apart.
-- `no-lock.cfg`: the same runs, overlapping inside one checkout too, because `neuralls train` and `neuralls compare` run by hand take no lock. It leaves out `OwnTrainingLeavesNoStaleRecord`, which does not hold here: a training killed after a second one started can leave the other's record beside its own `model.ckpt`. Compare and eval then refuse the model (`OTHER_CHECKPOINT`), so no result is wrong.
+- `no-lock.cfg`: the same runs, overlapping inside one checkout too, because `neuralls stage` run by hand takes no lock. It leaves out `OwnTrainingLeavesNoStaleRecord`, which does not hold here: a training killed after a second one started can leave the other's record beside its own `model.ckpt`. Compare and eval then refuse the model (`OTHER_CHECKPOINT`), so no result is wrong.
 
 Four rules in the code keep overlapping runs safe:
 

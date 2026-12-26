@@ -1,6 +1,6 @@
 id = "cg10-elasticity-32k"
 
-# Construction members of configs/families/elasticity-32k.toml (`neuralls generate-family`);
+# Construction members of configs/families/elasticity-32k.toml (its `family-*` stage);
 # the matrix id of each file is its member seed. The held-out members are in
 # configs/datasets/test/elasticity-32k/gaussian-eval.toml.
 [source]

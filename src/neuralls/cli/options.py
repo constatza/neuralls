@@ -23,19 +23,3 @@ EnvFileOption = Annotated[
         help="Optional env file to load before config resolution.",
     ),
 ]
-
-CaseConfigsArgument = Annotated[
-    list[str],
-    typer.Argument(
-        help="Case config TOMLs or glob patterns (expanded here, also on Windows); run in order.",
-        show_default=False,
-    ),
-]
-
-FamilyConfigsArgument = Annotated[
-    list[str],
-    typer.Argument(
-        help="Family config TOMLs or glob patterns (expanded here, also on Windows); run in order.",
-        show_default=False,
-    ),
-]

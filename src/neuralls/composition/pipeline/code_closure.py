@@ -23,7 +23,7 @@ from typing import NewType, assert_never
 from neuralls.shared.digest import Digest, Json, text_digest
 
 ModuleName = NewType("ModuleName", str)
-"""A dotted module name, e.g. ``neuralls.cli.generate_single``."""
+"""A dotted module name, e.g. ``neuralls.composition.work.train``."""
 
 _SEPARATOR = "."
 _PACKAGE_INIT = "__init__"

@@ -67,7 +67,8 @@ from neuralls.platform.tracking.runtime_environment import neuralls_revision
 from neuralls.shared.constants import LF_NEWLINE
 from neuralls.shared.types import AssignmentId
 
-EVAL_OUTPUT_DIR_NAME = "eval"
+EVAL_OUTPUT_DIR_NAME = "evals"
+"""The directory of the output root evaluation writes in, which no stage writes."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,7 +283,6 @@ def eval_batch(
     cfg: CaseConfig,
     case_config_path: CaseConfigPath,
     settings: NeurallsSettings,
-    output_root: Path | None = None,
     assignment_ids: Sequence[str] | None = None,
     tracking: TrackingServices = MLFLOW_TRACKING,
 ) -> EvaluationBatchResult:
@@ -318,16 +318,13 @@ def eval_batch(
         for assignment in assignments
     )
     with hold_datasets(datasets) as hold:
-        return _evaluate_held(
-            cfg, case_config_path, settings, output_root, assignments, tracking, hold
-        )
+        return _evaluate_held(cfg, case_config_path, settings, assignments, tracking, hold)
 
 
 def _evaluate_held(
     cfg: CaseConfig,
     case_config_path: CaseConfigPath,
     settings: NeurallsSettings,
-    output_root: Path | None,
     assignments: list[AssignmentEntry],
     tracking: TrackingServices,
     hold: DatasetHold,
@@ -342,7 +339,6 @@ def _evaluate_held(
         load_dataset=load_dataset_presentation,
         splits=FS_SPLIT_STORE,
     )
-    base_output = output_root or settings.output_dir
     models = TrainedModels(
         case_config_path.key, settings.output_dir, find_checkout_root(case_config_path.path).path
     )
@@ -371,7 +367,7 @@ def _evaluate_held(
             cfg=cfg,
             configs_dir=configs_dir,
             settings=settings,
-            output_root=base_output,
+            output_root=settings.output_dir,
             experiment_name=experiment_name,
             tracking_store=store,
             models=models,
@@ -395,7 +391,7 @@ def _evaluate_held(
         results=sweep.results,
         failed=sweep.failed,
         label_map=_make_label_map(sweep.results),
-        output_dir=base_output / EVAL_OUTPUT_DIR_NAME,
+        output_dir=settings.output_dir / EVAL_OUTPUT_DIR_NAME,
         tracking_store=store,
         parent_run_id=sweep.parent_run_id,
     )

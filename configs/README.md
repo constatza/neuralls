@@ -44,7 +44,7 @@ with the energy norm taken in the scaled matrix the rows were generated with. Bo
 
 ### `configs/families/*.toml`
 
-Family configs are the input of `neuralls generate-family`, which writes one
+Family configs are the input of the `family-*` stages, each of which writes one
 matrix file per member seed under `[output] dir`:
 `construction/member-<seed:03d>.npz` and `held-out/member-<seed:03d>.npz`.
 `[family]` picks the parametric family by `kind` (`rotated_anisotropy` or
@@ -184,7 +184,7 @@ job-specific override.
 A POD recipe (`configs/jobs/pod/*.toml`) is not a dlkit job: `[run]` holds only
 `type = "pod"`, and `[pod]` holds `rank`, an optional `inner_product` and an
 optional `n_snapshots`. It has no seed, precision or data profile. An assignment
-pairs it with a dataset; `neuralls train` and `neuralls eval` skip it, and the
+pairs it with a dataset; it has no train stage, `neuralls eval` skips it, and the
 comparison fits its basis once per method from the dataset's pinned train fold.
 Any other key is rejected.
 
@@ -207,8 +207,7 @@ search: identity/Jacobi/IC0, AMG at coarse dim 10 and 100, and POD at rank 10
 and 100, fitted from `gaussian-cg10` (`cg_errors`) and `smoother-filtered-probes`
 (`jacobi_probes`) snapshots.
 Default cases reference only plain, tracked dataset configs — never sweep output.
-Several cases run as one command, `uv run neuralls compare configs/cases/<family>/study-*.toml`
-(one after another, see `src/neuralls/cli/README.md`); no config file lists other cases.
+Each case runs with its own `neuralls run <case>/<config>`; no config file lists other cases.
 Neural network jobs are kept in explicit training/search variants. Parametric
 searches live in sibling case files, one searched axis per file:
 `coarse-dim-search.toml` (AMG dim / POD rank in 10, 100, 200, 300, on
@@ -349,10 +348,8 @@ job = "pod_rank100"
 ```
 
 Every compare method is a declared `[[comparison_baseline.preconditioners]]` entry or the
-method an assignment generates. Only a POD recipe assignment generates one: `neuralls compare`
-refuses a case whose compare methods include a `train` or `search` assignment or a
-preconditioner that loads a trained checkpoint (a neural preconditioner, or AMG with a neural
-coarsening or neural transfers), before any method runs.
+method an assignment generates: a POD recipe assignment the POD method fitted on its dataset, a
+`train` or `search` assignment the neural preconditioner loading the model its train stage wrote.
 
 A case config has no experiment-name table: its training and evaluation runs both go
 to one MLflow experiment named `<case>/<config>` after its path
@@ -589,7 +586,7 @@ The MLflow store is per machine: `MLFLOW_TRACKING_URI`, else the active profile'
 `tracking_uri`, else a sqlite database under the profile's `output_dir`, which each
 session logs as a warning. No case config names a store; jobs and model profiles must
 not embed one or any other machine-specific infrastructure path. dlkit tracks only to
-its job settings' `tracking.uri`, which `neuralls train` and `neuralls eval` set from the
+its job settings' `tracking.uri`, which the train stages and `neuralls eval` set from the
 session's store.
 
 ```bash

@@ -1,4 +1,4 @@
-"""``neuralls train`` of a case on disk: its one unit's checkpoint and fit record written.
+"""The train stage's work on a case on disk: its one unit's checkpoint and fit record written.
 
 dlkit's sweep is stood in for by one that reports its child through the lifecycle hooks and
 leaves a checkpoint in the job's workspace, as a finished training does; settings preparation is
@@ -19,20 +19,19 @@ from dlkit.common import ChildPlannedEvent, ChildSuccess
 from dlkit.common.results import MultiRunResult
 from dlkit.common.results import TrainingResult as DlkitTrainingResult
 from dlkit.engine.workflows.multi_run import MultiRunSpec
+from tests.case_run_support import generate_from_file, train_case
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
 )
 from neuralls.composition.assignments.training import PreparedTraining
-from neuralls.composition.assignments.training_batch import Trained, train_case
-from neuralls.composition.generation.process_data import process_data_from_config
+from neuralls.composition.assignments.training_batch import Trained
 from neuralls.composition.tracking.run_specs import training_run_name
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import parse_tracking_store
@@ -162,9 +161,7 @@ def case_path(
         ),
         encoding="utf-8",
     )
-    process_data_from_config(
-        DatasetFile(data_config_path), neuralls_settings, InMemoryGenerationTimingStore()
-    )
+    generate_from_file(data_config_path, neuralls_settings, InMemoryGenerationTimingStore())
     _write_training_job_config(case_dir / "jobs" / "net.toml", experiment_name="net")
     path = case_dir / "train.toml"
     path.write_text(

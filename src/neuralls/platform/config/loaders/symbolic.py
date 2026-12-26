@@ -89,7 +89,7 @@ def load_symbolic_data_config(source: DatasetSource, roots: SymbolicRoots) -> Da
 
 
 def load_symbolic_family_config(path: Path, roots: SymbolicRoots) -> FamilyConfigFile:
-    """Read and validate a family config with sentinel roots; the symbolic `load_family_config`.
+    """Read and validate a family config with sentinel roots.
 
     Raises:
         ConfigOutsideRepositoryError: The family config (once resolved) is outside the

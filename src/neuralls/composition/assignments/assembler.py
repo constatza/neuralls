@@ -12,10 +12,8 @@ from neuralls.composition.assignments._job_types import DlkitJobConfig, TrainLik
 from neuralls.composition.assignments.job_loader import load_dlkit_job
 from neuralls.composition.assignments.job_materializer import materialize_inference_job
 from neuralls.composition.assignments.runtime_workspace_patcher import patch_runtime_workspace
-from neuralls.platform.config.loaders.case import load_case_config
 from neuralls.platform.config.loaders.dataset import load_data_config
 from neuralls.platform.config.models.dataset_source import DatasetSource
-from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.workspace import (
     AssignmentSpec,
     RunnableAssignment,
@@ -79,16 +77,6 @@ class AssignmentIdentity:
             dataset_registry_id=spec.dataset_id,
             job_registry_id=spec.job_id,
         )
-
-
-def load_validated_case_config(
-    config_path: Path,
-    neuralls_settings: NeurallsSettings,
-) -> tuple[CaseConfig, Path]:
-    """Load one case config and validate all registry-backed references."""
-    cfg = load_case_config(config_path, neuralls_settings)
-    config_dir = config_path.resolve().parent
-    return cfg, config_dir
 
 
 def load_assignment(

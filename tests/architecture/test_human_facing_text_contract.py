@@ -172,7 +172,6 @@ SCOPES: dict[str, SinkScope] = {
             "composition/assignments",
             "composition/comparison",
             "composition/generation",
-            "composition/display.py",
             "domain/generation",
             "domain/solver/comparison_summary.py",
         ),

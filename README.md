@@ -186,48 +186,30 @@ NEURALLS_OUTPUT_DIR=D:/neuralls/output
 
 On Windows, prefer forward slashes in env-file paths.
 
-### 3. Generate datasets
+### 3. Run an experiment
 
-Use the batch form for a full case, or `generate-single` when you want to
-inspect one dataset config directly.
-
-```bash
-uv run neuralls generate configs/cases/45x15/default.toml --env-file .env.windows
-uv run neuralls generate-single configs/datasets/train/45x15/gaussian-cg50.toml \
-  --env-file .env.windows
-```
-
-The batch form materializes every dataset referenced by the case config under
-the resolved processed root, through the same function as `generate-single`.
-Both always write, replacing an existing dataset. The `generate-single` form
-validates one dataset config in isolation. A new config under `configs/datasets`,
-`configs/jobs` or `configs/profiles` must still be named by a case before the next
-`neuralls pipeline render`, which refuses one that no case names.
-
-### 4. Train one case batch
+An experiment is one case config, `configs/cases/<case>/<config>.toml`. One command
+generates the datasets it reads, trains its assignments, compares its methods and writes its
+report, running only what is stale:
 
 ```bash
-uv run neuralls train configs/cases/45x15/default-search.toml --env-file .env.windows
-```
-
-This trains every assignment declared in the case config and writes aggregate
-training outputs under the resolved output root.
-
-### 5. Compare and report a full case
-
-```bash
-uv run neuralls compare configs/cases/45x15/default.toml --env-file .env.windows
-uv run neuralls report configs/cases/45x15/default.toml --env-file .env.windows
-```
-
-`neuralls compare` benchmarks the configured solver setups for the case, after
-its datasets exist; `neuralls report` draws the figures from those results.
-Chaining the stages and deciding which are stale is DVC's job. One command brings a
-whole experiment, and the data it reads, up to date:
-
-```bash
+uv run neuralls pipeline machine                          # once per machine and profile
+uv run --group pipeline neuralls run 45x15/default --dry  # what would run
 uv run --group pipeline neuralls run 45x15/default
 ```
+
+DVC decides what is stale and in which order it runs. An address may name a part of an
+experiment: `'45x15/default:compare-*'` is its compare stages with what they need, `data`
+the shared family and dataset stages. A quick test is a run on a profile with its own roots:
+
+```bash
+NEURALLS_PROFILE=quick uv run neuralls pipeline machine
+NEURALLS_PROFILE=quick uv run --group pipeline neuralls run 45x15/default
+```
+
+After a config edit, `uv run neuralls pipeline render` renders the pipeline again. It
+refuses a config under `configs/datasets`, `configs/jobs` or `configs/profiles` that no case
+names.
 
 See "Running An Experiment" in `configs/README.md`.
 
@@ -289,11 +271,10 @@ each checked-in case.
 | Goal | Command |
 | --- | --- |
 | Manage machine profiles | `uv run neuralls config ...` |
-| Generate all datasets in one case | `uv run neuralls generate <case.toml>` |
-| Generate one dataset config | `uv run neuralls generate-single <dataset.toml>` |
-| Train all assignments in one case | `uv run neuralls train <case.toml>` |
 | Render the DVC pipeline | `uv run neuralls pipeline render` |
-| Compare solver setups for one case | `uv run neuralls compare <case.toml>` |
+| Run an experiment and the data it reads | `uv run --group pipeline neuralls run <case>/<config>` |
+| Run the shared family and dataset stages | `uv run --group pipeline neuralls run data` |
+| Run one stage's unit alone | `uv run neuralls stage <unit.toml>` |
 | Evaluate trained checkpoints in one case | `uv run neuralls eval <case.toml>` |
 
 Root-resolution rules are also explicit:
@@ -345,7 +326,7 @@ converged attempts divided by planned systems. ECDFs use absolute time
 budgets, and Dolan--Moré profiles use per-system ratios to the fastest method.
 Paired time and reference/method speed ratios require an explicitly configured
 `reference_preconditioner`, which must name a method of the reported session
-(`neuralls report` fails otherwise); no automatic reference is inferred. Failures are
+(the render refuses the case otherwise); no automatic reference is inferred. Failures are
 retained as censored outcomes, and uncertainty resamples matrix clusters.
 Because ordinary sweeps contain heterogeneous deterministic systems rather
 than COCO restarts, they do not report ERT.
@@ -364,7 +345,7 @@ datasets, checkpoints, and MLflow state into the new roots.
 
 If you need to work below the CLI layer:
 
-- `src/neuralls/cli/`: the `neuralls` root CLI plus config and case-batch commands
+- `src/neuralls/cli/`: the `neuralls` root CLI with its pipeline, evaluation, publish and config commands
 - `src/neuralls/composition/`: workflow assembly and orchestration
 - `src/neuralls/application/`: use-case logic
 - `src/neuralls/platform/`: config, storage, tracking, DLKit integration

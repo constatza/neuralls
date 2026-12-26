@@ -1,7 +1,7 @@
 """Read the order of file and lock steps of one build and one run from the running code.
 
 check.py runs this file with pytest from the root of the checkout under test. It drives the
-real `process_data_from_config` and the real `run_comparison_batch` on the fixtures of the
+real `generate_dataset` and the real `run_compare_unit` on the fixtures of the
 repository's own tests and writes the steps to the JSON file named by VERIFY_STEPS_OUT.
 
 Python's audit hook sees every file Python opens and every `flock`. What it cannot see is watched
@@ -30,6 +30,7 @@ from pathlib import Path
 import h5py
 import pytest
 import tomli_w
+from tests.case_run_support import compare_case, generate_from_file
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.integration.test_dataset_rebuilt_during_run import (
     SharedDataset,
@@ -39,8 +40,6 @@ from tests.integration.test_dataset_rebuilt_during_run import (
     settings,
 )
 
-from neuralls.composition.assignments.comparison_batch import run_comparison_batch
-from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
@@ -235,9 +234,7 @@ def test_extract_build_steps(dataset: SharedDataset, settings: NeurallsSettings)
         document["output"]["matrix_format"] = matrix_format
         dataset.config.write_text(tomli_w.dumps(document), encoding="utf-8")
         with watching(Watch(dataset.directory)) as watch:
-            process_data_from_config(
-                DatasetFile(dataset.config), settings, InMemoryGenerationTimingStore()
-            )
+            generate_from_file(dataset.config, settings, InMemoryGenerationTimingStore())
         orders[matrix_format] = _build_steps(watch.tokens)
     assert orders["csr"] == orders["dense"]
     _record_outcome("build", orders["dense"])
@@ -284,7 +281,7 @@ def test_extract_run_steps(
     """A compare; then one whose dataset gets a rebuild of the same bytes before its last read."""
     results = comparison_case.path.parent.parent / "results"
     with watching(Watch(dataset.directory, results)) as watch:
-        run_comparison_batch(comparison_case, settings)
+        compare_case(comparison_case, settings)
     _record_outcome("run", _run_steps(watch.tokens))
 
     def rebuilt_the_same() -> None:
@@ -296,7 +293,7 @@ def test_extract_run_steps(
     refused = False
     try:
         with watching(Watch(dataset.directory, results, (last_read, rebuilt_the_same))):
-            run_comparison_batch(comparison_case, settings)
+            compare_case(comparison_case, settings)
     except DatasetChangedError:
         refused = True
     _record_outcome("checks_write_time", refused)

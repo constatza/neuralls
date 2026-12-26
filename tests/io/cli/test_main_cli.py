@@ -30,18 +30,12 @@ def test_root_help_lists_only_public_commands() -> None:
     assert isinstance(command, Group)
 
     assert sorted(command.commands) == [
-        "compare",
         "config",
         "eval",
-        "generate",
-        "generate-family",
-        "generate-single",
         "pipeline",
         "publish",
-        "report",
         "run",
         "stage",
-        "train",
     ]
 
 
@@ -50,7 +44,7 @@ def test_root_help_lists_only_public_commands() -> None:
 )
 @patch("neuralls.cli.eval.write_eval_metric_report")
 @patch("neuralls.cli.eval.eval_batch")
-@patch("neuralls.cli.eval.load_validated_case_config")
+@patch("neuralls.cli.eval.load_case_config")
 @patch("neuralls.cli.eval.load_case_settings")
 def test_eval_invokes_batch_workflow_and_fails_on_any_failure(
     mock_load_settings: MagicMock,
@@ -67,7 +61,7 @@ def test_eval_invokes_batch_workflow_and_fails_on_any_failure(
     cfg = MagicMock()
     batch = MagicMock(failed=failed)
     mock_load_settings.return_value = settings
-    mock_load_case_config.return_value = (cfg, MagicMock())
+    mock_load_case_config.return_value = cfg
     mock_eval_batch.return_value = batch
     mock_write_metric_report.return_value = True
 
@@ -83,7 +77,6 @@ def test_eval_invokes_batch_workflow_and_fails_on_any_failure(
         cfg=cfg,
         case_config_path=CaseConfigPath.resolve(config),
         settings=settings,
-        output_root=None,
         assignment_ids=["a1", "a2"],
         tracking=MLFLOW_TRACKING,
     )

@@ -13,7 +13,7 @@ from neuralls.platform.storage.dataset_readers import (
     load_matrix_sample_index,
     resolve_dataset_artifacts,
 )
-from neuralls.shared.constants import SPLIT_FILENAME
+from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND, SPLIT_FILENAME
 from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
 from neuralls.shared.types import MatrixId
 
@@ -40,7 +40,7 @@ def load_held_out_fold(dataset_dir: Path) -> HeldOutFold:
         raise StageInputsStale(
             StageInputsStaleReason.SPLIT_MISSING,
             f"Dataset '{dataset_dir}' has no pinned split ({SPLIT_FILENAME}): "
-            "run `neuralls generate` first.",
+            f"run `{REGENERATE_DATASETS_COMMAND}` first.",
         )
     bindings = load_matrix_sample_index(dataset_dir)
     rows_by_matrix: defaultdict[MatrixId, list[int]] = defaultdict(list)

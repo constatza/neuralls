@@ -1,4 +1,4 @@
-"""Data-config driven helpers for collection and generation scripts."""
+"""Generate the dataset of one dataset config, the work of a dataset stage."""
 
 from __future__ import annotations
 
@@ -9,20 +9,9 @@ from pydantic import ValidationError
 from neuralls.composition.generation.dataset_builder import build_dataset, start_build
 from neuralls.composition.generation.dataset_plan import plan_dataset
 from neuralls.composition.generation.ports import GenerationTimingStore
-from neuralls.platform.config.loaders.dataset import load_data_config
 from neuralls.platform.config.models.data_models import DataConfigFile
-from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.types import DatasetId
-
-
-def process_data_from_config(
-    source: DatasetSource,
-    settings: NeurallsSettings,
-    timings: GenerationTimingStore,
-) -> Path:
-    """Read the dataset config ``source`` names and generate its dataset (`generate_dataset`)."""
-    return generate_dataset(load_data_config(source, settings), settings, timings)
 
 
 def generate_dataset(
@@ -30,13 +19,10 @@ def generate_dataset(
     settings: NeurallsSettings,
     timings: GenerationTimingStore,
 ) -> Path:
-    """Unified entry point for data collection and generation.
+    """Collect a dataset from existing RHS archives or generate it, by its config.
 
-    This function handles both data collection (from existing RHS archives)
-    and synthetic data generation through the same unified pipeline. It always
-    writes the dataset its config names, replacing one already there: deciding
-    whether an existing dataset is current is DVC's job, not this function's.
-    The dataset's earlier timing is discarded once the build has started and the new one kept
+    It always writes the dataset its config names, replacing one already there: deciding whether
+    an existing dataset is current is DVC's job, not this function's. The dataset's earlier timing is discarded once the build has started and the new one kept
     in ``timings``, outside the dataset directory, only once the dataset and its split are
     written: a generation that fails part-way leaves no timing, never the previous
     generation's. A generation that is refused, for its config or because the dataset is in use,

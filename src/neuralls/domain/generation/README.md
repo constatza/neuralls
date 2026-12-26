@@ -1,7 +1,7 @@
 # Generation Module
 
 The generation package turns matrices and optional archives into processed
-training datasets. Most users should interact with it through `neuralls generate-single`
+training datasets. Most users should interact with it through `neuralls run data:dataset-<id>`
 first and only then drop into the package internals.
 
 ## Directory-Per-Sample Raw Layouts
@@ -177,25 +177,25 @@ same matrix for the same seed entry by entry. The anisotropy angle is the first 
 These are the arithmetic and draws of torchalg's baseline audit
 (`benchmarks/baseline_audit.py`), so a member seed names the same matrix in both repos.
 
-`neuralls generate-family` writes the members (see `cli/README.md`), and
+The `family-<config stem>` stages write the members, and
 `configs/README.md` lists the checked-in families and their datasets.
 
 ## User Path
 
 ### Basic
 
-Build one dataset from one config:
+Build one dataset, and the family members it reads:
 
 ```bash
-uv run neuralls generate-single /path/to/dataset.toml
+uv run --group pipeline neuralls run data:dataset-<id>
 ```
 
 ### Intermediate
 
-Build every dataset declared in one case config:
+Build every stale dataset of the checkout:
 
 ```bash
-uv run neuralls generate /path/to/case.toml
+uv run --group pipeline neuralls run data
 ```
 
 ### Advanced

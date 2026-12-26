@@ -1,7 +1,7 @@
 """Pydantic model of a family config: a parametric matrix family and its member seeds.
 
-A family config is the input of ``neuralls generate-family``, which writes one matrix file
-per member seed. Dataset configs then read those files through an ordinary
+A family config is the input of a ``family-*`` stage, which writes one matrix file per member
+seed. Dataset configs then read those files through an ordinary
 ``matrix_path`` glob, so a family config never names a dataset and a dataset config never
 names a family.
 

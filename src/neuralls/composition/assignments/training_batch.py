@@ -1,8 +1,6 @@
 """Train one train unit: its assignment as a dlkit multirun sweep of one child, finalized to files.
 
-The ``train-*`` stage and ``neuralls train`` run the same `train_unit`: the stage on the unit
-file it is given, the command on each train unit of a case rendered in memory (`train_case`).
-The sweep keeps a session parent run in the tracking store for viewing; the outputs are the
+The ``train-*`` stage runs `train_unit` on the unit file it is given. The sweep keeps a session parent run in the tracking store for viewing; the outputs are the
 checkpoint and the fit record (`platform/storage/trained_model.py`). Dataset generation is a
 separate, earlier stage: training only reads what is on disk.
 """
@@ -25,7 +23,6 @@ from neuralls.composition.assignments._training_artifacts import (
     MissingCheckpointError,
     TrackingStoreMismatchError,
 )
-from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.assignment_subjects import (
     case_notation,
     training_presentations,
@@ -35,7 +32,7 @@ from neuralls.composition.assignments.train_inputs import (
     require_train_inputs,
     train_inputs,
 )
-from neuralls.composition.assignments.train_units import TrainUnit, train_units
+from neuralls.composition.assignments.train_units import TrainUnit
 from neuralls.composition.assignments.training import (
     PreparedTraining,
     cleanup_prepared_training,
@@ -47,8 +44,6 @@ from neuralls.composition.tracking.run_specs import build_session_run_spec
 from neuralls.domain.presentation.run_names import training_dataset
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, session_title
 from neuralls.domain.solver.models.fit_record import FitRecord
-from neuralls.platform.config.case_path import CaseConfigPath
-from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.dataset_hold import (
     DatasetChangedError,
@@ -194,28 +189,6 @@ class _ChildUsage:
         )
 
 
-def train_case(
-    case_path: CaseConfigPath, settings: NeurallsSettings
-) -> tuple[TrainingOutcome, ...]:
-    """Train each train unit of the case at ``case_path``, rendered in memory, in case order.
-
-    The units are what the ``train-*`` stages run (`train_units`); a case of POD recipes only
-    trains nothing.
-
-    Raises:
-        CheckoutNotFoundError: The case config is in no git checkout, which holds fit records.
-        Every error of `train_unit`.
-    """
-    case, config_dir = load_validated_case_config(case_path.path, settings)
-    models = TrainedModels(
-        case_path.key, settings.output_dir, find_checkout_root(case_path.path).path
-    )
-    return tuple(
-        train_unit(unit, case_path.path, settings, models)
-        for unit in train_units(case, config_dir, settings)
-    )
-
-
 def train_unit(
     unit: TrainUnit, config_path: Path, settings: NeurallsSettings, models: TrainedModels
 ) -> TrainingOutcome:
@@ -223,8 +196,8 @@ def train_unit(
 
     Args:
         unit: The train unit.
-        config_path: The file ``unit`` was read from: a unit file, or a case config whose
-            units are rendered in memory. Its directory anchors the unit's registry paths.
+        config_path: The unit file ``unit`` was read from; its directory anchors the unit's
+            registry paths.
         settings: The machine's roots.
         models: Where the case's trained models go.
 

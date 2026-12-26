@@ -1,7 +1,7 @@
 """Read the order of file steps from the running code, and replay the unsafe overlaps on it.
 
 check.py runs this file with pytest from the root of the checkout under test. It drives the
-real `finalize_prepared_training` and the real `run_comparison_batch` on the fixtures of the
+real `finalize_prepared_training` and the real `run_compare_unit` on the fixtures of the
 repository's own tests, watches their file operations with a Python audit hook, and writes the
 steps to the JSON file named by VERIFY_STEPS_OUT. Only loading and building the network is
 stood in for: the stand-in reads the file it is handed, as dlkit does.
@@ -26,6 +26,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pytest
+from tests.case_run_support import compare_case
 from tests.integration.test_compare_trained_model import (
     archive,
     case_path,
@@ -39,7 +40,6 @@ from tests.io.composition.test_training_checkpoint_files import (
     prepared,
 )
 
-from neuralls.composition.assignments.comparison_batch import run_comparison_batch
 from neuralls.composition.comparison import comparison_run
 from neuralls.composition.comparison.trained_methods import StaleFitRecordError
 from neuralls.composition.preconditioners import checkpoint_store
@@ -371,7 +371,7 @@ def compare(
         """The md5 the finished result records for its model."""
         loaded.clear()
         with watching(watch):
-            (compared,) = run_comparison_batch(case_path, settings)
+            (compared,) = compare_case(case_path, settings)
         with (compared.directory / "method_config.toml").open("rb") as stored:
             return tomllib.load(stored)["trained_models"]["net"]
 

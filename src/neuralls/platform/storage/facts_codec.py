@@ -98,7 +98,7 @@ class StalePayloadReason(StrEnum):
 
 
 class StalePresentationPayloadError(ValueError):
-    """A stored presentation was written before a field it now requires; re-run compare.
+    """A stored presentation was written before a field it now requires; its compare stage must run again.
 
     Attributes:
         reason: Which change the stored payload predates.
@@ -108,8 +108,8 @@ class StalePresentationPayloadError(ValueError):
         self.reason = reason
         super().__init__(
             f"Stored method presentation is stale ({reason.value}): it was written before "
-            "the presentation recorded the rows its fit read. Re-run `neuralls compare` to "
-            "store it again."
+            "the presentation recorded the rows its fit read. Run its compare stage "
+            "again."
         )
 
 

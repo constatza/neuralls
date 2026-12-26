@@ -10,7 +10,7 @@ from dlkit.infrastructure.io.index import load_split_indices
 from dlkit.infrastructure.types.split import IndexSplit
 
 from neuralls.platform.storage.text_files import write_share_text
-from neuralls.shared.constants import SPLIT_FILENAME
+from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND, SPLIT_FILENAME
 from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
 
 
@@ -38,6 +38,6 @@ class FsSplitStore:
             raise StageInputsStale(
                 StageInputsStaleReason.SPLIT_MISSING,
                 f"Dataset '{dataset_dir}' has no pinned split ({SPLIT_FILENAME}): "
-                "run `neuralls generate` first.",
+                f"run `{REGENERATE_DATASETS_COMMAND}` first.",
             )
         return split_path

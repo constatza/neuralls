@@ -19,12 +19,11 @@ from typing import Any
 
 import numpy as np
 import pytest
+from tests.case_run_support import generate_from_file
 from tests.dataset_support import build_test_dataset
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
-from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.storage.dataset_readers import (
     load_matrix_sample_index,
     load_parameter_arrays,
@@ -302,9 +301,7 @@ samples = -1
         output_body='matrix_format = "dense"',
     )
 
-    output_dir = process_data_from_config(
-        DatasetFile(config_path), neuralls_settings, InMemoryGenerationTimingStore()
-    )
+    output_dir = generate_from_file(config_path, neuralls_settings, InMemoryGenerationTimingStore())
 
     rhs, solutions = load_dense_training_arrays(output_dir)
     assert rhs.shape == (3, 2)

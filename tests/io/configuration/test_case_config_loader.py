@@ -6,10 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from neuralls.composition.assignments.assembler import (
-    load_validated_case_config,
-)
 from neuralls.composition.assignments.comparison_prepare import pod_fit_dataset_ids
+from neuralls.platform.config.loaders.case import load_case_config
 from neuralls.platform.config.settings import NeurallsSettings
 
 
@@ -138,6 +136,6 @@ def test_the_comparison_gates_the_fit_dataset_of_every_pod_recipe(
     """A POD basis is fitted from its dataset at compare time, so that dataset is gated too."""
     monkeypatch.chdir(temp_config_structure)
     case_path = temp_config_structure / "configs" / "experiments.toml"
-    cfg, config_dir = load_validated_case_config(case_path, neuralls_settings)
+    cfg = load_case_config(case_path, neuralls_settings)
 
-    assert pod_fit_dataset_ids(cfg, config_dir, neuralls_settings) == ["exp1_data"]
+    assert pod_fit_dataset_ids(cfg, case_path.parent, neuralls_settings) == ["exp1_data"]

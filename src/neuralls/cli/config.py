@@ -49,7 +49,7 @@ _TEMPLATE = """# neuralls machine profile configuration
 # tracking_uri = "http://localhost:5000"
 #
 # archive_dir is where training keeps a write-once copy of each checkpoint,
-# named by its md5; every pipeline stage and `neuralls train` need it.
+# named by its md5; every pipeline stage needs it.
 #
 # tracking_uri is this machine's MLflow store: http://, https:// or
 # sqlite:////absolute/path/mlflow.db. Without it, runs go to a sqlite database

@@ -20,13 +20,12 @@ from typing import Any
 import numpy as np
 import pytest
 import tomli_w
+from tests.case_run_support import generate_from_file
 from tests.dataset_support import build_test_dataset, dataset_content_digest
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 from neuralls.composition.generation.dataset_builder import start_build
-from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
-from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage import dataset_hold
 from neuralls.platform.storage.dataset_hold import (
@@ -254,7 +253,7 @@ _RANDOM: Mapping[str, object] = {"name": "random", "samples": 9}
 
 @dataclass(frozen=True, slots=True)
 class Generation:
-    """A dataset config that `process_data_from_config` generated once."""
+    """A dataset config that `generate_from_file` generated once."""
 
     config: Path
     settings: NeurallsSettings
@@ -262,7 +261,7 @@ class Generation:
     dataset: Path
 
     def again(self) -> None:
-        process_data_from_config(DatasetFile(self.config), self.settings, self.timings)
+        generate_from_file(self.config, self.settings, self.timings)
 
 
 def _config_document(
@@ -288,7 +287,7 @@ def generation(tmp_path: Path, neuralls_settings: NeurallsSettings) -> Generatio
     config = tmp_path / "shared.toml"
     config.write_text(_config_document(matrix), encoding="utf-8")
     timings = InMemoryGenerationTimingStore()
-    dataset = process_data_from_config(DatasetFile(config), neuralls_settings, timings)
+    dataset = generate_from_file(config, neuralls_settings, timings)
     return Generation(config, neuralls_settings, timings, dataset)
 
 

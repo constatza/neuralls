@@ -141,7 +141,7 @@ class AssignmentEntry(BaseModel):
 
 
 class CompareSettings(BaseModel):
-    """What ``neuralls compare`` solves and times: the compare part of ``[comparison_baseline]``.
+    """What a compare stage solves and times: the compare part of ``[comparison_baseline]``.
 
     Every field carries its own source-code default (``DEFAULT_RTOL`` and friends), so a case
     states only the fields it wants to diverge from the source default.
@@ -211,7 +211,7 @@ ReferenceSettingField = Annotated[
 
 
 class ReportSettings(BaseModel):
-    """How ``neuralls report`` reads a finished session: the report part of ``[comparison_baseline]``.
+    """How the report stage reads the results: the report part of ``[comparison_baseline]``.
 
     Compare never reads it, so editing it never changes what compare solves or times.
 

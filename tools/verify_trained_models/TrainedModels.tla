@@ -23,8 +23,8 @@ CONSTANTS
     LockScope       \* "machine": conflicting runs never overlap anywhere;
                     \* "checkout": only runs of one checkout never overlap,
                     \*             which is what DVC's stage lock gives;
-                    \* "none": any runs overlap, as `neuralls train` and
-                    \*         `neuralls compare` run by hand may
+                    \* "none": any runs overlap, as stages run by hand
+                    \*         with `neuralls stage` may
 
 VARIABLES
     home,           \* run -> its checkout
