@@ -35,19 +35,20 @@ The order of steps comes from the code, so moving a line in the code moves it in
 | A dataset whose manifest says it is finished is whole, and its data, split and manifest are of one build. | `FinishedDatasetIsOneBuild` |
 | A run writes output only if all it read was one whole dataset. | `OutputIsOfOneDataset` |
 | A build refused with `DatasetInUseError` changed nothing. | `RefusedBuildChangedNothing` |
-| The data a run holds open does not change, once the run found the dataset finished. | `HeldDataStays` |
+| No build stops a run that has begun to read the data, if `dataset.h5` was there when the run started. | `NoRunWorksInVain` |
 
 They are checked in two situations, each with 2 builds and 1 run:
 
 - `locks.cfg`: every lock is heeded.
-- `no-data-lock.cfg`: opening `dataset.h5` is never refused, as for a zarr dataset, which has no such file. `HeldDataStays` is left out: a build can then replace the data during a run, and the run's own check at its end discards its output.
+- `no-data-lock.cfg`: opening `dataset.h5` is never refused, as for a zarr dataset, which has no such file. `NoRunWorksInVain` is left out: a build can then replace the data during a run, and the run's own check at its end discards its output.
 
-Five rules in the code keep the promises:
+Six rules in the code keep the promises:
 
 - A build holds `build.lock` from before its first change until after its last.
 - A build opens `dataset.h5` for writing, without emptying it, before it marks the dataset. HDF5 empties a file it creates anew even when it then refuses to open it, so asking later would be too late.
 - A build marks the dataset before it touches the data, and writes the final manifest last.
 - A run holds `dataset.h5` open from before it reads anything until its output is written.
+- When a run starts, it checks that the manifest was not written again while it read it.
 - Before a run writes output, it checks that the manifest and split are the ones it started on, including when the manifest was written: a rebuild of an unchanged config ends with the same bytes.
 
 ## Reading the result
@@ -76,7 +77,7 @@ Run the check after changing any of this.
 | `DigestData` to `FillManifest` | `composition/generation/dataset_builder.py::_finish_dataset` |
 | `HoldData`, `ReleaseData` | `platform/storage/dataset_hold.py::hold_datasets` |
 | `NoteManifest`, `NoteSplit` | `platform/storage/dataset_hold.py::_start_on` |
-| `CheckManifest`, `CheckSplit` | `platform/storage/dataset_hold.py::DatasetHold.require_unchanged` |
+| `CheckManifest`, `CheckSplit` | `platform/storage/dataset_hold.py::DatasetHold.require_unchanged`; the first `CheckManifest` is in `_start_on` |
 | `ReadManifest`, `ReadSplit`, `ReadData`, `WriteOutput` | `composition/assignments/comparison_batch.py::run_compare_unit` |
 
 Paths are under `src/neuralls/`.
@@ -94,7 +95,9 @@ Paths are under `src/neuralls/`.
 - It assumes `build.lock` works. Where a file system ignores that lock, two overlapping builds can corrupt a dataset, and no check in the code notices. Try the locks on a new share before generating on it.
 - The steps of a run come from a compare. Training, evaluation and the report use the same hold and the same check, which `tests/integration/test_dataset_rebuilt_during_run.py` tests, but their own order of reads is not modelled.
 - The steps of a build come from an HDF5 dataset, dense and CSR. A zarr build is assumed to take the same order.
-- A run that starts in the last moment of a build can note the unfinished manifest and then read the finished one. Its output is then discarded at its end, although the data was good.
+- `CheckSplit` could be left out and every promise would still hold: a build replaces the manifest before the split, so `CheckManifest` notices first. The code keeps it for a split changed by hand.
+- A build killed while it has `dataset.h5` claimed leaves one byte of the file different (HDF5's mark of a file open for writing), although the model says the claim changes nothing. The manifest then still says the dataset is finished, and the file's digest no longer matches the one it names.
+- The order of steps is read on Linux. On Windows the locks are assumed to refuse the same opens; only the way HDF5 words a refusal there is tested.
 - Raw matrix families, power loss, a clock set back during a run and hand-edited files are left out.
 
 ## Files

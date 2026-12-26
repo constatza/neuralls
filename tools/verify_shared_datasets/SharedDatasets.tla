@@ -26,6 +26,7 @@ CONSTANTS
 VARIABLES
     makes,           \* build -> the config it builds
     status,          \* process -> "waiting" | "running" | "done" | "stopped" | "refused"
+                     \*            | "vain": a run refused the dataset after it had read data
     at,              \* process -> number of steps finished
     buildLock,       \* the build holding build.lock, or "free"
     writer,          \* the build with dataset.h5 open for writing, or "free"
@@ -36,15 +37,15 @@ VARIABLES
     changed,         \* the builds that have changed a file
     digest, planned, \* build -> the data it digested; the split it planned
     noted, notedSplit, \* run -> the manifest and the split it started on
-    held,            \* run -> dataset.h5 when the run opened it
-    accepted,        \* the runs that found the dataset finished after noting it
+    there,           \* the runs that found a dataset.h5 when they started
+    worked,          \* the runs that have read data
     used,            \* run -> every content it has read
     wrote            \* the runs that wrote their output
 
 files   == <<data, split, dataFrom, manifest, changed>>
 locks   == <<buildLock, writer, readers>>
 building == <<digest, planned>>
-running == <<noted, notedSplit, held, accepted, used, wrote>>
+running == <<noted, notedSplit, there, worked, used, wrote>>
 vars    == <<makes, status, at, files, locks, building, running>>
 
 BuildOrder == SubSeq(<<"b1", "b2">>, 1, BuildCount)
@@ -67,13 +68,13 @@ StepsOf(p) == IF p \in Builds THEN BuildSteps ELSE RunSteps
 \* The directory is empty, or holds a finished dataset. What killed builds leave is reached
 \* from there. Configs are interchangeable, so that dataset, or else the first build, has "x".
 Init ==
-    /\ \E there \in BOOLEAN :
-         /\ data = (IF there THEN Whole("x") ELSE Missing)
+    /\ \E built \in BOOLEAN :
+         /\ data = (IF built THEN Whole("x") ELSE Missing)
          /\ split = data
-         /\ manifest = (IF there
+         /\ manifest = (IF built
                         THEN [kind |-> "finished", content |-> data, names |-> data, written |-> 0]
                         ELSE NoManifest)
-         /\ makes \in {m \in [Builds -> Configs] : there \/ m[BuildOrder[1]] = "x"}
+         /\ makes \in {m \in [Builds -> Configs] : built \/ m[BuildOrder[1]] = "x"}
     /\ status = [p \in Processes |-> "waiting"]
     /\ at = [p \in Processes |-> 0]
     /\ buildLock = "free" /\ writer = "free" /\ readers = {}
@@ -82,8 +83,7 @@ Init ==
     /\ planned = [b \in Builds |-> Missing]
     /\ noted = [r \in Runs |-> NoManifest]
     /\ notedSplit = [r \in Runs |-> Missing]
-    /\ held = [r \in Runs |-> Missing]
-    /\ accepted = {} /\ wrote = {}
+    /\ there = {} /\ worked = {} /\ wrote = {}
     /\ used = [r \in Runs |-> {}]
 
 -----------------------------------------------------------------------------
@@ -96,7 +96,8 @@ Start(p) ==
     /\ status[p] = "waiting"
     /\ InOrder(p, BuildOrder) /\ InOrder(p, RunOrder)
     /\ status' = [status EXCEPT ![p] = "running"]
-    /\ UNCHANGED <<makes, at, files, locks, building, running>>
+    /\ there' = IF p \in Runs /\ data # Missing THEN there \cup {p} ELSE there
+    /\ UNCHANGED <<makes, at, files, locks, building, noted, notedSplit, worked, used, wrote>>
 
 \* However a process ends, the operating system lets go of its locks.
 Ends(p, how) ==
@@ -105,6 +106,9 @@ Ends(p, how) ==
     /\ writer' = IF writer = p THEN "free" ELSE writer
     /\ readers' = readers \ {p}
     /\ UNCHANGED at
+
+\* A run finds the dataset unfinished, changed or damaged.
+Refuses(r) == Ends(r, IF r \in worked THEN "vain" ELSE "stopped")
 
 \* The process is killed, or a file operation fails, between any two steps.
 Killed(p) ==
@@ -144,7 +148,8 @@ ReleaseBuildLock(b) ==
     /\ UNCHANGED <<makes, files, writer, readers, building, running>>
 
 \* claim_from_readers: a refusal is DatasetInUseError. A missing file is not claimed, and one
-\* that is not whole may or may not open.
+\* that is not whole may or may not open. A whole file that does not open for any other reason
+\* ends the build with nothing changed, which is what being killed here does.
 ClaimData(b) ==
     /\ Does(b, "ClaimData")
     /\ IF data # Missing /\ WriteRefused(b)
@@ -215,13 +220,12 @@ Uses(r, content) == used' = [used EXCEPT ![r] = @ \cup {content}]
 HoldData(r) ==
     /\ Does(r, "HoldData")
     /\ IF data # Missing /\ ReadRefused(r)
-       THEN Ends(r, "refused") /\ UNCHANGED held
+       THEN Ends(r, "refused")
        ELSE \/ /\ Moves(r)
                /\ readers' = IF data # Missing THEN readers \cup {r} ELSE readers
-               /\ held' = [held EXCEPT ![r] = data]
                /\ UNCHANGED <<buildLock, writer>>
-            \/ data # Missing /\ ~data.whole /\ Ends(r, "stopped") /\ UNCHANGED held
-    /\ UNCHANGED <<makes, files, building, noted, notedSplit, accepted, used, wrote>>
+            \/ data # Missing /\ ~data.whole /\ Ends(r, "stopped")
+    /\ UNCHANGED <<makes, files, building, running>>
 
 ReleaseData(r) ==
     /\ Does(r, "ReleaseData") /\ Moves(r)
@@ -234,7 +238,7 @@ NoteManifest(r) ==
     /\ IF manifest.kind = "none"
        THEN Ends(r, "stopped") /\ UNCHANGED noted
        ELSE Advance(r) /\ noted' = [noted EXCEPT ![r] = manifest]
-    /\ UNCHANGED <<makes, files, building, notedSplit, held, accepted, used, wrote>>
+    /\ UNCHANGED <<makes, files, building, notedSplit, there, worked, used, wrote>>
 
 \* The split's digest goes into the run's output, so noting it uses it.
 NoteSplit(r) ==
@@ -242,45 +246,45 @@ NoteSplit(r) ==
     /\ IF split = Missing
        THEN Ends(r, "stopped") /\ UNCHANGED <<notedSplit, used>>
        ELSE Advance(r) /\ notedSplit' = [notedSplit EXCEPT ![r] = split] /\ Uses(r, split)
-    /\ UNCHANGED <<makes, files, building, noted, held, accepted, wrote>>
+    /\ UNCHANGED <<makes, files, building, noted, there, worked, wrote>>
 
 \* Only a finished build's manifest is accepted (DatasetGenerationIncompleteError otherwise).
 ReadManifest(r) ==
     /\ Does(r, "ReadManifest")
     /\ IF manifest.kind = "finished"
-       THEN /\ Advance(r) /\ Uses(r, manifest.names)
-            /\ accepted' = IF noted[r].kind = "none" THEN accepted ELSE accepted \cup {r}
-       ELSE Ends(r, "stopped") /\ UNCHANGED <<accepted, used>>
-    /\ UNCHANGED <<makes, files, building, noted, notedSplit, held, wrote>>
+       THEN Advance(r) /\ Uses(r, manifest.names)
+       ELSE Refuses(r) /\ UNCHANGED used
+    /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, worked, wrote>>
 
 ReadSplit(r) ==
     /\ Does(r, "ReadSplit")
     /\ IF split.whole
        THEN Advance(r) /\ Uses(r, split)
-       ELSE Ends(r, "stopped") /\ UNCHANGED used
-    /\ UNCHANGED <<makes, files, building, noted, notedSplit, held, accepted, wrote>>
+       ELSE Refuses(r) /\ UNCHANGED used
+    /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, worked, wrote>>
 
 \* A file that is not whole may fail to open, or give wrong numbers.
 ReadData(r) ==
     /\ Does(r, "ReadData")
-    /\ \/ data # Missing /\ ~ReadRefused(r) /\ Advance(r) /\ Uses(r, data)
-       \/ (~data.whole \/ ReadRefused(r)) /\ Ends(r, "stopped") /\ UNCHANGED used
-    /\ UNCHANGED <<makes, files, building, noted, notedSplit, held, accepted, wrote>>
+    /\ \/ /\ data # Missing /\ ~ReadRefused(r)
+          /\ Advance(r) /\ Uses(r, data) /\ worked' = worked \cup {r}
+       \/ (~data.whole \/ ReadRefused(r)) /\ Refuses(r) /\ UNCHANGED <<used, worked>>
+    /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, wrote>>
 
-\* require_unchanged: a refusal is DatasetChangedError.
+\* At the start of a run (DatasetInUseError) and before it writes (DatasetChangedError).
 Check(r) ==
     LET same == IF ChecksWriteTime
                 THEN manifest = noted[r]
                 ELSE [manifest EXCEPT !.written = 0] = [noted[r] EXCEPT !.written = 0]
-    IN  /\ \/ Does(r, "CheckManifest") /\ (IF same THEN Advance(r) ELSE Ends(r, "stopped"))
+    IN  /\ \/ Does(r, "CheckManifest") /\ (IF same THEN Advance(r) ELSE Refuses(r))
            \/ Does(r, "CheckSplit")
-              /\ (IF split = notedSplit[r] THEN Advance(r) ELSE Ends(r, "stopped"))
+              /\ (IF split = notedSplit[r] THEN Advance(r) ELSE Refuses(r))
         /\ UNCHANGED <<makes, files, building, running>>
 
 WriteOutput(r) ==
     /\ Does(r, "WriteOutput") /\ Advance(r)
     /\ wrote' = wrote \cup {r}
-    /\ UNCHANGED <<makes, files, building, noted, notedSplit, held, accepted, used>>
+    /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, worked, used>>
 
 -----------------------------------------------------------------------------
 AllEnded == /\ \A p \in Processes : status[p] \notin {"waiting", "running"}
@@ -316,7 +320,8 @@ OutputIsOfOneDataset ==
 RefusedBuildChangedNothing ==
     \A b \in Builds : status[b] = "refused" => b \notin changed
 
-\* The data a run holds open, once it found the dataset finished, stays as it was.
-HeldDataStays ==
-    \A r \in readers \cap accepted : data = held[r]
+\* A run that has begun to read data is not stopped by a build: it keeps the dataset to its end.
+\* A run that started before there was any dataset.h5 had none to hold.
+NoRunWorksInVain ==
+    \A r \in there : status[r] # "vain"
 =============================================================================

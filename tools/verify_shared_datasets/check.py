@@ -44,7 +44,7 @@ PROMISES = {
     "FinishedDatasetIsOneBuild": "a finished dataset is whole and all of one build",
     "OutputIsOfOneDataset": "a run writes output only if all it read was one whole dataset",
     "RefusedBuildChangedNothing": "a build refused because the dataset is in use changed nothing",
-    "HeldDataStays": "the data a run holds does not change",
+    "NoRunWorksInVain": "no build stops a run that has begun to read the data",
 }
 WORDS = {
     "TakeBuildLock": "asks for build.lock",
@@ -76,6 +76,7 @@ ENDED = {
     "running": "starts",
     "stopped": "stops here (killed, or it raised)",
     "refused": "is refused: the dataset is in use",
+    "vain": "refuses the dataset after it has read data",
 }
 
 
@@ -145,6 +146,7 @@ def self_test() -> bool:
     code = Steps(build, run, "ChecksWriteTime == TRUE" in text)
     claim = ("ClaimData", "ReleaseClaim")
     final = ("OpenManifest", "FillManifest")
+    start_check = run.index("CheckManifest")
     variants = [
         (
             "build.lock is released once the dataset is marked",
@@ -172,12 +174,24 @@ def self_test() -> bool:
         ),
         (
             "a build does not claim dataset.h5",
-            "HeldDataStays",
+            "NoRunWorksInVain",
             LOCKS,
             replace(code, build=_without(build, *claim)),
         ),
         (
-            "a run reads the data before it holds it",
+            "a run does not hold dataset.h5",
+            "NoRunWorksInVain",
+            LOCKS,
+            replace(code, run=_without(run, "HoldData", "ReleaseData")),
+        ),
+        (
+            "a run does not check the dataset at its start",
+            "NoRunWorksInVain",
+            LOCKS,
+            replace(code, run=(*run[:start_check], *run[start_check + 1 :])),
+        ),
+        (
+            "a run reads the data before it notes the manifest",
             "OutputIsOfOneDataset",
             LOCKS,
             replace(code, run=("ReadData", *run)),
