@@ -67,24 +67,20 @@ dep of every compare stage: a method timed on another machine, or with another t
 another measurement and reruns.
 
 Retiming a case measures it in one go, every method in a fresh process on the same machine,
-code and current data, then reports it. Its train, compare and report stages are those of
-`pipeline/experiments/<case>/<config>/dvc.yaml` (`<file>` below), its dataset and family stages the
-ancestors of `<file>:report` in `pipeline/data/dvc.yaml`. The commands, run by hand in order (no command chains them):
+code and current data, then reports it. The commands, run by hand in order (no command chains them):
 
 ```
-neuralls pipeline render --check                      # stop on a stale rendered pipeline
-dvc repro --no-run-cache <its dataset-*, family-* and train-* stages>
-dvc status <the same stages>                          # refuse while one is listed
-dvc repro -f -s -k <file>:compare-<method> ...        # every compare stage of the file
-dvc repro -s --no-run-cache <file>:report
+neuralls run <case>/<config>                         # its data, models and stale methods
+neuralls run '<case>/<config>:compare-*' -f -s -k    # every method again, now
+neuralls run <case>/<config>:report                  # the report of these timings
 ```
 
-The first repro brings the data the timings read up to date; a repro of the report itself would
-also time every stale method, which the forced step then times again. `-s` alone would time a
-stale `dataset.h5`. `-f` times every method now rather than restoring it from an earlier run of
-the same deps (it skips DVC's run cache); `-s` then reruns nothing upstream, and `-k` times the
-other methods past one method's infrastructure error, after which the report is skipped. Each
-result's `environment.toml` records `measured_at`, the UTC time its method started.
+The first run brings the data the timings read up to date, and must exit 0: `-s` alone would time
+a stale `dataset.h5`. It also times every stale method; if that was all of them, on one machine,
+the case is already retimed. `-f` times every method now rather than restoring it from an earlier
+run of the same deps (it skips DVC's run cache); `-s` then reruns nothing upstream, and `-k` times the
+other methods past one method's infrastructure error; that method is then stale, so the report
+command runs it again first. Each result's `environment.toml` records `measured_at`, the UTC time its method started.
 
 ## Per-process warm-up
 

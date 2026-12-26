@@ -504,6 +504,41 @@ run, downloads its checkpoint and `splits/*.json` artifact from MLflow, and
 passes that split file to DLKit via `data.splits.filepath`. Runs without split
 artifacts are not evaluable until the training run is rerun or repaired.
 
+## Running An Experiment
+
+A case config `configs/cases/<case>/<config>.toml` is the experiment `<case>/<config>`. After
+editing any config, render the pipeline and commit both; then one command runs the experiment:
+
+```bash
+uv run neuralls pipeline render               # configs -> pipeline/, commit it with the configs
+uv run neuralls pipeline machine              # once per machine: its data roots
+uv run neuralls run ani-64k/default           # the experiment and the data it reads
+```
+
+`neuralls run` refuses a stale rendered pipeline, then starts `dvc repro`, which runs only the
+stages whose inputs changed and whose exit code it returns. It needs the `pipeline` dependency group
+(`uv sync --group pipeline`).
+
+```bash
+uv run neuralls run ani-64k/default --dry               # what would run
+uv run neuralls run 'ani-64k/default:compare-*' -f -s   # time every method again, nothing else
+uv run neuralls run 'data:dataset-*-ani-64k'            # some of the shared datasets
+uv run neuralls run all                                 # every experiment
+uv run neuralls run --list                              # the addresses
+uv run neuralls run ani-64k/default --list              # the stages of one
+```
+
+- **`-f` on a whole experiment runs everything again.** `neuralls run ani-64k/default -f` retrains
+  its networks and regenerates its families and datasets, which other experiments share and then
+  have to rerun on. That takes hours. Name the stages with a glob and add `-s`, which leaves the
+  stages they need alone.
+- `--dry` stops with an error at a stage that reads a file an earlier stage has yet to write, so
+  on a machine without the datasets it lists only the first stages.
+- `-k` still runs the stages that do not need a failed one.
+- `dvc repro pipeline/experiments/ani-64k/default/dvc.yaml` works too, but checks no render and
+  needs `--no-run-cache`, without which DVC may restore an old timing. A bare `dvc repro` with no
+  target fails: the checkout has no `dvc.yaml` at its root.
+
 ## Practical Rules
 
 - create one dataset config per real dataset variant — a samples/cg_iters

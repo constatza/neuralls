@@ -48,7 +48,13 @@ must therefore import nothing from `composition.pipeline`.
 
 `operations/registry.py` lists the operations (`DATA_OPERATIONS`, `EXPERIMENT_OPERATIONS`, `KINDS`
 by name); only the render and `stage_runner.py` import it. `operations/__init__.py` stays empty.
-To add an operation, write its work module and its operation module and list it in the registry.
+To add an operation, write its work module and its operation module, list it in the registry and
+give the toy pipeline of `tests/integration/test_stage_reads.py` a stage of it.
+
+A stage reads only its deps: a file its work opens and `plans` does not declare is a change DVC
+never sees. `tests/integration/test_stage_reads.py` runs a stage of every operation under a log of
+the files it opens and fails on any other. What a child process reads (`git`, for the revision a
+result records) is outside that log.
 
 ## Render (`render.py`)
 
@@ -334,17 +340,25 @@ collapse every closure to `src/neuralls`, so a stage's code dep is its file-leve
 
 ## Running the pipeline (run cache, retiming a case, `dvc gc`)
 
-- Every non-forced `dvc repro` on the compute machine passes `--no-run-cache`. A compare stage's
+- `neuralls run <address>` (`pipeline_run.py::repro`) raises `StalePipelineError(diff)` unless the
+  checkout holds what its configs render, since DVC reads only the rendered files and a stale
+  `pipeline/code/*.toml` would leave changed code unrerun. It then starts `dvc repro` as a child
+  process (`platform/dvc_command.py::run_dvc`) and returns its exit code. `run_targets.py` maps the
+  address to one `RunTarget(address, file, pattern, stages)` per `dvc.yaml`
+  (`platform/storage/dvc_files.py::read_dvc_files`), or raises `UnknownAddressError(address, known)`
+  or `NoMatchingStageError(address, pattern, stages)`. DVC gets the globs (`--glob
+  <file>:<pattern>`), not the names they match: a Windows command line holds 32767 characters. It
+  holds no staleness rule, no force policy and no stage order; those are DVC's.
+- `neuralls run` always passes `--no-run-cache`, and so must a bare `dvc repro`. A compare stage's
   `results/` out is cached, so DVC's run cache is active for it and would restore an earlier
   run's result directory whenever the deps match one, for example after a config is reverted;
   a report would then join a months-old timing with fresh ones. `-f` already skips the run
   cache. Each result's `environment.toml` records `measured_at`, so a restored one shows.
-- Retiming a case (`domain/solver/measurement-protocol.md`) is four plain `dvc` commands, run
-  by hand: bring the dataset, family and train stages its report depends on up to date, check
-  that `dvc status` lists none of them, time every compare stage with `-f -s`, then report.
-  Without the first step, `-s` would time a stale `dataset.h5`. No command chains them.
-- Before any `repro` the compute machine runs `neuralls pipeline render --check` and stops
-  if it fails: a stale `pipeline/code/*.toml` would leave changed code unrerun.
+- Retiming a case (`domain/solver/measurement-protocol.md`) is three `neuralls run` commands, run
+  by hand: bring the case up to date, time every compare stage with `-f -s`, then report. Without
+  the first step, `-s` would time a stale `dataset.h5`. No command chains them.
+- A case deleted from the configs leaves the `dvc.lock` the run branch committed for it, which
+  the check calls stale: `neuralls pipeline render` there deletes it.
 - The run branch commits every `pipeline/**/dvc.lock` after every repro, and the compute machine's DVC store
   holds the only copy of every past result and report. `dvc gc` is only ever run with
   `--all-commits`, which keeps every out any commit's lock names. `dvc gc -w` keeps only the

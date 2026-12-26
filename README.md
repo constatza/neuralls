@@ -222,10 +222,14 @@ uv run neuralls report configs/cases/45x15/default.toml --env-file .env.windows
 
 `neuralls compare` benchmarks the configured solver setups for the case, after
 its datasets exist; `neuralls report` draws the figures from those results.
-Chaining the stages and deciding which are stale is DVC's job: `neuralls
-pipeline render` writes one `dvc.yaml` per experiment, and `dvc repro
-pipeline/experiments/<case>/<config>/dvc.yaml` runs the stages of it, and of the data it reads, that
-changed.
+Chaining the stages and deciding which are stale is DVC's job. One command brings a
+whole experiment, and the data it reads, up to date:
+
+```bash
+uv run --group pipeline neuralls run 45x15/default
+```
+
+See "Running An Experiment" in `configs/README.md`.
 
 ### 6. Evaluate trained checkpoints
 
