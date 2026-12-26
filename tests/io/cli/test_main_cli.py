@@ -35,6 +35,7 @@ def test_root_help_lists_only_public_commands() -> None:
         "pipeline",
         "publish",
         "report",
+        "run",
         "stage",
         "train",
     ]

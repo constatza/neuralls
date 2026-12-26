@@ -76,6 +76,11 @@ class WorkspaceDiff:
         """Whether the checkout holds exactly the render."""
         return not (self.changed or self.added or self.stale)
 
+    def lines(self) -> tuple[str, ...]:
+        """One line per file that differs: ``<how>: <path>``."""
+        kinds = (("changed", self.changed), ("added", self.added), ("stale", self.stale))
+        return tuple(f"{kind}: {path.render()}" for kind, paths in kinds for path in paths)
+
 
 def _toml(document: Mapping[str, object]) -> str:
     return tomli_w.dumps(document)

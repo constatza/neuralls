@@ -15,7 +15,6 @@ from neuralls.composition.pipeline.checkout_render import (
     write_rendered_checkout,
 )
 from neuralls.composition.pipeline.machine import write_machine
-from neuralls.composition.pipeline.workspace import WorkspaceDiff
 from neuralls.shared.constants import EXIT_FAILURE
 
 app = typer.Typer(
@@ -41,12 +40,6 @@ ThreadsOption = Annotated[
 ]
 
 
-def _echo_diff(diff: WorkspaceDiff) -> None:
-    for label, paths in (("changed", diff.changed), ("added", diff.added), ("stale", diff.stale)):
-        for path in paths:
-            typer.echo(f"{label}: {path.render()}")
-
-
 @app.command("render")
 def render(check: CheckOption = False) -> None:
     """Write every dvc.yaml, the stage units and the code and runtime deps from configs/."""
@@ -58,7 +51,8 @@ def render(check: CheckOption = False) -> None:
     except (OSError, ValueError) as exc:
         typer.echo(format_cli_error("Error rendering the pipeline", exc), err=True)
         raise typer.Exit(code=EXIT_FAILURE) from exc
-    _echo_diff(diff)
+    for line in diff.lines():
+        typer.echo(line)
     if check and not diff.is_clean:
         typer.echo(
             "The rendered pipeline is out of date: run `neuralls pipeline render`.", err=True
