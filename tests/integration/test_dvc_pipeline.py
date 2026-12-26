@@ -22,14 +22,18 @@ from neuralls.composition.pipeline.machine import write_machine
 from neuralls.composition.publishing.publish import (
     Published,
     PublishOutcome,
+    PublishTracking,
+    Superseded,
     publish_report,
 )
-from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks
+from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks, NewerInput
 from neuralls.domain.pipeline.revision import LockModified
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.pipeline_files import experiment_file
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import fallback_store
 from neuralls.platform.reporting.report_sink import report_location
 from neuralls.platform.storage.dvc_lock import read_experiment_locks
 
@@ -123,7 +127,12 @@ def checkout(
     monkeypatch.setenv("NEURALLS_OUTPUT_DIR", str(machine_settings.output_dir))
     monkeypatch.setenv("NEURALLS_ARCHIVE_DIR", str(machine_settings.archive_dir))
     monkeypatch.chdir(root)
-    for command in (("git", "init", "-q"), (sys.executable, "-m", "dvc", "init", "-q")):
+    author = ("-c", "user.name=toy", "-c", "user.email=toy@example.com")
+    for command in (
+        ("git", "init", "-q"),
+        ("git", *author, "commit", "-q", "--allow-empty", "-m", "toy"),
+        (sys.executable, "-m", "dvc", "init", "-q"),
+    ):
         subprocess.run(command, check=True)
     write_machine(CheckoutRoot(root), machine_settings, 1)
     return root
@@ -163,8 +172,7 @@ def _publish(checkout: Path, key: CaseConfigKey) -> tuple[PublishOutcome, list[s
     outcome = publish_report(
         checkout / report_location(key),
         CheckoutRoot(checkout),
-        RecordingPublishStore(writer),
-        writer,
+        lambda: PublishTracking(RecordingPublishStore(writer), writer),
         datetime(2026, 12, 22),
         LockModified(),
         read_experiment_locks(checkout, key),
@@ -176,13 +184,14 @@ def _publish(checkout: Path, key: CaseConfigKey) -> tuple[PublishOutcome, list[s
 def test_run_reproduces_an_experiment_and_the_data_it_shares(
     checkout: Path,
     raw_matrices: Path,
+    machine_settings: NeurallsSettings,
     neuralls_run: Callable[..., tuple[int, list[str]]],
 ) -> None:
     """The first run builds the data stage from the other file, the second experiment reuses it,
     and a run with nothing stale starts nothing. DVC fails a stage that leaves an out unwritten,
     so each run also proves that the outs an operation declares are the ones its work writes. A
     stage that fails ends the run with DVC's exit code. What a run wrote is what its lock records,
-    so its report can be published."""
+    so its report can be published, until a compare or the data runs again without the report."""
     matrix = raw_matrices / "a_0.npz"
     content = matrix.read_bytes()
     matrix.write_bytes(b"no archive")
@@ -200,3 +209,17 @@ def test_run_reproduces_an_experiment_and_the_data_it_shares(
     assert neuralls_run("all") == (0, [])
     assert neuralls_run("all", "--dry") == (0, [])
     assert neuralls_run("toy/one:compare-*", "-f", "-s", "--dry") == (0, _stages(ONE)[:1])
+
+    assert neuralls_run("toy/one:compare-*", "-f", "-s") == (0, _stages(ONE)[:1])
+    compare, report = StageName("compare-jacobi"), StageName("report")
+    retimed = NewerInput(report, compare, "results/toy/one/compare/jacobi")
+    assert _publish(checkout, ONE) == (Superseded(retimed), [])
+    skipped = CliRunner().invoke(app, ["publish", str(checkout / report_location(ONE))])
+    assert skipped.exit_code == 0, skipped.output
+    assert not fallback_store(machine_settings.output_dir).db.exists()
+
+    matrix.write_bytes((raw_matrices / "a_1.npz").read_bytes())
+    assert neuralls_run("data", "-f") == (0, [DATA_STAGE])
+    dataset = (machine_settings.processed_dir / "toy" / "dataset.h5").as_posix()
+    rebuilt = NewerInput(compare, StageName("dataset-toy"), dataset)
+    assert _publish(checkout, TWO) == (Superseded(rebuilt), [])

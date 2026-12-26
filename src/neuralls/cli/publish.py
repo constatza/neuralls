@@ -15,6 +15,7 @@ from neuralls.composition.config import load_case_settings
 from neuralls.composition.publishing.publish import (
     AlreadyPublished,
     Published,
+    Superseded,
     publish_report_directory,
 )
 
@@ -47,6 +48,15 @@ def publish_reports(
                 logger.info("Published {} as session run {}.", directory, run_id)
             case AlreadyPublished(session_run_id=run_id):
                 logger.info("{} is already published as session run {}.", directory, run_id)
+            case Superseded(newer=newer):
+                logger.info(
+                    "Skipped {}: stage '{}' wrote '{}' again after stage '{}' read it. "
+                    "The report is published once `neuralls run` has brought it up to date.",
+                    directory,
+                    newer.writer.value,
+                    newer.path,
+                    newer.reader.value,
+                )
             case unreachable:
                 assert_never(unreachable)
 

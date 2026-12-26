@@ -10,7 +10,7 @@ from __future__ import annotations
 import shutil
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -64,6 +64,7 @@ from neuralls.composition.publishing.publish import (
     Published,
     PublishInterruptedError,
     PublishOutcome,
+    PublishTracking,
     ResultDigestMismatchError,
     UnknownScopeDirectoryError,
     publish_report,
@@ -95,6 +96,7 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.config.pipeline_files import dataset_unit_path, experiment_lock
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.tracking_store import fallback_store
 from neuralls.platform.config.unit_file import ExperimentUnit, SharedUnit, unit_document
 from neuralls.platform.config.unit_writer import (
     UnitLocation,
@@ -700,8 +702,7 @@ def _publish_recorded(
     return publish_report(
         report,
         CheckoutRoot(checkout),
-        store,
-        writer,
+        lambda: PublishTracking(store, writer),
         STARTED,
         lock_commit,
         _locks(checkout) if locks is None else locks,
@@ -847,33 +848,38 @@ def test_only_the_outs_the_lock_records_are_published(
 
 @pytest.mark.usefixtures("no_tracking_store")
 @pytest.mark.figure_placeholders
-def test_a_method_without_a_result_needs_no_locked_stage(
+def test_a_report_listing_a_method_no_locked_stage_compared_is_not_published(
     checkout: Path, case_path: CaseConfigPath, neuralls_settings: NeurallsSettings
 ) -> None:
-    """It has nothing to publish: the report goes out with the other method alone."""
+    """A method listed as missing too: DVC runs no report before every compare stage has run."""
     _compare(case_path, neuralls_settings)
     shutil.rmtree(checkout / IDENTITY_OUT.path)
     (report,) = report_work.run(_write_report_unit(case_path, checkout), neuralls_settings)
     writer = RecordingRunWriter()
+    store = RecordingPublishStore(writer)
 
-    _publish_recorded(report, checkout, writer, RecordingPublishStore(writer))
+    with pytest.raises(UnlockedOutError) as raised:
+        _publish_recorded(report, checkout, writer, store)
 
-    assert [
-        run.tags["method_id"]
-        for run in writer.runs.values()
-        if run.tags.get("phase") == "comparison_method"
-    ] == ["jacobi"]
+    assert (raised.value.out, writer.runs, store.experiments) == (IDENTITY_OUT, {}, [])
+
+
+def _nothing() -> None:
+    """Let an upload pass."""
+
+
+def _store_goes_away() -> None:
+    raise OSError("artifact store unreachable")
 
 
 @dataclass(slots=True)
-class _FailingArtifactWriter(RecordingRunWriter):
-    """Fails every artifact upload while ``failing``, as a store that went away would."""
+class _InterruptedWriter(RecordingRunWriter):
+    """Runs ``on_upload`` before every artifact upload, as something else happening meanwhile."""
 
-    failing: bool = True
+    on_upload: Callable[[], None] = field(default=_nothing)
 
     def log_artifact(self, run_id: str, local_path: Path, directory: str | None) -> None:
-        if self.failing:
-            raise OSError("artifact store unreachable")
+        self.on_upload()
         RecordingRunWriter.log_artifact(self, run_id, local_path, directory)
 
 
@@ -883,17 +889,35 @@ def test_a_publish_that_stopped_part_way_is_published_again(
     checkout: Path, report_dir: Path
 ) -> None:
     """The stopped publish names its FAILED session; that session does not count as published."""
-    writer = _FailingArtifactWriter()
+    writer = _InterruptedWriter(on_upload=_store_goes_away)
     store = RecordingPublishStore(writer)
 
     with pytest.raises(PublishInterruptedError) as raised:
         _publish_recorded(report_dir, checkout, writer, store)
     failed_runs = len(writer.runs)
-    writer.failing = False
+    writer.on_upload = _nothing
     again = _publish_recorded(report_dir, checkout, writer, store)
 
     assert (raised.value.directory, raised.value.session_run_id) == (report_dir, "run-1")
     assert (writer.runs["run-1"].status, again) == ("FAILED", Published(f"run-{failed_runs + 1}"))
+
+
+@pytest.mark.parametrize("out", [REPORT_OUT, JACOBI_OUT], ids=["report", "result"])
+@pytest.mark.usefixtures("no_tracking_store")
+@pytest.mark.figure_placeholders
+def test_files_replaced_during_the_upload_fail_the_session(
+    checkout: Path, report_dir: Path, out: StageOut
+) -> None:
+    """The metrics were decoded before the upload, so the session may hold files they are not of."""
+    locks = _locks(checkout)
+    writer = _InterruptedWriter(on_upload=lambda: _edit(out)(checkout))
+
+    with pytest.raises(PublishInterruptedError) as raised:
+        _publish_recorded(report_dir, checkout, writer, RecordingPublishStore(writer), locks=locks)
+
+    cause = raised.value.__cause__
+    assert isinstance(cause, ChangedOutError)
+    assert (cause.out, writer.runs["run-1"].status) == (out, "FAILED")
 
 
 def _drop_figure_index(report: Path) -> None:
@@ -987,19 +1011,12 @@ def test_a_result_changed_after_its_report_is_not_published(
     )
 
 
-@pytest.mark.figure_placeholders
-def test_a_published_report_is_its_session_tree_in_the_store(
-    checkout: Path,
-    report_dir: Path,
-    neuralls_settings: NeurallsSettings,
-    mlflow_tracking_uri: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Session, method runs and the report root with one run per scope, under neuralls/.
+@pytest.fixture
+def locked_report_dir(checkout: Path, report_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The report directory, with the ``dvc.lock`` that records it and its results.
 
-    The checkout is no git repository, so git's view of its ``dvc.lock`` is stood in for.
+    The checkout is no git repository, so git's view of that lock is stood in for.
     """
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", mlflow_tracking_uri)
     monkeypatch.setattr(
         publish_module, "lock_commit", lambda *_checkout_and_locks: LockAt(LOCK_COMMIT)
     )
@@ -1007,6 +1024,32 @@ def test_a_published_report_is_its_session_tree_in_the_store(
     lock.parent.mkdir(parents=True, exist_ok=True)
     stages = locks_document(_locks(checkout))["experiment"]
     lock.write_text(yaml.safe_dump({"schema": "2.0", "stages": stages}), encoding="utf-8")
+    return report_dir
+
+
+@pytest.mark.figure_placeholders
+def test_a_refused_publish_creates_no_store(
+    checkout: Path, locked_report_dir: Path, neuralls_settings: NeurallsSettings
+) -> None:
+    """A machine with no configured store falls back to a sqlite file, made when it is opened."""
+    _edit(JACOBI_OUT)(checkout)
+
+    with pytest.raises(ChangedOutError):
+        publish_report_directory(locked_report_dir, neuralls_settings)
+
+    assert not fallback_store(neuralls_settings.output_dir).db.exists()
+
+
+@pytest.mark.figure_placeholders
+def test_a_published_report_is_its_session_tree_in_the_store(
+    locked_report_dir: Path,
+    neuralls_settings: NeurallsSettings,
+    mlflow_tracking_uri: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Session, method runs and the report root with one run per scope, under neuralls/."""
+    report_dir = locked_report_dir
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", mlflow_tracking_uri)
     names = read_run_names(report_dir / RUN_NAMES_FILE, METHODS)
 
     outcome = publish_report_directory(report_dir, neuralls_settings)

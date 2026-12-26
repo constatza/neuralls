@@ -36,6 +36,19 @@ class StageOut:
         return StageAddress(experiment_file(self.key), self.stage).render()
 
 
+@dataclass(frozen=True, slots=True)
+class LockedOut:
+    """An out its experiment's lock records.
+
+    Attributes:
+        out: The out.
+        md5: The md5 the lock records for it.
+    """
+
+    out: StageOut
+    md5: str
+
+
 class UnlockedOutError(ValueError):
     """The experiment's lock does not record the out: its stage never ran under DVC.
 
@@ -87,22 +100,30 @@ class ChangedOutError(ValueError):
         )
 
 
-def locked_directory(out: StageOut, lock: DvcLock, checkout: Path) -> Path:
-    """The directory of ``out`` in ``checkout``, holding exactly what ``lock`` records.
+def locked_out(out: StageOut, lock: DvcLock) -> LockedOut:
+    """``out`` with the md5 ``lock`` records; it reads nothing of the checkout.
 
     Raises:
         UnlockedOutError: ``lock`` has no entry of the stage, or one without this out.
+    """
+    md5 = lock.out_md5(out.stage, out.path.as_posix())
+    if md5 is None:
+        raise UnlockedOutError(out)
+    return LockedOut(out, md5)
+
+
+def locked_directory(locked: LockedOut, checkout: Path) -> Path:
+    """The directory of ``locked`` in ``checkout``, holding exactly what its lock records.
+
+    Raises:
         AbsentOutError: Nothing is at the out's path.
         ChangedOutError: Its md5 is not the recorded one.
         DvcNotInstalledError: The environment has no DVC to compute the md5 with.
     """
-    locked = lock.out_md5(out.stage, out.path.as_posix())
-    if locked is None:
-        raise UnlockedOutError(out)
-    directory = checkout / out.path
+    directory = checkout / locked.out.path
     if not directory.exists():
-        raise AbsentOutError(out)
+        raise AbsentOutError(locked.out)
     actual = dvc_md5(directory)
-    if actual != locked:
-        raise ChangedOutError(out, locked, actual)
+    if actual != locked.md5:
+        raise ChangedOutError(locked.out, locked.md5, actual)
     return directory

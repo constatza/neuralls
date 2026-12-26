@@ -97,6 +97,21 @@ type LockFile = DvcLock | NoLockFile
 
 
 @dataclass(frozen=True, slots=True)
+class NewerInput:
+    """A dep one locked stage read before another wrote it again.
+
+    Attributes:
+        reader: The stage that ran with the older content.
+        writer: The stage whose out has other content since.
+        path: The dep, as both entries spell it.
+    """
+
+    reader: StageName
+    writer: StageName
+    path: str
+
+
+@dataclass(frozen=True, slots=True)
 class ExperimentLocks:
     """What the checkout's locks record of one experiment and the data it reads.
 
@@ -122,3 +137,34 @@ class ExperimentLocks:
                 return ExperimentLocks(experiment, NoLockFile())
             case unreachable:
                 assert_never(unreachable)
+
+    def first_newer_input(self, readers: Iterable[StageName]) -> NewerInput | None:
+        """The first dep of ``readers``, in order, that its writer has since written again.
+
+        ``None`` when every dep a locked stage writes, of the experiment or of the data, has the
+        md5 that stage's entry records. DVC spells a path alike as a dep and as an out, one under
+        a data root too. A stage the experiment's lock does not record has no dep here.
+
+        Example:
+            ``report`` read ``results/a/b/compare/m`` with md5 ``1.dir``; ``compare-m`` ran again
+            and its entry records ``2.dir``. For ``[compare-m, report]`` the answer is
+            ``NewerInput(report, compare-m, "results/a/b/compare/m")``.
+        """
+        written = [
+            (out, writer)
+            for lock in (self.experiment, self.data)
+            if isinstance(lock, DvcLock)
+            for writer, stage in lock.stages.items()
+            for out in stage.outs
+        ]
+        return next(
+            (
+                NewerInput(reader, writer, dep.path)
+                for reader in readers
+                if (entry := self.experiment.stages.get(reader)) is not None
+                for dep in entry.deps
+                for out, writer in written
+                if out.path == dep.path and out.md5 != dep.md5
+            ),
+            None,
+        )

@@ -8,13 +8,17 @@ with one nested run per matrix set and RHS type.
 
 Only what DVC recorded is published: the report directory and each listed result directory must
 have the md5 the experiment's ``dvc.lock`` records for that out, so neither a file edited by hand
-nor a result written outside DVC is logged as a stage's.
+nor a result written outside DVC is logged as a stage's. A report older than its inputs is
+`Superseded` and skipped: the locks show that a compare stage or a data stage ran again after the
+report, or a listed result, read its out.
 
 Every read and check comes before the first write: the report must be complete (its
 ``figure_index.toml``, written last, is there), each listed result must still hold the
 content the report read (its ``content_digest`` equals the one ``methods.toml`` records) and
 the outcome it listed, and every params, metrics and file list a run logs is decoded up front.
-So the published methods are the ones the published figures were drawn from. A report is
+So the published methods are the ones the published figures were drawn from. The tracking store
+is opened only after these checks, and the md5s are checked once more before the session is
+finished, so files a pipeline run replaced during the upload fail it. A report is
 published once: the session carries the report's ``content_digest``, and publishing a report
 whose digest a finished session already carries writes nothing. A publish that stops part way
 leaves its session FAILED, which does not count: the report is published again.
@@ -26,7 +30,7 @@ and when one commit holds those locks it is the session's git commit.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
@@ -35,14 +39,19 @@ from typing import Final, Protocol, assert_never
 
 from mlflow.tracking import MlflowClient
 
-from neuralls.composition.publishing.locked_outs import StageOut, locked_directory
+from neuralls.composition.publishing.locked_outs import (
+    LockedOut,
+    StageOut,
+    locked_directory,
+    locked_out,
+)
 from neuralls.composition.tracking.run_specs import (
     STARTED_AT_TAG,
     iso_timestamp,
     root_run_tags,
     title_tags,
 )
-from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks
+from neuralls.domain.pipeline.lock import ExperimentLocks, NewerInput
 from neuralls.domain.pipeline.operation import COMPARE, REPORT
 from neuralls.domain.pipeline.revision import (
     LockAt,
@@ -167,7 +176,21 @@ class AlreadyPublished:
     session_run_id: str
 
 
-type PublishOutcome = Published | AlreadyPublished
+@dataclass(frozen=True, slots=True)
+class Superseded:
+    """The report, or a result it lists, is older than an input of it; nothing was written.
+
+    Retiming a case, a report that failed and a rebuilt dataset all leave the locks so until the
+    report runs again, so this is a state to pass over and not an error.
+
+    Attributes:
+        newer: The first input that was written again.
+    """
+
+    newer: NewerInput
+
+
+type PublishOutcome = Published | AlreadyPublished | Superseded
 """What publishing a report did."""
 
 
@@ -181,6 +204,14 @@ class PublishStore(Protocol):
     def published_session(self, experiment_id: str, report_digest: Digest) -> str | None:
         """The finished session published from the report of ``report_digest``, if any."""
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class PublishTracking:
+    """One opened tracking store: its lookups and its run writes."""
+
+    store: PublishStore
+    writer: RunWriter
 
 
 class NotAReportDirectoryError(ValueError):
@@ -387,14 +418,18 @@ class _SessionStamp:
 
 @dataclass(frozen=True, slots=True)
 class _ReadReport:
-    """Everything a publish logs, read and checked before its first write."""
+    """Everything a publish logs, read and checked before its first write.
+
+    Attributes:
+        outs: The report directory and each result directory, with the md5s they were read at.
+    """
 
     key: CaseConfigKey
     digest: Digest
     methods: tuple[_MethodRun, ...]
     names: RunNames
     placements: tuple[_Placement, ...]
-    stages: tuple[StageName, ...]
+    outs: tuple[LockedOut, ...]
 
 
 def report_key(directory: Path, checkout: CheckoutRoot) -> CaseConfigKey:
@@ -417,19 +452,21 @@ def report_key(directory: Path, checkout: CheckoutRoot) -> CaseConfigKey:
 def publish_report(
     directory: Path,
     checkout: CheckoutRoot,
-    store: PublishStore,
-    writer: RunWriter,
+    open_tracking: Callable[[], PublishTracking],
     started: datetime,
     lock_commit: LockCommit,
     locks: ExperimentLocks,
 ) -> PublishOutcome:
     """Log the report in ``directory`` and the results it read, unless it is already published.
 
+    A report older than its inputs is `Superseded`, by the locks alone: once the report directory
+    is the locked one and the lock records every method it lists, no result is read.
+
     Args:
         directory: The report directory, ``reports/<case>/<config>`` of ``checkout``.
         checkout: The checkout holding the report and its results.
-        store: The experiments and earlier publishes.
-        writer: Where the runs are written.
+        open_tracking: Opens the tracking store. Called once every check has passed, because
+            opening a sqlite store creates it.
         started: When the publish started.
         lock_commit: Which commit's locks record the results, tagged on the session,
             and its ``mlflow.source.git.commit`` when it is `LockAt` a commit.
@@ -441,7 +478,8 @@ def publish_report(
     Raises:
         NotAReportDirectoryError: ``directory`` is not ``reports/<case>/<config>``.
         IncompleteReportError: The report has no figure index.
-        UnlockedOutError: The lock does not record the report or a listed result.
+        UnlockedOutError: The lock does not record the report or the result of a listed method,
+            one listed as missing too: DVC runs no report whose dep is missing.
         AbsentOutError: A listed result is recorded but not in the checkout.
         ChangedOutError: The report or a listed result is not the out the lock records.
         DvcNotInstalledError: The environment has no DVC to compute an out's md5 with.
@@ -450,12 +488,18 @@ def publish_report(
         IncompleteRunNamesError: ``run_names.toml`` names not every method or scope.
         UnknownScopeDirectoryError: A file lies in a scope directory no scope names.
         NoCompletedMethodError: The report lists no completed method.
-        PublishInterruptedError: A write failed after the session was created.
+        PublishInterruptedError: After the session was created a write failed, or the report or
+            a result was no longer the locked out (caused by `ChangedOutError` or
+            `AbsentOutError`).
     """
-    report = _read_report(directory, checkout, locks.experiment)
+    report = _read_report(directory, checkout, locks)
+    if isinstance(report, Superseded):
+        return report
     stamp = _session_stamp(report, started, lock_commit, locks)
-    experiment_id = store.experiment(report.key.experiment_name)
-    match store.published_session(experiment_id, report.digest):
+    tracking = open_tracking()
+    writer = tracking.writer
+    experiment_id = tracking.store.experiment(report.key.experiment_name)
+    match tracking.store.published_session(experiment_id, report.digest):
         case str() as session_run_id:
             return AlreadyPublished(session_run_id)
         case None:
@@ -463,6 +507,8 @@ def publish_report(
     with _open_session(writer, experiment_id, report, stamp) as session_run_id:
         try:
             _log_session(writer, experiment_id, session_run_id, report, stamp)
+            for out in report.outs:
+                locked_directory(out, checkout.path)
         except Exception as error:
             raise PublishInterruptedError(directory, session_run_id, error) from error
     return Published(session_run_id)
@@ -481,71 +527,66 @@ def publish_report_directory(directory: Path, settings: NeurallsSettings) -> Pub
     checkout = find_checkout_root(directory)
     key = report_key(directory, checkout)
     locks = read_experiment_locks(checkout.path, key)
-    store = resolve_session_tracking(settings).store
-    client = MlflowClient(tracking_uri=store.uri)
+
+    def open_tracking() -> PublishTracking:
+        store = resolve_session_tracking(settings).store
+        client = MlflowClient(tracking_uri=store.uri)
+        return PublishTracking(MlflowPublishStore(store, client), MlflowRunWriter(client))
+
     return publish_report(
         directory,
         checkout,
-        MlflowPublishStore(store, client),
-        MlflowRunWriter(client),
+        open_tracking,
         datetime.now(),
         lock_commit(checkout.path, experiment_lock(key), DATA_LOCK),
         locks,
     )
 
 
-def _read_report(directory: Path, checkout: CheckoutRoot, lock: DvcLock) -> _ReadReport:
+def _read_report(
+    directory: Path, checkout: CheckoutRoot, locks: ExperimentLocks
+) -> _ReadReport | Superseded:
     """Read the report and each result it lists, once each is checked.
 
-    Each must be the out ``lock`` records, and every result still what the report read.
+    Each must be the out the experiment's lock records, and every result still what the report
+    read. The report's own md5 comes first, since its ``methods.toml`` says which stages count.
     """
     key = report_key(directory, checkout)
     if not (directory / FIGURE_INDEX_FILE).is_file():
         raise IncompleteReportError(directory)
-    report_out = StageOut(key, whole_stage(REPORT), report_location(key))
-    locked_directory(report_out, lock, checkout.path)
+    report_out = locked_out(
+        StageOut(key, whole_stage(REPORT), report_location(key)), locks.experiment
+    )
+    locked_directory(report_out, checkout.path)
     digest = content_digest(directory)
     entries = read_methods_file(directory / METHODS_FILE)
-    listed = _listed_results(entries)
-    names = read_run_names(directory / RUN_NAMES_FILE, [entry.method for entry in listed])
-    methods = tuple(
-        _read_result(
-            entry,
-            _unchanged(entry, _locked_result(key, entry, lock, checkout)),
-            names.methods[entry.method],
+    results = tuple(
+        locked_out(
+            StageOut(key, subject_stage(COMPARE, entry.method), entry.path), locks.experiment
         )
-        for entry in listed
+        for entry in entries
     )
-    stages = (
-        *(subject_stage(COMPARE, entry.method) for entry in entries),
-        whole_stage(REPORT),
+    outs = (*results, report_out)
+    newer = locks.first_newer_input(_stages(outs))
+    if newer is not None:
+        return Superseded(newer)
+    directories = [locked_directory(result, checkout.path) for result in results]
+    listed = [
+        (entry, result)
+        for entry, result in zip(entries, directories, strict=True)
+        if not isinstance(entry, ListedMissing)
+    ]
+    names = read_run_names(directory / RUN_NAMES_FILE, [entry.method for entry, _ in listed])
+    methods = tuple(
+        _read_result(entry, _unchanged(entry, result), names.methods[entry.method])
+        for entry, result in listed
     )
-    return _ReadReport(key, digest, methods, names, _placements(directory, names.scopes), stages)
+    placements = _placements(directory, names.scopes)
+    return _ReadReport(key, digest, methods, names, placements, outs)
 
 
-def _listed_results(entries: Sequence[ListedResult | ListedMissing]) -> tuple[ListedResult, ...]:
-    """The listed methods that have a result directory.
-
-    A missing one has nothing to publish, so no lock entry is asked of its compare stage.
-    """
-    found: list[ListedResult] = []
-    for entry in entries:
-        match entry:
-            case ListedCompleted() | ListedFailed():
-                found.append(entry)
-            case ListedMissing():
-                pass
-            case unreachable:
-                assert_never(unreachable)
-    return tuple(found)
-
-
-def _locked_result(
-    key: CaseConfigKey, listed: ListedResult, lock: DvcLock, checkout: CheckoutRoot
-) -> Path:
-    """The result directory of ``listed``, as its compare stage's entry in ``lock`` records it."""
-    out = StageOut(key, subject_stage(COMPARE, listed.method), listed.path)
-    return locked_directory(out, lock, checkout.path)
+def _stages(outs: Iterable[LockedOut]) -> tuple[StageName, ...]:
+    return tuple(locked.out.stage for locked in outs)
 
 
 def _unchanged(listed: ListedResult, directory: Path) -> Path:
@@ -625,7 +666,7 @@ def _session_stamp(
         raise NoCompletedMethodError
     revision = session_revision(environment.revision for environment in completed)
     return _SessionStamp(
-        started, revision, completed[0].machine, lock_commit, locks.recording(report.stages)
+        started, revision, completed[0].machine, lock_commit, locks.recording(_stages(report.outs))
     )
 
 
