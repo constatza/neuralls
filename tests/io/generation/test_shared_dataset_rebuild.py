@@ -153,6 +153,15 @@ def test_a_build_is_refused_until_another_one_ends(
     assert (refused.value.dataset_dir, dataset_content_digest(dataset)) == (dataset, reference)
 
 
+def test_a_started_build_keeps_others_out_to_its_end(
+    build: Build, dataset: Path, replacement_spec: DatasetSpec
+) -> None:
+    with start_build(dataset, "hdf5"), pytest.raises(DatasetInUseError) as refused:
+        build(replacement_spec)
+
+    assert refused.value.dataset_dir == dataset
+
+
 def test_a_build_that_may_not_replace_the_data_changes_nothing(
     build: Build, dataset: Path, replacement_spec: DatasetSpec
 ) -> None:
