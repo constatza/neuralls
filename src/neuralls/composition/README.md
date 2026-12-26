@@ -127,6 +127,13 @@ path. Nothing buffers the whole dataset: no accumulator, no whole-payload build,
 writer. The entry point refuses `npy` with a ValueError that names zarr and hdf5 as the
 supported generation formats (`npy` datasets stay readable).
 
+Every checkout of a machine shares the dataset directory, so a build first asks for the HDF5
+lock of an existing `dataset.h5` in mode `"r+"` (`platform/storage/dataset_hold.py::require_no_other_user`):
+mode `"w"` empties the file before a reader's lock refuses it. A locked dataset raises
+`DatasetInUseError` with no file changed; a damaged one is rebuilt. The in-progress manifest
+names the build by a random id, and the build writes its final manifest only while that mark is
+still there (`DatasetChangedError` otherwise), so two builds that race cannot both succeed.
+
 Generation always writes, and it overwrites `dataset.h5` (HDF5 mode `"w"`), the manifest
 and `split.json` in place: it never stages a copy and renames it into place, and never
 deletes the previous dataset (a zarr group is reopened with mode `"w"`, which clears it;
@@ -167,11 +174,12 @@ since it may not delete it.
   run total for archive pairs, per binding for a solution file); `render_solve_notice` matches
   every `SolveNotice` variant exhaustively.
 
-Both writers return the per-strategy row counts that `SampleWriter` recorded from the batches it
-actually wrote; `build_dataset` turns them into the dataset's provenance, so nothing is recomputed
+Both writers return a `StreamedDataset`: the manifest of the arrays, not yet written, and the
+per-strategy row counts that `SampleWriter` recorded from the batches it actually wrote; `build_dataset` turns them into the dataset's provenance, so nothing is recomputed
 from the spec. `source_provenance` is a required argument, filled from the required
-`[source] problem` (generation refuses to start without it, naming the config). After the commit,
-`_stamp_dataset_provenance` receives the finished `DatasetPresentation` and raises
+`[source] problem` (generation refuses to start without it, naming the config). Once
+the arrays are written, `_finish_dataset` writes the manifest once, with the finished
+`DatasetPresentation` and the digest of the data (`DatasetStamp`), and raises
 `DatasetProvenanceMismatchError` when the manifest's persisted sample count is missing or differs
 from the provenance total.
 
@@ -198,7 +206,7 @@ The CSR layout is the configured `[output].sparsity_pattern`, passed through `pr
 indptr/indices, data of shape (N, nnz)); the stream raises on the first sample whose pattern
 differs from sample 0, before the dataset is committed. `ragged` (the default) maps to
 `MANY_MATRICES`. The layout is never inferred from the data, so the generation path never calls
-`choose_layout`. The manifest is written by `save_csr_stream_manifest`; for zarr the shape and
+`choose_layout`. The manifest is assembled by `csr_stream_manifest`; for zarr the shape and
 layout come from `describe_csr_matrix_group`.
 
 A plan whose strategy counts are open-ended (for example a generated strategy with `samples = -1`
