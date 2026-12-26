@@ -498,11 +498,15 @@ A report root carries `splits.toml` (`reporting/split_records.py`) beside `figur
 `MethodBenchmarkArtifacts` set above, `environment.toml` (`encode_result_environment`: the
 `RuntimeEnvironment` string codec plus `measured_at`, a `MeasuredAt` UTC instant in ISO 8601 with
 its `+00:00` offset, which the caller reads from the clock; DVC's run cache can restore a result
-from an earlier run of the same deps, so the file says when each method was measured) and, last, `outcome.toml` holding an empty `[completed]` table, so a `[completed]` outcome
-implies every other file. `FileWorkflowFailureSink` (a `WorkflowFailureSink`) writes
+from an earlier run of the same deps, so the file says when each method was measured), `datasets.toml` and, last, `outcome.toml` holding an empty `[completed]` table, so a `[completed]` outcome
+implies every other file. `FileWorkflowFailureSink` (a `WorkflowFailureSink`) writes `datasets.toml` and
 `outcome.toml` holding `[failed]`: the failure context's `phase`, `method`, `dataset` and
 `matrix_id`, the `exception_type` and the `reason`
-(`reporting/method_outcome.py` is the one codec). Both TOML files are written atomically
+(`reporting/method_outcome.py` is the one codec). `datasets.toml` holds the
+`DatasetVersion(dataset, data_digest, split_digest)` of every dataset the method was solved or
+fitted on (`read_result_datasets`), so the report refuses a result whose datasets were generated
+again. It is a file of its own, written by the one function that writes the outcome, because a
+failed result stores no `presentation.toml` and an outdated failure must be refused too. The TOML files are written atomically
 (`storage/text_files.py::write_checkout_text`), so an interrupted compare never leaves a torn
 `outcome.toml`. The workload's config digest must be
 `benchmark_events.method_config_digest` of its method config, the canonical digest of the
@@ -641,7 +645,7 @@ checkout of the machine shares. `encode_fit_record`/`write_fit_record` and
 shared by both; the record's `[checkpoint]` table holds the `md5` and the `archive` name derived
 from it (`<md5>.ckpt`, relative to the archive root), and a malformed file is
 `InvalidFitRecordError(path, reason, detail)`, `reason` an `InvalidFitRecordReason` (not TOML, a
-missing or mistyped field, a negative wall time, unknown folds, a malformed split digest or md5,
+missing or mistyped field, a negative wall time, unknown folds, a malformed data digest, split digest or md5,
 an archive name its md5 does not give, not exactly one tracking table). `remove_fit_record` deletes
 an assignment's record before training overwrites its checkpoint. Which
 local checkpoint a finished job left (dlkit's reported path, its best or last checkpoint

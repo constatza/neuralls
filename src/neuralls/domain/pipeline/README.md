@@ -20,6 +20,8 @@ YAML.
   - `StageName(value)`: `[a-z0-9-]+` (DVC reserves `@` for `foreach` and rejects `/`);
     `StageName.sanitize(text)` lowercases and turns every run of other characters into one
     hyphen, trimmed (`dataset/cg10_ANI-64k` gives `dataset-cg10-ani-64k`). `StageNameError(text)`.
+    `forced_rerun()` is `dvc repro -f -s <name>`, the command errors about outdated outs give:
+    DVC may call the stage that wrote them up to date.
   - `Dep = PathDep(RepoPath | RootedPath) | ParamsDep(file: RepoPath, keys)`; a params dep names
     at least one key (`ParamsDepError(file)`), since DVC reads a keyless entry as the whole file.
   - `Out = CachedOut(RepoPath) | UncachedOut(RootedPath)`. Data on the share is never cached

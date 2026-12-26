@@ -92,8 +92,8 @@ and the runtime-versions document.
   (`job_profile_files`: dlkit's `load_job` merges them when compare names or builds the method),
   `dataset.h5`, `split.json` and
   `manifest.json` of each matrix dataset and each fit dataset, `split.json` and `manifest.json`
-  of each dataset a loaded model was trained on (its fit record must match that split, and the
-  method is presented with that manifest), each such model's checkpoint and fit record (a train stage's outs,
+  of each dataset a loaded model was trained on (its fit record must match that split and
+  the data digest of that manifest, which also presents the method), each such model's checkpoint and fit record (a train stage's outs,
   so DVC compares after training), and the vector files of `raw_lhs` and `raw_rhs` RHS sources; then `pipeline/code/compare.toml`,
   `pipeline/runtime-versions.toml` and the params dep `pipeline/machine.yaml: machine`, so a unit
   timed on another machine or with another thread count reruns. Out: the cached
@@ -165,8 +165,9 @@ dataset_dirs, training_dataset_dirs, trained_models, raw_vectors)` is the one re
 unit, each path once: the render declares it and `run_compare_unit` checks it before running
 (`require_compare_inputs`, `MissingCompareInputsError(missing)`), then checks every trained model
 the method loads with `comparison/trained_methods.py::require_current_models`: its fit record of
-the dataset and split as they are now, its checkpoint's md5 the one the record names
-(`StaleFitRecordError`, `OTHER_CHECKPOINT` when another training replaced the file). Both checks
+the dataset, its data and its split as they are now, its checkpoint's md5 the one the record names
+(`StaleFitRecordError`: `OTHER_DATA` when the dataset was generated again with other data,
+`OTHER_CHECKPOINT` when another training replaced the file). Both checks
 come before the result directory is emptied, so neither `neuralls compare` nor the stage ever
 runs a model its record does not describe. `dataset_dirs` are the matrix and fit datasets, each
 read whole (`DATASET_FILES_READ`) and held while the method runs (`hold_datasets`). A fit dataset is the
@@ -185,7 +186,7 @@ one `ReportedMethodInput(config, source, result)` per method of the case, in cas
 configuration the case declares, its `MethodDataSource` and its result directory.
 `ReportedMethodInput.resolved()` passes them through `comparison/trained_methods.py::resolve_method`,
 as compare does, so the stored result must have run the resolved configuration
-(`StaleResultError` otherwise) and its origin decides the generation share it is charged.
+(`StaleResultError` otherwise) on the datasets as they are now (`StaleResultDataError` otherwise), and its origin decides the generation share it is charged.
 `dataset_dirs` are the unit's datasets, then each fit or training dataset not among them; `fit_timings` maps
 each fit or training dataset directory to its generation timing file, and `fit_records` lists the
 fit record of every trained model a method loads. Every dataset is read whole (`dataset.h5`,

@@ -646,11 +646,12 @@ split with train rows; a trained method is charged its training time and the tra
 share of its training dataset's generation, `Unavailable` when its models were trained on several
 datasets or folds.
 
-`models/fit_record.py::FitRecord(wall_time_s, dataset, folds, split_digest, extra_feature_names,
-checkpoint, tracking)` is what a `train-*` stage writes beside its checkpoint
+`models/fit_record.py::FitRecord(wall_time_s, dataset, folds, data_digest, split_digest,
+extra_feature_names, checkpoint, tracking)` is what a `train-*` stage writes beside its checkpoint
 (`fits/<case>/<config>/<assignment>.toml`, codec `platform/storage/trained_model.py`): the
-training's wall time, the dataset and `FitFolds` it read, the content digest of the pinned
-`split.json` it read, so a regenerated split is told from the one the model was fit on, the extra
+training's wall time, the dataset and `FitFolds` it read, the digest of the dataset's
+arrays (as its manifest records it) and of the pinned `split.json` it read, so data or a split
+generated again is told from what the model was fit on, the extra
 dataset arrays the network takes, `checkpoint`, the `CheckpointMd5` of the checkpoint the job
 wrote (32 lowercase hex digits; `archive_name()` is `<md5>.ckpt`, the archived copy's name under
 the archive root), and `tracking`, the run it logged to live (`TrackedRun(uri, run_id)` or

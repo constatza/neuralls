@@ -57,7 +57,7 @@ which cites it, into the report root; reports with no figures still receive an e
 
 `compare` is compute-only: it times solves and writes each method's raw tables
 (`platform/reporting/benchmark_events.py::MethodBenchmarkArtifacts`), its `summary.toml` with
-the measured `[fit]` and its `environment.toml` into that method's result directory,
+the measured `[fit]`, its `environment.toml` and the `datasets.toml` of the data it used into that method's result directory,
 `results/<case>/<config>/<method>` of the checkout holding the case config
 (`platform/reporting/result_directory.py`); it opens no tracking store and reads no generation
 timing. `neuralls report` (`assignments/comparison_report.py::run_report_unit`) never solves,
@@ -71,7 +71,8 @@ already the stage's deps), so `run_names.toml` names its run too, and a director
 `IncompleteResultError(directory)`. A result must be of the case's current method: a failed one
 records its name, a completed one its name and configuration digest, and any other is
 `StaleResultError(directory, method, recorded, expected, compare_stage)`, naming the stage whose
-rerun replaces it. Each completed result is checked against its stored configuration digest
+rerun replaces it. Every dataset a result records, completed or failed, must be one of the
+report's with the contents it has now, else `StaleResultDataError`. Each completed result is checked against its stored configuration digest
 (`ConfigDigestMismatchError`) and charged its generation share
 (`postprocessing/generation_share.py`, see Offline cost below);
 `platform/reporting/stored_benchmark.py::read_stored_benchmark` then requires every completed
@@ -153,6 +154,26 @@ nothing:
 The check cannot undo what dlkit has already sent to the tracking store: the metrics, and the
 checkpoint a training uploaded, stay in the failed run. Compare does not hold the dataset a
 loaded model was trained on: it reads none of its rows and runs the archived checkpoint.
+
+A model or a result also outlives the run, and its dataset may be generated again afterwards.
+DVC does not always see that: it hashes a stage's deps after the command and never compares them
+with the hashes from before it, so when another checkout generates the dataset during or after a
+run, DVC can record the new hash beside outs made from the old data and call the stage up to
+date. A run started with `neuralls train` or `neuralls compare` is not in DVC's record at all.
+So whatever is made from a dataset names its contents, a
+`platform/storage/manifest.py::DatasetVersion(dataset, data_digest, split_digest)` taken from the
+hold, so it is what the run started on (`DatasetHold.version`, `versions`; `dataset.h5` is not
+hashed again, its digest is the manifest's), and every reader compares it with the dataset as it
+is now:
+
+| Kept in | Refused by | Error |
+|---|---|---|
+| the fit record | compare, eval and the report (`trained_methods.py::recorded_model`) | `StaleFitRecordError`, reason `OTHER_DATA` or `OTHER_SPLIT` |
+| `datasets.toml` of a result directory, completed or `[failed]` | the report (`comparison_report.py::_read_one`) | `StaleResultDataError(directory, method, datasets, compare_stage)` |
+
+Both errors name the command that replaces the output, `dvc repro -f -s <stage>`
+(`StageName.forced_rerun`), since a plain `dvc repro` may skip the stage. Generating a dataset
+again with unchanged config and inputs writes equal bytes and refuses nothing.
 
 Generation always writes, and it overwrites `dataset.h5` (HDF5 mode `"w"`), the manifest
 and `split.json` in place: it never stages a copy and renames it into place, and never
@@ -374,8 +395,8 @@ fully-resolved, assignment-specific `InferenceJobConfig` per child. Nothing is l
 tracking store. A missing checkpoint, fit record or split is `MissingEvaluationInputsError(assignment,
 missing)` before any child runs, since regenerating ratios would evaluate a different test
 set; the model is then checked as compare checks it
-(`comparison/trained_methods.py::require_current_model`), so a model fit on another dataset or
-split, or a checkpoint another training replaced, is `StaleFitRecordError` and never scored on a
+(`comparison/trained_methods.py::require_current_model`), so a model fit on another dataset,
+other data of it or another split, or a checkpoint another training replaced, is `StaleFitRecordError` and never scored on a
 test fold it may have trained on. `EvaluationInputs.checkpoint` is the archived copy the fit record
 names, as in compare, so a training in another checkout never swaps the model under a running
 evaluation. There is no `eval-*` stage: evaluation is a view of trained models. The sweep's session
@@ -453,7 +474,7 @@ only decides which metrics are written and when.
 
 **Realized facts through execution.** `comparison_execute.py::execute_unit` passes the method's `PreparedMethodPresentation` (looked up in the first execution's `PreparedComparisonPresentation` by method id) to `execute_method_workload`. Facts only the built object knows are read once per matrix right after its single setup and kept as plain `SystemRealization`s on the returned `CompletedMethodWorkload`, so no preconditioner outlives its matrix for the sake of labeling. Group reporting asks `reduce_realized_facts` for the facts invariant over each group; the `CompletedMethodWorkload` carries an `ExecutedMethod` (prepared method plus its realizations, empty when no setup succeeded) and refuses one that belongs to another method or that realizes a system it did not plan.
 
-**Trained models.** A method that loads a trained model binds it only through its checkpoint ref's required `assignment` (`method_data_origin.py::method_data_source(cfg, lookup)`): the model that assignment's `train-*` stage writes, a `TrainedModel(assignment, files, dataset_dir)` from `assignments/case_models.py::case_trained_models`, which reads no file but the dataset config. The method's `MethodDataSource` (`NoFitData | InlineFit | Checkpoints`) is thus known from config alone, so the renderer declares each model's checkpoint and fit record as the compare stage's deps. Compare and the report then pass every method through one function, `comparison/trained_methods.py::resolve_method(config, source) -> RunnableMethod(config, origin)`: it reads each model's fit record (`platform/storage/trained_model.py`), refuses one of another dataset or of a split other than the dataset's pinned `split.json` now (`StaleFitRecordError(assignment, reason)`, reason `OTHER_DATASET` or `OTHER_SPLIT`: retrain) and gives a network with extra inputs the names its training recorded. The config never names a checkpoint file: `RunnableMethod.trained_checkpoints(settings)` is the `composition/preconditioners/trained_checkpoints.py::TrainedCheckpoints` (the archived copy, `<archive>/<md5>.ckpt`, of the checkpoint each fit record names; never `model.ckpt`, which every checkout of the machine shares and another training may replace after the check) that `PreconditionerService` hands every preload and build beside the config (`UnresolvedCheckpointError(assignment)` for a ref with none). `RunnableMethod.identity()` is the configuration a result records: the canonical config plus `trained_models = {assignment: md5}` from each fit record, so a retrained model makes the old result stale without the report hashing a checkpoint. Before anything runs, `run_compare_unit` checks every input exists and `require_current_models` checks each checkpoint's md5 against its record (`OTHER_CHECKPOINT`: another training replaced it) and that the archive holds its copy (`NOT_ARCHIVED`). The origin is the closed `MethodDataOrigin` (`NoFitData | InlineFit | CheckpointBased`), so the configuration a result records and the one the report expects of it come from one function. Whether a training dataset was regenerated since is DVC's question, through the compare stage's deps on its `split.json` and `manifest.json`; `require_current_inputs` does not gate it. `comparison/config_assembler.py::dataset_directory(data_source, settings)` is the one definition of a dataset's directory (its config's `[output] data_dir`, else the default data root) that the comparison, training and the pipeline resolvers read.
+**Trained models.** A method that loads a trained model binds it only through its checkpoint ref's required `assignment` (`method_data_origin.py::method_data_source(cfg, lookup)`): the model that assignment's `train-*` stage writes, a `TrainedModel(assignment, files, dataset_dir, train_stage)` from `assignments/case_models.py::case_trained_models`, which reads no file but the dataset config. The method's `MethodDataSource` (`NoFitData | InlineFit | Checkpoints`) is thus known from config alone, so the renderer declares each model's checkpoint and fit record as the compare stage's deps. Compare and the report then pass every method through one function, `comparison/trained_methods.py::resolve_method(config, source) -> RunnableMethod(config, origin)`: it reads each model's fit record (`platform/storage/trained_model.py`), refuses one of another dataset, or of other data or another split than the dataset's `manifest.json` and pinned `split.json` give now (`StaleFitRecordError(reason, assignment, train_stage)`, reason `OTHER_DATASET`, `OTHER_DATA` or `OTHER_SPLIT`: retrain) and gives a network with extra inputs the names its training recorded. The config never names a checkpoint file: `RunnableMethod.trained_checkpoints(settings)` is the `composition/preconditioners/trained_checkpoints.py::TrainedCheckpoints` (the archived copy, `<archive>/<md5>.ckpt`, of the checkpoint each fit record names; never `model.ckpt`, which every checkout of the machine shares and another training may replace after the check) that `PreconditionerService` hands every preload and build beside the config (`UnresolvedCheckpointError(assignment)` for a ref with none). `RunnableMethod.identity()` is the configuration a result records: the canonical config plus `trained_models = {assignment: md5}` from each fit record, so a retrained model makes the old result stale without the report hashing a checkpoint. Before anything runs, `run_compare_unit` checks every input exists and `require_current_models` checks each checkpoint's md5 against its record (`OTHER_CHECKPOINT`: another training replaced it) and that the archive holds its copy (`NOT_ARCHIVED`). The origin is the closed `MethodDataOrigin` (`NoFitData | InlineFit | CheckpointBased`), so the configuration a result records and the one the report expects of it come from one function. Whether a training dataset was generated again since is answered here, from the fit record's digests, and not left to DVC: DVC hashes a dep after the command and never compares it with the hash from before, so it can call a stage up to date whose model was made from the old data (see the dataset hold above). `comparison/config_assembler.py::dataset_directory(data_source, settings)` is the one definition of a dataset's directory (its config's `[output] data_dir`, else the default data root) that the comparison, training and the pipeline resolvers read.
 
 **Presentation preflight.** `comparison_prepare.py::prepare_comparison_entry` resolves each method (`resolve_method`, above) before presentation or execution, replaces the specs with the resolved configs and carries the origins on `PreparedComparisonExecution`. `assignments/presentation_preflight.py` builds each system's typed scientific presentation inside `prepare_comparison_entry`, before any method executes. `describe_method` describes a config through `composition/preconditioners/descriptions.py`: a `NoFitData` method stays a standalone method, and an `InlineFit` method is qualified by its fit dataset (read through the injected `DatasetPresentationLoader`, `Path -> DatasetPresentation`; the batch runners wire `platform/storage/manifest_io.py::load_dataset_presentation`, tests pass an in-memory mapping) and the rows that fit read: a POD fit's train fold of the split pinned now (`SplitStore` port, `split_pinning.py::pinned_train_rows`), cut to `n_snapshots` by the same `PODCoarseningConfig.inline_fit_rows` the inline fit slices with (the POD label's `N`), and a learned local prolongator's count of distinct train-fold matrices (`reference_matrix.train_matrix_count`). A `CheckpointBased` method whose models were all fit on the same folds of one dataset (`TrainedOn`) is qualified by that dataset and the rows of those folds (`fold_rows`); models fit on several datasets or folds (`TrainedOnSeveral`) qualify none, so that method stands alone. So the dataset appears exactly once and the assignment id never does. `prepare_comparison_presentation` runs the cohort through `domain/presentation/planner.py`. Each `PreparedComparisonExecution` carries the resulting `PreparedComparisonPresentation` and, on construction, proves that the presentation's methods are exactly the specs' names in the same order. `prepare_comparison_batch` returns a `PreparedComparisonBatch` (one item per planned system, in plan order, and the generation timing of every dataset a fit reads), the only type `execute_unit` accepts. A missing dataset provenance or two indistinguishable methods raises out of `prepare_comparison_batch`, so no method executes and no result is written. A missing `display_name` stays absent; no registry id is ever used as a name.
 
@@ -775,7 +796,8 @@ read, a fit's unreadable train fold, a dataset generated again meanwhile, a pers
 so a rerun reads the inputs again; so does every error before execution (a config that does not
 load, a dataset not generated). A completed method writes its artifact set, `environment.toml` (the runtime
 environment collected on the solver device, see `platform/README.md`, and `measured_at`, the UTC
-time read just before the method executes) and, last, the `[completed]` outcome. The clock is
+time read just before the method executes), `datasets.toml` and, last, the `[completed]` outcome; a
+failed one writes `datasets.toml` and its `[failed]` outcome. The clock is
 read here, in the shell, and handed to the sink as a `MeasuredAt`. No tracking store is opened.
 
 `neuralls compare` runs every unit of a case in turn (`run_comparison_batch`); the DVC
