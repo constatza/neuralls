@@ -12,10 +12,14 @@ from typer.testing import CliRunner
 
 from neuralls.cli.error_messages import format_cli_error
 from neuralls.cli.main import app
+from neuralls.composition.comparison.trained_methods import StaleFitReason, StaleFitRecordError
+from neuralls.composition.stale_output import ExperimentStage
 from neuralls.composition.tracking.services import MLFLOW_TRACKING
-from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.domain.pipeline.operation import TRAIN
+from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
 from neuralls.platform.storage.dataset_hold import DatasetInUseError
 from neuralls.shared.constants import EXIT_FAILURE
+from neuralls.shared.types import AssignmentId
 
 runner = CliRunner()
 WORKSPACE = Path("workspace")
@@ -97,3 +101,14 @@ def test_stage_reports_a_dataset_another_run_uses(run_unit: MagicMock, _: MagicM
 
     message = format_cli_error(f"Error running stage unit '{unit}'", refused)
     assert (result.exit_code, result.stderr) == (EXIT_FAILURE, f"{message}\n")
+
+
+def test_a_stale_out_is_reported_with_the_command_that_replaces_it() -> None:
+    stage = ExperimentStage(CaseConfigKey("toy", "one"), TRAIN, "net")
+    stale = StaleFitRecordError(StaleFitReason.OTHER_SPLIT, AssignmentId("net"), stage)
+
+    assert format_cli_error("Report workflow failed", stale) == (
+        "Report workflow failed [StaleFitRecordError]: The trained model of assignment 'net' is "
+        "stale (other_split).\nRun it again with `dvc repro -f -s "
+        "pipeline/experiments/toy/one/dvc.yaml:train-net`."
+    )

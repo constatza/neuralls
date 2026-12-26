@@ -341,6 +341,14 @@ collapse every closure to `src/neuralls`, so a stage's code dep is its file-leve
   environment not synced to the lock would otherwise write outs DVC records under the locked
   versions.
 
+## Stale outs (`rerun.py`)
+
+`rerun_command(stage)` is the command that replaces the out a `StaleOutputError`
+(`composition/stale_output.py`) names, `dvc repro -f -s <file>:<name>`. The CLI adds it to the
+error's message (`cli/error_messages.py::error_text`): the work that raises the error knows its stage
+as `ExperimentStage(key, operation, subject)` only, so `platform/config/pipeline_files.py` and
+`domain/pipeline/stage.py` are in no closure and an edit to the layout reruns no compare.
+
 ## Running the pipeline (run cache, retiming a case, `dvc gc`)
 
 - `neuralls run <address>` (`pipeline_run.py::repro`) raises `StalePipelineError(diff)` unless the

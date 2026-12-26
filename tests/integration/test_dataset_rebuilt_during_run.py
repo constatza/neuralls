@@ -46,13 +46,13 @@ from neuralls.composition.comparison.trained_methods import (
     recorded_model,
 )
 from neuralls.composition.generation.process_data import process_data_from_config
+from neuralls.composition.stale_output import ExperimentStage
 from neuralls.domain.pipeline.operation import COMPARE, TRAIN
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
 from neuralls.platform.config.loaders.case import load_case_config
 from neuralls.platform.config.models.dataset_source import DatasetFile
-from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.result_envelope import OUTCOME_FILE
@@ -392,10 +392,10 @@ def test_a_model_trained_before_a_rebuild_is_refused(
     with pytest.raises(StaleFitRecordError) as stale:
         recorded_model(model)
     same_split = (dataset.directory / SPLIT_FILENAME).read_bytes() == split
-    assert (same_split, stale.value.reason, stale.value.train_stage) == (
+    assert (same_split, stale.value.reason, stale.value.stage) == (
         changed_seed == "data_seed",
         StaleFitReason.OTHER_DATA if changed_seed == "data_seed" else StaleFitReason.OTHER_SPLIT,
-        subject_address(CaseConfigKey("cases", "network"), TRAIN, "net"),
+        ExperimentStage(CaseConfigKey("cases", "network"), TRAIN, "net"),
     )
 
 
@@ -417,10 +417,10 @@ def test_a_result_made_before_a_rebuild_is_refused_by_the_report(
 
     with pytest.raises(StaleResultDataError) as stale:
         run_case_report(comparison_case, settings)
-    assert (stale.value.directory, stale.value.datasets, stale.value.compare_stage) == (
+    assert (stale.value.directory, stale.value.datasets, stale.value.stage) == (
         compared.directory,
         (solved_on,),
-        subject_address(CaseConfigKey("cases", "comparison"), COMPARE, "jacobi"),
+        ExperimentStage(CaseConfigKey("cases", "comparison"), COMPARE, "jacobi"),
     )
 
 

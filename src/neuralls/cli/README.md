@@ -40,6 +40,8 @@ config file lists other configs.
 - `eval.py`: case-wide checkpoint evaluation and aggregate reporting
 - `compare.py`: case-wide solver benchmarking, one result directory per method (compute only)
 - `report.py`: report generation from a case config's compare result directories
+- `error_messages.py`: an error as one typed message (`format_cli_error`); under a stale out's it gives
+  the command that replaces it (`error_text`).
 - `errors.py`: the shared top-level failure renderer; blocking workflow exceptions retain
   their concrete type, message, contextual exception notes, and logged traceback
 - `options.py`: shared option aliases (profile, env file, case configs, family configs)

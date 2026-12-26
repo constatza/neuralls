@@ -593,7 +593,7 @@ def test_a_result_of_another_method_or_configuration_is_stale(
         raised.value.method,
         raised.value.recorded,
         raised.value.expected,
-        raised.value.compare_stage,
+        raised.value.stage,
     ) == (
         _result_dir(checkout, method),
         method,

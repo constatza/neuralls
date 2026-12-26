@@ -12,9 +12,9 @@ from pathlib import Path
 
 from neuralls.composition.comparison.config_assembler import dataset_directory
 from neuralls.composition.comparison.method_data_origin import TrainedModel, TrainedModelLookup
+from neuralls.composition.stale_output import ExperimentStage
 from neuralls.domain.pipeline.operation import TRAIN
 from neuralls.platform.config.models.experiments import CaseConfig
-from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.config.registry import resolve_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import UnknownAssignmentError
@@ -30,7 +30,7 @@ def trained_model(
         assignment=assignment,
         files=models.files(assignment),
         dataset_dir=dataset_dir,
-        train_stage=subject_address(models.key, TRAIN, assignment),
+        train_stage=ExperimentStage(models.key, TRAIN, assignment),
     )
 
 

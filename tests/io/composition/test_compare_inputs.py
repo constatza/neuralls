@@ -25,6 +25,7 @@ from neuralls.composition.comparison.method_data_origin import (
     NoFitData,
     TrainedModel,
 )
+from neuralls.composition.stale_output import ExperimentStage
 from neuralls.domain.benchmarking.selection import ConfiguredReference
 from neuralls.domain.pipeline.operation import TRAIN
 from neuralls.platform.config.case_path import CaseConfigKey
@@ -34,7 +35,6 @@ from neuralls.platform.config.models.experiments import ReportSettings
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
 )
-from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import PreconditionerMethod, narrow_to_method, report_unit
 from neuralls.platform.storage.trained_model import TrainedModels
@@ -197,7 +197,7 @@ def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_
         _NET,
         TrainedModels(_KEY, settings.output_dir, tmp_path).files(_NET),
         processed / "train",
-        subject_address(CaseConfigKey("toy", "default"), TRAIN, "net"),
+        ExperimentStage(CaseConfigKey("toy", "default"), TRAIN, "net"),
     )
     results = tmp_path / "results" / "toy" / "default" / "compare"
     timings = tmp_path / "timings" / "datasets"

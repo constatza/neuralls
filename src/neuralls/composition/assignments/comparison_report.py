@@ -38,8 +38,8 @@ from neuralls.composition.comparison.trained_methods import RunnableMethod
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.split_pinning import require_pinned_split
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
+from neuralls.composition.stale_output import ExperimentStage, StaleOutputError
 from neuralls.domain.benchmarking.selection import ReferenceFailed
-from neuralls.domain.pipeline.stage import StageAddress
 from neuralls.domain.presentation.methods import (
     MethodPresentationCandidate,
     PreparedMethodPresentation,
@@ -81,7 +81,7 @@ SYSTEM_FIGURES_TEMP_PREFIX = "neuralls-system-figures-"
 """Prefix of the temporary directory system figures are drawn in before the sink stages them."""
 
 
-class StaleResultError(ValueError):
+class StaleResultError(StaleOutputError):
     """A stored result that is not the current case's method: its compare stage is out of date.
 
     Attributes:
@@ -89,7 +89,7 @@ class StaleResultError(ValueError):
         method: The method the current case declares there.
         recorded: The method name and configuration digest the result records.
         expected: The method name and configuration digest the current case gives.
-        compare_stage: The stage whose rerun replaces the result.
+        stage: The compare stage whose rerun replaces the result.
     """
 
     def __init__(
@@ -98,27 +98,27 @@ class StaleResultError(ValueError):
         method: PreconditionerName,
         recorded: tuple[PreconditionerName, Digest | None],
         expected: tuple[PreconditionerName, Digest],
-        compare_stage: StageAddress,
+        stage: ExperimentStage,
     ) -> None:
         self.directory = directory
         self.method = method
         self.recorded = recorded
         self.expected = expected
-        self.compare_stage = compare_stage
+        self.stage = stage
         super().__init__(
             f"result '{directory}' records {recorded}, but the case's method '{method}' is "
-            f"{expected}; run it again with `{compare_stage.forced_rerun()}`"
+            f"{expected}"
         )
 
 
-class StaleResultDataError(ValueError):
+class StaleResultDataError(StaleOutputError):
     """A stored result made from other data than the case's datasets hold now.
 
     Attributes:
         directory: The result directory.
         method: The method the current case declares there.
         datasets: Each dataset the result records with contents that are not the current ones.
-        compare_stage: The stage whose forced rerun replaces the result.
+        stage: The compare stage whose forced rerun replaces the result.
     """
 
     def __init__(
@@ -126,16 +126,15 @@ class StaleResultDataError(ValueError):
         directory: Path,
         method: PreconditionerName,
         datasets: tuple[DatasetVersion, ...],
-        compare_stage: StageAddress,
+        stage: ExperimentStage,
     ) -> None:
         self.directory = directory
         self.method = method
         self.datasets = datasets
-        self.compare_stage = compare_stage
+        self.stage = stage
         names = ", ".join(f"'{version.dataset}'" for version in datasets)
         super().__init__(
-            f"result '{directory}' was made from other data or another split of {names} than "
-            f"now; run it again with `{compare_stage.forced_rerun()}`"
+            f"result '{directory}' was made from other data or another split of {names} than now"
         )
 
 

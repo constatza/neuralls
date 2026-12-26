@@ -33,8 +33,8 @@ YAML.
     `DuplicateStageNameError(name)`.
   - `PipelineFile(path, graph)`: one `dvc.yaml` and its stages.
   - `StageAddress(file, name)`: a stage of the checkout, `<file>:<name>` for DVC.
-    `forced_rerun()` is `dvc repro -f -s <file>:<name>`, the command errors about outdated outs
-    give: DVC may call the stage that wrote them up to date.
+    `forced_rerun()` is `dvc repro -f -s <file>:<name>`, the command the CLI gives
+    under an error about an outdated out: DVC may call the stage that wrote it up to date.
 - `operation.py`: `OperationName(value)` and the built-in names; `subject_segment(name)`, a
   subject as one path segment of at most `SUBJECT_LIMIT` characters, a longer name shortened with
   a hash of the whole (`SubjectNameError(text)`).

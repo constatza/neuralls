@@ -15,7 +15,7 @@ from typing import assert_never
 
 from dlkit.infrastructure.types.split import IndexSplit
 
-from neuralls.domain.pipeline.stage import StageAddress
+from neuralls.composition.stale_output import ExperimentStage
 from neuralls.domain.solver.models.cost import FitFolds, Known
 from neuralls.domain.solver.models.fit_record import FitRecord
 from neuralls.platform.config.models.checkpoint_refs import CheckpointRefBearing
@@ -68,13 +68,13 @@ class TrainedModel:
         assignment: The assignment.
         files: Its checkpoint and fit record.
         dataset_dir: The dataset the assignment trains on.
-        train_stage: The pipeline stage that writes the model, whose rerun replaces a stale one.
+        train_stage: The stage that writes the model, whose rerun replaces a stale one.
     """
 
     assignment: AssignmentId
     files: TrainedModelFiles
     dataset_dir: Path
-    train_stage: StageAddress
+    train_stage: ExperimentStage
 
 
 type TrainedModelLookup = Callable[[AssignmentId], TrainedModel]

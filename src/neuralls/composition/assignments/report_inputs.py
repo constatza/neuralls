@@ -24,6 +24,7 @@ from neuralls.composition.assignments.compare_inputs import (
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
 from neuralls.composition.comparison.method_data_origin import MethodDataSource
 from neuralls.composition.comparison.trained_methods import RunnableMethod, resolve_method
+from neuralls.composition.stale_output import ExperimentStage
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
     NoReferenceConfigured,
@@ -31,11 +32,9 @@ from neuralls.domain.benchmarking.selection import (
 )
 from neuralls.domain.pipeline.operation import COMPARE
 from neuralls.domain.pipeline.paths import RepoPath
-from neuralls.domain.pipeline.stage import StageAddress
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
-from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.report_sink import report_location
 from neuralls.platform.reporting.result_envelope import result_location
@@ -67,9 +66,9 @@ class ReportTarget:
         """The result directory of ``method``."""
         return RepoPath(result_location(self.key, COMPARE, method))
 
-    def compare_stage(self, method: PreconditionerName) -> StageAddress:
-        """The pipeline stage that writes the result directory of ``method``."""
-        return subject_address(self.key, COMPARE, method)
+    def compare_stage(self, method: PreconditionerName) -> ExperimentStage:
+        """The stage that writes the result directory of ``method``."""
+        return ExperimentStage(self.key, COMPARE, method)
 
 
 class ReferenceNotAMethodError(ValueError):

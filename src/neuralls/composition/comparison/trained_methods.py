@@ -39,7 +39,7 @@ from neuralls.composition.preconditioners.trained_checkpoints import (
     NO_TRAINED_CHECKPOINTS,
     TrainedCheckpoints,
 )
-from neuralls.domain.pipeline.stage import StageAddress
+from neuralls.composition.stale_output import ExperimentStage, StaleOutputError
 from neuralls.platform.config.models.checkpoint_refs import CheckpointRefBearing
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
@@ -73,27 +73,26 @@ class StaleFitReason(StrEnum):
     """The checkpoint archive holds no copy with the md5 the fit record names."""
 
 
-class StaleFitRecordError(ReasonedError[StaleFitReason], ValueError):
+class StaleFitRecordError(ReasonedError[StaleFitReason], StaleOutputError):
     """A trained model whose fit record is not of its assignment's current dataset: retrain it.
 
     Attributes:
         assignment: The assignment.
-        train_stage: The stage whose forced rerun replaces the model.
+        stage: The train stage whose forced rerun replaces the model.
     """
 
     def __init__(
-        self, reason: StaleFitReason, assignment: AssignmentId, train_stage: StageAddress
+        self, reason: StaleFitReason, assignment: AssignmentId, stage: ExperimentStage
     ) -> None:
         super().__init__(
             reason,
-            f"The trained model of assignment '{assignment}' is stale ({reason.value}); "
-            f"train it again with `{train_stage.forced_rerun()}`.",
+            f"The trained model of assignment '{assignment}' is stale ({reason.value}).",
         )
         self.assignment = assignment
-        self.train_stage = train_stage
+        self.stage = stage
 
     def _constructor_args(self) -> tuple[object, ...]:
-        return (self.reason, self.assignment, self.train_stage)
+        return (self.reason, self.assignment, self.stage)
 
 
 @dataclass(frozen=True, slots=True)

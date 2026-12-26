@@ -27,8 +27,10 @@ from neuralls.domain.pipeline.operation import COMPARE
 
 RENDER_ONLY = (
     "neuralls.composition.pipeline",
+    "neuralls.domain.pipeline.stage",
     "neuralls.platform.config.job_unit",
     "neuralls.platform.config.loaders.symbolic",
+    "neuralls.platform.config.pipeline_files",
     "neuralls.platform.config.unit_writer",
 )
 """Plumbing no work function runs; a package excludes its submodules too."""

@@ -8,6 +8,7 @@ from typing import Annotated
 import typer
 
 from neuralls.cli.batch import expand_case_configs, run_each
+from neuralls.cli.error_messages import error_text
 from neuralls.cli.options import CaseConfigsArgument, EnvFileOption, ProfileOption
 from neuralls.composition.assignments.assembler import load_validated_case_config
 from neuralls.composition.assignments.evaluation import eval_batch
@@ -58,7 +59,7 @@ def eval_case_batch(
                 tracking=MLFLOW_TRACKING,
             )
         except (FileNotFoundError, ValueError, RuntimeError) as exc:
-            typer.echo(f"Error during batch evaluation: {exc}", err=True)
+            typer.echo(f"Error during batch evaluation: {error_text(exc)}", err=True)
             raise typer.Exit(code=EXIT_FAILURE) from exc
 
         plotted = write_eval_metric_report(batch, metric=metric)
