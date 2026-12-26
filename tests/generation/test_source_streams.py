@@ -265,11 +265,13 @@ def test_glob_index_filters_keep_the_ids_of_the_surviving_files(
 def test_index_filters_reject_inconsistent_filters_and_a_single_file_source(
     kind: StreamKind, archive: InMemoryArchiveSource, readers: MatrixReaders, numbered_dir: Path
 ) -> None:
-    """Include with exclude, excluding every sample, and a filter on a non-glob source."""
+    """Include with exclude, excluding all, an id no sample has, a filter on a non-glob source."""
     pattern = str(numbered_dir / f"{kind.stem}_*.txt")
     inconsistent: list[dict[str, Any]] = [
         {"include_indices": (2,), "exclude_indices": (7,)},
         {"exclude_indices": (2, 7, 10)},
+        {"include_indices": (2, 99)},
+        {"exclude_indices": (99,)},
     ]
     for kwargs in inconsistent:
         with pytest.raises(ValueError):

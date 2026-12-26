@@ -11,6 +11,8 @@ Follows project principles:
 from __future__ import annotations
 
 from pathlib import Path
+from types import ModuleType
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -28,6 +30,8 @@ from torchalg.preconditioners.implementations.amg import (
 )
 from torchalg.preconditioners.implementations.pod import PODCoarseningStrategy
 
+from neuralls.composition.preconditioners import builders
+from neuralls.composition.preconditioners import coarsening as coarsening_builders
 from neuralls.composition.preconditioners.factory import create_preconditioner
 from neuralls.composition.preconditioners.fitted_coarse_space import PODBasis
 from neuralls.composition.preconditioners.schedule import (
@@ -44,10 +48,12 @@ from neuralls.platform.config.models.preconditioner import (
     AdaptiveSAPreconditionerConfig,
     AMGPreconditionerConfig,
     BootstrapAMGPreconditionerConfig,
+    ConcretePreconditionerConfig,
     NeuralPreconditionerConfig,
     PreconditionerType,
     StandardPreconditionerConfig,
 )
+from neuralls.shared.types import MatrixFormat
 from tests.fakes.inference_predictor import full_rank_predictor_factory
 from tests.fakes.predictor import RecordingAdapter
 from tests.loaders_support import MOCK_ASSIGNMENT, MOCK_TRAINED, cpu_loaders
@@ -196,7 +202,7 @@ def test_factory_creates_amg_preconditioner_with_neural_pod_coarsening(
 def test_factory_builds_the_preconditioner_each_config_names(
     dense_spd_matrix: torch.Tensor, dense_spd_matrix_20: torch.Tensor
 ) -> None:
-    """Each config builds its own torchalg preconditioner from its fields."""
+    """Each config builds its own torchalg preconditioner."""
     configs = (
         StandardPreconditionerConfig(type=PreconditionerType.ILU),
         AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig(theta=0.05, omega=0.5)),
@@ -221,6 +227,128 @@ def test_factory_builds_the_preconditioner_each_config_names(
         AdaptiveSAPreconditioner,
         BootstrapAMGPreconditioner,
     ]
+
+
+_AGGREGATION = {"theta": 0.03, "omega": 0.6}
+_TARGET_DIM = {
+    "target_coarse_dim": 4,
+    "theta_min": 0.1,
+    "theta_max": 0.9,
+    "step": 0.2,
+    "omega": 0.6,
+}
+_ADAPTIVE_SA = {
+    "num_candidates": 2,
+    "candidate_iters": 7,
+    "max_coarse": 5,
+    "theta": 0.03,
+    "omega": 0.6,
+    "seed": 11,
+    "n_pre": 4,
+    "n_post": 6,
+}
+_BOOTSTRAP = {
+    "k_r": 9,
+    "eta": 6,
+    "n_bootstrap_cycles": 2,
+    "nu": 7,
+    "delta": 0.65,
+    "theta_ad": 0.35,
+    "caliber": 3,
+    "gamma": 1.4,
+    "use_lsr": False,
+    "max_coarse": 5,
+    "seed": 11,
+}
+_CYCLE = {"smoother_omega": 0.55, "pre_smoothing_steps": 4, "post_smoothing_steps": 6}
+_LEVELS = 3
+
+
+@pytest.mark.parametrize(
+    ("module", "constructor", "matrix_format", "config", "expected"),
+    [
+        pytest.param(
+            coarsening_builders,
+            "AggregationCoarsening",
+            MatrixFormat.DENSE,
+            AMGPreconditionerConfig(coarsening=AggregationCoarseningConfig(**_AGGREGATION)),
+            _AGGREGATION,
+            id="aggregation-dense",
+        ),
+        pytest.param(
+            builders,
+            "sparse_vcycle_amg",
+            MatrixFormat.CSR,
+            AMGPreconditionerConfig(
+                coarsening=AggregationCoarseningConfig(**_AGGREGATION), n_levels=_LEVELS, **_CYCLE
+            ),
+            _AGGREGATION | {"n_levels": _LEVELS, "smoother_omega": 0.55, "n_pre": 4, "n_post": 6},
+            id="aggregation-csr",
+        ),
+        pytest.param(
+            coarsening_builders,
+            "TargetDimensionCoarsening",
+            MatrixFormat.DENSE,
+            AMGPreconditionerConfig(coarsening=TargetDimCoarseningConfig(**_TARGET_DIM)),
+            _TARGET_DIM | {"cache_candidates": True},
+            id="target-dim",
+        ),
+        *(
+            pytest.param(
+                builders,
+                constructor,
+                matrix_format,
+                config(n_levels=_LEVELS, **fields),
+                fields | {"max_levels": _LEVELS},
+                id=constructor,
+            )
+            for constructor, matrix_format, config, fields in (
+                (
+                    "AdaptiveSAPreconditioner",
+                    MatrixFormat.DENSE,
+                    AdaptiveSAPreconditionerConfig,
+                    _ADAPTIVE_SA,
+                ),
+                (
+                    "SparseAdaptiveSAPreconditioner",
+                    MatrixFormat.CSR,
+                    AdaptiveSAPreconditionerConfig,
+                    _ADAPTIVE_SA,
+                ),
+                (
+                    "BootstrapAMGPreconditioner",
+                    MatrixFormat.DENSE,
+                    BootstrapAMGPreconditionerConfig,
+                    _BOOTSTRAP,
+                ),
+                (
+                    "SparseBootstrapAMGPreconditioner",
+                    MatrixFormat.CSR,
+                    BootstrapAMGPreconditionerConfig,
+                    _BOOTSTRAP,
+                ),
+            )
+        ),
+    ],
+)
+def test_every_amg_field_reaches_torchalg(
+    monkeypatch: pytest.MonkeyPatch,
+    dense_spd_matrix_20: torch.Tensor,
+    module: ModuleType,
+    constructor: str,
+    matrix_format: MatrixFormat,
+    config: ConcretePreconditionerConfig,
+    expected: dict[str, object],
+) -> None:
+    """torchalg has a default for most of them, so a dropped one would run under a wrong label."""
+    built = Mock(wraps=getattr(module, constructor))
+    monkeypatch.setattr(module, constructor, built)
+    sparse = matrix_format is MatrixFormat.CSR
+    matrix = dense_spd_matrix_20.to_sparse_csr() if sparse else dense_spd_matrix_20
+
+    create_preconditioner(matrix, config, matrix_format=matrix_format)
+
+    built.assert_called_once_with(**expected)
 
 
 def test_factory_requires_the_config_model_of_the_requested_type(

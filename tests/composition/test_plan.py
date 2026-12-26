@@ -156,6 +156,19 @@ class TestSingleMatrixComparisons:
         ]
         assert len({s.entry.seed for s in systems}) == 3
 
+    def test_dataset_kind_takes_the_first_held_out_rows_on_the_one_matrix(
+        self, single_matrix_dataset: Path, pin_test_fold: PinTestFold
+    ) -> None:
+        pin_test_fold(single_matrix_dataset, (1, 3))
+        case = _case(
+            comparisons=[_comparison(rhs_source={"kind": "dataset"}, rhs_count=2)],
+        )
+
+        systems = plan_systems(case, {"ds": single_matrix_dataset})
+
+        assert [s.rhs_row for s in systems] == [1, 3]
+        assert {s.matrix for s in systems} == {MatrixRef(matrix_id=MatrixId(7), row=0)}
+
 
 class TestSweeps:
     def test_first_n_selects_held_out_matrices_by_id_and_binds_their_first_row(

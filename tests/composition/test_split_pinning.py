@@ -21,6 +21,18 @@ def many_matrix_index() -> np.ndarray:
     return np.array([0, 0, 0, 1, 1, 2], dtype=np.int64)
 
 
+def test_a_single_matrix_is_split_by_rows_in_the_configured_ratios() -> None:
+    """The ratios differ, so swapping them would show."""
+    cfg = SplitConfig(test_ratio=0.2, val_ratio=0.1, seed=20240521)
+    one_matrix = np.zeros(10, dtype=np.int64)
+
+    planned = plan_split(one_matrix, cfg)
+
+    assert (len(planned.train), len(planned.validation), len(planned.test)) == (7, 1, 2)
+    assert sorted((*planned.train, *planned.validation, *planned.test)) == list(range(10))
+    assert plan_split(one_matrix, cfg) == planned
+
+
 def test_many_matrix_keeps_each_matrixs_rows_together(many_matrix_index: np.ndarray) -> None:
     planned = plan_split(many_matrix_index, _CFG)
 

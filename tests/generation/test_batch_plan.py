@@ -15,7 +15,6 @@ import pytest
 
 from neuralls.domain.generation.batch_plan import ALL_SAMPLES, BindingAllocation, plan_batches
 from neuralls.domain.generation.binding_allocation import (
-    _archive_pool_size,
     _resolve_binding_strategy_counts,
 )
 from neuralls.domain.generation.bindings import SystemBinding
@@ -126,7 +125,6 @@ def test_all_samples_archive_total_is_the_file_count_per_matrix(
 
     assert plan.is_exact
     assert plan.total_rows == _NUM_MATRICES * _NUM_FILES
-    assert _archive_pool_size(seeded_archive_source, archive_glob, skip=0) == _NUM_FILES
     assert [binding_counts[_ARCHIVE_STRATEGY] for binding_counts in allocation.counts] == [
         _NUM_FILES
     ] * _NUM_MATRICES
