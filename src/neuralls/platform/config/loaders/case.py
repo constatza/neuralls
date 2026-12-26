@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import itertools
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,7 @@ from neuralls.platform.config.models.dataset_source import (
     parse_dataset_source,
     sweep_value,
 )
-from neuralls.platform.config.models.experiments import CaseConfig
+from neuralls.platform.config.models.experiments import CaseConfig, ComparisonSweepEntry
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.sweep_expansion import sweep_member_raw
 
@@ -156,6 +157,35 @@ def _expand_assignment_sweeps(raw: dict[str, Any], sweep_ids: Mapping[str, list[
         )
 
 
+class RepeatedSweepPrefixError(ValueError):
+    """Two ``[[comparison_sweeps]]`` entries of a case would name their systems alike.
+
+    Attributes:
+        case: The case config.
+        id_prefix: The repeated prefix.
+    """
+
+    def __init__(self, case: Path, id_prefix: str) -> None:
+        self.case = case
+        self.id_prefix = id_prefix
+        super().__init__(
+            f"The case '{case}' has several [[comparison_sweeps]] entries with the id_prefix "
+            f"'{id_prefix}', which names their systems. Give each its own id_prefix; an entry "
+            "that takes it from an rhs_set gets one by writing the set's recipe inline."
+        )
+
+
+def _require_distinct_sweep_prefixes(case: Path, sweeps: Sequence[ComparisonSweepEntry]) -> None:
+    """Refuse two sweeps of one prefix before any dataset is generated or model trained.
+
+    Raises:
+        RepeatedSweepPrefixError: The first prefix given twice.
+    """
+    for id_prefix, count in Counter(sweep.id_prefix for sweep in sweeps).items():
+        if count > 1:
+            raise RepeatedSweepPrefixError(case, id_prefix)
+
+
 def parse_case_config(
     raw: dict[str, Any],
     ctx: ConfigContext,
@@ -167,12 +197,15 @@ def parse_case_config(
     names, so in-memory callers pass a lookup and no file is read.
 
     Raises:
+        RepeatedSweepPrefixError: Two sweeps, written out or from sets, share an ``id_prefix``.
         Every error of `expand_config_sets` and of the case's own validation.
     """
     raw = expand_config_sets(raw, ctx, read_config)
     sweep_ids = _resolve_dataset_entries(raw, ctx, read_config)
     _expand_assignment_sweeps(raw, sweep_ids)
-    return CaseConfig.model_validate(raw, context=ctx.as_pydantic_context())
+    case = CaseConfig.model_validate(raw, context=ctx.as_pydantic_context())
+    _require_distinct_sweep_prefixes(ctx.config_path, case.comparison_sweeps)
+    return case
 
 
 class NoComparisonsError(ValueError):

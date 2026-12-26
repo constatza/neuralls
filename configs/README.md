@@ -362,6 +362,9 @@ rhs_source = { kind = "sinusoidal", omega = 6.283185307179586 }
   `[[comparison_sweeps]]` entry). The entry naming the set holds the rest: `matrix_dataset`,
   `rhs_count` and, in a sweep, `selector`. An entry that also sets a recipe key is refused
   (`RhsSetOverrideError`).
+- Two sweeps of one `id_prefix` are refused (`RepeatedSweepPrefixError`), since the prefix names
+  their systems: one set of named recipes cannot serve two sweeps of a case. Write the recipes of
+  the second sweep inline, each with an `id_prefix` of its own.
 - One method given twice, by the set and the case or by the set alone, is refused at render
   (`DuplicateMethodNameError`): a case that needs a variant writes its method list itself.
 - A set names no other set and takes no parameters. A missing one is refused
