@@ -41,6 +41,7 @@ from neuralls.platform.reporting.stored_benchmark import (
     ResultDirectory,
     read_result_directory,
 )
+from neuralls.platform.storage.manifest_io import read_dataset_stamp
 from neuralls.platform.storage.trained_model import (
     CheckpointArchive,
     TrainedModels,
@@ -162,6 +163,7 @@ def trained_checkpoint(
             wall_time_s=TRAINING_WALL_TIME_S,
             dataset=DatasetId("training"),
             folds=FitFolds.TRAIN_AND_VALIDATION,
+            data_digest=read_dataset_stamp(training).data,
             split_digest=content_digest(training / "split.json"),
             extra_feature_names=(),
             checkpoint=checkpoint_md5(files.checkpoint),

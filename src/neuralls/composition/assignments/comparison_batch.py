@@ -111,13 +111,13 @@ def run_compare_unit(
     """Run the one method of ``unit`` and write its result directory ``result_dir``.
 
     Every input the unit reads must exist, and every trained model it loads must be current:
-    its fit record of the dataset and split as they are, its checkpoint the one the record
+    its fit record of the dataset, its data and its split as they are, its checkpoint the one the record
     names, with its copy in the checkpoint archive, which is what the method loads. All are
     checked before anything runs, so a missing or replaced checkpoint is an
     error, never the method's own setup failure. ``result_dir`` is then emptied, so it never
     mixes two runs. The datasets the method solves and fits on are held from before these checks
-    until its outcome is written. The method's own failure is recorded as its ``[failed]`` outcome and
-    returned.
+    until its outcome is written, and the result keeps their contents' digests from then. The
+    method's own failure is recorded as its ``[failed]`` outcome and returned.
 
     Args:
         unit: The compare unit: a case narrowed to one method.
@@ -137,8 +137,8 @@ def run_compare_unit(
             generation did not finish. ``result_dir`` is untouched.
         DatasetChangedError: A dataset was generated again while the method ran.
         InvalidFitRecordError: A trained model's fit record is malformed.
-        StaleFitRecordError: A trained model the method loads is not of its current dataset
-            or split, its checkpoint is not the one its fit record names, or that one is
+        StaleFitRecordError: A trained model the method loads is not of its dataset
+            as it is now, its checkpoint is not the one its fit record names, or that one is
             not archived.
         ArchiveRootUnsetError: The method loads a trained model and the checkpoint archive
             root is unset.
@@ -168,8 +168,9 @@ def run_compare_unit(
                 batch_solver_timing_contexts(batch.items),
                 collect_runtime_environment(device),
                 MeasuredAt(datetime.now(UTC)),
+                hold.versions(),
             ),
-            failures=FileWorkflowFailureSink(result_dir),
+            failures=FileWorkflowFailureSink(result_dir, hold.versions()),
         )
         try:
             execute_unit(batch, sinks=sinks, hold=hold, device=device, fit_device=fit_device)

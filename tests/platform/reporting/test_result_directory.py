@@ -31,6 +31,7 @@ from neuralls.platform.reporting.result_directory import (
     FileBenchmarkMethodSink,
     FileWorkflowFailureSink,
     NonUtcMomentError,
+    read_result_datasets,
 )
 from neuralls.platform.reporting.stored_benchmark import (
     CompletedResult,
@@ -38,6 +39,8 @@ from neuralls.platform.reporting.stored_benchmark import (
     ResultDirectory,
     read_result_directory,
 )
+from neuralls.platform.storage.manifest import DatasetVersion
+from neuralls.shared.digest import parse_digest
 from neuralls.shared.runtime_environment import (
     CleanRevision,
     EnvironmentFieldsError,
@@ -66,6 +69,12 @@ ENVIRONMENT = RuntimeEnvironment(
     revision=CleanRevision("5132b697"),
 )
 OTHER_DIGEST = "sha256:" + "b" * 64
+MADE_FROM = (
+    DatasetVersion(DatasetId("ds"), parse_digest("sha256:" + "d" * 64), parse_digest(OTHER_DIGEST)),
+    DatasetVersion(
+        DatasetId("fit"), parse_digest(OTHER_DIGEST), parse_digest("sha256:" + "e" * 64)
+    ),
+)
 
 
 @pytest.fixture
@@ -85,6 +94,7 @@ def sink(
         solver_contexts={tag.system_id: SOLVER_CONTEXT for tag in jacobi.planned},
         environment=ENVIRONMENT,
         measured_at=MEASURED_AT,
+        made_from=MADE_FROM,
     )
 
 
@@ -109,9 +119,11 @@ def test_a_completed_method_reads_back_from_its_result_directory(
         "method_config.toml",
         "presentation.toml",
         "environment.toml",
+        "datasets.toml",
         "outcome.toml",
     }
     assert (environment, measured_at, datasets) == (ENVIRONMENT, MEASURED_AT, sink.datasets)
+    assert read_result_datasets(sink.directory) == MADE_FROM
     assert (
         method.name,
         method.config_digest,
@@ -136,11 +148,12 @@ def test_a_failed_method_reads_back_from_its_result_directory(tmp_path: Path) ->
         dataset=DatasetId("ds"),
         matrix_id=MatrixId(3),
     )
-    FileWorkflowFailureSink(tmp_path).record(context, RuntimeError("setup diverged"))
+    FileWorkflowFailureSink(tmp_path, MADE_FROM).record(context, RuntimeError("setup diverged"))
 
     assert read_result_directory(ResultDirectory(tmp_path)) == MethodFailed(
         context, "RuntimeError", "setup diverged"
     )
+    assert read_result_datasets(tmp_path) == MADE_FROM
 
 
 def test_a_summary_digest_that_is_not_the_stored_configs_is_rejected(

@@ -23,15 +23,18 @@ from neuralls.platform.storage.manifest import (
     DatasetManifest,
     DatasetScaling,
     DatasetStamp,
+    DatasetVersion,
     GenerationInProgress,
     InvalidDatasetManifestError,
     ManifestState,
     MissingDatasetProvenanceError,
     NotGenerated,
+    dataset_id_of,
     manifest_path_for,
 )
 from neuralls.platform.storage.text_files import write_share_text
-from neuralls.shared.digest import MalformedDigestError, parse_digest
+from neuralls.shared.constants import SPLIT_FILENAME
+from neuralls.shared.digest import MalformedDigestError, content_digest, parse_digest
 from neuralls.shared.system_scaling import parse_system_scaling
 from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId
 
@@ -366,6 +369,23 @@ def read_dataset_stamp(dataset_dir: str | Path) -> DatasetStamp:
     if stamp is None:
         raise MissingDatasetProvenanceError(dataset_dir)
     return stamp
+
+
+def read_dataset_version(dataset_dir: Path) -> DatasetVersion:
+    """The contents of the dataset as they are now.
+
+    The data digest is the one its build recorded: the arrays are too large to hash again.
+
+    Raises:
+        FileNotFoundError: The dataset has no manifest or no split.
+        DatasetGenerationIncompleteError: The dataset's last build did not finish.
+        MissingDatasetProvenanceError: The dataset was written without a data digest.
+    """
+    return DatasetVersion(
+        dataset=dataset_id_of(dataset_dir),
+        data_digest=read_dataset_stamp(dataset_dir).data,
+        split_digest=content_digest(dataset_dir / SPLIT_FILENAME),
+    )
 
 
 def load_dataset_presentation(dataset_dir: str | Path) -> DatasetPresentation:

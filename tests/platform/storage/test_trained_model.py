@@ -36,6 +36,7 @@ def _record(tracking: FitTracking, extra_feature_names: tuple[str, ...] = ()) ->
         wall_time_s=12.5,
         dataset=DatasetId("training"),
         folds=FitFolds.TRAIN_AND_VALIDATION,
+        data_digest=parse_digest("sha256:" + "d" * 64),
         split_digest=parse_digest("sha256:" + "a" * 64),
         extra_feature_names=extra_feature_names,
         checkpoint=_MD5,
@@ -69,6 +70,10 @@ _VALID = encode_fit_record(_record(Untracked()))
         (
             tomli_w.dumps({key: value for key, value in _VALID.items() if key != "split_digest"}),
             InvalidFitRecordReason.MISSING_OR_MISTYPED_FIELD,
+        ),
+        (
+            tomli_w.dumps({**_VALID, "data_digest": "sha256:" + "D" * 64}),
+            InvalidFitRecordReason.MALFORMED_DATA_DIGEST,
         ),
         (
             tomli_w.dumps({**_VALID, "checkpoint": {"md5": _MD5.hex, "archive": "other.ckpt"}}),

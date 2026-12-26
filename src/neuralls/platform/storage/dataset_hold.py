@@ -17,8 +17,8 @@ from pathlib import Path
 import h5py
 
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
-from neuralls.platform.storage.manifest import manifest_path_for
-from neuralls.platform.storage.manifest_io import load_dataset_manifest
+from neuralls.platform.storage.manifest import DatasetVersion, manifest_path_for
+from neuralls.platform.storage.manifest_io import read_dataset_version
 from neuralls.platform.storage.split_store import FsSplitStore
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.digest import Digest, content_digest
@@ -80,34 +80,32 @@ def require_no_other_user(dataset_dir: Path) -> None:
 
 
 @dataclass(frozen=True, slots=True)
-class _DatasetDigests:
-    """The digests of a dataset's two text files.
+class _HeldDataset:
+    """A held dataset as it was when the run started.
 
-    The manifest names the digest of ``dataset.h5``, which is too large to read again, and a
-    build replaces the manifest before it touches the data.
+    Attributes:
+        manifest: Digest of its manifest file, which a build replaces before it touches the
+            data, so a build that has only begun is seen too.
+        version: Its contents.
     """
 
     manifest: Digest
-    split: Digest
-
-
-def _dataset_digests(dataset_dir: Path) -> _DatasetDigests:
-    """The digests of the dataset as it is now.
-
-    Raises:
-        FileNotFoundError: The dataset has no manifest or no split.
-    """
-    return _DatasetDigests(
-        manifest=content_digest(manifest_path_for(dataset_dir)),
-        split=content_digest(dataset_dir / SPLIT_FILENAME),
-    )
+    version: DatasetVersion
 
 
 @dataclass(frozen=True, slots=True)
 class DatasetHold:
     """The datasets a run reads, as they were when it started (`hold_datasets`)."""
 
-    _started_on: Mapping[Path, _DatasetDigests]
+    _started_on: Mapping[Path, _HeldDataset]
+
+    def version(self, dataset_dir: Path) -> DatasetVersion:
+        """The contents of the held dataset the run started on, for what the run makes of it."""
+        return self._started_on[dataset_dir].version
+
+    def versions(self) -> tuple[DatasetVersion, ...]:
+        """`version` of every held dataset, in the order they were given."""
+        return tuple(held.version for held in self._started_on.values())
 
     def require_unchanged(self, dataset_dir: Path) -> None:
         """Fail unless the held dataset is still the one the run started on.
@@ -115,11 +113,15 @@ class DatasetHold:
         Raises:
             DatasetChangedError: Its manifest or its split is another one, or is gone.
         """
+        started_on = self._started_on[dataset_dir]
         try:
-            now = _dataset_digests(dataset_dir)
+            now = (
+                content_digest(manifest_path_for(dataset_dir)),
+                content_digest(dataset_dir / SPLIT_FILENAME),
+            )
         except FileNotFoundError as error:
             raise DatasetChangedError(dataset_dir) from error
-        if now != self._started_on[dataset_dir]:
+        if now != (started_on.manifest, started_on.version.split_digest):
             raise DatasetChangedError(dataset_dir)
 
     def require_all_unchanged(self) -> None:
@@ -142,6 +144,7 @@ def hold_datasets(dataset_dirs: Iterable[Path]) -> Generator[DatasetHold]:
         StageInputsStale: A dataset has no pinned split.
         FileNotFoundError: A dataset has no manifest.
         DatasetGenerationIncompleteError: A dataset's last build did not finish.
+        MissingDatasetProvenanceError: A dataset was written without a data digest.
     """
     held = tuple(dict.fromkeys(dataset_dirs))
     with ExitStack() as handles:
@@ -160,13 +163,13 @@ def _open_for_reading(dataset_dir: Path) -> h5py.File:
         raise
 
 
-def _start_on(dataset_dir: Path) -> _DatasetDigests:
-    """The digests of a finished dataset.
+def _start_on(dataset_dir: Path) -> _HeldDataset:
+    """A finished dataset as it is now.
 
-    Taken before the manifest is read: a build that starts in between is then either refused
-    here or seen as a change at the end, never taken as what the run started on.
+    The manifest's digest is taken before the manifest is read: a build that starts in between
+    is then either refused here or seen as a change at the end, never taken as what the run
+    started on.
     """
     FsSplitStore().require(dataset_dir)
-    digests = _dataset_digests(dataset_dir)
-    load_dataset_manifest(dataset_dir)
-    return digests
+    manifest = content_digest(manifest_path_for(dataset_dir))
+    return _HeldDataset(manifest, read_dataset_version(dataset_dir))

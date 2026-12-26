@@ -37,6 +37,7 @@ from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import parse_tracking_store
+from neuralls.platform.storage.manifest_io import read_dataset_stamp
 from neuralls.platform.storage.trained_model import (
     TrainedModels,
     checkpoint_archive,
@@ -282,6 +283,7 @@ def test_training_a_case_writes_each_unit_checkpoint_and_fit_record(
         wall_time_s=outcome.record.wall_time_s,
         dataset=DatasetId(DATASET),
         folds=FitFolds.TRAIN_AND_VALIDATION,
+        data_digest=read_dataset_stamp(dataset_dir).data,
         split_digest=content_digest(dataset_dir / "split.json"),
         extra_feature_names=(),
         checkpoint=checkpoint_md5(files.checkpoint),

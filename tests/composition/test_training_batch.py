@@ -19,17 +19,18 @@ from neuralls.composition.assignments.training_batch import (
     TrainingFailed,
     UnmeasuredChildError,
     _ChildUsage,
-    _FitData,
     _sweep_outcome,
 )
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.platform.storage.dataset_hold import DatasetHold
+from neuralls.platform.storage.manifest import DatasetVersion
 from neuralls.platform.storage.trained_model import CheckpointArchive, TrainedModelFiles
 from neuralls.shared.device import ResourceUsage, ResourceUsageToken
 from neuralls.shared.digest import parse_digest
 from neuralls.shared.types import AssignmentId, DatasetId
 
 _MODULE = "neuralls.composition.assignments.training_batch"
+DIGEST = parse_digest("sha256:" + "0" * 64)
 USAGE = ResourceUsage(wall_time_seconds=1.5, peak_memory_bytes=2048)
 
 
@@ -105,7 +106,7 @@ def test_a_sweep_without_one_trained_child_fails_its_assignment(
         MultiRunResult(parent_run_id="parent", children=children),
         prepared,
         _ChildUsage(),
-        _FitData(DatasetId("training"), parse_digest("sha256:" + "0" * 64)),
+        DatasetVersion(DatasetId("training"), DIGEST, DIGEST),
         MagicMock(spec=TrainedModelFiles),
         MagicMock(spec=CheckpointArchive),
         DatasetHold({}),

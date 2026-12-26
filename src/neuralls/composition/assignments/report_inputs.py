@@ -21,10 +21,7 @@ from neuralls.composition.assignments.compare_inputs import (
     unit_configs,
 )
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
-from neuralls.composition.comparison.method_data_origin import (
-    MethodDataSource,
-    dataset_id_of,
-)
+from neuralls.composition.comparison.method_data_origin import MethodDataSource
 from neuralls.composition.comparison.trained_methods import RunnableMethod, resolve_method
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.domain.pipeline.stage import StageName
@@ -35,6 +32,7 @@ from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.report_sink import report_location
 from neuralls.platform.reporting.result_directory import result_location
 from neuralls.platform.storage.generation_timing import dataset_timing_location
+from neuralls.platform.storage.manifest import dataset_id_of
 from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.shared.types import PreconditionerName
 

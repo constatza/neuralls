@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final, assert_never
+from typing import assert_never
 
 from neuralls.composition.assignments.assembler import load_validated_case_config
+from neuralls.composition.assignments.case_models import train_stage_name
 from neuralls.composition.assignments.train_units import TrainUnit
 from neuralls.composition.assignments.training_batch import (
     Trained,
@@ -34,9 +35,6 @@ from neuralls.platform.storage.trained_model import (
 )
 from neuralls.shared.types import AssignmentId
 
-TRAIN_STAGE_PREFIX: Final = "train"
-"""First word of every train stage's name: ``train-<case>-<config>-<assignment>``."""
-
 
 @dataclass(frozen=True, slots=True)
 class TrainTarget:
@@ -61,9 +59,7 @@ class TrainTarget:
     @property
     def stage(self) -> StageName:
         """The stage's name."""
-        return StageName.sanitize(
-            f"{TRAIN_STAGE_PREFIX}-{self.key.case}-{self.key.config}-{self.assignment}"
-        )
+        return train_stage_name(self.key, self.assignment)
 
     @property
     def checkpoint(self) -> RootedPath:

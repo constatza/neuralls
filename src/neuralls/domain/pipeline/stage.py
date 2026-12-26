@@ -78,6 +78,15 @@ class StageName:
             raise StageNameError(text)
         return cls(name)
 
+    def forced_rerun(self) -> str:
+        """The command that runs this one stage again even where DVC calls it up to date.
+
+        DVC records the hash a dep has after the stage's command, so a stage whose dep was
+        replaced during its run is up to date by DVC's record while its outs are of the old
+        dep.
+        """
+        return f"dvc repro -f -s {self.value}"
+
 
 class ParamsDepError(ValueError):
     """A params dep that names no key.

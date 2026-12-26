@@ -31,6 +31,7 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
 )
 from neuralls.composition.comparison.trained_methods import StaleFitReason, StaleFitRecordError
+from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import TrainingPresentation
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
@@ -47,13 +48,16 @@ from neuralls.platform.storage.trained_model import (
     checkpoint_md5,
     write_fit_record,
 )
-from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
-from neuralls.shared.digest import content_digest
+from neuralls.shared.digest import content_digest, parse_digest
 from neuralls.shared.types import AssignmentId, DatasetId
 from tests.comparison_support import write_dataset_config
+from tests.dataset_support import write_stamped_manifest
 from tests.fakes.mlflow_client import FAKE_STORE
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
+
+DATA_DIGEST = parse_digest("sha256:" + "d" * 64)
+"""The digest the manifest of the assignment's dataset records of its arrays."""
 
 _MINIMAL_TRAINING_JOB_TOML = """
 [run]
@@ -275,10 +279,11 @@ def test_one_failed_evaluation_keeps_the_others_and_fails_the_session(
     training_presentation: TrainingPresentation,
     eval_inputs: EvaluationInputs,
     split_file: Path,
+    dataset_presentation: DatasetPresentation,
 ) -> None:
     """A child that fails in the sweep is reported failed; the other's result is kept."""
     cfg = load_case_config(two_assignment_case_config, neuralls_settings)
-    (split_file.parent / DATASET_MANIFEST_FILENAME).write_text("{}", encoding="utf-8")
+    write_stamped_manifest(split_file.parent, dataset_presentation, DATA_DIGEST)
     inputs = replace(eval_inputs, split_file=split_file)
     fake_result = SimpleNamespace(mlflow_run_id="eval-1", metrics={"mae": 0.1}, figures={})
     sweep_result = SimpleNamespace(
@@ -399,8 +404,11 @@ def split_file(neuralls_settings: NeurallsSettings) -> Path:
 
 
 @pytest.fixture
-def trained_files(trained_models: TrainedModels, split_file: Path) -> TrainedModelFiles:
+def trained_files(
+    trained_models: TrainedModels, split_file: Path, dataset_presentation: DatasetPresentation
+) -> TrainedModelFiles:
     """The assignment's checkpoint and its fit record, whose checkpoint is not archived."""
+    write_stamped_manifest(split_file.parent, dataset_presentation, DATA_DIGEST)
     files = trained_models.files(AssignmentId("assign-ok"))
     files.checkpoint.parent.mkdir(parents=True)
     files.checkpoint.write_bytes(b"weights")
@@ -410,6 +418,7 @@ def trained_files(trained_models: TrainedModels, split_file: Path) -> TrainedMod
             wall_time_s=1.0,
             dataset=DatasetId("test-solutions"),
             folds=FitFolds.TRAIN_AND_VALIDATION,
+            data_digest=DATA_DIGEST,
             split_digest=content_digest(split_file),
             extra_feature_names=(),
             checkpoint=checkpoint_md5(files.checkpoint),

@@ -14,7 +14,7 @@ import zarr
 from scipy.sparse import csr_array
 
 from neuralls.composition.generation.dataset_builder import build_dataset
-from neuralls.domain.presentation.provenance import DatasetSourceProvenance
+from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
 from neuralls.platform.sparse_io.components import to_scipy
 from neuralls.platform.sparse_io.protocol import SparseLocation
 from neuralls.platform.sparse_io.registry import backend_for
@@ -23,12 +23,19 @@ from neuralls.platform.storage.dataset_readers import (
     ResolvedDatasetArtifact,
     resolve_dataset_artifacts,
 )
+from neuralls.platform.storage.manifest import (
+    DatasetArtifact,
+    DatasetManifest,
+    DatasetScaling,
+    DatasetStamp,
+)
 from neuralls.platform.storage.manifest_io import (
     read_dataset_manifest,
     save_dataset_manifest,
 )
 from neuralls.shared.digest import Digest, canonical_digest
 from neuralls.shared.scientific_description.models import ScientificDescription
+from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import MatrixFormat
 from tests.digest_support import RowSliceable, array_digest
 
@@ -43,6 +50,23 @@ def strip_provenance(dataset_dir: str | Path) -> None:
     """Rewrite a dataset's manifest without provenance, as a dataset generated earlier has none."""
     manifest = read_dataset_manifest(dataset_dir)
     save_dataset_manifest(dataset_dir, replace(manifest, stamp=None))
+
+
+def write_stamped_manifest(
+    dataset_dir: Path, presentation: DatasetPresentation, data: Digest
+) -> None:
+    """Write a manifest whose arrays have the digest ``data``, for a dataset without arrays."""
+    artifact = DatasetArtifact(path="dataset.h5", format="hdf5", dtype="float64", shape=(1, 1))
+    save_dataset_manifest(
+        dataset_dir,
+        DatasetManifest(
+            matrix=artifact,
+            rhs=artifact,
+            solutions=artifact,
+            scaling=DatasetScaling(NoScaling(), 1.0, "none", {}),
+            stamp=DatasetStamp(presentation, data),
+        ),
+    )
 
 
 @contextmanager

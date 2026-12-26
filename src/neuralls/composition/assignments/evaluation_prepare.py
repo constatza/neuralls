@@ -26,6 +26,7 @@ from neuralls.composition.assignments._dataset_assembly import (
 from neuralls.composition.assignments._job_types import DlkitJobConfig
 from neuralls.composition.assignments._registry_lookup import _resolve_config_paths
 from neuralls.composition.assignments.assembler import AssignmentIdentity, load_assignment
+from neuralls.composition.assignments.case_models import trained_model
 from neuralls.composition.assignments.job_loader import load_dlkit_job
 from neuralls.composition.assignments.runtime_dataset_contract import (
     default_training_dataset_contract,
@@ -33,7 +34,6 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
 from neuralls.composition.assignments.runtime_dataset_patcher import patch_runtime_dataset
 from neuralls.composition.assignments.runtime_workspace_patcher import patch_dataloader_runtime
 from neuralls.composition.comparison.config_assembler import dataset_directory
-from neuralls.composition.comparison.method_data_origin import TrainedModel
 from neuralls.composition.comparison.trained_methods import require_current_model
 from neuralls.composition.tracking.run_specs import build_evaluation_run
 from neuralls.domain.presentation.run_names import TrainingPresentation
@@ -125,8 +125,8 @@ def evaluation_inputs(
             not exist.
         InvalidFitRecordError: The fit record is malformed.
         ArchiveRootUnsetError: The checkpoint archive root is unset.
-        StaleFitRecordError: The fit record is of another dataset or split, or the checkpoint
-            is not the one it names or is not archived.
+        StaleFitRecordError: The fit record is of another dataset, other data or another split,
+            or the checkpoint is not the one it names or is not archived.
     """
     assignment_id = AssignmentId(assignment.id)
     job_config_path, data_source = _resolve_config_paths(assignment, configs_dir, cfg)
@@ -138,7 +138,7 @@ def evaluation_inputs(
     )
     if missing:
         raise MissingEvaluationInputsError(assignment_id, missing)
-    recorded = require_current_model(TrainedModel(assignment_id, files, dataset_dir), settings)
+    recorded = require_current_model(trained_model(models, assignment_id, dataset_dir), settings)
     return EvaluationInputs(
         job_config_path=job_config_path,
         data_source=data_source,

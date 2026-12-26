@@ -26,6 +26,7 @@ from neuralls.domain.solver.models.fit_record import FitRecord, TrackedRun
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.tracking_store import ServerStore
 from neuralls.platform.storage.dataset_hold import DatasetHold
+from neuralls.platform.storage.manifest import DatasetVersion
 from neuralls.platform.storage.trained_model import (
     CheckpointArchive,
     TrainedModelFiles,
@@ -39,7 +40,11 @@ from neuralls.shared.types import DatasetId
 
 TRACKING_STORE = ServerStore(url="http://tracking.test:5000")
 """The session's store; no test contacts it."""
-SPLIT_DIGEST = parse_digest("sha256:" + "0" * 64)
+TRAINED_ON = DatasetVersion(
+    dataset=DatasetId("training"),
+    data_digest=parse_digest("sha256:" + "d" * 64),
+    split_digest=parse_digest("sha256:" + "0" * 64),
+)
 
 
 @pytest.fixture
@@ -104,8 +109,7 @@ def _finalize(
             duration_seconds=0.0,
         ),
         wall_time_s=12.5,
-        dataset=DatasetId("training"),
-        split_digest=SPLIT_DIGEST,
+        trained_on=TRAINED_ON,
         files=files,
         archive=archive,
         hold=DatasetHold({}),
@@ -121,9 +125,10 @@ def test_finalization_writes_the_checkpoint_its_archived_copy_and_the_fit_record
 
     assert record == FitRecord(
         wall_time_s=12.5,
-        dataset=DatasetId("training"),
+        dataset=TRAINED_ON.dataset,
         folds=FitFolds.TRAIN_AND_VALIDATION,
-        split_digest=SPLIT_DIGEST,
+        data_digest=TRAINED_ON.data_digest,
+        split_digest=TRAINED_ON.split_digest,
         extra_feature_names=(),
         checkpoint=checkpoint_md5(files.checkpoint),
         tracking=TrackedRun(TRACKING_STORE.uri, "r1"),

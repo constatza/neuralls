@@ -45,6 +45,7 @@ from neuralls.platform.config.registry import ResolvedAssignmentBinding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
 from neuralls.platform.storage.dataset_hold import DatasetHold
+from neuralls.platform.storage.manifest import DatasetVersion
 from neuralls.platform.storage.trained_model import (
     CheckpointArchive,
     TrainedModelFiles,
@@ -55,8 +56,6 @@ from neuralls.platform.storage.trained_model import (
 )
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import render_training_subject, run_name_text
-from neuralls.shared.digest import Digest
-from neuralls.shared.types import DatasetId
 
 _DEFAULT_TRACKING_BACKEND = "mlflow"
 """dlkit's tracking backend when the shared tracking config names none."""
@@ -227,8 +226,7 @@ def finalize_prepared_training(
     execution_result: DlkitTrainingResult | OptimizationResult,
     *,
     wall_time_s: float,
-    dataset: DatasetId,
-    split_digest: Digest,
+    trained_on: DatasetVersion,
     files: TrainedModelFiles,
     archive: CheckpointArchive,
     hold: DatasetHold,
@@ -251,8 +249,7 @@ def finalize_prepared_training(
         execution_result: What the job returned: a ``TrainingResult`` for a ``train`` job,
             an ``OptimizationResult`` for a ``search`` job.
         wall_time_s: The job's measured wall time.
-        dataset: The dataset the job trained on: its directory's name, its config's id.
-        split_digest: Content digest of the dataset's pinned split the job read.
+        trained_on: The dataset the job trained on, as ``hold`` found it before the job.
         files: Where the assignment's checkpoint and fit record go.
         archive: The machine's write-once checkpoint archive.
         hold: The job's dataset, held since before the job read it.
@@ -284,9 +281,10 @@ def finalize_prepared_training(
     archive.keep(checkpoint, md5)
     record = FitRecord(
         wall_time_s=wall_time_s,
-        dataset=dataset,
+        dataset=trained_on.dataset,
         folds=FitFolds.TRAIN_AND_VALIDATION,
-        split_digest=split_digest,
+        data_digest=trained_on.data_digest,
+        split_digest=trained_on.split_digest,
         extra_feature_names=extra_feature_names,
         checkpoint=md5,
         tracking=tracking,

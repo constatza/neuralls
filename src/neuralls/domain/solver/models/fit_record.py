@@ -34,6 +34,8 @@ class InvalidFitRecordReason(StrEnum):
     """The wall time is no finite non-negative duration."""
     UNKNOWN_FOLDS = "unknown_folds"
     """The folds name no `FitFolds`."""
+    MALFORMED_DATA_DIGEST = "malformed_data_digest"
+    """The data digest is not a digest."""
     MALFORMED_SPLIT_DIGEST = "malformed_split_digest"
     """The split digest is not a digest."""
     MALFORMED_CHECKPOINT_MD5 = "malformed_checkpoint_md5"
@@ -109,6 +111,9 @@ class FitRecord:
         wall_time_s: Wall time of the training job, in seconds.
         dataset: The dataset the job trained on.
         folds: The folds of the dataset's pinned split the job read.
+        data_digest: Digest of the dataset's arrays, as its manifest recorded it when the job
+            read them, so a reader can tell a regenerated dataset from the one the model was
+            fit on.
         split_digest: Content digest of the pinned split file the job read, so a reader can
             tell a regenerated split from the one the model was fit on.
         extra_feature_names: Dataset arrays the network takes besides the residual.
@@ -123,6 +128,7 @@ class FitRecord:
     wall_time_s: float
     dataset: DatasetId
     folds: FitFolds
+    data_digest: Digest
     split_digest: Digest
     extra_feature_names: tuple[str, ...]
     checkpoint: CheckpointMd5

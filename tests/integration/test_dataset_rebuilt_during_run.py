@@ -1,8 +1,9 @@
-"""A dataset every checkout shares is rebuilt while train, compare, eval or the report uses it.
+"""A dataset every checkout shares is rebuilt while a run uses it, or after one made something of it.
 
 HDF5's lock refuses such a rebuild where the file system supports it. The rebuild is forced here
 by copying another build's files over the dataset, as if the lock did nothing: the run must see
-that its dataset changed and keep none of its output. dlkit's sweep is stood in for by one that
+that its dataset changed and keep none of its output, and a model or result made before the
+rebuild is refused. dlkit's sweep is stood in for by one that
 records its runs in a real store; everything neuralls does around it is real.
 """
 
@@ -15,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
+from typing import NoReturn
 
 import numpy as np
 import pytest
@@ -32,12 +34,19 @@ from neuralls.composition.assignments import (
     evaluation,
     training_batch,
 )
+from neuralls.composition.assignments.case_models import case_trained_models
 from neuralls.composition.assignments.comparison_batch import run_comparison_batch
-from neuralls.composition.assignments.comparison_report import run_case_report
+from neuralls.composition.assignments.comparison_report import StaleResultDataError, run_case_report
 from neuralls.composition.assignments.evaluation import eval_batch
 from neuralls.composition.assignments.training_batch import Trained, TrainingFailed, train_case
 from neuralls.composition.comparison._preconditioner_setup import RealizedFactCaptureError
+from neuralls.composition.comparison.trained_methods import (
+    StaleFitReason,
+    StaleFitRecordError,
+    recorded_model,
+)
 from neuralls.composition.generation.process_data import process_data_from_config
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigPath
@@ -48,11 +57,13 @@ from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.result_directory import OUTCOME_FILE
 from neuralls.platform.storage.dataset_hold import DatasetChangedError
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
+from neuralls.platform.storage.manifest_io import read_dataset_version
 from neuralls.platform.storage.trained_model import (
     TrainedModelFiles,
     TrainedModels,
     checkpoint_archive,
     checkpoint_md5,
+    read_fit_record,
     write_fit_record,
 )
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SPLIT_FILENAME
@@ -231,6 +242,7 @@ def previous_model(
             wall_time_s=1.0,
             dataset=DATASET,
             folds=FitFolds.TRAIN_AND_VALIDATION,
+            data_digest=read_dataset_version(dataset.directory).data_digest,
             split_digest=content_digest(dataset.directory / SPLIT_FILENAME),
             extra_feature_names=(),
             checkpoint=md5,
@@ -276,6 +288,19 @@ def _sweep(
         return MultiRunResult(parent_run_id=parent_run, children=(success,))
 
     return run
+
+
+def _fail_the_method(*_args: object, **_kwargs: object) -> NoReturn:
+    """Stop Jacobi at a failure of its own, which its result records."""
+    raise RealizedFactCaptureError(
+        ComparisonMatrixFailureContext(
+            phase=ComparisonMatrixPhase.REALIZED_FACT_CAPTURE,
+            method=PreconditionerName("jacobi"),
+            dataset=DATASET,
+            matrix_id=MatrixId(0),
+        ),
+        RuntimeError("no facts"),
+    )
 
 
 def _run_statuses(tracking: MlflowClient, case: CaseConfigPath) -> list[str]:
@@ -347,6 +372,60 @@ def test_an_evaluation_whose_dataset_was_rebuilt_is_failed_and_saves_nothing(
     assert _run_statuses(tracking, network_case) == ["FAILED", "FAILED"]
 
 
+def test_a_model_trained_before_a_rebuild_is_refused(
+    network_case: CaseConfigPath,
+    dataset: SharedDataset,
+    settings: NeurallsSettings,
+    previous_model: TrainedModelFiles,
+    changed_seed: str,
+) -> None:
+    checkout = network_case.path.parent.parent
+    model = case_trained_models(
+        load_case_config(network_case.path, settings),
+        network_case.config_dir,
+        settings,
+        TrainedModels(network_case.key, settings.output_dir, checkout),
+    )(ASSIGNMENT)
+    assert recorded_model(model).record == read_fit_record(previous_model.fit_record)
+    split = (dataset.directory / SPLIT_FILENAME).read_bytes()
+
+    dataset.rebuild()
+
+    with pytest.raises(StaleFitRecordError) as stale:
+        recorded_model(model)
+    same_split = (dataset.directory / SPLIT_FILENAME).read_bytes() == split
+    assert (same_split, stale.value.reason, stale.value.train_stage) == (
+        changed_seed == "data_seed",
+        StaleFitReason.OTHER_DATA if changed_seed == "data_seed" else StaleFitReason.OTHER_SPLIT,
+        StageName("train-cases-network-net"),
+    )
+
+
+@pytest.mark.figure_placeholders
+@pytest.mark.parametrize("method_fails", [False, True], ids=["completed", "failed"])
+def test_a_result_made_before_a_rebuild_is_refused_by_the_report(
+    comparison_case: CaseConfigPath,
+    dataset: SharedDataset,
+    settings: NeurallsSettings,
+    monkeypatch: pytest.MonkeyPatch,
+    method_fails: bool,
+) -> None:
+    if method_fails:
+        monkeypatch.setattr(comparison_execute, "execute_method_workload", _fail_the_method)
+    (compared,) = run_comparison_batch(comparison_case, settings)
+    solved_on = read_dataset_version(dataset.directory)
+
+    dataset.rebuild()
+
+    with pytest.raises(StaleResultDataError) as stale:
+        run_case_report(comparison_case, settings)
+    assert (stale.value.directory, stale.value.datasets, stale.value.compare_stage) == (
+        compared.directory,
+        (solved_on,),
+        StageName("compare-cases-comparison-jacobi"),
+    )
+
+
 @pytest.mark.parametrize("method_fails", [False, True], ids=["completes", "fails"])
 def test_a_compared_method_whose_dataset_was_rebuilt_is_an_error_without_an_outcome(
     comparison_case: CaseConfigPath,
@@ -361,15 +440,7 @@ def test_a_compared_method_whose_dataset_was_rebuilt_is_an_error_without_an_outc
         workload = execute(*args, **kwargs)
         dataset.rebuild()
         if method_fails:
-            raise RealizedFactCaptureError(
-                ComparisonMatrixFailureContext(
-                    phase=ComparisonMatrixPhase.REALIZED_FACT_CAPTURE,
-                    method=PreconditionerName("jacobi"),
-                    dataset=DATASET,
-                    matrix_id=MatrixId(0),
-                ),
-                RuntimeError("no facts"),
-            )
+            _fail_the_method()
         return workload
 
     monkeypatch.setattr(comparison_execute, "execute_method_workload", execute_over_a_rebuild)

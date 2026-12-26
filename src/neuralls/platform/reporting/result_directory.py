@@ -4,7 +4,8 @@ One method runs in one process and writes one directory, with no tracking store.
 method writes the ``MethodBenchmarkArtifacts`` set, ``environment.toml`` (the execution
 environment and ``measured_at``, when its measurement started) and, last, ``outcome.toml``
 holding ``[completed]``; a blocking failure writes ``outcome.toml`` holding
-``[failed]``. Because the outcome is written last, a directory whose outcome reads
+``[failed]``. Both write ``datasets.toml`` just before the outcome: the contents of each dataset
+the method was solved or fitted on, a file of its own because a failure stores no other. Because the outcome is written last, a directory whose outcome reads
 ``[completed]`` holds every other artifact. The TOML files written here sort their keys, so
 equal content gives equal bytes.
 """
@@ -12,9 +13,10 @@ equal content gives equal bytes.
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Final
 
@@ -36,8 +38,9 @@ from neuralls.platform.reporting.method_outcome import (
     decode_outcome,
     encode_outcome,
 )
+from neuralls.platform.storage.manifest import DatasetVersion
 from neuralls.platform.storage.text_files import write_checkout_text
-from neuralls.shared.digest import Digest, Json
+from neuralls.shared.digest import Digest, Json, parse_digest
 from neuralls.shared.runtime_environment import (
     CheckoutRevision,
     EnvironmentFieldsError,
@@ -51,6 +54,9 @@ from neuralls.shared.workflow_failures import ComparisonMatrixFailureContext
 
 ENVIRONMENT_FILE = Path("environment.toml")
 """The execution environment the method was timed in."""
+
+DATASETS_FILE = Path("datasets.toml")
+"""The contents of each dataset the method used, whether it completed or failed."""
 
 OUTCOME_FILE = Path("outcome.toml")
 """Whether the method completed or failed; written last."""
@@ -179,6 +185,47 @@ def read_outcome(directory: Path) -> MethodOutcome:
     return decode_outcome(tomllib.loads((directory / OUTCOME_FILE).read_text(encoding="utf-8")))
 
 
+class _DatasetKey(StrEnum):
+    """The keys of ``datasets.toml``, shared by its encoder and decoder."""
+
+    DATASETS = "datasets"
+    DATASET = "dataset"
+    DATA_DIGEST = "data_digest"
+    SPLIT_DIGEST = "split_digest"
+
+
+def read_result_datasets(directory: Path) -> tuple[DatasetVersion, ...]:
+    """The datasets the result in ``directory`` was made from, as they were then.
+
+    Raises:
+        FileNotFoundError: The directory has no ``datasets.toml``.
+        KeyError: A field is missing.
+        MalformedDigestError: A stored digest is not one.
+    """
+    document = tomllib.loads((directory / DATASETS_FILE).read_text(encoding="utf-8"))
+    return tuple(
+        DatasetVersion(
+            dataset=DatasetId(str(entry[_DatasetKey.DATASET])),
+            data_digest=parse_digest(str(entry[_DatasetKey.DATA_DIGEST])),
+            split_digest=parse_digest(str(entry[_DatasetKey.SPLIT_DIGEST])),
+        )
+        for entry in document[_DatasetKey.DATASETS]
+    )
+
+
+def _encode_datasets(datasets: Sequence[DatasetVersion]) -> dict[str, Json]:
+    return {
+        _DatasetKey.DATASETS.value: [
+            {
+                _DatasetKey.DATASET.value: str(version.dataset),
+                _DatasetKey.DATA_DIGEST.value: str(version.data_digest),
+                _DatasetKey.SPLIT_DIGEST.value: str(version.split_digest),
+            }
+            for version in datasets
+        ]
+    }
+
+
 class ConfigDigestMismatchError(ValueError):
     """A method's recorded config digest is not the digest of its stored configuration.
 
@@ -204,7 +251,8 @@ class FileBenchmarkMethodSink:
 
     ``datasets`` presents each dataset a workload ran on; ``solver_contexts`` give the
     settings each planned system was timed under; ``environment`` is the process's execution
-    environment and ``measured_at`` when its measurement started. The workload's config digest must be the digest of its method configuration,
+    environment and ``measured_at`` when its measurement started; ``made_from`` is the contents
+    of each dataset the method was solved or fitted on. The workload's config digest must be the digest of its method configuration,
     so a reader can check it against the stored ``method_config.toml``.
     """
 
@@ -213,6 +261,7 @@ class FileBenchmarkMethodSink:
     solver_contexts: Mapping[SystemId, SolverTimingContext]
     environment: RuntimeEnvironment
     measured_at: MeasuredAt
+    made_from: tuple[DatasetVersion, ...]
 
     def record_method(self, workload: MethodWorkload, summary: MethodWorkloadSummary) -> None:
         """Write the workload's artifacts and environment, then the ``[completed]`` outcome."""
@@ -229,21 +278,30 @@ class FileBenchmarkMethodSink:
             self.directory / ENVIRONMENT_FILE,
             dict(encode_result_environment(self.environment, self.measured_at)),
         )
-        _write_outcome(self.directory, MethodCompleted())
+        _write_outcome(self.directory, MethodCompleted(), self.made_from)
 
 
 @dataclass(frozen=True, slots=True)
 class FileWorkflowFailureSink:
-    """Write a method's blocking failure as the ``[failed]`` outcome of its result directory."""
+    """Write a method's blocking failure as the ``[failed]`` outcome of its result directory.
+
+    ``made_from`` is the contents of each dataset the method was solved or fitted on.
+    """
 
     directory: Path
+    made_from: tuple[DatasetVersion, ...]
 
     def record(self, context: ComparisonMatrixFailureContext, exc: Exception) -> None:
         """Write the failure's location, exception type and reason into ``outcome.toml``."""
-        _write_outcome(self.directory, MethodFailed(context, type(exc).__name__, str(exc)))
+        failure = MethodFailed(context, type(exc).__name__, str(exc))
+        _write_outcome(self.directory, failure, self.made_from)
 
 
-def _write_outcome(directory: Path, outcome: MethodOutcome) -> None:
+def _write_outcome(
+    directory: Path, outcome: MethodOutcome, made_from: tuple[DatasetVersion, ...]
+) -> None:
+    """Write the datasets the outcome was reached on, then the outcome, last."""
+    _write_sorted_toml(directory / DATASETS_FILE, _encode_datasets(made_from))
     _write_sorted_toml(directory / OUTCOME_FILE, encode_outcome(outcome))
 
 

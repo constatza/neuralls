@@ -3,8 +3,8 @@
 Compare and the report both pass every method through `resolve_method`, so the configuration a
 result records and the one the report expects of it are built by one function. A method that
 loads trained models reads each model's fit record (its ``train-*`` stage's out): the record
-must be of the dataset the case trains the model on, and of that dataset's split as it is now,
-else the model is stale and nothing runs. A network that takes extra inputs gets the names its
+must be of the dataset the case trains the model on, and of that dataset's data and split as
+they are now, else the model is stale and nothing runs. A network that takes extra inputs gets the names its
 training recorded, and the md5 of each model's checkpoint is part of the method's identity
 (`RunnableMethod.identity`), so a retrained model makes the results of the old one stale.
 
@@ -33,24 +33,24 @@ from neuralls.composition.comparison.method_data_origin import (
     NoFitData,
     RecordedModel,
     TrainedModel,
-    dataset_id_of,
 )
 from neuralls.composition.comparison.models import canonical_method_config
 from neuralls.composition.preconditioners.trained_checkpoints import (
     NO_TRAINED_CHECKPOINTS,
     TrainedCheckpoints,
 )
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.models.checkpoint_refs import CheckpointRefBearing
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.benchmark_events import TRAINED_MODELS_KEY
+from neuralls.platform.storage.manifest_io import read_dataset_version
 from neuralls.platform.storage.trained_model import (
     checkpoint_archive,
     checkpoint_md5,
     read_fit_record,
 )
-from neuralls.shared.constants import SPLIT_FILENAME
-from neuralls.shared.digest import Json, content_digest
+from neuralls.shared.digest import Json
 from neuralls.shared.errors import ReasonedError
 from neuralls.shared.types import AssignmentId
 
@@ -63,6 +63,8 @@ class StaleFitReason(StrEnum):
 
     OTHER_DATASET = "other_dataset"
     """The record names another dataset than the one the case trains the assignment on."""
+    OTHER_DATA = "other_data"
+    """The dataset was generated again with other data since the model was fit."""
     OTHER_SPLIT = "other_split"
     """The dataset's pinned split changed since the model was fit."""
     OTHER_CHECKPOINT = "other_checkpoint"
@@ -76,18 +78,22 @@ class StaleFitRecordError(ReasonedError[StaleFitReason], ValueError):
 
     Attributes:
         assignment: The assignment.
+        train_stage: The stage whose forced rerun replaces the model.
     """
 
-    def __init__(self, reason: StaleFitReason, assignment: AssignmentId) -> None:
+    def __init__(
+        self, reason: StaleFitReason, assignment: AssignmentId, train_stage: StageName
+    ) -> None:
         super().__init__(
             reason,
             f"The trained model of assignment '{assignment}' is stale ({reason.value}); "
-            "rerun its train stage.",
+            f"train it again with `{train_stage.forced_rerun()}`.",
         )
         self.assignment = assignment
+        self.train_stage = train_stage
 
     def _constructor_args(self) -> tuple[object, ...]:
-        return (self.reason, self.assignment)
+        return (self.reason, self.assignment, self.train_stage)
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,9 +158,10 @@ def resolve_method(config: PreconditionerConfig, source: MethodDataSource) -> Ru
     Reads each trained model's fit record, not its checkpoint.
 
     Raises:
-        FileNotFoundError: A trained model's fit record or its dataset's split does not exist.
+        FileNotFoundError: A trained model's fit record, or its dataset's manifest or split,
+            does not exist.
         InvalidFitRecordError: A fit record is malformed.
-        StaleFitRecordError: A fit record is of another dataset or split.
+        StaleFitRecordError: A fit record is of another dataset, other data or another split.
     """
     match source:
         case NoFitData() | InlineFit():
@@ -167,42 +174,50 @@ def resolve_method(config: PreconditionerConfig, source: MethodDataSource) -> Ru
 
 
 def recorded_model(model: TrainedModel) -> RecordedModel:
-    """``model`` with its fit record, which must be of the model's current dataset and split.
+    """``model`` with its fit record, which must be of the model's dataset as it is now.
 
     Raises:
-        FileNotFoundError: The fit record or the dataset's split does not exist.
+        FileNotFoundError: The fit record, or the dataset's manifest or split, does not exist.
         InvalidFitRecordError: The fit record is malformed.
-        StaleFitRecordError: The record is of another dataset (`OTHER_DATASET`) or split
-            (`OTHER_SPLIT`).
+        DatasetGenerationIncompleteError: The dataset's last build did not finish.
+        MissingDatasetProvenanceError: The dataset was written without a data digest.
+        StaleFitRecordError: The record is of another dataset (`OTHER_DATASET`), of other data
+            of it (`OTHER_DATA`) or of another split (`OTHER_SPLIT`).
     """
     record = read_fit_record(model.files.fit_record)
-    if record.dataset != dataset_id_of(model.dataset_dir):
-        raise StaleFitRecordError(StaleFitReason.OTHER_DATASET, model.assignment)
-    if record.split_digest != content_digest(model.dataset_dir / SPLIT_FILENAME):
-        raise StaleFitRecordError(StaleFitReason.OTHER_SPLIT, model.assignment)
+    current = read_dataset_version(model.dataset_dir)
+    if record.dataset != current.dataset:
+        raise _stale(model, StaleFitReason.OTHER_DATASET)
+    if record.data_digest != current.data_digest:
+        raise _stale(model, StaleFitReason.OTHER_DATA)
+    if record.split_digest != current.split_digest:
+        raise _stale(model, StaleFitReason.OTHER_SPLIT)
     return RecordedModel(model, record)
+
+
+def _stale(model: TrainedModel, reason: StaleFitReason) -> StaleFitRecordError:
+    return StaleFitRecordError(reason, model.assignment, model.train_stage)
 
 
 def require_current_model(model: TrainedModel, settings: NeurallsSettings) -> RecordedModel:
     """`recorded_model`, with the checkpoint checked to be the one the record names, and archived.
 
     What eval calls before it loads a model, and compare through `require_current_models`: the
-    record checks the dataset and split, the checkpoint's md5 checks that no other training
+    record checks the dataset, its data and its split, the checkpoint's md5 checks that no other training
     wrote the file since, and the archive holds the copy that both load.
 
     Raises:
-        FileNotFoundError: The checkpoint, the fit record or the dataset's split does not exist.
-        InvalidFitRecordError: The fit record is malformed.
+        FileNotFoundError: The checkpoint does not exist.
+        Every error of `recorded_model`.
         ArchiveRootUnsetError: The archive root of ``settings`` is unset.
-        StaleFitRecordError: The record is of another dataset or split, the checkpoint's md5
-            is not the record's (`OTHER_CHECKPOINT`), or the archive of ``settings`` holds no
+        StaleFitRecordError: The checkpoint's md5 is not the record's (`OTHER_CHECKPOINT`), or the archive of ``settings`` holds no
             copy of the recorded checkpoint (`NOT_ARCHIVED`).
     """
     recorded = recorded_model(model)
     if checkpoint_md5(model.files.checkpoint) != recorded.record.checkpoint:
-        raise StaleFitRecordError(StaleFitReason.OTHER_CHECKPOINT, model.assignment)
+        raise _stale(model, StaleFitReason.OTHER_CHECKPOINT)
     if not checkpoint_archive(settings).holds(recorded.record.checkpoint):
-        raise StaleFitRecordError(StaleFitReason.NOT_ARCHIVED, model.assignment)
+        raise _stale(model, StaleFitReason.NOT_ARCHIVED)
     return recorded
 
 

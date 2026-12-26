@@ -11,7 +11,7 @@ from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, REGENERATE_DATASETS_COMMAND
 from neuralls.shared.digest import Digest
 from neuralls.shared.system_scaling import SystemScaling
-from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId
+from neuralls.shared.types import DatasetId, LayoutType, MatrixFormat, MatrixSampleId
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +89,33 @@ class DatasetStamp:
 
     presentation: DatasetPresentation
     data: Digest
+
+
+def dataset_id_of(dataset_dir: Path) -> DatasetId:
+    """The id of the dataset generated into ``dataset_dir``.
+
+    Generation writes a dataset to ``<data_dir>/<id>`` (`DataConfigFile.id`), so a dataset
+    directory's name is the id its generation timing is kept under.
+    """
+    return DatasetId(dataset_dir.name)
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetVersion:
+    """Which contents of a dataset something was made from.
+
+    A dataset is rebuilt in place, so its id alone does not tell the build that a trained model
+    or a compare result used from the one that lies there now.
+
+    Attributes:
+        dataset: The dataset (`dataset_id_of`).
+        data_digest: The digest its manifest records of its arrays (`DatasetStamp.data`).
+        split_digest: Content digest of its pinned split file.
+    """
+
+    dataset: DatasetId
+    data_digest: Digest
+    split_digest: Digest
 
 
 @dataclass(frozen=True, slots=True)

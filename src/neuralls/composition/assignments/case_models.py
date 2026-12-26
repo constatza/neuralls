@@ -9,15 +9,38 @@ can declare a method's model inputs from it.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Final
 
 from neuralls.composition.comparison.config_assembler import dataset_directory
 from neuralls.composition.comparison.method_data_origin import TrainedModel, TrainedModelLookup
+from neuralls.domain.pipeline.stage import StageName
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.registry import resolve_assignment_binding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import UnknownAssignmentError
 from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.shared.types import AssignmentId
+
+TRAIN_STAGE_PREFIX: Final = "train"
+"""First word of every train stage's name: ``train-<case>-<config>-<assignment>``."""
+
+
+def train_stage_name(key: CaseConfigKey, assignment: AssignmentId) -> StageName:
+    """The pipeline stage that trains ``assignment`` of the case config ``key``."""
+    return StageName.sanitize(f"{TRAIN_STAGE_PREFIX}-{key.case}-{key.config}-{assignment}")
+
+
+def trained_model(
+    models: TrainedModels, assignment: AssignmentId, dataset_dir: Path
+) -> TrainedModel:
+    """The model of ``assignment`` among ``models``, trained on the dataset at ``dataset_dir``."""
+    return TrainedModel(
+        assignment=assignment,
+        files=models.files(assignment),
+        dataset_dir=dataset_dir,
+        train_stage=train_stage_name(models.key, assignment),
+    )
 
 
 def case_trained_models(
@@ -40,10 +63,6 @@ def case_trained_models(
         if entry is None:
             raise UnknownAssignmentError(assignment, tuple(entries))
         binding = resolve_assignment_binding(case, config_dir, entry)
-        return TrainedModel(
-            assignment=assignment,
-            files=models.files(assignment),
-            dataset_dir=dataset_directory(binding.data_source, settings),
-        )
+        return trained_model(models, assignment, dataset_directory(binding.data_source, settings))
 
     return trained

@@ -24,6 +24,7 @@ from neuralls.composition.comparison.method_data_origin import (
     NoFitData,
     TrainedModel,
 )
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.settings import NeurallsSettings
@@ -169,7 +170,10 @@ def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_
 
     pod = pod_spec(processed / "fit", 2)
     net = TrainedModel(
-        _NET, TrainedModels(_KEY, settings.output_dir, tmp_path).files(_NET), processed / "train"
+        _NET,
+        TrainedModels(_KEY, settings.output_dir, tmp_path).files(_NET),
+        processed / "train",
+        StageName("train-toy-default-net"),
     )
     results = tmp_path / "results" / "toy" / "default"
     timings = tmp_path / "timings" / "datasets"

@@ -225,13 +225,6 @@ SCOPES: dict[str, SinkScope] = {
             ),
             Allowed(
                 PATH_AS_NAME,
-                "composition/comparison/method_data_origin.py",
-                "dataset_id_of",
-                "reads the dataset id generation named the directory after, a machine key for "
-                "its generation timing, never drawn",
-            ),
-            Allowed(
-                PATH_AS_NAME,
                 "composition/comparison/source_handlers.py",
                 "resolve",
                 "records the RHS source location as a machine provenance field, never drawn",

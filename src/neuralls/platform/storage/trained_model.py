@@ -35,7 +35,7 @@ from neuralls.domain.solver.models.fit_record import (
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.settings import NeurallsSettings, RootVariable
 from neuralls.platform.storage.text_files import PARTIAL_SUFFIX, write_checkout_text
-from neuralls.shared.digest import MalformedDigestError, parse_digest
+from neuralls.shared.digest import Digest, MalformedDigestError, parse_digest
 from neuralls.shared.errors import ReasonedError
 from neuralls.shared.types import AssignmentId, DatasetId
 
@@ -51,6 +51,7 @@ class _Key(StrEnum):
     WALL_TIME = "wall_time_s"
     DATASET = "dataset"
     FOLDS = "folds"
+    DATA_DIGEST = "data_digest"
     SPLIT_DIGEST = "split_digest"
     EXTRA_FEATURES = "extra_feature_names"
     CHECKPOINT = "checkpoint"
@@ -221,6 +222,7 @@ def encode_fit_record(record: FitRecord) -> dict[str, object]:
         _Key.WALL_TIME.value: record.wall_time_s,
         _Key.DATASET.value: str(record.dataset),
         _Key.FOLDS.value: record.folds.value,
+        _Key.DATA_DIGEST.value: str(record.data_digest),
         _Key.SPLIT_DIGEST.value: str(record.split_digest),
         _Key.EXTRA_FEATURES.value: list(record.extra_feature_names),
         _Key.CHECKPOINT.value: {
@@ -282,6 +284,7 @@ def decode_fit_record(path: Path, document: dict[str, object]) -> FitRecord:
             _Key.WALL_TIME: float() | int() as wall_time,
             _Key.DATASET: str() as dataset,
             _Key.FOLDS: str() as folds,
+            _Key.DATA_DIGEST: str() as data_digest,
             _Key.SPLIT_DIGEST: str() as split_digest,
             _Key.EXTRA_FEATURES: list() as names,
             _Key.CHECKPOINT: {_Key.MD5: str() as md5, _Key.ARCHIVE: str() as archive} as stored,
@@ -304,19 +307,16 @@ def decode_fit_record(path: Path, document: dict[str, object]) -> FitRecord:
         raise InvalidFitRecordError(
             path, InvalidFitRecordReason.UNKNOWN_FOLDS, f"no folds are named {folds!r}"
         ) from error
-    try:
-        digest = parse_digest(split_digest)
-    except MalformedDigestError as error:
-        raise InvalidFitRecordError(
-            path, InvalidFitRecordReason.MALFORMED_SPLIT_DIGEST, str(error)
-        ) from error
+    data = _decode_digest(path, data_digest, InvalidFitRecordReason.MALFORMED_DATA_DIGEST)
+    split = _decode_digest(path, split_digest, InvalidFitRecordReason.MALFORMED_SPLIT_DIGEST)
     try:
         checkpoint = CheckpointMd5(md5)
         record = FitRecord(
             wall_time_s=float(wall_time),
             dataset=DatasetId(dataset),
             folds=fit_folds,
-            split_digest=digest,
+            data_digest=data,
+            split_digest=split,
             extra_feature_names=tuple(str(name) for name in names),
             checkpoint=checkpoint,
             tracking=_decode_tracking(path, tracking),
@@ -330,6 +330,13 @@ def decode_fit_record(path: Path, document: dict[str, object]) -> FitRecord:
             f"archive {archive!r} is not {checkpoint.archive_name().as_posix()!r}",
         )
     return record
+
+
+def _decode_digest(path: Path, text: str, malformed: InvalidFitRecordReason) -> Digest:
+    try:
+        return parse_digest(text)
+    except MalformedDigestError as error:
+        raise InvalidFitRecordError(path, malformed, str(error)) from error
 
 
 def _decode_tracking(path: Path, tracking: dict[str, object]) -> FitTracking:

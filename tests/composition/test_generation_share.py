@@ -19,6 +19,7 @@ from neuralls.composition.comparison.postprocessing.generation_share import (
     NO_TRAIN_ROWS,
     generation_share,
 )
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.domain.solver.models.cost import (
     FitFolds,
     GenerationCost,
@@ -38,6 +39,7 @@ from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.fakes.split_store import InMemorySplitStore
 
 FIT_DATASET = Path("fit-data")
+DIGEST = parse_digest("sha256:" + "0" * 64)
 GENERATION = Known(12.5, 1024, CostProvenance.HISTORICAL)
 INLINE_FIT = InlineFit(PODCoarseningConfig(dataset_dir=FIT_DATASET))
 
@@ -65,12 +67,14 @@ def _trained(*dataset_dirs: Path) -> CheckpointBased:
                     AssignmentId(f"net{index}"),
                     TrainedModelFiles(Path("model.ckpt"), Path("fit.toml")),
                     dataset_dir,
+                    StageName(f"train-net{index}"),
                 ),
                 FitRecord(
                     wall_time_s=1.0,
                     dataset=DatasetId(dataset_dir.name),
                     folds=FitFolds.TRAIN_AND_VALIDATION,
-                    split_digest=parse_digest("sha256:" + "0" * 64),
+                    data_digest=DIGEST,
+                    split_digest=DIGEST,
                     extra_feature_names=(),
                     checkpoint=CheckpointMd5("0" * 32),
                     tracking=Untracked(),

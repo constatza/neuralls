@@ -28,7 +28,6 @@ from neuralls.composition.assignments.report_inputs import ReportInputs as Repor
 from neuralls.composition.assignments.report_inputs import (
     report_inputs as report_stage_inputs,
 )
-from neuralls.composition.comparison.method_data_origin import dataset_id_of
 from neuralls.composition.comparison.postprocessing.generation_share import generation_share
 from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
 from neuralls.composition.comparison.postprocessing.ports import ReportSink
@@ -61,6 +60,7 @@ from neuralls.platform.reporting.benchmark_events import method_config_digest
 from neuralls.platform.reporting.method_outcome import MethodFailed
 from neuralls.platform.reporting.report_metrics import method_metric_key
 from neuralls.platform.reporting.report_sink import FileReportSink
+from neuralls.platform.reporting.result_directory import read_result_datasets
 from neuralls.platform.reporting.stored_benchmark import (
     CompletedResult,
     ReadCompleted,
@@ -74,6 +74,7 @@ from neuralls.platform.reporting.stored_benchmark import (
 from neuralls.platform.storage.dataset_hold import DatasetHold, hold_datasets
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.platform.storage.generation_timing import read_dataset_timing
+from neuralls.platform.storage.manifest import DatasetVersion, dataset_id_of
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.digest import Digest, content_digest
@@ -110,7 +111,35 @@ class StaleResultError(ValueError):
         self.compare_stage = compare_stage
         super().__init__(
             f"result '{directory}' records {recorded}, but the case's method '{method}' is "
-            f"{expected}; re-run stage '{compare_stage.value}'"
+            f"{expected}; run it again with `{compare_stage.forced_rerun()}`"
+        )
+
+
+class StaleResultDataError(ValueError):
+    """A stored result made from other data than the case's datasets hold now.
+
+    Attributes:
+        directory: The result directory.
+        method: The method the current case declares there.
+        datasets: Each dataset the result records with contents that are not the current ones.
+        compare_stage: The stage whose forced rerun replaces the result.
+    """
+
+    def __init__(
+        self,
+        directory: Path,
+        method: PreconditionerName,
+        datasets: tuple[DatasetVersion, ...],
+        compare_stage: StageName,
+    ) -> None:
+        self.directory = directory
+        self.method = method
+        self.datasets = datasets
+        self.compare_stage = compare_stage
+        names = ", ".join(f"'{version.dataset}'" for version in datasets)
+        super().__init__(
+            f"result '{directory}' was made from other data or another split of {names} than "
+            f"now; run it again with `{compare_stage.forced_rerun()}`"
         )
 
 
@@ -153,6 +182,7 @@ def run_report_unit(
         ConfigDigestMismatchError: A result's stored configuration is not the one it ran.
         IncompleteResultError: A result directory has no ``outcome.toml``.
         StaleResultError: A result is of another method or configuration than the case's.
+        StaleResultDataError: A result was made from a dataset that was generated again since.
         StaleFitRecordError: A trained model's fit record is not of its current dataset.
         Every error of `hold_datasets`: another process is generating a dataset, or its last
             generation did not finish.
@@ -175,7 +205,7 @@ def _report_held(
 
     The figure index, which completes the report, is written only if none of them changed.
     """
-    reads = _read_results(inputs, checkout, target)
+    reads = _read_results(inputs, checkout, target, frozenset(hold.versions()))
     stored = read_stored_benchmark(reads)
     report = unit.report
     reported = report_inputs(
@@ -244,17 +274,23 @@ def run_case_report(case_config_path: CaseConfigPath, settings: NeurallsSettings
 
 
 def _read_results(
-    inputs: ReportStageInputs, checkout: CheckoutRoot, target: ReportTarget
+    inputs: ReportStageInputs,
+    checkout: CheckoutRoot,
+    target: ReportTarget,
+    current: frozenset[DatasetVersion],
 ) -> tuple[ReadOutcome, ...]:
     """Read each method's result directory, charging each completed one its generation share.
 
+    ``current`` is the contents of every dataset of the report.
+
     Raises:
         StaleResultError: A result is of another method or configuration than the case's.
+        StaleResultDataError: A result was made from contents that are not in ``current``.
     """
     timings = _ResolvedTimings(
         {dataset_id_of(directory): path for directory, path in inputs.fit_timings.items()}
     )
-    return tuple(_read_one(method, checkout, target, timings) for method in inputs.methods)
+    return tuple(_read_one(method, checkout, target, timings, current) for method in inputs.methods)
 
 
 def _read_one(
@@ -262,6 +298,7 @@ def _read_one(
     checkout: CheckoutRoot,
     target: ReportTarget,
     timings: _ResolvedTimings,
+    current: frozenset[DatasetVersion],
 ) -> ReadOutcome:
     path = PurePosixPath(method.result.relative_to(checkout.path).as_posix())
     if not method.result.exists():
@@ -279,6 +316,7 @@ def _read_one(
                     expected,
                     target.compare_stage(method.name),
                 )
+            _require_current_data(method, target, current)
             return ReadFailed(failure, path, digest, _presentation_alone(method.name, runnable))
         case CompletedResult() as result:
             recorded = (result.method.name, result.method.config_digest)
@@ -290,10 +328,28 @@ def _read_one(
                     expected,
                     target.compare_stage(method.name),
                 )
+            _require_current_data(method, target, current)
             generation = generation_share(runnable.origin, FS_SPLIT_STORE, timings)
             return ReadCompleted(result, path, digest, generation)
         case unreachable:
             assert_never(unreachable)
+
+
+def _require_current_data(
+    method: ReportedMethodInput, target: ReportTarget, current: frozenset[DatasetVersion]
+) -> None:
+    """Fail unless every dataset the method's result was made from still has those contents.
+
+    Raises:
+        StaleResultDataError: Naming each dataset that does not.
+    """
+    outdated = tuple(
+        version for version in read_result_datasets(method.result) if version not in current
+    )
+    if outdated:
+        raise StaleResultDataError(
+            method.result, method.name, outdated, target.compare_stage(method.name)
+        )
 
 
 def _presentation_alone(

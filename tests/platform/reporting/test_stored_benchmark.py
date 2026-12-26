@@ -85,6 +85,7 @@ def write_result(
             solver_contexts={tag.system_id: context for tag in workload.planned},
             environment=environment,
             measured_at=MEASURED_AT,
+            made_from=(),
         ).record_method(workload, workload_summary(workload))
         return workload
 

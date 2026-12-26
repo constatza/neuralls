@@ -20,7 +20,6 @@ from neuralls.composition.comparison.method_data_origin import (
     NoFitData,
     TrainedOn,
     TrainedOnSeveral,
-    dataset_id_of,
     fold_rows,
 )
 from neuralls.composition.generation.ports import GenerationTimingReader, SplitStore
@@ -33,6 +32,7 @@ from neuralls.domain.solver.models.cost import (
     TrainShareOfGeneration,
     Unavailable,
 )
+from neuralls.platform.storage.manifest import dataset_id_of
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.types import CostProvenance
 

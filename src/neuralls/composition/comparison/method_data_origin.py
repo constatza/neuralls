@@ -15,6 +15,7 @@ from typing import assert_never
 
 from dlkit.infrastructure.types.split import IndexSplit
 
+from neuralls.domain.pipeline.stage import StageName
 from neuralls.domain.solver.models.cost import FitFolds, Known
 from neuralls.domain.solver.models.fit_record import FitRecord
 from neuralls.platform.config.models.checkpoint_refs import CheckpointRefBearing
@@ -31,7 +32,6 @@ from neuralls.platform.storage.trained_model import TrainedModelFiles
 from neuralls.shared.types import (
     AssignmentId,
     CheckpointEvidence,
-    DatasetId,
     InlineFitEvidence,
     MethodDataEvidence,
     NoFitDataEvidence,
@@ -68,11 +68,13 @@ class TrainedModel:
         assignment: The assignment.
         files: Its checkpoint and fit record.
         dataset_dir: The dataset the assignment trains on.
+        train_stage: The pipeline stage that writes the model, whose rerun replaces a stale one.
     """
 
     assignment: AssignmentId
     files: TrainedModelFiles
     dataset_dir: Path
+    train_stage: StageName
 
 
 type TrainedModelLookup = Callable[[AssignmentId], TrainedModel]
@@ -176,15 +178,6 @@ def fold_rows(split: IndexSplit, folds: FitFolds) -> int:
 
 type MethodDataOrigin = NoFitData | InlineFit | CheckpointBased
 """What a method is built from, its trained models' fit records read and checked."""
-
-
-def dataset_id_of(dataset_dir: Path) -> DatasetId:
-    """The id of the dataset generated into ``dataset_dir``.
-
-    Generation writes a dataset to ``<data_dir>/<id>`` (`DataConfigFile.id`), so a dataset
-    directory's name is the id its generation timing is kept under.
-    """
-    return DatasetId(dataset_dir.name)
 
 
 def origin_evidence(origin: MethodDataOrigin) -> MethodDataEvidence:

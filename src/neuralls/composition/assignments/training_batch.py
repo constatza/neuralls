@@ -43,7 +43,6 @@ from neuralls.composition.assignments.training import (
     prepare_training_settings,
     to_run_spec,
 )
-from neuralls.composition.comparison.method_data_origin import dataset_id_of
 from neuralls.composition.tracking.run_specs import build_session_run_spec
 from neuralls.domain.presentation.run_names import training_dataset
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, session_title
@@ -56,6 +55,7 @@ from neuralls.platform.storage.dataset_hold import (
     DatasetHold,
     hold_datasets,
 )
+from neuralls.platform.storage.manifest import DatasetVersion
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.platform.storage.split_store import FsSplitStore
 from neuralls.platform.storage.trained_model import (
@@ -80,8 +80,7 @@ from neuralls.shared.device import (
     release_device_memory,
     resolve_device,
 )
-from neuralls.shared.digest import Digest, content_digest
-from neuralls.shared.types import AssignmentId, DatasetId
+from neuralls.shared.types import AssignmentId
 
 _FINALIZATION_ERRORS = (WorkflowError, MissingCheckpointError, TrackingStoreMismatchError, OSError)
 """What fails one finished job's finalization: no trial to keep, no checkpoint, a run in
@@ -258,7 +257,6 @@ def _train_held(
     hold: DatasetHold,
 ) -> TrainingOutcome:
     """`train_unit` once its inputs exist and its dataset is held, until its files are written."""
-    split_digest = content_digest(inputs.split)
     presentation = training_presentations(
         unit.case,
         config_dir=config_path.resolve().parent,
@@ -305,7 +303,7 @@ def _train_held(
                 sweep,
                 prepared,
                 usage,
-                _FitData(dataset_id_of(inputs.dataset_dir), split_digest),
+                hold.version(inputs.dataset_dir),
                 models.files(unit.assignment),
                 archive,
                 hold,
@@ -320,19 +318,11 @@ def _train_held(
     return outcome
 
 
-@dataclass(frozen=True, slots=True)
-class _FitData:
-    """The dataset a unit trains on and the digest of the split it read."""
-
-    dataset: DatasetId
-    split_digest: Digest
-
-
 def _sweep_outcome(
     sweep: MultiRunResult[ChildOutcome[WorkflowResult]],
     prepared: PreparedTraining,
     usage: _ChildUsage,
-    data: _FitData,
+    trained_on: DatasetVersion,
     files: TrainedModelFiles,
     archive: CheckpointArchive,
     hold: DatasetHold,
@@ -357,8 +347,7 @@ def _sweep_outcome(
                     prepared,
                     result,
                     wall_time_s=usage.of(child.child_id).wall_time_seconds,
-                    dataset=data.dataset,
-                    split_digest=data.split_digest,
+                    trained_on=trained_on,
                     files=files,
                     archive=archive,
                     hold=hold,
