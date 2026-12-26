@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Written by `neuralls pipeline render`: resolve a merge conflict by rendering again.
+pipeline/** linguist-generated

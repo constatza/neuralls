@@ -12,7 +12,12 @@ import subprocess
 
 from tests.architecture_support import REPO_ROOT
 
-PROBED_PATHS = ("dvc.yaml", "pipeline/code/train.toml", "src/neuralls/__init__.py", "new.toml")
+PROBED_PATHS = (
+    "pipeline/data/dvc.yaml",
+    "pipeline/code/train.toml",
+    "src/neuralls/__init__.py",
+    "new.toml",
+)
 """Tracked text files DVC hashes, plus a path that does not exist, so a new file is covered too."""
 
 EXPECTED_ATTRIBUTES = ("text: auto", "eol: lf")
