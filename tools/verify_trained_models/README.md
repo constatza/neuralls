@@ -114,6 +114,7 @@ Paths are under `src/neuralls/`.
 | File | Role |
 |---|---|
 | `check.py` | The command: runs everything and explains the result. |
+| `../model_check.py` | Downloads and runs TLC, and saves the steps; shared with `verify_shared_datasets`. |
 | `test_code_steps.py` | Reads the steps from the real code and replays the overlaps. `check.py` runs it; the normal test suite does not. |
 | `TrainedModels.tla` | The model: what each step does, and the promises. |
 | `CodeSteps.tla` | The saved order of steps, written by `check.py --write-steps`. |
