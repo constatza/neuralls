@@ -17,8 +17,8 @@ _SOURCE = TypeAdapter(ComparisonRhsSourceModel)
 _REQUIRED_PARAMS: dict[ComparisonRhsSourceKind, dict[str, object]] = {
     ComparisonRhsSourceKind.GAUSSIAN: {},
     ComparisonRhsSourceKind.SINUSOIDAL: {"omega": 6.28},
-    ComparisonRhsSourceKind.RAW_LHS: {"path": "/x"},
-    ComparisonRhsSourceKind.RAW_RHS: {"path": "/x"},
+    ComparisonRhsSourceKind.RAW_LHS: {"path": "/x", "row_kind": "standard"},
+    ComparisonRhsSourceKind.RAW_RHS: {"path": "/x", "row_kind": "standard"},
     ComparisonRhsSourceKind.DATASET: {},
 }
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from typing import assert_never
 
 from neuralls.domain.presentation.methods import (
     ConfiguredMethodPresentation,
@@ -13,11 +12,6 @@ from neuralls.domain.presentation.methods import (
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.qualifier import dataset_qualifier
-from neuralls.domain.presentation.titles import (
-    ComparisonScopePresentation,
-    ComparisonTitle,
-    EditorialPresentation,
-)
 from neuralls.shared.scientific_description.catalog import fact_definition
 from neuralls.shared.scientific_description.models import (
     DecimalFact,
@@ -73,19 +67,6 @@ def render_dataset(
 ) -> RenderedScientificDescription:
     """Render a dataset as its source problem followed by each generation strategy."""
     return _render_chain((dataset.source.source, *dataset_qualifier(dataset)), profile, policy)
-
-
-def render_title(
-    title: ComparisonTitle, profile: RenderProfile, policy: NotationPolicy
-) -> RenderedScientificDescription:
-    """Render a case/comparison title: an editorial name, or the dataset it ran on."""
-    match title:
-        case EditorialPresentation(title=text):
-            return RenderedScientificDescription(text=text)
-        case ComparisonScopePresentation(dataset=dataset):
-            return render_dataset(dataset, profile, policy)
-        case _:
-            assert_never(title)
 
 
 _MAX_EXTRA_DIGITS = 14

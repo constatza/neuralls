@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 
 import pytest
 
 from neuralls.domain.presentation.methods import DatasetQualifiedMethodPresentation
-from neuralls.domain.presentation.provenance import DatasetPresentation
+from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
 from neuralls.domain.presentation.run_names import (
-    EditorialTrainingSubject,
     EvaluationRunName,
     MixedRevisions,
     OneRevision,
@@ -22,7 +22,6 @@ from neuralls.domain.presentation.run_names import (
 )
 from neuralls.domain.presentation.titles import (
     ComparisonScopePresentation,
-    EditorialPresentation,
     session_title,
 )
 from neuralls.platform.tracking.run_names import render_run_name, render_session_title
@@ -42,10 +41,6 @@ def _pod(dataset: DatasetPresentation) -> DatasetQualifiedMethodPresentation:
     )
 
 
-def _graph_net(dataset: DatasetPresentation) -> EditorialTrainingSubject:
-    return EditorialTrainingSubject(EditorialPresentation("Graph net run"), dataset)
-
-
 @pytest.mark.parametrize(
     ("build", "expected"),
     [
@@ -55,9 +50,9 @@ def _graph_net(dataset: DatasetPresentation) -> EditorialTrainingSubject:
             id="training-trained-method",
         ),
         pytest.param(
-            lambda ds: TrainingRunName(_graph_net(ds), STAMP),
-            "Graph net run | Test problem | CG Errors (k=20, N=100) | Mon 26 Oct 2026 - 10:00:00",
-            id="training-editorial",
+            lambda ds: TrainingRunName(_pod(ds), STAMP),
+            "POD | CG Errors (k=20, N=100) | Mon 26 Oct 2026 - 10:00:00",
+            id="training-stamped",
         ),
     ],
 )
@@ -107,7 +102,7 @@ def test_a_session_is_named_by_stage_start_and_short_revision(
 def test_evaluation_name_renders_the_same_subject(
     dataset_presentation: DatasetPresentation,
 ) -> None:
-    subject = EditorialTrainingSubject(EditorialPresentation("Graph net run"), dataset_presentation)
+    subject = _pod(dataset_presentation)
     assert render_run_name(EvaluationRunName(subject), PLAIN) == render_run_name(
         TrainingRunName(subject, Untimed()), PLAIN
     )
@@ -116,11 +111,16 @@ def test_evaluation_name_renders_the_same_subject(
 def test_a_session_over_different_titles_lists_each_once_in_a_stable_order(
     dataset_presentation: DatasetPresentation,
 ) -> None:
-    editorial = EditorialPresentation("Spectral comparison")
     scope = ComparisonScopePresentation(dataset_presentation)
-    forward = session_title([editorial, scope, editorial])
-    backward = session_title([scope, editorial])
+    other = ComparisonScopePresentation(
+        replace(
+            dataset_presentation,
+            source=DatasetSourceProvenance(ScientificDescription("Another problem")),
+        )
+    )
+    forward = session_title([scope, other, scope])
+    backward = session_title([other, scope])
     assert render_session_title(forward, PLAIN) == render_session_title(backward, PLAIN)
     assert render_session_title(forward, PLAIN) == (
-        "Spectral comparison; Test problem | CG Errors (k=20, N=100)"
+        "Another problem | CG Errors (k=20, N=100); Test problem | CG Errors (k=20, N=100)"
     )

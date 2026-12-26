@@ -21,9 +21,9 @@ from neuralls.domain.presentation.methods import (
     MissingMethodPresentationError,
 )
 from neuralls.domain.presentation.recipes import render_recipe
-from neuralls.domain.presentation.render import render_distinct_methods, render_title
+from neuralls.domain.presentation.render import render_dataset, render_distinct_methods
 from neuralls.domain.presentation.run_names import TrainingPresentation
-from neuralls.domain.presentation.titles import ComparisonTitle
+from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.domain.solver.models.figure_scope import FigureScope, render_figure_scope
 from neuralls.domain.solver.reporting.cohorts import (
     Cohort,
@@ -225,7 +225,7 @@ class EditorialTitle:
 class ComparisonFigureTitle:
     """What was compared, and the size of the linear system it was compared on."""
 
-    comparison: ComparisonTitle
+    comparison: ComparisonScopePresentation
     system_size: int | None
     notation: NotationPolicy
 
@@ -246,8 +246,8 @@ def title_text(title: FigureTitle) -> str:
         case EditorialTitle(text=text):
             return text
         case ComparisonFigureTitle(comparison=comparison, system_size=size, notation=notation):
-            drawn = render_title(comparison, TITLE_PROFILE, notation)
-            visible = render_title(comparison, TITLE_PROFILE, _plain(notation))
+            drawn = render_dataset(comparison.dataset, TITLE_PROFILE, notation)
+            visible = render_dataset(comparison.dataset, TITLE_PROFILE, _plain(notation))
             text = wrap_at_boundaries(drawn, visible, _title_limit())
             return text if size is None else f"{text}\nN={size}"
         case _:

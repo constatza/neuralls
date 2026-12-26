@@ -81,7 +81,6 @@ def prepared_system_stub(dataset: str, matrix: int, entry_id: str = "system") ->
         rtol=1e-6,
         atol=1e-10,
         max_iterations=20,
-        stopping_criterion="residual_norm",
         m_max=5,
         timing=SINGLE_TIMED_RUN,
     )

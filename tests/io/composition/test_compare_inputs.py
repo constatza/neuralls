@@ -93,7 +93,7 @@ def case_path(tmp_path: Path) -> Path:
     )
     (configs / "jobs" / "net.toml").write_text(tomli_w.dumps(_TRAIN_JOB), encoding="utf-8")
     case = configs / "cases" / "toy" / "default.toml"
-    raw_lhs = {"kind": "raw_lhs", "path": "${NEURALLS_RAW_DIR}/lhs.txt"}
+    raw_lhs = {"kind": "raw_lhs", "path": "${NEURALLS_RAW_DIR}/lhs.txt", "row_kind": "standard"}
     case.write_text(
         tomli_w.dumps(
             {

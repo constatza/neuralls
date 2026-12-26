@@ -113,7 +113,6 @@ def _resolved_input_of(prepared: PreparedComparisonExecution) -> ResolvedCompari
         matrix_path=Path(data.matrix_path),
         matrix_dataset_id=prepared.entry.matrix_dataset,
         matrix_index=data.matrix_index,
-        require_non_residual_rhs=data.require_non_residual_rhs,
         seed=data.selection_seed,
         rhs_source_kind=data.rhs_source_kind,
         rhs_source_params=data.rhs_source_params,

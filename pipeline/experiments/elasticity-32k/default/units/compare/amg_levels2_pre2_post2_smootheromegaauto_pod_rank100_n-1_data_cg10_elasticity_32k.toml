@@ -14,9 +14,7 @@ datasets = [
 [[comparison_sweeps]]
 matrix_dataset = "gaussian-eval-elasticity-32k"
 rhs_count = 1
-require_non_residual_rhs = true
 seed = 424242
-display_name = "Gaussian RHS"
 id_prefix = "gaussian"
 
 [comparison_sweeps.rhs_source]
@@ -40,7 +38,6 @@ job = "pod_rank100"
 rtol = 1e-08
 atol = 1e-14
 max_iterations = 2000
-stopping_criterion = "residual_norm"
 m_max = 20
 rhs_scaling = "none"
 preconditioners = []

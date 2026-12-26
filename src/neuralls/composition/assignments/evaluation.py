@@ -38,7 +38,7 @@ from neuralls.composition.tracking.run_specs import (
     build_session_run_spec,
 )
 from neuralls.composition.tracking.services import MLFLOW_TRACKING, TrackingServices
-from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation, training_dataset
+from neuralls.domain.presentation.run_names import NamedRun, TrainingPresentation
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, session_title
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import find_checkout_root
@@ -348,10 +348,7 @@ def _evaluate_held(
     with scoped_mlflow_environment(mlflow_environment(store)):
         session_run, session_tags = build_session_run_spec(
             title=session_title(
-                [
-                    ComparisonScopePresentation(training_dataset(p.subject))
-                    for p in presentations.values()
-                ]
+                [ComparisonScopePresentation(p.subject.dataset) for p in presentations.values()]
             ),
             notation=case_notation(cfg),
             case_config_path=case_config_path.path,

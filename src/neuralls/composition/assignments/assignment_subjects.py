@@ -25,14 +25,12 @@ from neuralls.composition.generation.ports import SplitStore
 from neuralls.composition.generation.split_pinning import require_pinned_split
 from neuralls.composition.preconditioners.descriptions import describe_configured_preconditioner
 from neuralls.domain.presentation.methods import (
+    DatasetQualifiedMethodPresentation,
     qualify_method,
 )
 from neuralls.domain.presentation.run_names import (
-    EditorialTrainingSubject,
     TrainingPresentation,
-    TrainingSubject,
 )
-from neuralls.domain.presentation.titles import EditorialPresentation
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.platform.config.models.coarsening import (
     LocalPODSACoarseningConfig,
@@ -146,13 +144,11 @@ def training_subject(
     settings: NeurallsSettings,
     load_dataset: DatasetPresentationLoader,
     splits: SplitStore,
-) -> TrainingSubject:
+) -> DatasetQualifiedMethodPresentation:
     """What the assignment's training and evaluation runs are about, from typed facts.
 
-    An explicit assignment ``display_name`` is an editorial title shown beside the dataset;
-    otherwise the neural method the job trains is qualified by its assignment dataset and
-    the rows of its pinned split the job reads, the train and validation folds. No registry
-    id is ever used as text. Only trained assignments have a subject: a POD recipe is fitted
+    The neural method the job trains is qualified by its assignment dataset and the rows of its
+    pinned split the job reads, the train and validation folds. No registry id is ever used as text. Only trained assignments have a subject: a POD recipe is fitted
     inside the comparison, so callers leave it out first.
 
     Raises:
@@ -165,8 +161,6 @@ def training_subject(
     if isinstance(inputs.job, PODJobConfig):
         raise TypeError(f"Assignment '{entry.id}' is a POD recipe; it has no training run.")
     dataset = load_dataset(inputs.dataset_dir)
-    if entry.display_name is not None and entry.display_name.strip():
-        return EditorialTrainingSubject(EditorialPresentation(entry.display_name.strip()), dataset)
     stub = neural_spec_from_assignment(
         entry, extra_input_names=(), architecture=inputs.binding.architecture
     )
@@ -242,5 +236,5 @@ class IndistinguishableTrainingError(ValueError):
         self.assignment_ids = assignment_ids
         super().__init__(
             f"assignments {', '.join(assignment_ids)} are both described as {text!r}; give "
-            "each a distinct architecture name or an explicit display_name"
+            "each job a distinct architecture name"
         )

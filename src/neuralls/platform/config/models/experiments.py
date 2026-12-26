@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Literal, Self, cast
@@ -30,8 +30,9 @@ from neuralls.platform.config.models.comparison import ComparisonRhsSourceModel
 from neuralls.platform.config.models.dataset_source import DatasetSourceField
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.config.models.id_generation import (
-    _infer_assignment_id,
-    _infer_comparison_id,
+    ID_PATTERN,
+    with_assignment_id,
+    with_comparison_id,
 )
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.models.presentation import ScientificLabelsConfig
@@ -96,8 +97,7 @@ class JobEntry(RegistryEntry):
 
     Attributes:
         architecture: Short plain name of the network this job trains (e.g. ``"Graph Net"``),
-            shown in comparison labels; a free-text training title belongs to the
-            assignment's ``display_name``. Required only when the job feeds a neural comparison.
+            shown in comparison labels. Required only when the job feeds a neural comparison.
     """
 
     architecture: str | None = None
@@ -129,13 +129,11 @@ class AssignmentEntry(BaseModel):
         id: Stable assignment identifier.
         dataset_id: Dataset registry id.
         job_id: Job registry id.
-        display_name: Optional human-facing label.
     """
 
-    id: str = Field(..., min_length=1)
+    id: str = Field(..., min_length=1, pattern=ID_PATTERN)
     dataset_id: str = Field(..., alias="dataset")
     job_id: str = Field(..., alias="job")
-    display_name: str | None = None
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
@@ -150,8 +148,6 @@ class CompareSettings(BaseModel):
         rtol: Relative convergence tolerance.
         atol: Absolute convergence tolerance.
         max_iterations: Maximum solver iterations.
-        stopping_criterion: Convergence check strategy; only ``residual_norm`` (the
-            solver's tolerance test) exists, so any other value is rejected at load.
         m_max: FCG orthogonalization window.
         system_scaling: How each test system is scaled; must equal the scaling a stored
             matrix dataset was generated with.
@@ -171,7 +167,6 @@ class CompareSettings(BaseModel):
     rtol: float = Field(default=DEFAULT_RTOL, gt=0.0)
     atol: float = Field(default=DEFAULT_ATOL, ge=0.0)
     max_iterations: int = Field(default=100, ge=1)
-    stopping_criterion: Literal["residual_norm"] = "residual_norm"
     m_max: int = Field(default=DEFAULT_M_MAX, ge=-1)
     system_scaling: SystemScaling = Field(default_factory=GershgorinScaling)
     rhs_scaling: RhsScaling = RhsScaling.NONE
@@ -327,17 +322,13 @@ class ComparisonDataBinding(BaseModel):
         matrix_dataset: Dataset id (from ``[[datasets]]``) used as the test matrix.
         rhs_source: RHS source specification (`gaussian`, `sinusoidal`, raw file, or `dataset`), each optionally masked.
         rhs_count: How many RHS draws to solve per matrix.
-        require_non_residual_rhs: Reject RHS rows flagged as solver-internal residuals.
         seed: Optional base seed; each planned system derives its own RHS seed from it.
-        display_name: Optional human-facing label.
     """
 
     matrix_dataset: str
     rhs_source: ComparisonRhsSourceModel
     rhs_count: int = Field(default=1, ge=1)
-    require_non_residual_rhs: bool = True
     seed: int | None = None
-    display_name: str | None = None
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -364,7 +355,7 @@ class ComparisonRegistryEntry(ComparisonDataBinding):
         id: Stable comparison identifier.
     """
 
-    id: str = Field(..., min_length=1)
+    id: str = Field(..., min_length=1, pattern=ID_PATTERN)
 
 
 class FractionSelector(BaseModel):
@@ -431,6 +422,18 @@ def _dedupe_assignment_ids(entries: list[AssignmentEntry]) -> None:
     if duplicates:
         joined = ", ".join(duplicates)
         raise ValueError(f"Duplicate assignment ids in case config: {joined}.")
+
+
+def _map_tables(
+    entries: object, fill: Callable[[Mapping[str, object]], Mapping[str, object]]
+) -> object:
+    """``fill`` applied to every table of a list; anything else is left for field validation."""
+    if not isinstance(entries, list):
+        return entries
+    return [
+        fill(cast("Mapping[str, object]", entry)) if isinstance(entry, dict) else entry
+        for entry in entries
+    ]
 
 
 def _registry_ids(entries: Sequence[RegistryEntry | DatasetEntry]) -> set[str]:
@@ -571,70 +574,17 @@ class CaseConfig(BaseModel):
             COMPARISON_BASELINE_TABLE: _split_comparison_baseline(cast("dict[str, object]", table)),
         }
 
-    @model_validator(mode="before")
+    @field_validator("assignments", mode="before")
     @classmethod
-    def _auto_fill_ids_and_display_names(cls, data: object) -> object:
-        """Auto-generate missing ids before child validation.
+    def _fill_assignment_ids(cls, entries: object) -> object:
+        """Give every assignment that sets no ``id`` the one its job and dataset make."""
+        return _map_tables(entries, with_assignment_id)
 
-        A missing ``display_name`` stays absent: it is an explicit editorial title or
-        nothing, never a label rebuilt from registry ids.
-
-        Args:
-            data: Raw input dict (or other type, passed through unchanged).
-
-        Returns:
-            The mutated dict with any missing id fields filled in,
-            or the original data if it is not a dict.
-
-        Raises:
-            ValueError: If any inferred or user-supplied id contains invalid characters,
-                or if a display_name cannot be slugified into a valid id.
-        """
-        if not isinstance(data, dict):
-            return data
-        raw = cast("dict[str, object]", data)
-
-        assignments: list[object] = cast("list[object]", raw.get("assignments", []))
-        comparisons: list[object] = cast("list[object]", raw.get("comparisons", []))
-
-        for assignment in assignments:
-            if not isinstance(assignment, dict):
-                continue
-            assignment_dict = cast("dict[str, object]", assignment)
-            dataset_id = str(assignment_dict.get("dataset") or "")
-            job_id = str(assignment_dict.get("job") or "")
-            raw_id = assignment_dict.get("id")
-            raw_dn = assignment_dict.get("display_name")
-            user_id = str(raw_id).strip() if isinstance(raw_id, str) else None
-            user_id = user_id or None
-            user_dn = str(raw_dn).strip() if isinstance(raw_dn, str) else None
-            user_dn = user_dn or None
-
-            assignment_dict["id"] = _infer_assignment_id(dataset_id, job_id, user_id, user_dn)
-
-        for comp in comparisons:
-            if not isinstance(comp, dict):
-                continue
-            comp_dict = cast("dict[str, object]", comp)
-            matrix_id = str(comp_dict.get("matrix_dataset") or "")
-            rhs_source = comp_dict.get("rhs_source")
-            rhs_kind = rhs_source.get("kind") if isinstance(rhs_source, dict) else None
-            rhs_id = str(rhs_kind or "")
-            # A masked source is a different problem from the unmasked one of the
-            # same kind, so entries declaring both must not collide on one id.
-            mask = rhs_source.get("mask") if isinstance(rhs_source, dict) else None
-            if isinstance(mask, dict) and mask.get("kind") != "none":
-                rhs_id = f"{rhs_id}-masked"
-            raw_id = comp_dict.get("id")
-            raw_dn = comp_dict.get("display_name")
-            user_id = str(raw_id).strip() if isinstance(raw_id, str) else None
-            user_id = user_id or None
-            user_dn = str(raw_dn).strip() if isinstance(raw_dn, str) else None
-            user_dn = user_dn or None
-
-            comp_dict["id"] = _infer_comparison_id(matrix_id, rhs_id, user_id, user_dn)
-
-        return data
+    @field_validator("comparisons", mode="before")
+    @classmethod
+    def _fill_comparison_ids(cls, entries: object) -> object:
+        """Give every comparison that sets no ``id`` the one its matrix dataset and RHS make."""
+        return _map_tables(entries, with_comparison_id)
 
     @model_validator(mode="after")
     def validate_unique_ids(self) -> CaseConfig:

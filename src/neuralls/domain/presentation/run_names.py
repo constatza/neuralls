@@ -16,10 +16,6 @@ from typing import Final, Literal, assert_never
 from neuralls.domain.presentation.methods import (
     DatasetQualifiedMethodPresentation,
 )
-from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.presentation.titles import (
-    EditorialPresentation,
-)
 from neuralls.shared.runtime_environment import (
     CheckoutRevision,
     CleanRevision,
@@ -51,33 +47,10 @@ type RunStamp = RunTimestamp | Untimed
 
 
 @dataclass(frozen=True, slots=True)
-class EditorialTrainingSubject:
-    """A trained model named by an explicit editorial title, on the dataset it trained on."""
-
-    editorial: EditorialPresentation
-    dataset: DatasetPresentation
-
-
-type TrainingSubject = DatasetQualifiedMethodPresentation | EditorialTrainingSubject
-"""What a training or evaluation run is about: a dataset-trained method, or an editorial name."""
-
-
-def training_dataset(subject: TrainingSubject) -> DatasetPresentation:
-    """The dataset a training subject was trained on."""
-    match subject:
-        case DatasetQualifiedMethodPresentation(dataset=dataset):
-            return dataset
-        case EditorialTrainingSubject(dataset=dataset):
-            return dataset
-        case _:
-            assert_never(subject)
-
-
-@dataclass(frozen=True, slots=True)
 class TrainingPresentation:
     """What a training or evaluation run is about, and the notation it is rendered with."""
 
-    subject: TrainingSubject
+    subject: DatasetQualifiedMethodPresentation
     notation: NotationPolicy
 
 
@@ -177,7 +150,7 @@ class SessionRunName:
 class TrainingRunName:
     """One training run: what was trained and, for a standalone run, when."""
 
-    subject: TrainingSubject
+    subject: DatasetQualifiedMethodPresentation
     stamp: RunStamp
 
 
@@ -185,7 +158,7 @@ class TrainingRunName:
 class EvaluationRunName:
     """One evaluation run: the evaluated model and the dataset it is evaluated on."""
 
-    subject: TrainingSubject
+    subject: DatasetQualifiedMethodPresentation
 
 
 type RunName = SessionRunName | TrainingRunName | EvaluationRunName

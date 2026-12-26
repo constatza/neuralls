@@ -168,7 +168,6 @@ def _select_canonical_row(
     row_kinds: tuple[RowKind, ...] | None,
     sample_index: int | None,
     sample_count: int,
-    require_standard: bool,
     dataset_dir: str | Path,
 ) -> tuple[int, RowKind | None]:
     """Resolve one row index under the active semantic row policy."""
@@ -179,7 +178,7 @@ def _select_canonical_row(
                 f"(available rows: 0..{sample_count - 1})."
             )
         row_kind = row_kinds[sample_index] if row_kinds is not None else None
-        if require_standard and row_kind is RowKind.CG_INTERNAL:
+        if row_kind is RowKind.CG_INTERNAL:
             raise ValueError(
                 f"sample_index={sample_index} is CG_INTERNAL and cannot be used "
                 "with standard-row enforcement."
@@ -187,15 +186,13 @@ def _select_canonical_row(
         return sample_index, row_kind
 
     if row_kinds is None:
-        if require_standard:
-            raise ValueError(
-                f"Dataset '{dataset_dir}' does not expose row_kind metadata; "
-                "cannot select a canonical non-residual row."
-            )
-        return 0, None
+        raise ValueError(
+            f"Dataset '{dataset_dir}' does not expose row_kind metadata; "
+            "cannot select a canonical non-residual row."
+        )
 
     for index, row_kind in enumerate(row_kinds):
-        if not require_standard or row_kind is RowKind.STANDARD:
+        if row_kind is RowKind.STANDARD:
             return index, row_kind
     raise ValueError(f"No canonical non-residual rows are available in dataset '{dataset_dir}'.")
 
@@ -307,8 +304,6 @@ def _matrix_sample_id(
 def resolve_canonical_training_triplet(
     dataset_dir: str | Path,
     sample_index: int | None,
-    *,
-    require_standard: bool = True,
 ) -> CanonicalTrainingTriplet:
     """Load one canonical manifest-backed `(matrix, rhs, lhs)` dataset row.
 
@@ -327,7 +322,6 @@ def resolve_canonical_training_triplet(
         row_kinds=row_kinds,
         sample_index=sample_index,
         sample_count=sample_count,
-        require_standard=require_standard,
         dataset_dir=dataset_dir,
     )
     bindings = _matrix_bindings(artifacts, dataset_dir)

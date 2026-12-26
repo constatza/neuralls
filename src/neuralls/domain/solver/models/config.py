@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 from neuralls.shared.digest import Cosmetic
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling, SystemScaling
@@ -21,7 +21,6 @@ class SolverParams:
         rtol: Relative convergence tolerance.
         atol: Absolute convergence tolerance.
         max_iterations: Maximum iterations allowed.
-        stopping_criterion: When to stop iteration.
         m_max: FCG orthogonalization restart parameter.
         reference_precision_margin: How many orders of magnitude tighter than
             ``rtol`` the host reference solution must be (see
@@ -34,7 +33,6 @@ class SolverParams:
     rtol: float
     atol: float
     max_iterations: int
-    stopping_criterion: Literal["residual_norm"]
     m_max: int
     reference_precision_margin: float = REFERENCE_PRECISION_MARGIN
     timing: Annotated[TimingRepeatPolicy, Cosmetic()] = field(default_factory=TimingRepeatPolicy)
@@ -62,7 +60,6 @@ class ComparisonData:
     matrix_index: int = 0
     system_scaling: SystemScaling = field(default_factory=GershgorinScaling)
     rhs_scaling: RhsScaling = RhsScaling.NONE
-    require_non_residual_rhs: bool = True
     selection_seed: int | None = None
     rhs_source_kind: ComparisonRhsSourceKind | None = None
     rhs_source_params: dict[str, object] | None = None

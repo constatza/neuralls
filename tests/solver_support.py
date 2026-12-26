@@ -36,7 +36,6 @@ def comparison_solver_params(
         rtol=rtol,
         atol=DEFAULT_ATOL,
         max_iterations=maxiter,
-        stopping_criterion="residual_norm",
         m_max=DEFAULT_M_MAX,
         timing=SINGLE_TIMED_RUN,
     )

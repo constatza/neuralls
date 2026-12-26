@@ -50,7 +50,6 @@ def _resolve(
         matrix_path=matrix_path,
         matrix_dataset_id="ds",
         matrix_index=0,
-        require_non_residual_rhs=True,
         seed=seed,
         rhs_source_kind=kind,
         rhs_source_params=params,

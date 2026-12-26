@@ -14,9 +14,8 @@ from neuralls.domain.presentation.methods import (
     DatasetQualifiedMethodPresentation,
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
-from neuralls.domain.presentation.render import render_dataset, render_method, render_title
+from neuralls.domain.presentation.render import render_dataset, render_method
 from neuralls.domain.presentation.run_names import (
-    EditorialTrainingSubject,
     EvaluationRunName,
     MixedRevisions,
     NamedRun,
@@ -27,14 +26,11 @@ from neuralls.domain.presentation.run_names import (
     SessionRunName,
     TrainingPresentation,
     TrainingRunName,
-    TrainingSubject,
     Untimed,
-    training_dataset,
 )
 from neuralls.domain.presentation.titles import (
     CollectionTitle,
     ComparisonScopePresentation,
-    EditorialPresentation,
     SessionTitle,
 )
 from neuralls.shared.runtime_environment import (
@@ -84,8 +80,6 @@ def _title_text(title: SessionTitle, policy: NotationPolicy) -> str:
             return _COLLECTION_SEPARATOR.join(sorted(_title_text(part, policy) for part in parts))
         case ComparisonScopePresentation(dataset=dataset):
             return render_dataset(dataset, RUN_NAME_PROFILE, policy).text
-        case EditorialPresentation():
-            return render_title(title, RUN_NAME_PROFILE, policy).text
         case _:
             assert_never(title)
 
@@ -106,32 +100,16 @@ def render_session_title(title: SessionTitle, notation: NotationPolicy) -> str:
     return _title_text(title, _plain(notation))
 
 
-def _subject_text(subject: TrainingSubject, profile: RenderProfile, policy: NotationPolicy) -> str:
-    """The subject's title: a dataset-trained method, or an editorial name and its dataset."""
-    match subject:
-        case DatasetQualifiedMethodPresentation():
-            return render_method(subject, profile, policy).text
-        case EditorialTrainingSubject(editorial=editorial, dataset=dataset):
-            return (
-                f"{editorial.title}{_PART_SEPARATOR}{render_dataset(dataset, profile, policy).text}"
-            )
-        case _:
-            assert_never(subject)
-
-
-def render_training_subject(subject: TrainingSubject, notation: NotationPolicy) -> str:
+def render_training_subject(
+    subject: DatasetQualifiedMethodPresentation, notation: NotationPolicy
+) -> str:
     """Render what a training or evaluation run is about, for a ``*_label`` tag."""
-    return _subject_text(subject, RUN_NAME_PROFILE, _plain(notation))
+    return render_method(subject, RUN_NAME_PROFILE, _plain(notation)).text
 
 
 def render_dataset_label(dataset: DatasetPresentation, notation: NotationPolicy) -> str:
     """Render a dataset as plain text, for logs and summaries."""
     return render_dataset(dataset, RUN_NAME_PROFILE, _plain(notation)).text
-
-
-def render_training_dataset(subject: TrainingSubject, notation: NotationPolicy) -> str:
-    """Render the dataset a training subject was trained on, for a ``dataset`` tag or param."""
-    return render_dataset_label(training_dataset(subject), notation)
 
 
 def render_method_label(method: ConfiguredMethodPresentation, notation: NotationPolicy) -> str:
@@ -152,9 +130,9 @@ def render_run_name(name: RunName, notation: NotationPolicy) -> str:
         case SessionRunName():
             return render_session_run_name(name)
         case TrainingRunName(subject=subject, stamp=stamp):
-            return _stamped(_subject_text(subject, profile, policy), stamp)
+            return _stamped(render_method(subject, profile, policy).text, stamp)
         case EvaluationRunName(subject=subject):
-            return _subject_text(subject, profile, policy)
+            return render_method(subject, profile, policy).text
         case _:
             assert_never(name)
 

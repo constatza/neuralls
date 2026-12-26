@@ -31,7 +31,6 @@ def full_baseline() -> dict[str, object]:
         "rtol": 1.0e-4,
         "atol": 1.0e-12,
         "max_iterations": 50,
-        "stopping_criterion": "residual_norm",
         "m_max": 7,
         "system_scaling": {"kind": "none"},
         "rhs_scaling": "unit",

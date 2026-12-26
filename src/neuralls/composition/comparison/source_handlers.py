@@ -45,7 +45,7 @@ from neuralls.platform.storage.validation import (
     validate_comparison_rhs_input,
 )
 from neuralls.shared.constants import MASK_STREAM_TAG
-from neuralls.shared.types import ComparisonRhsSourceKind, RowKind, SystemMatrix
+from neuralls.shared.types import ComparisonRhsSourceKind, SystemMatrix
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +72,6 @@ class ComparisonSourceContext:
     """Physical storage row of the matrix to solve on."""
     matrix_provenance: MatrixProvenance
     """What the planner proved about the matrix; stamped onto the resolved input."""
-    require_non_residual_rhs: bool
     seed: int | None
     rhs_source_kind: ComparisonRhsSourceKind
     rhs_source_params: dict[str, object] | None
@@ -138,26 +137,6 @@ def _require_external_vector_fits(spec: ComparisonSourceSpec, source: RawVectorS
         )
 
 
-def _validate_raw_row_kind(
-    row_kind: RowKind | None,
-    *,
-    require_non_residual_rhs: bool,
-    source_path: Path,
-) -> None:
-    if not require_non_residual_rhs:
-        return
-    if row_kind is None:
-        raise ValueError(
-            f"Raw comparison source '{source_path}' must define row_kind when "
-            "non-residual RHS enforcement is enabled."
-        )
-    if row_kind is RowKind.CG_INTERNAL:
-        raise ValueError(
-            f"Raw comparison source '{source_path}' is marked as CG_INTERNAL and cannot be used "
-            "with non-residual RHS enforcement."
-        )
-
-
 @dataclass(frozen=True, slots=True)
 class GeneratedSourceHandler:
     """Resolve generated Gaussian or sinusoidal RHS sources."""
@@ -215,11 +194,6 @@ class RawLhsSourceHandler:
         )
         if cfg.path.is_dir():
             raise ValueError(f"Raw LHS source must be a file, got directory: {cfg.path}")
-        _validate_raw_row_kind(
-            cfg.row_kind,
-            require_non_residual_rhs=ctx.require_non_residual_rhs,
-            source_path=cfg.path,
-        )
         matrix, lhs = load_system_arrays(
             matrix_path=ctx.matrix_path,
             rhs_path=cfg.path,
@@ -260,11 +234,6 @@ class RawRhsSourceHandler:
         )
         if cfg.path.is_dir():
             raise ValueError(f"Raw RHS source must be a file, got directory: {cfg.path}")
-        _validate_raw_row_kind(
-            cfg.row_kind,
-            require_non_residual_rhs=ctx.require_non_residual_rhs,
-            source_path=cfg.path,
-        )
         matrix, rhs = load_system_arrays(
             matrix_path=ctx.matrix_path,
             rhs_path=cfg.path,
@@ -316,7 +285,6 @@ class DatasetSourceHandler:
         triplet = resolve_canonical_training_triplet(
             ctx.matrix_path,
             row.sample_index,
-            require_standard=ctx.require_non_residual_rhs,
         )
         return ResolvedComparisonInput(
             matrix=triplet.matrix,

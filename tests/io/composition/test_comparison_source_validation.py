@@ -117,7 +117,7 @@ def test_every_source_kind_accepts_its_existing_inputs(
 @pytest.mark.parametrize(
     ("kind", "matrix_fixture", "path_fixture", "params"),
     [
-        (ComparisonRhsSourceKind.RAW_LHS, "matrix_file", "missing_file", {}),
+        (ComparisonRhsSourceKind.RAW_LHS, "matrix_file", "missing_file", {"row_kind": "standard"}),
         (ComparisonRhsSourceKind.GAUSSIAN, "missing_file", None, GAUSSIAN_PARAMS),
     ],
     ids=["raw-lhs-missing-source", "gaussian-missing-matrix"],
@@ -146,7 +146,9 @@ def test_an_external_vector_of_the_wrong_length_is_rejected(
     too_long = tmp_path / "too-long.npy"
     np.save(too_long, np.ones(3))
     config = make_config(
-        matrix_path=matrix_file, rhs_source_kind=kind, rhs_source_params={"path": too_long}
+        matrix_path=matrix_file,
+        rhs_source_kind=kind,
+        rhs_source_params={"path": too_long, "row_kind": "standard"},
     )
 
     with pytest.raises(ValueError):

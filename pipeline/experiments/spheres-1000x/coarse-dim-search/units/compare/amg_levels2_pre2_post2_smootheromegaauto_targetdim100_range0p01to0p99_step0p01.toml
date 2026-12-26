@@ -12,7 +12,6 @@ datasets = [
 [[comparisons]]
 matrix_dataset = "gaussian-cg50-spheres-1000x"
 rhs_count = 1
-require_non_residual_rhs = true
 seed = 42
 id = "gaussian-cg50-spheres-1000x-gaussian"
 
@@ -27,7 +26,6 @@ kind = "none"
 [[comparisons]]
 matrix_dataset = "gaussian-cg50-spheres-1000x"
 rhs_count = 1
-require_non_residual_rhs = true
 id = "gaussian-cg50-spheres-1000x-gaussian-masked"
 
 [comparisons.rhs_source]
@@ -43,7 +41,6 @@ density = 0.1
 rtol = 1e-06
 atol = 1e-14
 max_iterations = 5000
-stopping_criterion = "residual_norm"
 m_max = 20
 rhs_scaling = "none"
 fit_device = "auto"

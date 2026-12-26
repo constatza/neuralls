@@ -38,7 +38,6 @@ ASSIGNMENTS = {
         "id": "neural-train",
         "dataset": "train",
         "job": "net",
-        "display_name": "Graph net",
     },
     "pod-train": {"id": "pod-train", "dataset": "train", "job": "pod"},
 }

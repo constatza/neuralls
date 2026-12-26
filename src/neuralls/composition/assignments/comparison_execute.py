@@ -246,7 +246,6 @@ def batch_solver_timing_contexts(
             rtol=params.rtol,
             atol=params.atol,
             max_iterations=params.max_iterations,
-            stopping_criterion=params.stopping_criterion,
             m_max=params.m_max,
             reference_precision_margin=params.reference_precision_margin,
             timing_repeats=params.timing.repeats,

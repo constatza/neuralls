@@ -8,7 +8,6 @@
 rtol = 1.0e-8
 atol = 1.0e-14
 max_iterations = 2000
-stopping_criterion = "residual_norm"
 m_max = 20
 # POD and POD-SA fits run on the CPU; the CUDA fit path is not exercised here.
 fit_device = "cpu"
@@ -84,7 +83,6 @@ path = "../../jobs/pod/local-sa-r2-eta0.3-levels4.toml"
 
 [[comparison_sweeps]]
 id_prefix = "gaussian"
-display_name = "Gaussian RHS"
 matrix_dataset = "gaussian-eval-elasticity-64k"
 selector = { kind = "first_n", n = 5 }
 rhs_source = { kind = "gaussian" }

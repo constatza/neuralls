@@ -73,7 +73,6 @@ def test_matrix_loader_releases_prepared_system_before_next_matrix_load(
     for system, matrix_id in ((first, 0), (second, 1)):
         system.cfg.general.data.matrix_path = Path("workspace") / f"matrix-{matrix_id}"
         system.cfg.general.data.matrix_index = 0
-        system.cfg.general.data.require_non_residual_rhs = True
         system.cfg.general.data.selection_seed = None
         system.cfg.general.data.rhs_source_kind = "gaussian"
         system.cfg.general.data.rhs_source_params = {}

@@ -133,7 +133,7 @@ def test_a_dataset_entry_names_exactly_one_source(ctx: ConfigContext) -> None:
         {"path": "datasets/a.toml", "sweep": "datasets/ds.sweep.toml", "value": 10},
         {"path": "datasets/a.toml", "unit": "units/a.toml"},
         {"sweep": "datasets/ds.sweep.toml"},
-        {"display_name": "nothing"},
+        {},
     ]
 
     def reason(entry: dict[str, Any]) -> DatasetSourceErrorReason:

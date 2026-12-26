@@ -26,7 +26,7 @@ from neuralls.domain.presentation.provenance import (
     StrategyProvenance,
 )
 from neuralls.domain.presentation.render import render_method
-from neuralls.domain.presentation.titles import ComparisonScopePresentation, EditorialPresentation
+from neuralls.domain.presentation.titles import ComparisonScopePresentation
 from neuralls.shared.scientific_description.catalog import (
     ASSIGNMENT,
     CANDIDATE_COUNT,
@@ -118,12 +118,6 @@ def _compact_keys(method: PreparedMethodPresentation) -> list[str]:
 
 
 # --- immutable domain -------------------------------------------------------------
-
-
-def test_editorial_presentation_rejects_invalid_titles() -> None:
-    for title in ("", " padded ", "two\nlines", "snake_case_title"):
-        with pytest.raises(ValueError):
-            EditorialPresentation(title)
 
 
 def test_assignment_identity_is_never_rendered(dataset: DatasetPresentation) -> None:
@@ -278,17 +272,9 @@ def test_system_realization_rejects_configured_facts() -> None:
 def test_dataset_and_title_render_the_source_then_each_strategy(
     dataset: DatasetPresentation,
 ) -> None:
-    from neuralls.domain.presentation.render import render_dataset, render_title
+    from neuralls.domain.presentation.render import render_dataset
 
     policy = NotationPolicy.default()
     assert render_dataset(dataset, LEGEND_PROFILE, policy).text == (
         "Spectral 3D field | CG Errors (k=20, N=5000)"
-    )
-    assert (
-        render_title(ComparisonScopePresentation(dataset), LEGEND_PROFILE, policy).text
-        == "Spectral 3D field | CG Errors (k=20, N=5000)"
-    )
-    assert (
-        render_title(EditorialPresentation("Spectral comparison"), LEGEND_PROFILE, policy).text
-        == "Spectral comparison"
     )

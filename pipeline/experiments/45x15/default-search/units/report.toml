@@ -41,7 +41,6 @@ path = "../../../../data/units/job/scale-equivariant-embedded-factorized-optuna.
 rtol = 1e-06
 atol = 1e-14
 max_iterations = 100
-stopping_criterion = "residual_norm"
 m_max = 20
 rhs_scaling = "none"
 fit_device = "auto"

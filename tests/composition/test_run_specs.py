@@ -18,13 +18,11 @@ from neuralls.domain.presentation.methods import (
 )
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import (
-    EditorialTrainingSubject,
     SessionPhase,
     TrainingPresentation,
 )
 from neuralls.domain.presentation.titles import (
     ComparisonScopePresentation,
-    EditorialPresentation,
     session_title,
 )
 from neuralls.platform.config.case_path import CaseConfigKey
@@ -102,23 +100,16 @@ def test_session_run_spec_name_and_tags(
     }
 
 
-def test_evaluation_run_and_tags_use_the_same_subject(
-    dataset_presentation: DatasetPresentation,
-) -> None:
-    presentation = TrainingPresentation(
-        EditorialTrainingSubject(EditorialPresentation("Graph net run"), dataset_presentation),
-        PLAIN,
-    )
-
-    run = build_evaluation_run(presentation)
+def test_evaluation_run_and_tags_use_the_same_subject(trained: TrainingPresentation) -> None:
+    run = build_evaluation_run(trained)
     tags = build_evaluation_tags(
         assignment_id="exp-1",
-        presentation=presentation,
+        presentation=trained,
         checkpoint=Path("models/exp-1/model.ckpt"),
         split_file=Path("processed/dataset/split.json"),
     ).as_mlflow_tags()
 
-    assert run_name_text(run) == f"Graph net run | {DATASET_TEXT}"
-    assert tags["assignment_label"] == f"Graph net run | {DATASET_TEXT}"
+    assert run_name_text(run) == "POD | CG Errors (k=20, N=100)"
+    assert tags["assignment_label"] == "POD | CG Errors (k=20, N=100)"
     assert tags["dataset"] == DATASET_TEXT
     assert tags["assignment_id"] == "exp-1"

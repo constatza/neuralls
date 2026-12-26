@@ -32,7 +32,6 @@ class SolverTimingContext:
     rtol: float
     atol: float
     max_iterations: int
-    stopping_criterion: str
     m_max: int
     reference_precision_margin: float
     timing_repeats: int

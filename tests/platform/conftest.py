@@ -164,7 +164,6 @@ CONTEXT = SolverTimingContext(
     rtol=1e-6,
     atol=1e-14,
     max_iterations=100,
-    stopping_criterion="residual_norm",
     m_max=5,
     reference_precision_margin=2.0,
     timing_repeats=3,

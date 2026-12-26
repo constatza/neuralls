@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Final, Literal
 
+from neuralls.domain.presentation.methods import DatasetQualifiedMethodPresentation
 from neuralls.domain.presentation.run_names import (
     EvaluationRunName,
     NamedRun,
@@ -21,7 +22,6 @@ from neuralls.domain.presentation.run_names import (
     SessionRunName,
     TrainingPresentation,
     TrainingRunName,
-    TrainingSubject,
     Untimed,
     session_revision,
     session_stage,
@@ -32,8 +32,8 @@ from neuralls.domain.presentation.titles import (
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.tracking.mlflow import MlflowRunConfig
 from neuralls.platform.tracking.run_names import (
+    render_dataset_label,
     render_session_title,
-    render_training_dataset,
     render_training_subject,
 )
 from neuralls.platform.tracking.run_writer import RUN_DESCRIPTION_TAG
@@ -90,7 +90,7 @@ class TrainingRunTags:
     assignment_id: str
     dataset_id: str
     job_id: str
-    subject: TrainingSubject
+    subject: DatasetQualifiedMethodPresentation
     notation: NotationPolicy
 
     def as_mlflow_tags(self) -> dict[str, str]:
@@ -99,7 +99,7 @@ class TrainingRunTags:
             "phase": self.phase,
             "assignment_id": self.assignment_id,
             "dataset_id": self.dataset_id,
-            "dataset": render_training_dataset(self.subject, self.notation),
+            "dataset": render_dataset_label(self.subject.dataset, self.notation),
             "job_id": self.job_id,
             "assignment_label": render_training_subject(self.subject, self.notation),
         }
@@ -113,7 +113,7 @@ class EvaluationRunTags:
     assignment_id: str
     checkpoint: str
     split_file: str
-    subject: TrainingSubject
+    subject: DatasetQualifiedMethodPresentation
     notation: NotationPolicy
 
     def as_mlflow_tags(self) -> dict[str, str]:
@@ -123,7 +123,7 @@ class EvaluationRunTags:
             "assignment_id": self.assignment_id,
             "checkpoint": self.checkpoint,
             "split_file": self.split_file,
-            "dataset": render_training_dataset(self.subject, self.notation),
+            "dataset": render_dataset_label(self.subject.dataset, self.notation),
             "assignment_label": render_training_subject(self.subject, self.notation),
         }
 

@@ -84,7 +84,6 @@ BASELINE = {
     "rtol": 1e-6,
     "atol": 1e-14,
     "max_iterations": 20,
-    "stopping_criterion": "residual_norm",
     "m_max": 5,
     "system_scaling": {"kind": "none"},
 }

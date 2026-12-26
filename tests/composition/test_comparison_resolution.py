@@ -116,7 +116,6 @@ def test_neural_specs_from_assignments_dispatches_a_pod_recipe_to_a_pod_method(
         id="pod_cg1",
         dataset="solutions-cg1",
         job="pod_cg-0",
-        display_name="Shared model label",
     )
 
     specs = neural_specs_from_assignments(

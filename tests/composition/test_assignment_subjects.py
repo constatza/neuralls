@@ -22,7 +22,6 @@ from neuralls.composition.assignments.assignment_subjects import (
 from neuralls.domain.presentation.methods import DatasetQualifiedMethodPresentation
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.presentation.run_names import (
-    EditorialTrainingSubject,
     TrainingPresentation,
     TrainingRunName,
     Untimed,
@@ -97,10 +96,8 @@ def _subject(entry: AssignmentEntry, fit_presentation: DatasetPresentation) -> o
     )
 
 
-def _entry(display_name: str | None = None) -> AssignmentEntry:
-    return AssignmentEntry(
-        id="assignment_1", dataset="ds_1", job="job_1", display_name=display_name
-    )
+def _entry() -> AssignmentEntry:
+    return AssignmentEntry(id="assignment_1", dataset="ds_1", job="job_1")
 
 
 def test_a_neural_job_is_its_architecture_trained_on_its_dataset(
@@ -113,19 +110,6 @@ def test_a_neural_job_is_its_architecture_trained_on_its_dataset(
     assert isinstance(subject, DatasetQualifiedMethodPresentation)
     text = render_run_name(TrainingRunName(subject, Untimed()), PLAIN)
     assert text == "Neural (arch=Graph Net) | Gaussian Solutions (μ=0, σ=1, N=8)"
-
-
-def test_an_explicit_display_name_is_an_editorial_title_beside_the_dataset(
-    monkeypatch: pytest.MonkeyPatch, pod_fit_presentation: DatasetPresentation
-) -> None:
-    _use_inputs(monkeypatch, FIT_DIR, _neural_job(), GRAPH_NET)
-
-    subject = _subject(_entry("  Basis rank ten "), pod_fit_presentation)
-
-    assert isinstance(subject, EditorialTrainingSubject)
-    assert render_run_name(TrainingRunName(subject, Untimed()), PLAIN) == (
-        "Basis rank ten | Atomic test | Gaussian Solutions (μ=0, σ=1, N=8)"
-    )
 
 
 def test_presentations_are_built_for_every_named_assignment_with_the_case_notation(

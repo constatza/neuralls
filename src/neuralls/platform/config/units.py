@@ -74,8 +74,7 @@ class UnknownAssignmentError(ValueError):
 def narrow_to_assignment(case: CaseConfig, assignment: AssignmentId) -> CaseConfig:
     """The train unit of one assignment: the case with only what training reads.
 
-    Kept: the assignment (its ``display_name`` titles the training runs), its job (path and
-    ``architecture``, which names an untitled assignment's runs), its dataset (source) and the
+    Kept: the assignment, its job (path and ``architecture``, which names the runs), its dataset (source) and the
     notation the run names are rendered with. Dropped: the systems (``comparisons``,
     ``comparison_sweeps``); the compare and report settings are at their defaults, so
     retuning a solve or restyling a report never retrains.

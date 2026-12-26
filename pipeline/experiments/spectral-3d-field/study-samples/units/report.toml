@@ -94,7 +94,6 @@ unit = "../../../../data/units/dataset/smoother-filtered-probes-k20-n4460-spectr
 rtol = 1e-06
 atol = 1e-14
 max_iterations = 100
-stopping_criterion = "residual_norm"
 m_max = 20
 rhs_scaling = "none"
 preconditioners = []

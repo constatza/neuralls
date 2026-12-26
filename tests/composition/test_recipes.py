@@ -47,7 +47,6 @@ def test_sources_differing_in_any_identity_field_have_distinct_recipe_keys() -> 
         {"path": "/x"},
         {"path": "/y"},
         {"path": "/x", "sample_index": 1},
-        {"path": "/x", "row_kind": RowKind.CG_INTERNAL},
         {"path": "/x", "scale": 2.0},
     )
     sources: list[ComparisonRhsSourceModel] = [
@@ -57,7 +56,7 @@ def test_sources_differing_in_any_identity_field_have_distinct_recipe_keys() -> 
         GaussianRhsSourceModel(mask=RandomMask(density=0.1)),
         GaussianRhsSourceModel(mask=RandomMask(density=0.2)),
         *(
-            model(**fields)
+            model(row_kind=RowKind.STANDARD, **fields)
             for model in (RawLhsSourceModel, RawRhsSourceModel)
             for fields in raw_fields
         ),

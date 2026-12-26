@@ -128,9 +128,9 @@ class SinusoidalRhsSourceModel(RhsSourceModelBase):
     omega: float = Field(gt=0.0)
 
 
-def _parse_row_kind(value: object) -> RowKind | None:
+def _parse_row_kind(value: object) -> RowKind:
     """Parse row-kind config values from enum, integer code, or lowercase name."""
-    if value is None or isinstance(value, RowKind):
+    if isinstance(value, RowKind):
         return value
     if isinstance(value, str):
         normalized = value.strip().lower()
@@ -151,7 +151,8 @@ class RawVectorSourceBase(RhsSourceModelBase):
 
     path: Annotated[Path, InputData()]
     sample_index: int = Field(default=0, ge=0)
-    row_kind: RowKind | None = None
+    row_kind: RowKind
+    """What the vector is; it must say ``standard``, never a solver's internal residual."""
     scale: float = 1.0
 
     @field_validator("path", mode="before")
@@ -164,8 +165,14 @@ class RawVectorSourceBase(RhsSourceModelBase):
 
     @field_validator("row_kind", mode="before")
     @classmethod
-    def _parse_row_kind(cls, v: object) -> RowKind | None:
-        return _parse_row_kind(v)
+    def _parse_row_kind(cls, v: object) -> RowKind:
+        kind = _parse_row_kind(v)
+        if kind is RowKind.CG_INTERNAL:
+            raise ValueError(
+                "row_kind 'cg_internal' marks a solver's internal residual, which is never a "
+                "comparison's right-hand side."
+            )
+        return kind
 
 
 class RawLhsSourceModel(RawVectorSourceBase):

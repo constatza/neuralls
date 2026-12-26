@@ -9,7 +9,6 @@
 rtol = 1.0e-6
 atol = 1.0e-14
 max_iterations = 5000
-stopping_criterion = "residual_norm"
 m_max = 20
 
 # Matrix source of the comparisons only.

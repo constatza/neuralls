@@ -209,16 +209,13 @@ def _concrete_entry(
     *,
     entry_id: str,
     seed: int | None,
-    display_name: str | None,
 ) -> ComparisonRegistryEntry:
     return ComparisonRegistryEntry(
         id=entry_id,
         matrix_dataset=source.matrix_dataset,
         rhs_source=source.rhs_source,
         rhs_count=source.rhs_count,
-        require_non_residual_rhs=source.require_non_residual_rhs,
         seed=seed,
-        display_name=display_name,
     )
 
 
@@ -240,7 +237,6 @@ def _systems_on_matrix(
     *,
     owner: str,
     id_stem: str,
-    display_stem: str | None,
     slot: _MatrixSlot,
     provenance: SharedSingleMatrix | HeldOutMatrix,
     matrix_row_follows_rhs_row: bool,
@@ -263,7 +259,6 @@ def _systems_on_matrix(
                     source,
                     entry_id=f"{id_stem}{_ordinal_suffix(source.rhs_count, ordinal)}",
                     seed=seed,
-                    display_name=display_stem,
                 ),
                 matrix=MatrixRef(matrix_id=slot.matrix_id, row=row),
                 rhs_row=rhs_row,
@@ -297,7 +292,6 @@ def _plan_comparison(
                 entry,
                 owner=owner,
                 id_stem=entry.id,
-                display_stem=entry.display_name,
                 slot=_MatrixSlot(matrix_id, _SINGLE_MATRIX_ROW, held_out_rows),
                 provenance=SharedSingleMatrix(raw_matrix_index=_SINGLE_MATRIX_ROW),
                 matrix_row_follows_rhs_row=False,
@@ -358,7 +352,6 @@ def _plan_sweep(sweep: ComparisonSweepEntry, catalog: _DatasetCatalog) -> list[P
                 sweep,
                 owner=owner,
                 id_stem=f"{sweep.id_prefix}-{matrix_id}",
-                display_stem=sweep.display_name,
                 slot=_MatrixSlot(matrix_id, rows[0], rows),
                 provenance=HeldOutMatrix(matrix_id=matrix_id, raw_matrix_index=rows[0]),
                 matrix_row_follows_rhs_row=True,

@@ -12,9 +12,7 @@ datasets = [
 [[comparison_sweeps]]
 matrix_dataset = "gaussian-eval-45x15randomE"
 rhs_count = 1
-require_non_residual_rhs = true
 seed = 42
-display_name = "Eval | Gaussian RHS"
 id_prefix = "eval-gaussian"
 
 [comparison_sweeps.rhs_source]
@@ -32,8 +30,6 @@ n = 3
 [[comparison_sweeps]]
 matrix_dataset = "gaussian-eval-45x15randomE"
 rhs_count = 1
-require_non_residual_rhs = true
-display_name = "Eval | Sparse RHS"
 id_prefix = "eval-sparse"
 
 [comparison_sweeps.rhs_source]
@@ -52,8 +48,6 @@ n = 3
 [[comparison_sweeps]]
 matrix_dataset = "gaussian-eval-45x15randomE"
 rhs_count = 1
-require_non_residual_rhs = true
-display_name = "Eval | Raw LHS"
 id_prefix = "eval-raw-lhs"
 
 [comparison_sweeps.rhs_source]
@@ -74,7 +68,6 @@ n = 3
 rtol = 1e-06
 atol = 1e-14
 max_iterations = 5000
-stopping_criterion = "residual_norm"
 m_max = 20
 rhs_scaling = "none"
 preconditioners = [

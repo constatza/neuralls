@@ -12,7 +12,6 @@ datasets = [
 [[comparisons]]
 matrix_dataset = "gaussian-cg10-45x15"
 rhs_count = 1
-require_non_residual_rhs = true
 seed = 42
 id = "gaussian-cg10-45x15-gaussian"
 
@@ -27,7 +26,6 @@ kind = "none"
 [[comparisons]]
 matrix_dataset = "gaussian-cg10-45x15"
 rhs_count = 1
-require_non_residual_rhs = true
 id = "gaussian-cg10-45x15-gaussian-masked"
 
 [comparisons.rhs_source]
@@ -42,7 +40,6 @@ density = 0.1
 [[comparisons]]
 matrix_dataset = "gaussian-cg10-45x15"
 rhs_count = 1
-require_non_residual_rhs = true
 id = "gaussian-cg10-45x15-raw_lhs"
 
 [comparisons.rhs_source]
@@ -58,7 +55,6 @@ kind = "none"
 [[comparisons]]
 matrix_dataset = "gaussian-cg10-45x15"
 rhs_count = 1
-require_non_residual_rhs = true
 seed = 44
 id = "sinusoidal-low-freq"
 
@@ -72,7 +68,6 @@ kind = "none"
 [[comparisons]]
 matrix_dataset = "gaussian-cg10-45x15"
 rhs_count = 1
-require_non_residual_rhs = true
 seed = 45
 id = "sinusoidal-high-freq"
 
@@ -87,7 +82,6 @@ kind = "none"
 rtol = 1e-06
 atol = 1e-14
 max_iterations = 5000
-stopping_criterion = "residual_norm"
 m_max = 20
 rhs_scaling = "none"
 fit_device = "auto"

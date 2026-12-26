@@ -41,7 +41,6 @@ from neuralls.composition.assignments.training import (
     to_run_spec,
 )
 from neuralls.composition.tracking.run_specs import build_session_run_spec
-from neuralls.domain.presentation.run_names import training_dataset
 from neuralls.domain.presentation.titles import ComparisonScopePresentation, session_title
 from neuralls.domain.solver.models.fit_record import FitRecord
 from neuralls.platform.config.settings import NeurallsSettings
@@ -243,9 +242,7 @@ def _train_held(
     experiment_name = models.key.experiment_name
     with scoped_mlflow_environment(mlflow_environment(store)):
         session_run, session_tags = build_session_run_spec(
-            title=session_title(
-                [ComparisonScopePresentation(training_dataset(presentation.subject))]
-            ),
+            title=session_title([ComparisonScopePresentation(presentation.subject.dataset)]),
             notation=case_notation(unit.case),
             case_config_path=config_path,
             config=models.key,

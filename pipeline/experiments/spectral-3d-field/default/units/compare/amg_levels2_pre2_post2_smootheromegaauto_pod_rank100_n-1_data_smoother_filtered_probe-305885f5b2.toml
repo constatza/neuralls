@@ -10,9 +10,7 @@ jobs = [
 [[comparison_sweeps]]
 matrix_dataset = "gaussian-cg20-spectral-3d-field"
 rhs_count = 1
-require_non_residual_rhs = true
 seed = 42
-display_name = "Gaussian RHS"
 id_prefix = "gaussian"
 
 [comparison_sweeps.rhs_source]
@@ -30,9 +28,7 @@ n = 20
 [[comparison_sweeps]]
 matrix_dataset = "gaussian-cg20-spectral-3d-field"
 rhs_count = 1
-require_non_residual_rhs = true
 seed = 43
-display_name = "Sparse Gaussian RHS"
 id_prefix = "gaussian-masked"
 
 [comparison_sweeps.rhs_source]
@@ -51,9 +47,7 @@ n = 20
 [[comparison_sweeps]]
 matrix_dataset = "gaussian-cg20-spectral-3d-field"
 rhs_count = 1
-require_non_residual_rhs = true
 seed = 44
-display_name = "Sinusoidal RHS (low freq)"
 id_prefix = "sinusoidal-low-freq"
 
 [comparison_sweeps.rhs_source]
@@ -70,9 +64,7 @@ n = 20
 [[comparison_sweeps]]
 matrix_dataset = "gaussian-cg20-spectral-3d-field"
 rhs_count = 1
-require_non_residual_rhs = true
 seed = 45
-display_name = "Sinusoidal RHS (high freq)"
 id_prefix = "sinusoidal-high-freq"
 
 [comparison_sweeps.rhs_source]
@@ -101,7 +93,6 @@ unit = "../../../../../data/units/dataset/smoother-filtered-probes-k40-n4460-spe
 rtol = 1e-06
 atol = 1e-14
 max_iterations = 5000
-stopping_criterion = "residual_norm"
 m_max = 20
 rhs_scaling = "none"
 preconditioners = []

@@ -46,7 +46,6 @@ def experiments_payload(
             "rtol": 1.0e-6,
             "atol": 1.0e-14,
             "max_iterations": 10,
-            "stopping_criterion": "residual_norm",
             "m_max": 20,
             "system_scaling": {"kind": "none"},
             "preconditioners": [{"name": "identity", "type": "identity"}],
@@ -142,7 +141,6 @@ def mock_cfg(
     general.data.matrix_index = 0
     general.data.system_scaling = GershgorinScaling()
     general.data.rhs_scaling = RhsScaling.NONE
-    general.data.require_non_residual_rhs = True
     general.data.selection_seed = None
     general.data.rhs_source_kind = (
         ComparisonRhsSourceKind.RAW_RHS

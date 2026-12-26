@@ -94,7 +94,6 @@ def _load_linear_system(prepared: PreparedComparisonExecution) -> LinearSystem:
         matrix_dataset_id=prepared.entry.matrix_dataset,
         matrix_index=data.matrix_index,
         matrix_provenance=prepared.planned.provenance,
-        require_non_residual_rhs=data.require_non_residual_rhs,
         seed=data.selection_seed,
         rhs_source_kind=require_rhs_source_kind(prepared.cfg),
         rhs_source_params=data.rhs_source_params,
