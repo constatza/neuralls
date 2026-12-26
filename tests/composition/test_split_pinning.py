@@ -1,4 +1,4 @@
-"""Generation pins a deterministic, matrix-group-aware split and rewrites it only on change."""
+"""Generation pins a deterministic, matrix-group-aware split."""
 
 from __future__ import annotations
 
@@ -37,17 +37,6 @@ def test_many_matrix_keeps_each_matrixs_rows_together(many_matrix_index: np.ndar
     for matrix_id in np.unique(many_matrix_index):
         rows = np.flatnonzero(many_matrix_index == matrix_id)
         assert len({fold_by_row[int(row)] for row in rows}) == 1
-
-
-def test_unchanged_split_is_not_rewritten(many_matrix_index: np.ndarray) -> None:
-    store = InMemorySplitStore()
-    split = plan_split(many_matrix_index, _CFG)
-    first = pin_split(_DATASET, split, _CFG, store)
-
-    second = pin_split(_DATASET, split, _CFG, store)
-
-    assert second == first
-    assert store.writes == [_DATASET]
 
 
 def test_changed_config_replaces_the_split(many_matrix_index: np.ndarray) -> None:

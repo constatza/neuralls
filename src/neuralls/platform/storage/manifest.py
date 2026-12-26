@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NewType
 
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, REGENERATE_DATASETS_COMMAND
@@ -122,9 +121,11 @@ class DatasetVersion:
 class DatasetManifest:
     """Typed view over the dataset manifest contract.
 
-    Every field is a function of the dataset config and the generated data, so two
-    generations of one config write the same manifest bytes; the generation's timing is
-    kept in the checkout's ``timings/`` instead (`platform/storage/generation_timing.py`).
+    Every field is a function of the dataset config and the generated data; the generation's
+    timing is kept in the checkout's ``timings/`` instead
+    (`platform/storage/generation_timing.py`). Two generations of one config still need not
+    write the same bytes: a computed number, such as a spectral matrix norm, can differ in its
+    last digits from one process to the next.
 
     Attributes:
         stamp: The dataset's provenance and data digest, set once its arrays are written.
@@ -177,10 +178,6 @@ class NotGenerated:
     """No build has written the dataset: its directory holds no manifest."""
 
 
-BuildId = NewType("BuildId", str)
-"""Names one run of a dataset build; random, so two builds of one config differ."""
-
-
 @dataclass(frozen=True, slots=True)
 class GenerationInProgress:
     """A build of the dataset started and has not finished.
@@ -191,12 +188,9 @@ class GenerationInProgress:
 
     Attributes:
         dataset_format: The storage format the build writes.
-        build: The build. It finishes only while the manifest still names it, so of two
-            builds of one dataset at once, the one whose mark was replaced fails.
     """
 
     dataset_format: str
-    build: BuildId
 
 
 type ManifestState = NotGenerated | GenerationInProgress | DatasetManifest

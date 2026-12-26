@@ -1958,6 +1958,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "dlkit", extra = ["cuda"] },
+    { name = "filelock" },
     { name = "h5py" },
     { name = "loguru" },
     { name = "matplotlib" },
@@ -1999,6 +2000,7 @@ pipeline = [
 [package.metadata]
 requires-dist = [
     { name = "dlkit", extras = ["cuda"], git = "https://github.com/constatza/dlkit.git?branch=develop" },
+    { name = "filelock", specifier = ">=4.2" },
     { name = "h5py", specifier = ">=3.0" },
     { name = "loguru", specifier = ">=0.7.3" },
     { name = "matplotlib", specifier = ">=3.11,<3.13" },

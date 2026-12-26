@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -10,26 +11,27 @@ from pathlib import Path, PurePosixPath
 import torch
 
 from neuralls.composition.generation.csr_streaming import write_csr_streamed
-from neuralls.composition.generation.default_services import make_solver
+from neuralls.composition.generation.default_services import FS_SPLIT_STORE, make_solver
 from neuralls.composition.generation.dense_streaming import write_dense_streamed
 from neuralls.composition.generation.generation_log import log_strategy_rows
+from neuralls.composition.generation.split_pinning import pin_split, plan_split
 from neuralls.composition.generation.streamed_write import StreamedDataset
 from neuralls.domain.generation.interfaces import FinalIterateSolverCallable
 from neuralls.domain.generation.provenance import describe_dataset_generation
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
+from neuralls.platform.config.models.data_models import SplitConfig
 from neuralls.platform.storage.dataset_hold import (
-    DatasetChangedError,
-    require_no_other_user,
+    claim_from_readers,
+    lock_build,
 )
+from neuralls.platform.storage.dataset_readers import load_described_matrix_sample_index
 from neuralls.platform.storage.dense_stream import STREAMED_DENSE_FORMATS
 from neuralls.platform.storage.manifest import (
     DatasetManifest,
     DatasetStamp,
-    GenerationInProgress,
 )
 from neuralls.platform.storage.manifest_io import (
-    holds_mark,
     mark_generation_in_progress,
     save_dataset_manifest,
     stored_dataset_format,
@@ -71,6 +73,45 @@ def _guard_format_conflict(dataset_dir: Path, intended: DatasetFormat) -> None:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class DatasetBuild:
+    """A started build (`start_build`): nothing else reads or writes its dataset until it ends.
+
+    Attributes:
+        directory: The dataset directory.
+        dataset_format: The storage format the build writes; zarr or hdf5.
+    """
+
+    directory: Path
+    dataset_format: DatasetFormat
+
+
+@contextmanager
+def start_build(dataset_dir: Path, dataset_format: DatasetFormat) -> Generator[DatasetBuild]:
+    """Lock the dataset for one build and mark it unfinished, or refuse and change nothing.
+
+    Every checkout of the machine shares the directory. The lock is held until the block ends,
+    and runs are kept out while the mark replaces the manifest, after which they refuse the
+    dataset by it. A build that stops at any later point so leaves a dataset every reader
+    refuses and the next build replaces.
+
+    Args:
+        dataset_dir: The dataset's directory; created if missing.
+        dataset_format: Storage format family; zarr or hdf5 (npy is refused).
+
+    Raises:
+        ValueError: `dataset_format` is not a generation format, or an existing dataset was
+            written in another one.
+        DatasetInUseError: Another build of the dataset is running, or a run has it open.
+    """
+    _refuse_non_generation_format(dataset_format)
+    with lock_build(dataset_dir):
+        _guard_format_conflict(dataset_dir, dataset_format)
+        with claim_from_readers(dataset_dir):
+            mark_generation_in_progress(dataset_dir, dataset_format)
+        yield DatasetBuild(dataset_dir, dataset_format)
+
+
 class DatasetProvenanceMismatchError(ValueError):
     """The provenance of a written dataset disagrees with the samples it persisted."""
 
@@ -89,24 +130,23 @@ def _finish_dataset(
     dataset_dir: Path,
     manifest: DatasetManifest,
     presentation: DatasetPresentation,
-    mark: GenerationInProgress,
+    split: SplitConfig,
 ) -> None:
-    """Write the final manifest of the freshly written dataset, with its provenance and digest.
+    """Pin the freshly written dataset's split, then write its final manifest.
 
-    Runs once the arrays are written. The build's own mark must still be the manifest: another
-    build that started meanwhile wrote into the same files, so neither its data nor this
-    build's is whole.
+    Runs once the arrays are written. The manifest is last, so a build stopped before it leaves
+    the mark of an unfinished build and never new data that looks finished beside an older split.
 
     Args:
         dataset_dir: Directory holding the arrays just written.
         manifest: The manifest describing them.
         presentation: The dataset's finished scientific presentation.
+        split: The partition to pin for the arrays' matrix bindings.
         mark: What this build marked the dataset with when it started.
 
     Raises:
         DatasetProvenanceMismatchError: If the manifest records no sample count or one that
             differs from the rows the presentation says were generated.
-        DatasetChangedError: If another build has started on the dataset.
     """
     persisted_rows = manifest.matrix.logical_sample_count
     recorded_rows = presentation.generation.generated_rows
@@ -115,8 +155,8 @@ def _finish_dataset(
     # Every array lies in one container: `dataset.h5`, or the zarr group `dataset.zarr`.
     container = PurePosixPath(manifest.rhs.path).parts[0]
     stamp = DatasetStamp(presentation, content_digest(dataset_dir / container))
-    if not holds_mark(dataset_dir, mark):
-        raise DatasetChangedError(dataset_dir)
+    planned = plan_split(load_described_matrix_sample_index(dataset_dir, manifest), split)
+    pin_split(dataset_dir, planned, split, FS_SPLIT_STORE)
     save_dataset_manifest(dataset_dir, replace(manifest, stamp=stamp))
 
 
@@ -171,70 +211,60 @@ def _with_default_solvers(spec: DatasetSpec, solver: FinalIterateSolverCallable)
 def build_dataset(
     source: SourceSpec,
     spec: DatasetSpec,
-    dataset_dir: str,
+    build: DatasetBuild,
     *,
     source_provenance: DatasetSourceProvenance,
-    dataset_format: DatasetFormat = "hdf5",
+    split: SplitConfig,
     matrix_format: MatrixFormat = MatrixFormat.DENSE,
     sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
     matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
 ) -> GeneratedDataset:
     """Build a persisted dataset by streaming batches from the generator to storage.
 
-    Always writes, replacing a dataset already at `dataset_dir` in place, unless another
-    process still has it open: every checkout of the machine shares the directory, and opening
-    the store empties the file even when a reader's lock then refuses it. So the lock is tried
-    first, and a refused build changes no file. Before the store opens, the manifest is
-    replaced by this build's `GenerationInProgress`; the final manifest, with the provenance
-    and the data's digest, is written once the arrays are, and only if that mark is still
-    there. A build that fails part-way, or that another build overtook, so leaves a dataset
-    every reader refuses. The generation's cost is returned, not stored.
+    Always writes, replacing a dataset already there in place. The arrays come first, then the
+    split, then the final manifest with the provenance and the data's digest. The generation's
+    cost is returned, not stored.
 
     Args:
         source: Where the run reads its matrix/RHS/solution/parameter samples from.
         spec: How the dataset is assembled — strategy budgets, RNG controls,
             replacement policy and scaling.
-        dataset_dir: Target directory for the persisted dataset.
-        dataset_format: Storage format family; zarr or hdf5 (npy is refused).
+        build: The started build of the dataset to write.
         matrix_format: Storage format of the system matrices (``[output].matrix_format``).
         sparsity_pattern: Stored CSR layout (``[output].sparsity_pattern``); CSR only.
         matrix_replication: Stored CSR matrix copies (``[output].matrix_replication``);
             CSR only.
         source_provenance: Scientific description of the source problem. The manifest records
             it with every generation strategy's parameters, seed and realized row count.
+        split: The dataset config's ``[split]`` section: the partition pinned with the data.
 
     Returns:
         The directory now holding the dataset and the build's wall time and peak memory.
 
     Raises:
-        ValueError: If `dataset_format` is not a generation format, if an existing
-            dataset was written in another format, or if a strategy count is open-ended.
+        ValueError: If a strategy count is open-ended.
         DatasetProvenanceMismatchError: If the rows the strategies wrote differ from the
             sample count the storage backend persisted.
-        DatasetInUseError: If another process has the existing dataset open; nothing changed.
-        DatasetChangedError: If another build started on the dataset during this one.
     """
-    _refuse_non_generation_format(dataset_format)
-    dataset_path = Path(dataset_dir)
-    _guard_format_conflict(dataset_path, dataset_format)
     streamed_writer = _streamed_writer_for(matrix_format, sparsity_pattern, matrix_replication)
-    require_no_other_user(dataset_path)
-    mark = mark_generation_in_progress(dataset_path, dataset_format)
     # Generation stays on the CPU: numpy/scipy sampling, and the residual PCG
     # runs on CPU tensors (composition/solvers/torchalg_runner.py), so the
     # measurement must not report CUDA memory for work that never reaches it.
     with track_resource_usage(_GENERATION_DEVICE) as usage:
         written = streamed_writer(
-            source, _with_default_solvers(spec, make_solver()), dataset_path, dataset_format
+            source,
+            _with_default_solvers(spec, make_solver()),
+            build.directory,
+            build.dataset_format,
         )
     log_strategy_rows(written.strategy_rows)
     _finish_dataset(
-        dataset_path,
+        build.directory,
         written.manifest,
         DatasetPresentation(
             source=source_provenance,
             generation=describe_dataset_generation(spec, written.strategy_rows),
         ),
-        mark,
+        split,
     )
-    return GeneratedDataset(dataset_path, usage())
+    return GeneratedDataset(build.directory, usage())

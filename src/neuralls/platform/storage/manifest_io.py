@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import uuid
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
@@ -17,7 +16,6 @@ from neuralls.platform.storage.facts_codec import (
     encode_dataset_presentation,
 )
 from neuralls.platform.storage.manifest import (
-    BuildId,
     DatasetArtifact,
     DatasetGenerationIncompleteError,
     DatasetManifest,
@@ -141,57 +139,25 @@ def save_dataset_manifest(dataset_dir: str | Path, manifest: DatasetManifest) ->
     _write_manifest(dataset_dir, manifest_to_dict(manifest))
 
 
-def mark_generation_in_progress(
-    dataset_dir: str | Path, dataset_format: str
-) -> GenerationInProgress:
-    """Replace the dataset's manifest with a new build's mark, creating its directory.
+def mark_generation_in_progress(dataset_dir: str | Path, dataset_format: str) -> None:
+    """Replace the dataset's manifest with the mark of an unfinished build.
 
     A build calls it before it opens the dataset's store, so until its final manifest
     replaces this one every reader sees an unfinished build, not the previous dataset.
-
-    Returns:
-        The mark, which the build must still find before it writes its final manifest
-        (`holds_mark`).
     """
-    mark = GenerationInProgress(dataset_format, BuildId(uuid.uuid4().hex))
-    Path(dataset_dir).mkdir(parents=True, exist_ok=True)
-    _write_manifest(dataset_dir, _encode_mark(mark))
-    return mark
-
-
-def holds_mark(dataset_dir: str | Path, mark: GenerationInProgress) -> bool:
-    """Whether the dataset's manifest is still ``mark``: no other build has started since.
-
-    A missing manifest, or one another build is writing at this moment, is not ``mark``.
-    """
-    try:
-        return _raw_manifest(dataset_dir) == _encode_mark(mark)
-    except TypeError, json.JSONDecodeError:
-        return False
-
-
-def _encode_mark(mark: GenerationInProgress) -> dict[str, Any]:
-    return {
-        _IN_PROGRESS_KEY: {
-            _IN_PROGRESS_FORMAT_KEY: mark.dataset_format,
-            _IN_PROGRESS_BUILD_KEY: mark.build,
-        }
-    }
+    _write_manifest(dataset_dir, {_IN_PROGRESS_KEY: {_IN_PROGRESS_FORMAT_KEY: dataset_format}})
 
 
 def _decode_mark(dataset_dir: str | Path, raw: dict[str, Any]) -> GenerationInProgress:
-    """The build an unfinished build's manifest names.
+    """The unfinished build a manifest marks.
 
     Raises:
-        InvalidDatasetManifestError: The manifest names no format or no build.
+        InvalidDatasetManifestError: The manifest names no format.
     """
     return _decode_block(
         dataset_dir,
         _IN_PROGRESS_KEY,
-        lambda: GenerationInProgress(
-            str(raw[_IN_PROGRESS_KEY][_IN_PROGRESS_FORMAT_KEY]),
-            BuildId(str(raw[_IN_PROGRESS_KEY][_IN_PROGRESS_BUILD_KEY])),
-        ),
+        lambda: GenerationInProgress(str(raw[_IN_PROGRESS_KEY][_IN_PROGRESS_FORMAT_KEY])),
     )
 
 

@@ -19,6 +19,7 @@ dependencies = [
     "tcl>=0.2",
     "tomli-w>=1.0.0",
     "torchalg>=0.5,<0.6",
+    "filelock>=4.2",
     "h5py>=3.0",
     "zarr>=3.2.0",
     "torch>=2.8.0,<3.0",

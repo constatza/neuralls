@@ -6,23 +6,13 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from neuralls.composition.generation.default_services import FS_SPLIT_STORE
+from neuralls.composition.generation.dataset_builder import start_build
 from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.composition.generation.processing import process_config
-from neuralls.composition.generation.split_pinning import pin_split, plan_split
 from neuralls.platform.config.loaders import load_data_config
-from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.storage.dataset_hold import require_no_other_user
-from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.shared.types import DatasetId
-
-
-def _pin_split(dataset_dir: Path, config: DataConfigFile) -> None:
-    """Pin the split `config` yields for the dataset's matrix bindings."""
-    split = plan_split(load_matrix_sample_index(dataset_dir), config.split)
-    pin_split(dataset_dir, split, config.split, FS_SPLIT_STORE)
 
 
 def process_data_from_config(
@@ -36,11 +26,10 @@ def process_data_from_config(
     and synthetic data generation through the same unified pipeline. It always
     writes the dataset its config names, replacing one already there: deciding
     whether an existing dataset is current is DVC's job, not this function's.
-    The dataset's earlier timing is discarded before the build and the new one kept in
-    ``timings``, outside the dataset directory, only once the dataset and its split are
+    The dataset's earlier timing is discarded once the build has started and the new one kept
+    in ``timings``, outside the dataset directory, only once the dataset and its split are
     written: a generation that fails part-way leaves no timing, never the previous
-    generation's. The dataset's lock is tried before that, so a generation refused because
-    another run uses the dataset, which stays as it is, keeps its timing too.
+    generation's. A generation that is refused leaves the dataset and its timing as they are.
 
     Args:
         source: Where the dataset configuration is read from.
@@ -51,24 +40,24 @@ def process_data_from_config(
         Path to output dataset directory.
 
     Raises:
-        DatasetInUseError: Another process has the existing dataset open; nothing changed.
+        DatasetInUseError: Another run reads or generates the dataset; nothing changed.
     """
     config = load_data_config(source, settings)
     data_dir = config.output.data_dir or settings.processed_dir
     config = config.model_copy(update={"output": config.output.with_data_dir(data_dir)})
 
     dataset = DatasetId(config.id)
-    require_no_other_user(data_dir / config.id)
-    timings.discard(dataset)
-    try:
-        generated = process_config(
-            config,
-            matrix_format=config.output.matrix_format,
-            sparsity_pattern=config.output.sparsity_pattern,
-            matrix_replication=config.output.matrix_replication,
-        )
-    except ValidationError as exc:
-        raise ValueError(str(exc)) from exc
-    _pin_split(generated.directory, config)
-    timings.write(dataset, generated.timing)
+    with start_build(data_dir / config.id, config.output.dataset_format) as build:
+        timings.discard(dataset)
+        try:
+            generated = process_config(
+                config,
+                build,
+                matrix_format=config.output.matrix_format,
+                sparsity_pattern=config.output.sparsity_pattern,
+                matrix_replication=config.output.matrix_replication,
+            )
+        except ValidationError as exc:
+            raise ValueError(str(exc)) from exc
+        timings.write(dataset, generated.timing)
     return generated.directory

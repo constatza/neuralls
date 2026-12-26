@@ -7,7 +7,11 @@ from typing import Any
 
 from neuralls.composition.generation._archive_resolution import _merge_rhs_archive_options
 from neuralls.composition.generation._context_builder import DataGenerationContext
-from neuralls.composition.generation.dataset_builder import GeneratedDataset, build_dataset
+from neuralls.composition.generation.dataset_builder import (
+    DatasetBuild,
+    GeneratedDataset,
+    build_dataset,
+)
 from neuralls.domain.generation.plan import GenerationPlan, StrategySpec
 from neuralls.domain.generation.sample_ids import SourcePath, source_path_text
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec
@@ -22,6 +26,7 @@ def _archive_text(archive: SourcePath | None) -> str | None:
 
 def _execute_solution_archive(
     context: DataGenerationContext,
+    build: DatasetBuild,
     strategy: StrategySpec,
     generation_cfg: Any,
     *,
@@ -33,6 +38,7 @@ def _execute_solution_archive(
 
     Args:
         context: Generation context with paths and options.
+        build: The started build of the dataset to write.
         strategy: StrategySpec for the solution_archive strategy.
         generation_cfg: GenerationConfig providing the seed default.
         matrix_format: Storage format of the system matrices.
@@ -74,9 +80,9 @@ def _execute_solution_archive(
             scaling=context.scaling,
             write_batch_size=context.write_batch_size,
         ),
-        str(context.dataset_dir),
-        dataset_format=context.dataset_format,
+        build,
         source_provenance=context.source_provenance,
+        split=context.split,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
         matrix_replication=matrix_replication,
@@ -85,6 +91,7 @@ def _execute_solution_archive(
 
 def _execute_synthetic_generation(
     context: DataGenerationContext,
+    build: DatasetBuild,
     synthetic_strategies: Mapping[str, StrategySpec],
     rhs_archive_strategy: StrategySpec | None,
     solution_archive_strategy: StrategySpec | None,
@@ -98,6 +105,7 @@ def _execute_synthetic_generation(
 
     Args:
         context: Generation context with paths and options.
+        build: The started build of the dataset to write.
         synthetic_strategies: Map of strategy name to StrategySpec for all
             non-archive strategies.
         rhs_archive_strategy: Optional RHS archive StrategySpec.
@@ -162,9 +170,9 @@ def _execute_synthetic_generation(
             scaling=context.scaling,
             write_batch_size=context.write_batch_size,
         ),
-        str(context.dataset_dir),
-        dataset_format=context.dataset_format,
+        build,
         source_provenance=context.source_provenance,
+        split=context.split,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
         matrix_replication=matrix_replication,
@@ -173,6 +181,7 @@ def _execute_synthetic_generation(
 
 def _execute_rhs_archive_only(
     context: DataGenerationContext,
+    build: DatasetBuild,
     strategy: StrategySpec,
     generation_cfg: Any,
     *,
@@ -184,6 +193,7 @@ def _execute_rhs_archive_only(
 
     Args:
         context: Generation context with paths and options.
+        build: The started build of the dataset to write.
         strategy: StrategySpec for the rhs_archive strategy.
         generation_cfg: GenerationConfig providing global options.
         matrix_format: Storage format of the system matrices.
@@ -217,9 +227,9 @@ def _execute_rhs_archive_only(
             scaling=context.scaling,
             write_batch_size=context.write_batch_size,
         ),
-        str(context.dataset_dir),
-        dataset_format=context.dataset_format,
+        build,
         source_provenance=context.source_provenance,
+        split=context.split,
         matrix_format=matrix_format,
         sparsity_pattern=sparsity_pattern,
         matrix_replication=matrix_replication,
@@ -228,6 +238,7 @@ def _execute_rhs_archive_only(
 
 def _execute_plan(
     context: DataGenerationContext,
+    build: DatasetBuild,
     generation_cfg: Any,
     plan: GenerationPlan,
     *,
@@ -239,6 +250,7 @@ def _execute_plan(
 
     Args:
         context: Generation context with paths and options.
+        build: The started build of the dataset to write.
         generation_cfg: GenerationConfig providing global options.
         plan: Resolved generation plan (synthetic + archive strategies).
         matrix_format: Storage format of the system matrices.
@@ -262,6 +274,7 @@ def _execute_plan(
     if solution_archive_strategy is not None and not (has_rhs_archive or has_synthetic_strategies):
         return _execute_solution_archive(
             context,
+            build,
             solution_archive_strategy,
             generation_cfg,
             matrix_format=matrix_format,
@@ -272,6 +285,7 @@ def _execute_plan(
     if has_synthetic_strategies or has_solution_archive:
         return _execute_synthetic_generation(
             context=context,
+            build=build,
             synthetic_strategies=synthetic_strategies,
             rhs_archive_strategy=rhs_archive_strategy,
             solution_archive_strategy=solution_archive_strategy,
@@ -286,6 +300,7 @@ def _execute_plan(
 
     return _execute_rhs_archive_only(
         context,
+        build,
         rhs_archive_strategy,
         generation_cfg,
         matrix_format=matrix_format,

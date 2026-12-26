@@ -10,9 +10,11 @@ from typer.core import TyperGroup as Group
 from typer.main import get_command
 from typer.testing import CliRunner
 
+from neuralls.cli.error_messages import format_cli_error
 from neuralls.cli.main import app
 from neuralls.composition.tracking.services import MLFLOW_TRACKING
 from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.storage.dataset_hold import DatasetInUseError
 from neuralls.shared.constants import EXIT_FAILURE
 
 runner = CliRunner()
@@ -81,3 +83,16 @@ def test_eval_invokes_batch_workflow_and_fails_on_any_failure(
         tracking=MLFLOW_TRACKING,
     )
     mock_write_metric_report.assert_called_once_with(batch, metric="mae")
+
+
+@patch("neuralls.cli.stage.load_case_settings")
+@patch("neuralls.cli.stage.run_unit")
+def test_stage_reports_a_dataset_another_run_uses(run_unit: MagicMock, _: MagicMock) -> None:
+    refused = DatasetInUseError(WORKSPACE / "dataset")
+    run_unit.side_effect = refused
+    unit = WORKSPACE / "unit.toml"
+
+    result = runner.invoke(app, ["stage", str(unit)])
+
+    message = format_cli_error(f"Error running stage unit '{unit}'", refused)
+    assert (result.exit_code, result.stderr) == (EXIT_FAILURE, f"{message}\n")

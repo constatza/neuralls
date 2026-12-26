@@ -10,14 +10,11 @@ import pytest
 
 from neuralls.composition.comparison import config_assembler
 from neuralls.composition.comparison.input_gate import require_current_inputs
-from neuralls.composition.generation import dataset_builder
-from neuralls.composition.generation.default_services import FS_SPLIT_STORE
-from neuralls.composition.generation.processing import process_config
-from neuralls.composition.generation.split_pinning import pin_split, plan_split
+from neuralls.composition.generation.dataset_builder import start_build
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import DatasetFile
-from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.shared.errors import StageInputsStale, StageInputsStaleReason
+from tests.dataset_support import generate_config
 
 type ConfigFactory = Callable[..., DataConfigFile]
 
@@ -33,15 +30,15 @@ def served_config(monkeypatch: pytest.MonkeyPatch) -> list[DataConfigFile]:
     return served
 
 
+@pytest.fixture
+def data_dir(data_config: DataConfigFile) -> Path:
+    """Where the config's dataset goes."""
+    assert data_config.output.data_dir is not None
+    return data_config.output.data_dir
+
+
 def _gate(config: DataConfigFile) -> None:
     require_current_inputs(MagicMock(), Path("."), MagicMock(), [config.id])
-
-
-def _generate_and_pin(config: DataConfigFile) -> Path:
-    dataset_dir = process_config(config).directory
-    split = plan_split(load_matrix_sample_index(dataset_dir), config.split)
-    pin_split(dataset_dir, split, config.split, FS_SPLIT_STORE)
-    return dataset_dir
 
 
 def test_a_dataset_never_generated_asks_for_generation(
@@ -54,24 +51,13 @@ def test_a_dataset_never_generated_asks_for_generation(
     assert raised.value.reason is StageInputsStaleReason.NOT_GENERATED
 
 
-class _BuildInterruptedError(RuntimeError):
-    """Stands in for whatever kills a build after it opened its store."""
-
-
-def _interrupted_writer(*_args: object) -> tuple[()]:
-    raise _BuildInterruptedError
-
-
 def test_a_rebuild_that_died_part_way_is_refused_despite_the_previous_split(
-    data_config: DataConfigFile,
-    served_config: list[DataConfigFile],
-    monkeypatch: pytest.MonkeyPatch,
+    data_config: DataConfigFile, served_config: list[DataConfigFile], data_dir: Path
 ) -> None:
     served_config.append(data_config)
-    _generate_and_pin(data_config)
-    monkeypatch.setattr(dataset_builder, "_streamed_writer_for", lambda *_args: _interrupted_writer)
-    with pytest.raises(_BuildInterruptedError):
-        process_config(data_config)
+    generate_config(data_config, data_dir)
+    with start_build(data_dir / data_config.id, data_config.output.dataset_format):
+        """The build ends here, before it wrote anything but its mark."""
 
     with pytest.raises(StageInputsStale) as raised:
         _gate(data_config)
@@ -79,9 +65,9 @@ def test_a_rebuild_that_died_part_way_is_refused_despite_the_previous_split(
 
 
 def test_a_generated_dataset_with_a_pinned_split_passes_the_gate(
-    data_config: DataConfigFile, served_config: list[DataConfigFile]
+    data_config: DataConfigFile, served_config: list[DataConfigFile], data_dir: Path
 ) -> None:
     served_config.append(data_config)
-    _generate_and_pin(data_config)
+    generate_config(data_config, data_dir)
 
     _gate(data_config)

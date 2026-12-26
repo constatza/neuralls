@@ -61,10 +61,9 @@ def test_context_threads_source_and_generation_fields(streamed_config: DataConfi
     context, _ = _build_context(config=streamed_config)
 
     assert (
-        context.dataset_dir,
         context.seed,
         context.replacement,
-    ) == (DATA_DIR / "ds", 7, False)
+    ) == (7, False)
     assert context.source_spec(rhs_path="unopened/rhs/*.npy") == SourceSpec(
         matrix_path="unopened/*.mtx",
         rhs_path="unopened/rhs/*.npy",

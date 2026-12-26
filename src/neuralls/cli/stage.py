@@ -23,7 +23,7 @@ def stage(
     """
     try:
         run = run_unit(unit, load_case_settings(None))
-    except (OSError, ValueError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         typer.echo(format_cli_error(f"Error running stage unit '{unit}'", exc), err=True)
         raise typer.Exit(code=EXIT_FAILURE) from exc
     typer.echo(run.machine.describe())

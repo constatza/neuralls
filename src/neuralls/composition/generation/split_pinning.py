@@ -113,11 +113,11 @@ def pinned_train_rows(dataset_dir: Path, store: SplitStore) -> tuple[int, ...]:
 
 
 def pin_split(dataset_dir: Path, split: IndexSplit, cfg: SplitConfig, store: SplitStore) -> Path:
-    """Pin `split` for the dataset, replacing the stored one only when its content changes.
+    """Pin `split` for the dataset, replacing any stored one without reading it.
 
-    The split is a deterministic function of the dataset's matrix bindings and
-    `cfg`, so recomputing is cheap and an unchanged result leaves the file (and
-    every downstream identity keyed on it) untouched.
+    The split is a deterministic function of the dataset's matrix bindings and `cfg`, so an
+    unchanged one is written with the same bytes and changes no identity keyed on its digest.
+    The stored file may be one an interrupted build cut short, which must not stop this one.
 
     Args:
         dataset_dir: Generated dataset directory.
@@ -128,13 +128,9 @@ def pin_split(dataset_dir: Path, split: IndexSplit, cfg: SplitConfig, store: Spl
     Returns:
         Path to the split file.
     """
-    existing = store.read(dataset_dir)
-    if existing == split:
-        return store.require(dataset_dir)
     split_path = store.write(dataset_dir, split)
     logger.info(
-        "{} split for '{}' (test_ratio={}, val_ratio={}, seed={}): {} train / {} val / {} test rows",
-        "Replaced" if existing is not None else "Pinned",
+        "Pinned split for '{}' (test_ratio={}, val_ratio={}, seed={}): {} train / {} val / {} test rows",
         dataset_dir,
         cfg.test_ratio,
         cfg.val_ratio,

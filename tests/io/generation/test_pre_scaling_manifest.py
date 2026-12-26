@@ -5,13 +5,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from neuralls.composition.generation.processing import process_config
+from tests.dataset_support import generate_config
+
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
 
 
 def _generate(config: DataConfigFile) -> Path:
-    return process_config(config).directory
+    assert config.output.data_dir is not None
+    return generate_config(config, config.output.data_dir)
 
 
 def test_generation_rewrites_a_pre_scaling_dataset(

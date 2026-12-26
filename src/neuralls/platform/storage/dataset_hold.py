@@ -1,20 +1,27 @@
-"""Keep a shared dataset as it is while a run uses it.
+"""Keep a shared dataset as it is while a run uses it or a build writes it.
 
 Every checkout of a machine reads and writes one ``<processed>/<id>``, and DVC locks only its own
-checkout, so one checkout can regenerate a dataset while another reads it. HDF5's file lock is
-what both sides share: a generation asks for it before it changes any file, and a run holds it
-for as long as it reads (`hold_datasets`). A file system may not honour the lock, so a run also
-checks, before it writes any output, that its datasets are the ones it started on.
+checkout, so one checkout can regenerate a dataset while another reads or regenerates it. Two
+locks keep them apart:
+
+- a build holds the dataset's ``build.lock`` from before its first change until its last
+  (`lock_build`), so builds of one dataset never overlap;
+- a run holds ``dataset.h5`` open for reading (`hold_datasets`), and a build asks for it for
+  writing before its first change (`claim_from_readers`), so neither starts during the other.
+
+A file system may not honour locks, so a run also checks, before it writes any output, that its
+datasets are the ones it started on. Nothing keeps two builds apart there.
 """
 
 from __future__ import annotations
 
 from collections.abc import Generator, Iterable, Mapping
-from contextlib import ExitStack, contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
 import h5py
+from filelock import FileLock, Timeout
 
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.manifest import DatasetVersion, manifest_path_for
@@ -22,6 +29,9 @@ from neuralls.platform.storage.manifest_io import read_dataset_version
 from neuralls.platform.storage.split_store import FsSplitStore
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.digest import Digest, content_digest
+
+BUILD_LOCK_FILENAME = "build.lock"
+"""The empty file in a dataset directory whose lock a build of the dataset holds."""
 
 
 class DatasetInUseError(RuntimeError):
@@ -61,22 +71,62 @@ def is_lock_refusal(error: OSError) -> bool:
     return isinstance(error, BlockingIOError)
 
 
-def require_no_other_user(dataset_dir: Path) -> None:
-    """Fail if another process has the dataset's ``dataset.h5`` open; change nothing.
+@contextmanager
+def lock_build(dataset_dir: Path) -> Generator[None]:
+    """Keep every other build of the dataset out until this one ends, however it ends.
 
-    Opened for reading and writing, which asks for the exclusive lock but, unlike the mode a
-    generation writes with, does not empty the file first. A file that is missing or does not
-    open for any other reason, such as one a killed generation left half written, is in
-    nobody's use and is there to be replaced.
+    The lock is a file of its own because ``dataset.h5`` cannot be one: it may be missing or
+    damaged, and a build closes it and opens it again. The operating system releases the lock of
+    a killed build.
 
     Raises:
-        DatasetInUseError: Another process has the file open.
+        DatasetInUseError: Another build of the dataset is running.
+    """
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        with FileLock(dataset_dir / BUILD_LOCK_FILENAME, timeout=0):
+            yield
+    except Timeout as error:
+        raise DatasetInUseError(dataset_dir) from error
+
+
+def claim_from_readers(dataset_dir: Path) -> AbstractContextManager[object]:
+    """Keep every run out of the dataset's ``dataset.h5``, or fail and change nothing.
+
+    Opened for reading and writing, which asks for the exclusive lock but, unlike the mode a
+    build writes with, does not empty the file first. A file that is missing or does not open
+    for any other reason, such as one a killed build left half written, is in nobody's use and
+    is there to be replaced, so nothing is locked.
+
+    Raises:
+        DatasetInUseError: A run has the file open.
     """
     try:
-        h5py.File(dataset_dir / HDF5_FILENAME, "r+").close()
+        return h5py.File(dataset_dir / HDF5_FILENAME, "r+")
     except OSError as error:
         if is_lock_refusal(error):
             raise DatasetInUseError(dataset_dir) from error
+        return nullcontext()
+
+
+@dataclass(frozen=True, slots=True)
+class _WrittenManifest:
+    """One writing of a dataset's manifest file, which every build replaces before its data.
+
+    Attributes:
+        digest: Digest of the file.
+        written_ns: When it was written. A build of an unchanged config can end with the same
+            bytes it replaced, and a run that read the data meanwhile read a partial file.
+    """
+
+    digest: Digest
+    written_ns: int
+
+
+def _written_manifest(dataset_dir: Path) -> _WrittenManifest:
+    path = manifest_path_for(dataset_dir)
+    written_ns = path.stat().st_mtime_ns
+    return _WrittenManifest(content_digest(path), written_ns)
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,12 +134,12 @@ class _HeldDataset:
     """A held dataset as it was when the run started.
 
     Attributes:
-        manifest: Digest of its manifest file, which a build replaces before it touches the
-            data, so a build that has only begun is seen too.
+        manifest: Its manifest file. A build replaces it before it touches the data, so a
+            build that has only begun is seen too.
         version: Its contents.
     """
 
-    manifest: Digest
+    manifest: _WrittenManifest
     version: DatasetVersion
 
 
@@ -111,12 +161,13 @@ class DatasetHold:
         """Fail unless the held dataset is still the one the run started on.
 
         Raises:
-            DatasetChangedError: Its manifest or its split is another one, or is gone.
+            DatasetChangedError: Its manifest was written again, even with the same bytes, or
+                its split is another one, or either is gone.
         """
         started_on = self._started_on[dataset_dir]
         try:
             now = (
-                content_digest(manifest_path_for(dataset_dir)),
+                _written_manifest(dataset_dir),
                 content_digest(dataset_dir / SPLIT_FILENAME),
             )
         except FileNotFoundError as error:
@@ -166,10 +217,10 @@ def _open_for_reading(dataset_dir: Path) -> h5py.File:
 def _start_on(dataset_dir: Path) -> _HeldDataset:
     """A finished dataset as it is now.
 
-    The manifest's digest is taken before the manifest is read: a build that starts in between
+    The manifest file is recorded before the manifest is read: a build that starts in between
     is then either refused here or seen as a change at the end, never taken as what the run
     started on.
     """
     FsSplitStore().require(dataset_dir)
-    manifest = content_digest(manifest_path_for(dataset_dir))
+    manifest = _written_manifest(dataset_dir)
     return _HeldDataset(manifest, read_dataset_version(dataset_dir))

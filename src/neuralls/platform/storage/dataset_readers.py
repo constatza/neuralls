@@ -16,6 +16,7 @@ from neuralls.platform.sparse_io.protocol import SparseLocation
 from neuralls.platform.sparse_io.registry import backend_for
 from neuralls.platform.storage.manifest import (
     DatasetArtifact,
+    DatasetManifest,
     DatasetScaling,
     PersistedMatrixScaling,
 )
@@ -96,16 +97,20 @@ def _resolve_artifact(root: Path, artifact: DatasetArtifact) -> ResolvedDatasetA
     )
 
 
-def resolve_dataset_artifacts(dataset_dir: str | Path) -> DatasetArtifacts:
-    """Resolve the explicit dataset artifact contract from the manifest."""
-    root = Path(dataset_dir)
+def _require_manifest(root: Path) -> DatasetManifest:
     try:
-        manifest = read_dataset_manifest(root)
+        return read_dataset_manifest(root)
     except FileNotFoundError:
         raise FileNotFoundError(
             f"Dataset manifest not found in '{root}'. "
             "Re-run the generation pipeline to produce a valid dataset."
         ) from None
+
+
+def resolve_dataset_artifacts(dataset_dir: str | Path) -> DatasetArtifacts:
+    """Resolve the explicit dataset artifact contract from the manifest."""
+    root = Path(dataset_dir)
+    manifest = _require_manifest(root)
     return DatasetArtifacts(
         root=root,
         manifest_path=root / DATASET_MANIFEST_FILENAME,
@@ -533,12 +538,22 @@ def load_optional_row_kind_codes(dataset_dir: str | Path) -> np.ndarray | None:
 
 def load_matrix_sample_index(dataset_dir: str | Path) -> np.ndarray:
     """Load persisted matrix-sample bindings for a dataset."""
-    artifact = resolve_dataset_artifacts(dataset_dir).matrix_sample_index
+    root = Path(dataset_dir)
+    return load_described_matrix_sample_index(root, _require_manifest(root))
+
+
+def load_described_matrix_sample_index(dataset_dir: Path, manifest: DatasetManifest) -> np.ndarray:
+    """Load the matrix-sample bindings of arrays `manifest` describes.
+
+    A build reads its own arrays this way before their manifest is written.
+    """
+    artifact = manifest.matrix_sample_index
     if artifact is None:
         raise ValueError(
             f"Dataset '{dataset_dir}' does not expose matrix_sample_index metadata. Regenerate it first."
         )
-    return _load_resolved_native(artifact).astype(np.int64, copy=False).reshape(-1)
+    bindings = _load_resolved_native(_resolve_artifact(dataset_dir, artifact))
+    return bindings.astype(np.int64, copy=False).reshape(-1)
 
 
 def load_standard_row_indices(

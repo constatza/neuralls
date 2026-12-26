@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
-from functools import partial
 from pathlib import Path
 
 import h5py
@@ -13,8 +12,15 @@ import numpy as np
 import zarr
 from scipy.sparse import csr_array
 
-from neuralls.composition.generation.dataset_builder import build_dataset
+from neuralls.composition.generation.dataset_builder import (
+    GeneratedDataset,
+    build_dataset,
+    start_build,
+)
+from neuralls.composition.generation.processing import process_config
+from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
+from neuralls.platform.config.models.data_models import DataConfigFile, SplitConfig
 from neuralls.platform.sparse_io.components import to_scipy
 from neuralls.platform.sparse_io.protocol import SparseLocation
 from neuralls.platform.sparse_io.registry import backend_for
@@ -36,14 +42,42 @@ from neuralls.platform.storage.manifest_io import (
 from neuralls.shared.digest import Digest, canonical_digest
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.system_scaling import NoScaling
-from neuralls.shared.types import MatrixFormat
+from neuralls.shared.types import DatasetFormat, MatrixFormat, MatrixReplication, SparsityPattern
 from tests.digest_support import RowSliceable, array_digest
 
 DEFAULT_TEST_PROBLEM = DatasetSourceProvenance(ScientificDescription("Test problem"))
 """The source problem stamped on datasets whose tests do not choose one."""
 
-build_test_dataset = partial(build_dataset, source_provenance=DEFAULT_TEST_PROBLEM)
-"""``build_dataset`` with the default problem; pass ``source_provenance=`` to override."""
+
+def build_test_dataset(
+    source: SourceSpec,
+    spec: DatasetSpec,
+    dataset_dir: str,
+    *,
+    source_provenance: DatasetSourceProvenance = DEFAULT_TEST_PROBLEM,
+    dataset_format: DatasetFormat = "hdf5",
+    matrix_format: MatrixFormat = MatrixFormat.DENSE,
+    sparsity_pattern: SparsityPattern = SparsityPattern.RAGGED,
+    matrix_replication: MatrixReplication = MatrixReplication.ONE_PER_BINDING,
+) -> GeneratedDataset:
+    """Start a build at ``dataset_dir`` and run it, with the default problem and split."""
+    with start_build(Path(dataset_dir), dataset_format) as build:
+        return build_dataset(
+            source,
+            spec,
+            build,
+            source_provenance=source_provenance,
+            split=SplitConfig(),
+            matrix_format=matrix_format,
+            sparsity_pattern=sparsity_pattern,
+            matrix_replication=matrix_replication,
+        )
+
+
+def generate_config(config: DataConfigFile, data_dir: Path) -> Path:
+    """Generate the dataset ``config`` names under ``data_dir``; return its directory."""
+    with start_build(data_dir / config.id, config.output.dataset_format) as build:
+        return process_config(config, build).directory
 
 
 def strip_provenance(dataset_dir: str | Path) -> None:
