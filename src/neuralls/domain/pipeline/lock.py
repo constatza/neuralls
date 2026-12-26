@@ -68,6 +68,20 @@ class DvcLock:
             }
         )
 
+    def out_md5(self, stage: StageName, path: str) -> str | None:
+        """The md5 recorded for the out ``path`` of ``stage``, or ``None`` when there is none.
+
+        There is none when the lock has no entry of the stage, or one without this out.
+
+        Example:
+            A lock whose ``report`` wrote ``reports/a/b`` answers for that stage and path, and
+            has ``None`` for ``report`` with ``reports/a/c``.
+        """
+        entry = self.stages.get(stage)
+        if entry is None:
+            return None
+        return next((out.md5 for out in entry.outs if out.path == path), None)
+
     def dep_paths(self) -> frozenset[str]:
         """Every path a stage of this lock read."""
         return frozenset(dep.path for stage in self.stages.values() for dep in stage.deps)
