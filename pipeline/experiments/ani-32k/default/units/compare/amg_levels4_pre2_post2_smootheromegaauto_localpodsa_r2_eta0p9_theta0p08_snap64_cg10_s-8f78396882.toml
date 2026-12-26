@@ -1,0 +1,66 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+operation = "compare"
+experiment = "ani-32k/default"
+subject = "amg_levels4_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_seed0_data_cg10_ani_32k"
+comparisons = []
+assignments = [
+    { id = "local_sa_eta09-cg10-ani-32k", dataset = "cg10-ani-32k", job = "local_sa_eta09" },
+]
+datasets = [
+    { path = "../../../../../../configs/datasets/train/ani-32k/cg10.toml" },
+    { path = "../../../../../../configs/datasets/test/ani-32k/gaussian-eval.toml" },
+]
+
+[[jobs]]
+id = "local_sa_eta09"
+path = "../../../../../../configs/jobs/pod/local-sa-r2-eta0.9-levels4.toml"
+
+[[comparison_sweeps]]
+matrix_dataset = "gaussian-eval-ani-32k"
+rhs_count = 1
+require_non_residual_rhs = true
+seed = 424242
+display_name = "Gaussian RHS"
+id_prefix = "gaussian"
+
+[comparison_sweeps.rhs_source]
+kind = "gaussian"
+mean = 0.0
+std = 1.0
+
+[comparison_sweeps.rhs_source.mask]
+kind = "none"
+
+[comparison_sweeps.selector]
+kind = "first_n"
+n = 5
+
+[comparison_baseline]
+rtol = 1e-08
+atol = 1e-14
+max_iterations = 2000
+stopping_criterion = "residual_norm"
+m_max = 20
+rhs_scaling = "none"
+preconditioners = []
+fit_device = "cpu"
+
+[comparison_baseline.system_scaling]
+kind = "gershgorin"
+dimension_factor = "sqrt_n"
+
+[comparison_baseline.timing]
+repeats = 3
+warmup = 1
+statistic = "median"
+
+[comparison_baseline.figure_style]
+label_rotation_deg = 30.0
+min_box_samples = 5
+min_violin_samples = 30
+show_titles = false
+
+[comparison_baseline.presentation]
+rendering = "mathtext"
+
+[comparison_baseline.presentation.symbols]

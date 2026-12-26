@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from neuralls.platform.reporting.result_directory import MeasuredAt
+from neuralls.platform.reporting.result_envelope import MeasuredAt
 from neuralls.shared.runtime_environment import (
     CleanRevision,
     MachineEnvironment,

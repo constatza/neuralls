@@ -1,0 +1,463 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+vars:
+- ../../../../pipeline/machine.yaml
+stages:
+  compare-amg-levels2-pre2-post2-smootheromegaauto-aggregation-theta0p05-omegaauto:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-gaussian-cg10-spheres-1000x:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_spheres_1000x.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_spheres_1000x.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_spheres_1000x
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-gaussian-cg100-spheres-1000x:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg100_spheres_1000x.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg100_spheres_1000x.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg-depth.sweep.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg100_spheres_1000x
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-gaussian-cg20-spheres-1000x:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg20_spheres_1000x.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg20_spheres_1000x.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg-depth.sweep.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg20_spheres_1000x
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-gaussian-cg50-spheres-1000x:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_spheres_1000x.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_spheres_1000x.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_spheres_1000x
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-smoother-filtered-probes-32d6b4a24a:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-32d6b4a24a.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-32d6b4a24a.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-32d6b4a24a
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-smoother-filtered-probes-4382ffa76a:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-4382ffa76a.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-4382ffa76a.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-4382ffa76a
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-smoother-filtered-probes-6cf97f98af:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-6cf97f98af.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-6cf97f98af.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-6cf97f98af
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-smoother-filtered-probes-c5692faafe:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-c5692faafe.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-c5692faafe.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-c5692faafe
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg10-spheres-1000x:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_1000x.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_1000x.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_1000x
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg100-spheres-1000x:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg100_spheres_1000x.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg100_spheres_1000x.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg100_spheres_1000x
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg20-spheres-1000x:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_spheres_1000x.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_spheres_1000x.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_spheres_1000x
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg50-spheres-1000x:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_1000x.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_1000x.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_1000x
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-17580f769e:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-17580f769e.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-17580f769e.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-17580f769e
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-292e2d6245:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-292e2d6245.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-292e2d6245.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-292e2d6245
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-7d5e84448e:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-7d5e84448e.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-7d5e84448e.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-7d5e84448e
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-a989bcec35:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-a989bcec35.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-a989bcec35.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-a989bcec35
+  compare-ic0:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/ic0.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/ic0.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/ic0
+  compare-identity:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/identity.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/identity.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/identity
+  compare-jacobi:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/compare/jacobi.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/compare/jacobi.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spheres-1000x/default/compare/jacobi
+  report:
+    cmd: neuralls stage pipeline/experiments/spheres-1000x/default/units/report.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spheres-1000x/default/units/report.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg10.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg50.toml
+    - configs/datasets/train/spheres-1000x/gaussian-cg-depth.sweep.toml
+    - configs/datasets/train/spheres-1000x/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spheres-1000x/default/compare/identity
+    - results/spheres-1000x/default/compare/jacobi
+    - results/spheres-1000x/default/compare/ic0
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_spheres_1000x
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_spheres_1000x
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_spheres_1000x
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_spheres_1000x
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg20_spheres_1000x
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg100_spheres_1000x
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_spheres_1000x
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg100_spheres_1000x
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-32d6b4a24a
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-4382ffa76a
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-6cf97f98af
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-c5692faafe
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-7d5e84448e
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-a989bcec35
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-17580f769e
+    - results/spheres-1000x/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-292e2d6245
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/dataset.h5
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/split.json
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/split.json
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/manifest.json
+    - timings/datasets/gaussian-cg10-spheres-1000x.toml
+    - timings/datasets/gaussian-cg50-spheres-1000x.toml
+    - timings/datasets/gaussian-cg20-spheres-1000x.toml
+    - timings/datasets/gaussian-cg100-spheres-1000x.toml
+    - timings/datasets/smoother-filtered-probes-k10-spheres-1000x.toml
+    - timings/datasets/smoother-filtered-probes-k20-spheres-1000x.toml
+    - timings/datasets/smoother-filtered-probes-k50-spheres-1000x.toml
+    - timings/datasets/smoother-filtered-probes-k100-spheres-1000x.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spheres-1000x/default

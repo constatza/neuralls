@@ -16,13 +16,11 @@ from typing import Final
 
 from neuralls.shared.runtime_environment import CheckoutRevision, CleanRevision, DirtyRevision
 
-CODE_PATHS: Final = frozenset(
-    {"src", "configs", "pipeline", "dvc.yaml", "pyproject.toml", "uv.lock"}
-)
+CODE_PATHS: Final = frozenset({"src", "configs", "pipeline", "pyproject.toml", "uv.lock"})
 """Top-level checkout entries whose change marks a revision dirty."""
 
 DVC_LOCK_FILENAME: Final = "dvc.lock"
-"""The lock file, at the checkout root, that records every stage's deps and outs."""
+"""The name of the lock DVC writes beside each ``dvc.yaml``, recording its stages' deps and outs."""
 
 _PORCELAIN_STATUS_WIDTH: Final = 3
 """``git status --porcelain`` lines start with two status letters and a space."""
@@ -37,7 +35,11 @@ def _porcelain_paths(line: str) -> tuple[PurePosixPath, ...]:
 
 
 def _is_code_path(path: PurePosixPath) -> bool:
-    return bool(path.parts) and path.parts[0] in CODE_PATHS
+    """Whether a change to ``path`` changes what a stage runs.
+
+    A ``dvc.lock`` lies among the rendered pipeline's files but is a record of a run, not code.
+    """
+    return bool(path.parts) and path.parts[0] in CODE_PATHS and path.name != DVC_LOCK_FILENAME
 
 
 def checkout_revision_of(head: str, porcelain: Sequence[str]) -> CheckoutRevision:
@@ -49,7 +51,7 @@ def checkout_revision_of(head: str, porcelain: Sequence[str]) -> CheckoutRevisio
 
     Example:
         ``checkout_revision_of("ab12", [" M src/a.py"])`` is ``DirtyRevision("ab12")``;
-        ``checkout_revision_of("ab12", [" M dvc.lock", "?? results/x/"])`` is
+        ``checkout_revision_of("ab12", [" M pipeline/data/dvc.lock", "?? results/x/"])`` is
         ``CleanRevision("ab12")``.
     """
     dirty = any(_is_code_path(path) for line in porcelain for path in _porcelain_paths(line))
@@ -58,10 +60,10 @@ def checkout_revision_of(head: str, porcelain: Sequence[str]) -> CheckoutRevisio
 
 @dataclass(frozen=True, slots=True)
 class LockAt:
-    """``dvc.lock`` is tracked and equal to the one ``commit`` holds.
+    """The experiment's lock is tracked, and its lock and the data stages' are ``commit``'s.
 
     Attributes:
-        commit: The checkout's commit, whose ``dvc.lock`` records the published results.
+        commit: The checkout's commit, whose locks record the published results.
     """
 
     commit: str
@@ -69,33 +71,40 @@ class LockAt:
 
 @dataclass(frozen=True, slots=True)
 class LockModified:
-    """``dvc.lock`` is tracked, but differs from the commit's (changed, staged or deleted)."""
+    """The experiment's lock is tracked, but one of the locks differs from the commit's."""
 
 
 @dataclass(frozen=True, slots=True)
 class NoTrackedLock:
-    """git tracks no ``dvc.lock``: on ``main``, which never commits it, or before a first lock commit."""
+    """git does not track the experiment's lock.
+
+    So it is on ``main``, which commits none, and before a first lock commit.
+    """
 
 
 type LockCommit = LockAt | LockModified | NoTrackedLock
-"""Which commit holds the ``dvc.lock`` a published report's results were recorded in."""
+"""Which commit holds the locks a published report's results were recorded in."""
 
 
-def lock_commit_of(head: str, tracked: Sequence[str], lock_status: Sequence[str]) -> LockCommit:
-    """Which commit's ``dvc.lock`` the checkout's results are recorded in.
+def lock_commit_of(
+    head: str, experiment_lock: PurePosixPath, tracked: Sequence[str], lock_status: Sequence[str]
+) -> LockCommit:
+    """Which commit's locks an experiment's results are recorded in.
 
     Args:
         head: The commit ``git rev-parse HEAD`` prints.
-        tracked: The lines ``git ls-files -- dvc.lock`` prints: none when git does not track it.
-        lock_status: The lines ``git status --porcelain -- dvc.lock`` prints: none when the
-            working ``dvc.lock`` is the commit's.
+        experiment_lock: The lock beside the experiment's ``dvc.yaml``.
+        tracked: The lines ``git ls-files`` prints for that lock and the data stages' lock.
+        lock_status: The lines ``git status --porcelain`` prints for the two: none when both
+            are the commit's.
 
     Example:
-        ``lock_commit_of("ab12", ["dvc.lock"], [])`` is ``LockAt("ab12")``;
-        ``lock_commit_of("ab12", ["dvc.lock"], [" M dvc.lock"])`` is ``LockModified()``;
-        ``lock_commit_of("ab12", [], [])`` is ``NoTrackedLock()``.
+        With the experiment lock ``e/dvc.lock`` and the data lock ``d/dvc.lock``, tracked
+        ``["d/dvc.lock", "e/dvc.lock"]`` and no status line give ``LockAt(head)``, the status
+        ``[" M d/dvc.lock"]`` gives ``LockModified()``, and tracked ``["d/dvc.lock"]`` gives
+        ``NoTrackedLock()``.
     """
-    if not tracked:
+    if experiment_lock.as_posix() not in tracked:
         return NoTrackedLock()
     if lock_status:
         return LockModified()

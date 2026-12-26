@@ -13,10 +13,10 @@ from neuralls.platform.storage.dvc_lock import InvalidDvcLockError, read_dvc_loc
 LOCK_TEXT = """\
 schema: '2.0'
 stages:
-  report-cases-sweep:
-    cmd: neuralls stage pipeline/units/report-cases-sweep.toml
+  report:
+    cmd: neuralls stage pipeline/experiments/cases/sweep/units/report.toml
     deps:
-    - path: results/cases/sweep/jacobi
+    - path: results/cases/sweep/compare/jacobi
       hash: md5
       md5: 1f.dir
       size: 120
@@ -36,9 +36,9 @@ stages:
 LOCK_WITHOUT_MD5 = """\
 schema: '2.0'
 stages:
-  report-cases-sweep:
+  report:
     deps:
-    - path: results/cases/sweep/jacobi
+    - path: results/cases/sweep/compare/jacobi
 """
 
 
@@ -52,8 +52,8 @@ def test_a_lock_keeps_each_stage_deps_and_outs_with_their_md5(lock_path: Path) -
 
     assert read_dvc_lock(lock_path) == DvcLock(
         {
-            StageName("report-cases-sweep"): LockedStage(
-                (LockedFile("results/cases/sweep/jacobi", "1f.dir"),),
+            StageName("report"): LockedStage(
+                (LockedFile("results/cases/sweep/compare/jacobi", "1f.dir"),),
                 (LockedFile("reports/cases/sweep", "9c.dir"),),
             )
         }

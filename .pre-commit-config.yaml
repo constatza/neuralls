@@ -42,7 +42,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-commit]
-        files: ^(configs|src|pipeline)/|^(uv\.lock|dvc\.yaml)$
+        files: ^(configs|src|pipeline)/|^uv\.lock$
       - id: pytest-fast
         name: "pytest: fast smoke"
         entry: uv run pytest tests -m "not slow" --maxfail=1 --disable-warnings -q

@@ -1,11 +1,9 @@
-"""What every ``neuralls stage`` does before its kind's work, whatever the kind.
+"""What every ``neuralls stage`` does before its operation's work, whatever the operation.
 
 It refuses a set dlkit job patch variable, checks that the interpreter has the runtime versions
 the rendered pipeline records and that the profile's roots and the running machine are the
-machine vars file's, then applies the machine's thread count. It holds no
-dispatch over the unit kinds, which would import every kind's runner: each kind's code dep is
-this module's import closure beside its own runner's, so a change here reruns every stage and a
-change to one kind's runner reruns only that kind.
+machine vars file's, then applies the machine's thread count. It checks, and
+computes nothing a stage writes, so no stage's code dep holds it: a change here reruns nothing.
 """
 
 from __future__ import annotations
@@ -49,7 +47,7 @@ def start_stage(checkout: CheckoutRoot, settings: NeurallsSettings) -> StageMach
 
     dlkit merges every dlkit job patch variable (``DLKIT_<SECTION>__<key>``) into each job it
     loads, so with one set the job and profile files a stage declares would not be its whole
-    input. Every stage kind is refused here, once, before it reads anything.
+    input. Every stage is refused here, once, before it reads anything.
 
     Raises:
         DlkitOverridesError: A dlkit job patch variable is set.

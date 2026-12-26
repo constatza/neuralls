@@ -1,0 +1,125 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+operation = "report"
+experiment = "ani-64k/default"
+comparisons = []
+comparison_sweeps = []
+assignments = [
+    { id = "pod_rank100-cg10-ani-64k", dataset = "cg10-ani-64k", job = "pod_rank100" },
+    { id = "local_sa_eta09-cg10-ani-64k", dataset = "cg10-ani-64k", job = "local_sa_eta09" },
+    { id = "local_sa_eta03-cg10-ani-64k", dataset = "cg10-ani-64k", job = "local_sa_eta03" },
+]
+datasets = [
+    { path = "../../../../../configs/datasets/train/ani-64k/cg10.toml" },
+    { path = "../../../../../configs/datasets/test/ani-64k/gaussian-eval.toml" },
+]
+
+[[jobs]]
+id = "pod_rank100"
+path = "../../../../../configs/jobs/pod/pod-rank100.toml"
+
+[[jobs]]
+id = "local_sa_eta09"
+path = "../../../../../configs/jobs/pod/local-sa-r2-eta0.9-levels4.toml"
+
+[[jobs]]
+id = "local_sa_eta03"
+path = "../../../../../configs/jobs/pod/local-sa-r2-eta0.3-levels4.toml"
+
+[comparison_baseline]
+rtol = 1e-06
+atol = 1e-14
+max_iterations = 100
+stopping_criterion = "residual_norm"
+m_max = 20
+rhs_scaling = "none"
+fit_device = "auto"
+
+[comparison_baseline.system_scaling]
+kind = "gershgorin"
+dimension_factor = "sqrt_n"
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "jacobi"
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "ic0"
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "amg"
+n_levels = 4
+pre_smoothing_steps = 2
+post_smoothing_steps = 2
+
+[comparison_baseline.preconditioners.coarsening]
+method = "aggregation"
+theta = 0.08
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "adaptive_sa_amg"
+n_levels = 10
+num_candidates = 1
+candidate_iters = 5
+max_coarse = 800
+theta = 0.08
+omega = 1.3333333333333333
+seed = 0
+n_pre = 2
+n_post = 2
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "adaptive_sa_amg"
+n_levels = 10
+num_candidates = 2
+candidate_iters = 5
+max_coarse = 800
+theta = 0.08
+omega = 1.3333333333333333
+seed = 0
+n_pre = 2
+n_post = 2
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "adaptive_sa_amg"
+n_levels = 10
+num_candidates = 4
+candidate_iters = 5
+max_coarse = 800
+theta = 0.08
+omega = 1.3333333333333333
+seed = 0
+n_pre = 2
+n_post = 2
+
+[comparison_baseline.timing]
+repeats = 3
+warmup = 1
+statistic = "median"
+
+[comparison_baseline.figure_style]
+label_rotation_deg = 30.0
+min_box_samples = 5
+min_violin_samples = 30
+show_titles = false
+
+[comparison_baseline.presentation]
+rendering = "mathtext"
+
+[comparison_baseline.presentation.symbols]

@@ -1,4 +1,4 @@
-"""Read a checkout's ``dvc.lock``, and write the entries a publish logs.
+"""Read a checkout's ``dvc.lock`` files, and write the entries a publish logs.
 
 ``dvc.lock`` is DVC's file, so it is read as untrusted input: only each stage's deps and outs
 with their md5 are kept, and the rest of an entry (its command, params, sizes) is ignored.
@@ -7,12 +7,22 @@ with their md5 are kept, and the rest of an entry (its command, params, sizes) i
 from __future__ import annotations
 
 from pathlib import Path
+from typing import assert_never
 
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from neuralls.domain.pipeline.lock import CheckoutLock, DvcLock, LockedFile, LockedStage, NoLockFile
+from neuralls.domain.pipeline.lock import (
+    DvcLock,
+    ExperimentLocks,
+    LockedFile,
+    LockedStage,
+    LockFile,
+    NoLockFile,
+)
 from neuralls.domain.pipeline.stage import StageName, StageNameError
+from neuralls.platform.config.case_path import CaseConfigKey
+from neuralls.platform.config.pipeline_files import DATA_LOCK, experiment_lock
 
 
 class InvalidDvcLockError(ValueError):
@@ -51,7 +61,7 @@ def _files(files: tuple[_LockedFile, ...]) -> tuple[LockedFile, ...]:
     return tuple(LockedFile(file.path, file.md5) for file in files)
 
 
-def read_dvc_lock(path: Path) -> CheckoutLock:
+def read_dvc_lock(path: Path) -> LockFile:
     """The stages ``path`` records, or `NoLockFile` when there is no such file.
 
     Raises:
@@ -70,23 +80,43 @@ def read_dvc_lock(path: Path) -> CheckoutLock:
     return DvcLock(stages)
 
 
+def read_experiment_locks(checkout: Path, key: CaseConfigKey) -> ExperimentLocks:
+    """The locks of the experiment ``key`` and of the data stages in ``checkout``.
+
+    Raises:
+        InvalidDvcLockError: One of the two is not DVC's lock document.
+    """
+    return ExperimentLocks(
+        experiment=read_dvc_lock(checkout.joinpath(*experiment_lock(key).path.parts)),
+        data=read_dvc_lock(checkout.joinpath(*DATA_LOCK.path.parts)),
+    )
+
+
 def _encoded(files: tuple[LockedFile, ...]) -> list[dict[str, str]]:
     return [{"path": file.path, "md5": file.md5} for file in files]
 
 
-def lock_document(lock: DvcLock) -> dict[str, object]:
-    """The stages of ``lock`` as ``dvc.lock`` lays them out, with only paths and md5s.
+def _stages_document(lock: LockFile) -> dict[str, object]:
+    match lock:
+        case DvcLock(stages=stages):
+            return {
+                name.value: {"deps": _encoded(stage.deps), "outs": _encoded(stage.outs)}
+                for name, stage in sorted(stages.items(), key=lambda item: item[0].value)
+            }
+        case NoLockFile():
+            return {}
+        case unreachable:
+            assert_never(unreachable)
+
+
+def locks_document(locks: ExperimentLocks) -> dict[str, object]:
+    """The stages of ``locks``, each lock's laid out as ``dvc.lock`` does, only paths and md5s.
 
     Example:
-        ``{"stages": {"report-a-b": {"deps": [{"path": "results/a/b/m", "md5": "1f.dir"}],
-        "outs": [{"path": "reports/a/b", "md5": "9c.dir"}]}}}``
+        ``{"experiment": {"report": {"deps": [{"path": "results/a/b/compare/m",
+        "md5": "1f.dir"}], "outs": [{"path": "reports/a/b", "md5": "9c.dir"}]}}, "data": {}}``
     """
     return {
-        "stages": {
-            name.value: {
-                "deps": _encoded(stage.deps),
-                "outs": _encoded(stage.outs),
-            }
-            for name, stage in sorted(lock.stages.items(), key=lambda item: item[0].value)
-        }
+        "experiment": _stages_document(locks.experiment),
+        "data": _stages_document(locks.data),
     }

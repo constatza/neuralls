@@ -1,0 +1,116 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+operation = "compare"
+experiment = "45x15randomE/stop-search"
+subject = "amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01"
+jobs = []
+comparisons = []
+assignments = []
+datasets = [
+    { path = "../../../../../../configs/datasets/test/45x15randomE/gaussian-eval.toml" },
+]
+
+[[comparison_sweeps]]
+matrix_dataset = "gaussian-eval-45x15randomE"
+rhs_count = 1
+require_non_residual_rhs = true
+seed = 42
+display_name = "Eval | Gaussian RHS"
+id_prefix = "eval-gaussian"
+
+[comparison_sweeps.rhs_source]
+kind = "gaussian"
+mean = 0.0
+std = 1.0
+
+[comparison_sweeps.rhs_source.mask]
+kind = "none"
+
+[comparison_sweeps.selector]
+kind = "first_n"
+n = 3
+
+[[comparison_sweeps]]
+matrix_dataset = "gaussian-eval-45x15randomE"
+rhs_count = 1
+require_non_residual_rhs = true
+display_name = "Eval | Sparse RHS"
+id_prefix = "eval-sparse"
+
+[comparison_sweeps.rhs_source]
+kind = "gaussian"
+mean = 0.0
+std = 1.0
+
+[comparison_sweeps.rhs_source.mask]
+kind = "random"
+density = 0.1
+
+[comparison_sweeps.selector]
+kind = "first_n"
+n = 3
+
+[[comparison_sweeps]]
+matrix_dataset = "gaussian-eval-45x15randomE"
+rhs_count = 1
+require_non_residual_rhs = true
+display_name = "Eval | Raw LHS"
+id_prefix = "eval-raw-lhs"
+
+[comparison_sweeps.rhs_source]
+path = "${NEURALLS_RAW_DIR}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt"
+sample_index = 0
+row_kind = 0
+scale = 1.0
+kind = "raw_lhs"
+
+[comparison_sweeps.rhs_source.mask]
+kind = "none"
+
+[comparison_sweeps.selector]
+kind = "first_n"
+n = 3
+
+[comparison_baseline]
+rtol = 1e-06
+atol = 1e-14
+max_iterations = 5000
+stopping_criterion = "residual_norm"
+m_max = 20
+rhs_scaling = "none"
+fit_device = "auto"
+
+[comparison_baseline.system_scaling]
+kind = "gershgorin"
+dimension_factor = "sqrt_n"
+
+[[comparison_baseline.preconditioners]]
+start_iter = 0
+limit_iters = -1
+fallback = "identity"
+type = "amg"
+n_levels = 2
+pre_smoothing_steps = 2
+post_smoothing_steps = 2
+
+[comparison_baseline.preconditioners.coarsening]
+method = "target_dim"
+target_coarse_dim = 100
+theta_min = 0.01
+theta_max = 0.99
+step = 0.01
+
+[comparison_baseline.timing]
+repeats = 3
+warmup = 1
+statistic = "median"
+
+[comparison_baseline.figure_style]
+label_rotation_deg = 30.0
+min_box_samples = 5
+min_violin_samples = 30
+show_titles = false
+
+[comparison_baseline.presentation]
+rendering = "mathtext"
+
+[comparison_baseline.presentation.symbols]

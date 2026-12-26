@@ -53,6 +53,7 @@ paths = [
     "neuralls.composition.preconditioners",
     "neuralls.composition.publishing",
     "neuralls.composition.tracking",
+    "neuralls.composition.work",
 ]
 layer = "composition"
 depends_on = [

@@ -46,7 +46,7 @@ from neuralls.composition.comparison.models import (
     canonical_method_config,
 )
 from neuralls.composition.comparison.plan import MatrixSelectionError
-from neuralls.composition.pipeline.report_stage import run_report_unit_file
+from neuralls.composition.pipeline.layout import experiment_unit_path
 from neuralls.composition.publishing import publish as publish_module
 from neuralls.composition.publishing.publish import (
     LOCK_ARTIFACT_FILE,
@@ -61,7 +61,15 @@ from neuralls.composition.publishing.publish import (
     publish_report,
     publish_report_directory,
 )
-from neuralls.domain.pipeline.lock import CheckoutLock, DvcLock, LockedFile, LockedStage, NoLockFile
+from neuralls.composition.work import report as report_work
+from neuralls.domain.pipeline.lock import (
+    DvcLock,
+    ExperimentLocks,
+    LockedFile,
+    LockedStage,
+    NoLockFile,
+)
+from neuralls.domain.pipeline.operation import REPORT
 from neuralls.domain.pipeline.revision import LockAt, LockCommit, NoTrackedLock
 from neuralls.domain.pipeline.stage import StageName
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, MatrixProvenance
@@ -76,6 +84,7 @@ from neuralls.platform.config.models.preconditioner import (
     StandardPreconditionerConfig,
 )
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.config.unit_file import ExperimentUnit, unit_document
 from neuralls.platform.config.unit_writer import UnitLocation, case_unit_document
 from neuralls.platform.config.units import report_unit
 from neuralls.platform.reporting.benchmark_events import (
@@ -83,7 +92,11 @@ from neuralls.platform.reporting.benchmark_events import (
     method_config_digest,
 )
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
-from neuralls.platform.reporting.method_outcome import MethodCompleted, MethodFailed
+from neuralls.platform.reporting.method_outcome import (
+    MethodCompleted,
+    MethodFailed,
+    method_outcome_of,
+)
 from neuralls.platform.reporting.report_sink import (
     MATRIX_SETS_DIR,
     METHODS_FILE,
@@ -93,7 +106,7 @@ from neuralls.platform.reporting.report_sink import (
     read_metrics_file,
     scope_directory,
 )
-from neuralls.platform.reporting.result_directory import OUTCOME_FILE, read_outcome
+from neuralls.platform.reporting.result_envelope import OUTCOME_FILE, read_outcome
 from neuralls.platform.reporting.run_names_file import (
     RUN_NAMES_FILE,
     IncompleteRunNamesError,
@@ -173,7 +186,7 @@ def case_path(
 
 
 def _result_dir(checkout: Path, method: PreconditionerName) -> Path:
-    return checkout / "results" / "cases" / "sweep" / method
+    return checkout / "results" / "cases" / "sweep" / "compare" / method
 
 
 def _compare(case_path: CaseConfigPath, settings: NeurallsSettings) -> tuple[ComparedMethod, ...]:
@@ -233,7 +246,7 @@ def test_every_method_writes_its_completed_result_directory_without_a_tracking_s
     )
     for name in METHODS:
         directory = _result_dir(checkout, name)
-        assert read_outcome(directory) == MethodCompleted()
+        assert method_outcome_of(read_outcome(directory)) == MethodCompleted()
         assert all((directory / path).is_file() for path in MethodBenchmarkArtifacts().paths())
     held_out = [
         HeldOutMatrix(matrix_id=MatrixId(5), raw_matrix_index=0),
@@ -320,7 +333,7 @@ def test_a_method_failing_while_it_executes_is_its_failed_outcome_at_its_matrix(
         )
         for name in METHODS
     ]
-    assert [read_outcome(method.directory) for method in compared] == [
+    assert [method_outcome_of(read_outcome(method.directory)) for method in compared] == [
         method.outcome for method in compared
     ]
 
@@ -443,10 +456,11 @@ def test_a_recoverable_setup_failure_completes_the_method_and_spares_the_next(
 def _write_report_unit(case_path: CaseConfigPath, checkout: Path) -> Path:
     """The case's report unit, written where the renderer writes it."""
     roots = SymbolicRoots.for_checkout(checkout)
-    unit = checkout / "pipeline" / "units" / "report" / "cases" / "sweep.toml"
+    unit = checkout.joinpath(*experiment_unit_path(case_path.key, REPORT).path.parts)
     unit.parent.mkdir(parents=True)
-    document = case_unit_document(
-        report_unit(load_symbolic_case_config(case_path.path, roots)), UnitLocation(unit, roots)
+    case = report_unit(load_symbolic_case_config(case_path.path, roots))
+    document = unit_document(
+        REPORT, ExperimentUnit(case_path.key), case_unit_document(case, UnitLocation(unit, roots))
     )
     unit.write_bytes(tomli_w.dumps(document).encode("utf-8"))
     return unit
@@ -476,13 +490,13 @@ def test_the_report_unit_writes_the_report_from_the_result_directories(
     _compare(case_path, neuralls_settings)
     unit = _write_report_unit(case_path, checkout)
 
-    (report,) = run_report_unit_file(unit, neuralls_settings)
+    (report,) = report_work.run(unit, neuralls_settings)
 
     assert report == checkout / "reports" / "cases" / "sweep"
     assert tomllib.loads((report / METHODS_FILE).read_text(encoding="utf-8")) == {
         "methods": {
             str(name): {
-                "path": f"results/cases/sweep/{name}",
+                "path": f"results/cases/sweep/compare/{name}",
                 "digest": content_digest(_result_dir(checkout, name)),
                 "outcome": outcomes[str(name)],
                 **(
@@ -555,7 +569,7 @@ def test_a_result_of_another_method_or_configuration_is_stale(
     unit = _write_report_unit(case_path, checkout)
 
     with pytest.raises(StaleResultError) as raised:
-        run_report_unit_file(unit, neuralls_settings)
+        report_work.run(unit, neuralls_settings)
 
     assert (
         raised.value.directory,
@@ -581,8 +595,8 @@ LOCK_COMMIT = "0123456789abcdef0123456789abcdef01234567"
 AT_LOCK_COMMIT = LockAt(LOCK_COMMIT)
 """Git's view of the checkout's lock in a recorded publish, unless a test gives another."""
 
-NO_LOCK_FILE = NoLockFile()
-"""The checkout's lock in a recorded publish, unless a test gives one."""
+NO_LOCK_FILES = ExperimentLocks(NoLockFile(), NoLockFile())
+"""The checkout's locks in a recorded publish, unless a test gives one."""
 
 
 def _no_failure(_monkeypatch: pytest.MonkeyPatch) -> None:
@@ -612,7 +626,7 @@ def report_dir(
     inject: Callable[[pytest.MonkeyPatch], None] = getattr(request, "param", _no_failure)
     inject(monkeypatch)
     _compare(case_path, neuralls_settings)
-    (report,) = run_report_unit_file(_write_report_unit(case_path, checkout), neuralls_settings)
+    (report,) = report_work.run(_write_report_unit(case_path, checkout), neuralls_settings)
     return report
 
 
@@ -622,9 +636,11 @@ def _publish_recorded(
     writer: RecordingRunWriter,
     store: RecordingPublishStore,
     lock_commit: LockCommit = AT_LOCK_COMMIT,
-    lock: CheckoutLock = NO_LOCK_FILE,
+    locks: ExperimentLocks = NO_LOCK_FILES,
 ) -> PublishOutcome:
-    return publish_report(report, CheckoutRoot(checkout), store, writer, STARTED, lock_commit, lock)
+    return publish_report(
+        report, CheckoutRoot(checkout), store, writer, STARTED, lock_commit, locks
+    )
 
 
 @pytest.mark.parametrize(
@@ -672,47 +688,60 @@ def test_a_report_is_published_once_with_one_run_per_method_result(
     }
 
 
-def _locked_stage(stage: str) -> LockedStage:
-    return LockedStage(
-        (LockedFile(f"pipeline/units/{stage}.toml", f"{stage}-unit"),),
-        (LockedFile(f"out/{stage}", f"{stage}-out.dir"),),
-    )
+def _locked_stage(dep: str, out: str) -> LockedStage:
+    return LockedStage((LockedFile(dep, f"{dep}-md5"),), (LockedFile(out, f"{out}-md5"),))
 
 
-CASE_STAGES = ("compare-cases-sweep-identity", "compare-cases-sweep-jacobi", "report-cases-sweep")
-"""The stages the published case ran in, as `ReportTarget` names them."""
-
-LOCK = DvcLock(
-    {
-        StageName(stage): _locked_stage(stage)
-        for stage in (*CASE_STAGES, "compare-cases-other-jacobi", "report-cases-other")
+def _locked_document(dep: str, out: str) -> dict[str, object]:
+    return {
+        "deps": [{"path": dep, "md5": f"{dep}-md5"}],
+        "outs": [{"path": out, "md5": f"{out}-md5"}],
     }
+
+
+CASE_STAGES = {
+    "compare-identity": ("timings/datasets/ds.toml", "out/identity"),
+    "compare-jacobi": ("timings/datasets/ds.toml", "out/jacobi"),
+    "report": ("out/jacobi", "out/report"),
+}
+"""The dep and out of each stage the published case ran in."""
+DATA_STAGES = {"dataset-ds": ("raw/a.mtx", "timings/datasets/ds.toml")}
+"""The one data stage whose out they read."""
+
+LOCKS = ExperimentLocks(
+    experiment=DvcLock(
+        {
+            StageName(name): _locked_stage(*files)
+            for name, files in {**CASE_STAGES, "compare-dropped": ("a", "b")}.items()
+        }
+    ),
+    data=DvcLock(
+        {
+            StageName(name): _locked_stage(*files)
+            for name, files in {**DATA_STAGES, "dataset-other": ("c", "d")}.items()
+        }
+    ),
 )
-"""A checkout's lock holding the published case's stages and another case's."""
+"""A checkout's locks: each also holds a stage the published report does not come from."""
 
 
 @pytest.mark.parametrize(
-    ("lock_commit", "lock", "git_commit", "documents"),
+    ("lock_commit", "locks", "git_commit", "documents"),
     [
         (
             LockAt(LOCK_COMMIT),
-            LOCK,
+            LOCKS,
             {GIT_COMMIT_TAG: LOCK_COMMIT},
             {
                 LOCK_ARTIFACT_FILE: {
-                    "stages": {
-                        stage: {
-                            "deps": [
-                                {"path": f"pipeline/units/{stage}.toml", "md5": f"{stage}-unit"}
-                            ],
-                            "outs": [{"path": f"out/{stage}", "md5": f"{stage}-out.dir"}],
-                        }
-                        for stage in CASE_STAGES
-                    }
+                    "experiment": {
+                        name: _locked_document(*files) for name, files in CASE_STAGES.items()
+                    },
+                    "data": {name: _locked_document(*files) for name, files in DATA_STAGES.items()},
                 }
             },
         ),
-        (NoTrackedLock(), NoLockFile(), {}, {}),
+        (NoTrackedLock(), NO_LOCK_FILES, {}, {}),
     ],
     ids=["locked-at-a-commit", "no-lock"],
 )
@@ -722,15 +751,15 @@ def test_a_session_carries_its_case_lock_entries_and_lock_commit(
     checkout: Path,
     report_dir: Path,
     lock_commit: LockCommit,
-    lock: CheckoutLock,
+    locks: ExperimentLocks,
     git_commit: dict[str, str],
     documents: dict[str, object],
 ) -> None:
-    """Only the case's compare and report stages are logged; the git commit is the lock's."""
+    """Only the case's stages and the data stages they read are logged; the git commit is the lock's."""
     writer = RecordingRunWriter()
 
     _publish_recorded(
-        report_dir, checkout, writer, RecordingPublishStore(writer), lock_commit, lock
+        report_dir, checkout, writer, RecordingPublishStore(writer), lock_commit, locks
     )
 
     session = writer.runs["run-1"]
@@ -854,7 +883,7 @@ def test_a_result_changed_after_its_report_is_not_published(
         store.experiments,
     ) == (
         jacobi,
-        PurePosixPath("results/cases/sweep/jacobi"),
+        PurePosixPath("results/cases/sweep/compare/jacobi"),
         recorded,
         content_digest(result),
         {},
@@ -874,7 +903,9 @@ def test_a_published_report_is_its_session_tree_in_the_store(
     The checkout is no git repository, so git's view of its ``dvc.lock`` is stood in for.
     """
     monkeypatch.setenv("MLFLOW_TRACKING_URI", mlflow_tracking_uri)
-    monkeypatch.setattr(publish_module, "lock_commit", lambda _checkout: LockAt(LOCK_COMMIT))
+    monkeypatch.setattr(
+        publish_module, "lock_commit", lambda *_checkout_and_locks: LockAt(LOCK_COMMIT)
+    )
     names = read_run_names(report_dir / RUN_NAMES_FILE, METHODS)
 
     outcome = publish_report_directory(report_dir, neuralls_settings)

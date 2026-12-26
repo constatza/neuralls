@@ -1,0 +1,193 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+vars:
+- ../../../../pipeline/machine.yaml
+stages:
+  compare-amg-levels2-pre2-post2-smootheromegaauto-aggregation-theta0p05-omegaauto:
+    cmd: neuralls stage pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15randomE/default/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-gaussian-cg10-45x15randome:
+    cmd: neuralls stage pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15randome.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15randome.toml
+    - configs/datasets/train/45x15randomE/gaussian-cg10.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
+    - ${roots.processed}/gaussian-cg10-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15randomE/split.json
+    - ${roots.processed}/gaussian-cg10-45x15randomE/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15randomE/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15randome
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-smoother-filtered-probes-2ee4db8572:
+    cmd: neuralls stage pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-2ee4db8572.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-2ee4db8572.toml
+    - configs/datasets/train/45x15randomE/smoother-filtered-probes.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/split.json
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15randomE/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-2ee4db8572
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg10-45x15randome:
+    cmd: neuralls stage pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15randome.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15randome.toml
+    - configs/datasets/train/45x15randomE/gaussian-cg10.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
+    - ${roots.processed}/gaussian-cg10-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15randomE/split.json
+    - ${roots.processed}/gaussian-cg10-45x15randomE/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15randomE/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15randome
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-7477c43a43:
+    cmd: neuralls stage pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-7477c43a43.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15randomE/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-7477c43a43.toml
+    - configs/datasets/train/45x15randomE/smoother-filtered-probes.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/split.json
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15randomE/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-7477c43a43
+  compare-ic0:
+    cmd: neuralls stage pipeline/experiments/45x15randomE/default/units/compare/ic0.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15randomE/default/units/compare/ic0.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15randomE/default/compare/ic0
+  compare-identity:
+    cmd: neuralls stage pipeline/experiments/45x15randomE/default/units/compare/identity.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15randomE/default/units/compare/identity.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15randomE/default/compare/identity
+  compare-jacobi:
+    cmd: neuralls stage pipeline/experiments/45x15randomE/default/units/compare/jacobi.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15randomE/default/units/compare/jacobi.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15randomE/default/compare/jacobi
+  report:
+    cmd: neuralls stage pipeline/experiments/45x15randomE/default/units/report.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15randomE/default/units/report.toml
+    - configs/datasets/train/45x15randomE/gaussian-cg10.toml
+    - configs/datasets/train/45x15randomE/smoother-filtered-probes.toml
+    - configs/datasets/test/45x15randomE/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/45x15randomE/default/compare/identity
+    - results/45x15randomE/default/compare/jacobi
+    - results/45x15randomE/default/compare/ic0
+    - results/45x15randomE/default/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/45x15randomE/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15randome
+    - results/45x15randomE/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15randome
+    - results/45x15randomE/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes-2ee4db8572
+    - results/45x15randomE/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-7477c43a43
+    - ${roots.processed}/gaussian-cg10-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15randomE/split.json
+    - ${roots.processed}/gaussian-cg10-45x15randomE/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/split.json
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/manifest.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/dataset.h5
+    - ${roots.processed}/gaussian-eval-45x15randomE/split.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json
+    - timings/datasets/gaussian-cg10-45x15randomE.toml
+    - timings/datasets/smoother-filtered-probes-45x15randomE.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/45x15randomE/default

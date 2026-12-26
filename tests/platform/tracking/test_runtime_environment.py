@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from importlib import metadata
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 import torch
 from tests.environment_support import SESSION_ENVIRONMENT
 
 from neuralls.domain.pipeline.machine import MachineFact, UnreportedMachineFactError
+from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.platform import installed_packages
 from neuralls.platform.tracking import runtime_environment
 from neuralls.platform.tracking.runtime_environment import (
@@ -188,9 +189,15 @@ def test_a_machine_fact_the_platform_does_not_report_is_an_error(
     assert raised.value.fact is MachineFact.HOST
 
 
+LOCKS = (
+    RepoPath(PurePosixPath("pipeline/experiments/a/b/dvc.lock")),
+    RepoPath(PurePosixPath("pipeline/data/dvc.lock")),
+)
+
+
 def test_a_lock_commit_git_cannot_read_is_an_error(tmp_path: Path) -> None:
     """Outside a git checkout publish names no commit: git's failure is raised, never unknown."""
     with pytest.raises(GitCommandError) as error:
-        lock_commit(tmp_path)
+        lock_commit(tmp_path, *LOCKS)
 
-    assert error.value.command == ("ls-files", "--", "dvc.lock")
+    assert error.value.command == ("ls-files", "--", *(lock.render() for lock in LOCKS))

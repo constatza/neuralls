@@ -1,13 +1,11 @@
-"""A compare method's result directory: its workload artifacts, environment and outcome as files.
+"""A compare method's result directory: the compare payload, beside the envelope.
 
 One method runs in one process and writes one directory, with no tracking store. A completed
-method writes the ``MethodBenchmarkArtifacts`` set, ``environment.toml`` (the execution
-environment and ``measured_at``, when its measurement started) and, last, ``outcome.toml``
-holding ``[completed]``; a blocking failure writes ``outcome.toml`` holding
-``[failed]``. Both write ``datasets.toml`` just before the outcome: the contents of each dataset
-the method was solved or fitted on, a file of its own because a failure stores no other. Because the outcome is written last, a directory whose outcome reads
-``[completed]`` holds every other artifact. The TOML files written here sort their keys, so
-equal content gives equal bytes.
+method writes the ``MethodBenchmarkArtifacts`` set and its envelope (`result_envelope`: the
+environment, then the outcome, last); a blocking failure writes its outcome alone. Both write
+``datasets.toml`` just before the outcome: the contents of each dataset the method was solved
+or fitted on, a file of its own because a failure stores no other payload. The TOML files
+written here sort their keys, so equal content gives equal bytes.
 """
 
 from __future__ import annotations
@@ -15,19 +13,15 @@ from __future__ import annotations
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
-from typing import Final
-
-import tomli_w
 
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
 from neuralls.domain.solver.models.system_provenance import SystemProvenance
 from neuralls.domain.solver.models.workload import MethodWorkload, MethodWorkloadSummary
-from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.reporting.benchmark_events import (
+    MethodBenchmarkArtifacts,
     method_config_digest,
     write_method_benchmark_artifacts,
 )
@@ -35,133 +29,37 @@ from neuralls.platform.reporting.method_outcome import (
     MethodCompleted,
     MethodFailed,
     MethodOutcome,
-    decode_outcome,
-    encode_outcome,
+    stage_outcome_of,
+)
+from neuralls.platform.reporting.result_envelope import (
+    ENVIRONMENT_FILE,
+    OUTCOME_FILE,
+    MeasuredAt,
+    write_environment,
+    write_outcome,
+    write_sorted_toml,
 )
 from neuralls.platform.storage.manifest import DatasetVersion
-from neuralls.platform.storage.text_files import write_checkout_text
 from neuralls.shared.digest import Digest, Json, parse_digest
 from neuralls.shared.runtime_environment import (
     CheckoutRevision,
-    EnvironmentFieldsError,
     RuntimeEnvironment,
     Unreported,
-    decode_environment,
-    encode_environment,
 )
 from neuralls.shared.types import DatasetId, SystemId
 from neuralls.shared.workflow_failures import ComparisonMatrixFailureContext
 
-ENVIRONMENT_FILE = Path("environment.toml")
-"""The execution environment the method was timed in."""
-
 DATASETS_FILE = Path("datasets.toml")
 """The contents of each dataset the method used, whether it completed or failed."""
 
-OUTCOME_FILE = Path("outcome.toml")
-"""Whether the method completed or failed; written last."""
 
-MEASURED_AT_FIELD: Final = "measured_at"
-"""The ``environment.toml`` key, beside the environment's, of when the method was measured."""
-
-RESULTS_DIRNAME: Final = "results"
-"""The checkout directory every compare method's result directory lies under."""
-
-
-def result_location(key: CaseConfigKey, method: str) -> PurePosixPath:
-    """``results/<case>/<config>/<method>``, relative to the checkout root.
-
-    Args:
-        key: The case config.
-        method: The method's result identifier.
-    """
-    return PurePosixPath(RESULTS_DIRNAME, key.case, key.config, method)
-
-
-class NonUtcMomentError(ValueError):
-    """A measurement time that is not a UTC instant: naive, or at a non-zero offset.
-
-    Attributes:
-        moment: The rejected time.
-    """
-
-    def __init__(self, moment: datetime) -> None:
-        self.moment = moment
-        super().__init__(f"measurement time {moment.isoformat()} is not in UTC")
-
-
-class InvalidMeasuredAtError(ValueError):
-    """A stored ``measured_at`` that is no ISO 8601 time.
-
-    Attributes:
-        text: The stored text.
-    """
-
-    def __init__(self, text: str) -> None:
-        self.text = text
-        super().__init__(f"{MEASURED_AT_FIELD} {text!r} is no ISO 8601 time")
-
-
-@dataclass(frozen=True, slots=True)
-class MeasuredAt:
-    """When a method's measurement started, a UTC instant.
-
-    DVC's run cache can restore a result directory from an earlier run of the same deps, so a
-    report may join methods measured months apart; this time, stored in ``environment.toml``,
-    shows when each one was measured. The shell reads the clock; this type only carries it.
-
-    Raises:
-        NonUtcMomentError: ``moment`` is naive or not at offset zero.
-    """
-
-    moment: datetime
-
-    def __post_init__(self) -> None:
-        """Reject a naive or non-UTC ``moment``."""
-        if self.moment.utcoffset() != timedelta(0):
-            raise NonUtcMomentError(self.moment)
-
-    def encode(self) -> str:
-        """ISO 8601 with its ``+00:00`` offset, e.g. ``2026-12-22T14:05:09.123456+00:00``."""
-        return self.moment.isoformat()
-
-    @classmethod
-    def decode(cls, text: str) -> MeasuredAt:
-        """Read back what `encode` wrote.
-
-        Raises:
-            InvalidMeasuredAtError: ``text`` is no ISO 8601 time.
-            NonUtcMomentError: ``text`` is not at offset zero.
-        """
-        try:
-            moment = datetime.fromisoformat(text)
-        except ValueError as error:
-            raise InvalidMeasuredAtError(text) from error
-        return cls(moment)
-
-
-def encode_result_environment(
-    environment: RuntimeEnvironment, measured_at: MeasuredAt
-) -> dict[str, str]:
-    """The fields of ``environment.toml``: the environment's, plus ``measured_at``."""
-    return {**encode_environment(environment), MEASURED_AT_FIELD: measured_at.encode()}
-
-
-def decode_result_environment(
-    fields: Mapping[str, str],
-) -> tuple[RuntimeEnvironment, MeasuredAt]:
-    """Read back what `encode_result_environment` wrote.
-
-    Raises:
-        EnvironmentFieldsError: ``measured_at`` is missing, or the other keys are not exactly
-            the environment's.
-        InvalidMeasuredAtError: ``measured_at`` is no ISO 8601 time.
-        NonUtcMomentError: ``measured_at`` is not at offset zero.
-    """
-    if MEASURED_AT_FIELD not in fields:
-        raise EnvironmentFieldsError(frozenset({MEASURED_AT_FIELD}), frozenset())
-    environment = {key: value for key, value in fields.items() if key != MEASURED_AT_FIELD}
-    return decode_environment(environment), MeasuredAt.decode(fields[MEASURED_AT_FIELD])
+RESULT_FILES = (
+    *MethodBenchmarkArtifacts().paths(),
+    ENVIRONMENT_FILE,
+    DATASETS_FILE,
+    OUTCOME_FILE,
+)
+"""Every file of a completed method's result directory."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,7 +68,7 @@ class ResultSource:
 
     Attributes:
         path: The result directory, relative to the checkout
-            (``results/<case>/<config>/<method>``).
+            (`result_location`).
         digest: The `content_digest` of the directory as the report read it.
         revision: The neuralls revision the method ran at, from its ``environment.toml``.
     """
@@ -178,11 +76,6 @@ class ResultSource:
     path: PurePosixPath
     digest: Digest
     revision: CheckoutRevision | Unreported
-
-
-def read_outcome(directory: Path) -> MethodOutcome:
-    """The outcome recorded in the result directory ``directory``."""
-    return decode_outcome(tomllib.loads((directory / OUTCOME_FILE).read_text(encoding="utf-8")))
 
 
 class _DatasetKey(StrEnum):
@@ -274,10 +167,7 @@ class FileBenchmarkMethodSink:
         write_method_benchmark_artifacts(
             workload, summary, self.directory, systems=systems, datasets=self.datasets
         )
-        _write_sorted_toml(
-            self.directory / ENVIRONMENT_FILE,
-            dict(encode_result_environment(self.environment, self.measured_at)),
-        )
+        write_environment(self.directory, self.environment, self.measured_at)
         _write_outcome(self.directory, MethodCompleted(), self.made_from)
 
 
@@ -301,16 +191,5 @@ def _write_outcome(
     directory: Path, outcome: MethodOutcome, made_from: tuple[DatasetVersion, ...]
 ) -> None:
     """Write the datasets the outcome was reached on, then the outcome, last."""
-    _write_sorted_toml(directory / DATASETS_FILE, _encode_datasets(made_from))
-    _write_sorted_toml(directory / OUTCOME_FILE, encode_outcome(outcome))
-
-
-def _write_sorted_toml(path: Path, payload: dict[str, Json]) -> None:
-    write_checkout_text(path, tomli_w.dumps(_sorted(payload)))
-
-
-def _sorted(payload: dict[str, Json]) -> dict[str, Json]:
-    return {
-        key: _sorted(value) if isinstance(value, dict) else value
-        for key, value in sorted(payload.items())
-    }
+    write_sorted_toml(directory / DATASETS_FILE, _encode_datasets(made_from))
+    write_outcome(directory, stage_outcome_of(outcome))

@@ -18,7 +18,7 @@ class CaseConfigKey:
     """One case config, named by its case directory and its file stem.
 
     It names the config's experiment (``neuralls/<case>/<config>``), its result directories
-    (``results/<case>/<config>/<method>``), its report (``reports/<case>/<config>``) and its
+    (``results/<case>/<config>/compare/<method>``), its report (``reports/<case>/<config>``) and its
     pipeline stages, and renders as ``<case>/<config>``.
 
     Attributes:

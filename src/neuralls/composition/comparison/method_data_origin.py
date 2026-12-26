@@ -15,7 +15,7 @@ from typing import assert_never
 
 from dlkit.infrastructure.types.split import IndexSplit
 
-from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.pipeline.stage import StageAddress
 from neuralls.domain.solver.models.cost import FitFolds, Known
 from neuralls.domain.solver.models.fit_record import FitRecord
 from neuralls.platform.config.models.checkpoint_refs import CheckpointRefBearing
@@ -74,7 +74,7 @@ class TrainedModel:
     assignment: AssignmentId
     files: TrainedModelFiles
     dataset_dir: Path
-    train_stage: StageName
+    train_stage: StageAddress
 
 
 type TrainedModelLookup = Callable[[AssignmentId], TrainedModel]

@@ -29,7 +29,7 @@ class _OutRoot(StrEnum):
 
 
 _OUT_WRITERS = {
-    _REPORTING / "result_directory.py": _OutRoot.CHECKOUT,
+    _REPORTING / "result_envelope.py": _OutRoot.CHECKOUT,
     _STORAGE / "trained_model.py": _OutRoot.CHECKOUT,
     _STORAGE / "generation_timing.py": _OutRoot.CHECKOUT,
     _STORAGE / "split_store.py": _OutRoot.SHARE,

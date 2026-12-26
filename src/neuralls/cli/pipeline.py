@@ -49,7 +49,7 @@ def _echo_diff(diff: WorkspaceDiff) -> None:
 
 @app.command("render")
 def render(check: CheckOption = False) -> None:
-    """Write dvc.yaml, the stage units and the code and runtime deps from configs/."""
+    """Write every dvc.yaml, the stage units and the code and runtime deps from configs/."""
     working_dir = Path.cwd()
     try:
         diff = (

@@ -1,6 +1,6 @@
 """What a report stage reads besides its unit: the one resolver the renderer and the runner share.
 
-The renderer declares a ``report-*`` stage's deps from `report_inputs`, and the report reads
+The renderer declares a ``report`` stage's deps from `report_inputs`, and the report reads
 exactly what it lists, so the declared and the read inputs cannot drift. Paths are absolute:
 under the sentinel roots and the checkout when the unit was loaded symbolically for a render,
 the machine's own when the report runs.
@@ -29,24 +29,20 @@ from neuralls.domain.benchmarking.selection import (
     NoReferenceConfigured,
     ReferenceSetting,
 )
+from neuralls.domain.pipeline.operation import COMPARE
 from neuralls.domain.pipeline.paths import RepoPath
-from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.pipeline.stage import StageAddress
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
+from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.report_sink import report_location
-from neuralls.platform.reporting.result_directory import result_location
+from neuralls.platform.reporting.result_envelope import result_location
 from neuralls.platform.storage.generation_timing import dataset_timing_location
 from neuralls.platform.storage.manifest import dataset_id_of
 from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.shared.types import PreconditionerName
-
-COMPARE_STAGE_PREFIX = "compare"
-"""First word of every compare stage's name: ``compare-<case>-<config>-<method>``."""
-
-REPORT_STAGE_PREFIX = "report"
-"""First word of every report stage's name: ``report-<case>-<config>``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +50,7 @@ class ReportTarget:
     """The report of one case config.
 
     It names its report directory, ``reports/<case>/<config>``, and the result directory of
-    each method, ``results/<case>/<config>/<method>``.
+    each method (`result_location`).
 
     Attributes:
         key: The case config.
@@ -69,17 +65,11 @@ class ReportTarget:
 
     def result(self, method: PreconditionerName) -> RepoPath:
         """The result directory of ``method``."""
-        return RepoPath(result_location(self.key, method))
+        return RepoPath(result_location(self.key, COMPARE, method))
 
-    def compare_stage(self, method: PreconditionerName) -> StageName:
+    def compare_stage(self, method: PreconditionerName) -> StageAddress:
         """The pipeline stage that writes the result directory of ``method``."""
-        return StageName.sanitize(
-            f"{COMPARE_STAGE_PREFIX}-{self.key.case}-{self.key.config}-{method}"
-        )
-
-    def report_stage(self) -> StageName:
-        """The pipeline stage that writes the report directory."""
-        return StageName.sanitize(f"{REPORT_STAGE_PREFIX}-{self.key.case}-{self.key.config}")
+        return subject_address(self.key, COMPARE, method)
 
 
 class ReferenceNotAMethodError(ValueError):

@@ -1,0 +1,33 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+operation = "family"
+
+[family]
+kind = "rotated_anisotropy"
+side = 257
+eps = 0.001
+angle_deg = [
+    20.0,
+    40.0,
+]
+
+[members]
+construction_seeds = [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+]
+held_out_seeds = [
+    100,
+    101,
+    102,
+    103,
+    104,
+]
+
+[output]
+dir = "${NEURALLS_RAW_DIR}/families/ani-64k"

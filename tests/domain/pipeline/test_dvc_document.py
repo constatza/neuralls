@@ -21,6 +21,7 @@ from neuralls.domain.pipeline.stage import (
     DuplicateStagePathError,
     ParamsDep,
     PathDep,
+    PipelineFile,
     PipelineGraph,
     Stage,
     StageName,
@@ -29,8 +30,8 @@ from neuralls.domain.pipeline.stage import (
 )
 
 _LAUNCHER = ("python", "-m", "neuralls")
-_DATASET_UNIT = "pipeline/units/dataset/cg10-ani-64k.toml"
-_COMPARE_UNIT = "pipeline/units/compare/ani-64k/default/pod-r8.toml"
+_DATASET_UNIT = "pipeline/data/units/dataset/cg10-ani-64k.toml"
+_COMPARE_UNIT = "pipeline/experiments/ani-64k/default/units/compare/pod-r8.toml"
 _MACHINE = "pipeline/machine.yaml"
 
 
@@ -59,10 +60,10 @@ def dataset_stage() -> Stage:
 @pytest.fixture
 def compare_stage() -> Stage:
     return Stage(
-        name=StageName("compare-ani-64k-default-pod-r8"),
+        name=StageName("compare-pod-r8"),
         cmd=(*_LAUNCHER, "stage", _COMPARE_UNIT),
         deps=(PathDep(_repo(_COMPARE_UNIT)), PathDep(_processed("cg10-ani-64k/dataset.h5"))),
-        outs=(CachedOut(_repo("results/ani-64k/default/pod-r8")),),
+        outs=(CachedOut(_repo("results/ani-64k/default/compare/pod-r8")),),
     )
 
 
@@ -74,20 +75,28 @@ def graph(dataset_stage: Stage, compare_stage: Stage) -> PipelineGraph:
 _STAGES = {
     "dataset-cg10-ani-64k": {
         "cmd": f"python -m neuralls stage {_DATASET_UNIT}",
+        "wdir": "../..",
         "deps": [_DATASET_UNIT, "${roots.raw}/families/ani-64k/construction"],
         "params": [{_MACHINE: ["machine"]}],
         "outs": [{"${roots.processed}/cg10-ani-64k": {"cache": False, "persist": True}}],
     },
-    "compare-ani-64k-default-pod-r8": {
+    "compare-pod-r8": {
         "cmd": f"python -m neuralls stage {_COMPARE_UNIT}",
+        "wdir": "../..",
         "deps": [_COMPARE_UNIT, "${roots.processed}/cg10-ani-64k/dataset.h5"],
-        "outs": ["results/ani-64k/default/pod-r8"],
+        "outs": ["results/ani-64k/default/compare/pod-r8"],
     },
 }
 
 
-def test_graph_renders_dvc_document(graph: PipelineGraph) -> None:
-    assert to_dvc_document(graph, (_repo(_MACHINE),)) == {"vars": [_MACHINE], "stages": _STAGES}
+def test_a_file_below_the_root_runs_its_stages_at_the_root(graph: PipelineGraph) -> None:
+    """DVC reads ``vars`` relative to the ``dvc.yaml`` and every other path relative to ``wdir``."""
+    file = PipelineFile(_repo("pipeline/data/dvc.yaml"), graph)
+
+    assert to_dvc_document(file, (_repo(_MACHINE),)) == {
+        "vars": [f"../../{_MACHINE}"],
+        "stages": _STAGES,
+    }
 
 
 def _stage_with(

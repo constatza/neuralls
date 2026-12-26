@@ -46,15 +46,16 @@ from neuralls.composition.comparison.trained_methods import (
     recorded_model,
 )
 from neuralls.composition.generation.process_data import process_data_from_config
-from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.pipeline.operation import COMPARE, TRAIN
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
-from neuralls.platform.config.case_path import CaseConfigPath
+from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
 from neuralls.platform.config.loaders import TRACKING_CONFIG, load_case_config
 from neuralls.platform.config.models.dataset_source import DatasetFile
+from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
-from neuralls.platform.reporting.result_directory import OUTCOME_FILE
+from neuralls.platform.reporting.result_envelope import OUTCOME_FILE
 from neuralls.platform.storage.dataset_hold import DatasetChangedError
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.manifest_io import read_dataset_version
@@ -397,7 +398,7 @@ def test_a_model_trained_before_a_rebuild_is_refused(
     assert (same_split, stale.value.reason, stale.value.train_stage) == (
         changed_seed == "data_seed",
         StaleFitReason.OTHER_DATA if changed_seed == "data_seed" else StaleFitReason.OTHER_SPLIT,
-        StageName("train-cases-network-net"),
+        subject_address(CaseConfigKey("cases", "network"), TRAIN, "net"),
     )
 
 
@@ -422,7 +423,7 @@ def test_a_result_made_before_a_rebuild_is_refused_by_the_report(
     assert (stale.value.directory, stale.value.datasets, stale.value.compare_stage) == (
         compared.directory,
         (solved_on,),
-        StageName("compare-cases-comparison-jacobi"),
+        subject_address(CaseConfigKey("cases", "comparison"), COMPARE, "jacobi"),
     )
 
 
@@ -448,7 +449,14 @@ def test_a_compared_method_whose_dataset_was_rebuilt_is_an_error_without_an_outc
     with pytest.raises(DatasetChangedError) as changed:
         run_comparison_batch(comparison_case, settings)
 
-    result = comparison_case.path.parent.parent / "results" / "cases" / "comparison" / "jacobi"
+    result = (
+        comparison_case.path.parent.parent
+        / "results"
+        / "cases"
+        / "comparison"
+        / "compare"
+        / "jacobi"
+    )
     assert (changed.value.dataset_dir, (result / OUTCOME_FILE).exists()) == (
         dataset.directory,
         False,

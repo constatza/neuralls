@@ -74,13 +74,13 @@ from neuralls.platform.reporting.figure_summaries import figure_summaries
 from neuralls.platform.reporting.figure_text import scope_label
 from neuralls.platform.reporting.group_plots import GroupStyler, write_outcome_plots
 from neuralls.platform.reporting.method_figures import METHOD_PLOTS, draw_method_figure
-from neuralls.platform.reporting.method_outcome import OutcomeTable
 from neuralls.platform.reporting.offline_cost_codec import decode_stage, encode_stage
 from neuralls.platform.reporting.report_metrics import (
     comparison_metrics,
     convergence_metrics,
     sanitize_metric_key_segment,
 )
+from neuralls.platform.reporting.result_envelope import OutcomeTable
 from neuralls.platform.reporting.run_names_file import RUN_NAMES_FILE, RunNames, write_run_names
 from neuralls.platform.reporting.stored_benchmark import (
     ReadCompleted,

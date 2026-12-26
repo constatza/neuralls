@@ -1,0 +1,280 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+vars:
+- ../../../../pipeline/machine.yaml
+stages:
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg20-n1120-spe-5c0fb0a433:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1120_spe-5c0fb0a433.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1120_spe-5c0fb0a433.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1120_spe-5c0fb0a433
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg20-n2230-spe-61e843dc91:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n2230_spe-61e843dc91.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n2230_spe-61e843dc91.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n2230_spe-61e843dc91
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg20-n280-spec-349acd8101:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n280_spec-349acd8101.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n280_spec-349acd8101.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n280_spec-349acd8101
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg20-n4460-spe-55fa9f8c68:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n4460_spe-55fa9f8c68.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n4460_spe-55fa9f8c68.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n4460_spe-55fa9f8c68
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg20-n560-spec-e6a593eabd:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n560_spec-e6a593eabd.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n560_spec-e6a593eabd.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n560_spec-e6a593eabd
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-04174d3591:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-04174d3591.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-04174d3591.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-04174d3591
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-06e3261505:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-06e3261505.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-06e3261505.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-06e3261505
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-14b6a984f0:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-14b6a984f0.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-14b6a984f0.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-14b6a984f0
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-444394ec22:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-444394ec22.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-444394ec22.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-444394ec22
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-af071128f7:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-af071128f7.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-af071128f7.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-af071128f7
+  report:
+    cmd: neuralls stage pipeline/experiments/spectral-3d-field/study-samples/units/report.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/spectral-3d-field/study-samples/units/report.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20.toml
+    - configs/datasets/train/spectral-3d-field/gaussian-cg20-samples.sweep.toml
+    - configs/datasets/train/spectral-3d-field/smoother-filtered-probes-k20-samples.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1120_spe-5c0fb0a433
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-14b6a984f0
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n280_spec-349acd8101
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n560_spec-e6a593eabd
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n2230_spe-61e843dc91
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n4460_spe-55fa9f8c68
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-444394ec22
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-04174d3591
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-af071128f7
+    - results/spectral-3d-field/study-samples/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-06e3261505
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/split.json
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/split.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/manifest.json
+    - timings/datasets/gaussian-cg20-n1120-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n1120-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg20-n280-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg20-n560-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg20-n2230-spectral-3d-field.toml
+    - timings/datasets/gaussian-cg20-n4460-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n280-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n560-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n2230-spectral-3d-field.toml
+    - timings/datasets/smoother-filtered-probes-k20-n4460-spectral-3d-field.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/spectral-3d-field/study-samples

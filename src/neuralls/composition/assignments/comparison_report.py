@@ -1,7 +1,7 @@
 """Report workflow: read a case config's result directories back and write its report directory.
 
 Never solves, times or touches a tracking store. Each method's result directory
-(``results/<case>/<config>/<method>``) is read and checked against the others, its offline cost
+(``results/<case>/<config>/compare/<method>``) is read and checked against the others, its offline cost
 completed with the share of its fit dataset's generation, and the figures, cards, tables and
 metrics of every report level written into ``reports/<case>/<config>``, which is emptied first
 and removed again when the report fails, so it never holds a partial report.
@@ -41,7 +41,7 @@ from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.split_pinning import require_pinned_split
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.domain.benchmarking.selection import ReferenceFailed
-from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.pipeline.stage import StageAddress
 from neuralls.domain.presentation.methods import (
     MethodPresentationCandidate,
     PreparedMethodPresentation,
@@ -102,7 +102,7 @@ class StaleResultError(ValueError):
         method: PreconditionerName,
         recorded: tuple[PreconditionerName, Digest | None],
         expected: tuple[PreconditionerName, Digest],
-        compare_stage: StageName,
+        compare_stage: StageAddress,
     ) -> None:
         self.directory = directory
         self.method = method
@@ -130,7 +130,7 @@ class StaleResultDataError(ValueError):
         directory: Path,
         method: PreconditionerName,
         datasets: tuple[DatasetVersion, ...],
-        compare_stage: StageName,
+        compare_stage: StageAddress,
     ) -> None:
         self.directory = directory
         self.method = method
@@ -252,7 +252,7 @@ def run_case_report(case_config_path: CaseConfigPath, settings: NeurallsSettings
     """Load a case config from disk and write its report; return the report directory.
 
     The case is narrowed to its report unit in memory, so the report reads exactly what the
-    ``report-*`` stage of the rendered pipeline reads.
+    ``report`` stage of the rendered pipeline reads.
 
     Raises:
         NoComparisonsError: The case plans no system.

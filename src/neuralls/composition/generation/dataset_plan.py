@@ -144,9 +144,9 @@ def _synthetic_mixture(
 
     for name, spec in synthetic.items():
         counts[name] = spec.samples
-        options = context.inputs.strategy_options(name, spec.options)
+        options = context.inputs.with_declared_files(name, spec).options
         if options:
-            overrides[name] = options
+            overrides[name] = dict(options)
 
     if solution_archive is not None:
         counts["solution_archive"] = solution_archive.samples

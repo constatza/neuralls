@@ -19,7 +19,7 @@ from neuralls.composition.comparison.postprocessing.generation_share import (
     NO_TRAIN_ROWS,
     generation_share,
 )
-from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.pipeline.operation import TRAIN
 from neuralls.domain.solver.models.cost import (
     FitFolds,
     GenerationCost,
@@ -30,7 +30,9 @@ from neuralls.domain.solver.models.cost import (
     Unavailable,
 )
 from neuralls.domain.solver.models.fit_record import CheckpointMd5, FitRecord, Untracked
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.coarsening import PODCoarseningConfig
+from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.storage.trained_model import TrainedModelFiles
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.digest import parse_digest
@@ -67,7 +69,7 @@ def _trained(*dataset_dirs: Path) -> CheckpointBased:
                     AssignmentId(f"net{index}"),
                     TrainedModelFiles(Path("model.ckpt"), Path("fit.toml")),
                     dataset_dir,
-                    StageName(f"train-net{index}"),
+                    subject_address(CaseConfigKey("case", "config"), TRAIN, f"net{index}"),
                 ),
                 FitRecord(
                     wall_time_s=1.0,

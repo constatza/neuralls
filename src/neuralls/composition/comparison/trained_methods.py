@@ -39,7 +39,7 @@ from neuralls.composition.preconditioners.trained_checkpoints import (
     NO_TRAINED_CHECKPOINTS,
     TrainedCheckpoints,
 )
-from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.pipeline.stage import StageAddress
 from neuralls.platform.config.models.checkpoint_refs import CheckpointRefBearing
 from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
@@ -82,7 +82,7 @@ class StaleFitRecordError(ReasonedError[StaleFitReason], ValueError):
     """
 
     def __init__(
-        self, reason: StaleFitReason, assignment: AssignmentId, train_stage: StageName
+        self, reason: StaleFitReason, assignment: AssignmentId, train_stage: StageAddress
     ) -> None:
         super().__init__(
             reason,

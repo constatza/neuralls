@@ -1,9 +1,7 @@
-"""How one compare method ended, as its result directory records it in ``outcome.toml``.
+"""How one compare method ended: the compare reading of its result envelope's outcome.
 
-The file holds exactly one table: ``[completed]``, empty, or ``[failed]``, the failure's
-location (a ``shared/workflow_failures.py`` context: phase, method, matrix set and matrix) plus
-the exception type and reason. A reader learns from it whether the method's other artifacts are
-complete without opening them.
+A failure's envelope context locates it by phase, method, matrix set and matrix (a
+``shared/workflow_failures.py`` context).
 """
 
 from __future__ import annotations
@@ -13,7 +11,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import assert_never
 
-from neuralls.shared.digest import Json
+from neuralls.platform.reporting.result_envelope import (
+    Completed,
+    ContextValue,
+    Failed,
+    StageOutcome,
+)
 from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName
 from neuralls.shared.workflow_failures import (
     ComparisonMatrixFailureContext,
@@ -44,21 +47,20 @@ class MethodFailed:
 type MethodOutcome = MethodCompleted | MethodFailed
 
 
-class OutcomeTable(StrEnum):
-    """The table ``outcome.toml`` holds; ``methods.toml`` names a read result's outcome by it."""
+class _ContextKey(StrEnum):
+    """The keys locating a compare failure in its outcome's context."""
 
-    COMPLETED = "completed"
-    FAILED = "failed"
+    PHASE = "phase"
+    METHOD = "method"
+    DATASET = "dataset"
+    MATRIX_ID = "matrix_id"
 
 
-_FAILED_FIELDS = frozenset({"phase", "method", "dataset", "matrix_id", "exception_type", "reason"})
-
-
-def encode_outcome(outcome: MethodOutcome) -> dict[str, Json]:
-    """The ``outcome.toml`` payload of ``outcome``."""
+def stage_outcome_of(outcome: MethodOutcome) -> StageOutcome:
+    """The outcome as the result envelope records it."""
     match outcome:
         case MethodCompleted():
-            return {OutcomeTable.COMPLETED.value: {}}
+            return Completed()
         case MethodFailed(
             context=ComparisonMatrixFailureContext(
                 phase=phase, method=method, dataset=dataset, matrix_id=matrix_id
@@ -66,56 +68,46 @@ def encode_outcome(outcome: MethodOutcome) -> dict[str, Json]:
             exception_type=exception_type,
             reason=reason,
         ):
-            return {
-                OutcomeTable.FAILED.value: {
-                    "phase": phase.value,
-                    "method": str(method),
-                    "dataset": str(dataset),
-                    "matrix_id": int(matrix_id),
-                    "exception_type": exception_type,
-                    "reason": reason,
-                }
-            }
+            return Failed(
+                exception_type,
+                reason,
+                {
+                    _ContextKey.PHASE.value: phase.value,
+                    _ContextKey.METHOD.value: str(method),
+                    _ContextKey.DATASET.value: str(dataset),
+                    _ContextKey.MATRIX_ID.value: int(matrix_id),
+                },
+            )
         case unreachable:
             assert_never(unreachable)
 
 
-def decode_outcome(payload: Mapping[str, object]) -> MethodOutcome:
-    """Rebuild an outcome from its ``outcome.toml`` payload; a malformed payload raises ``ValueError`` or ``TypeError``."""
-    if set(payload) == {OutcomeTable.COMPLETED.value} and payload[OutcomeTable.COMPLETED] == {}:
-        return MethodCompleted()
-    if set(payload) != {OutcomeTable.FAILED.value}:
-        raise ValueError(f"an outcome is one [completed] or [failed] table, got {sorted(payload)}")
-    failed = _table(payload[OutcomeTable.FAILED])
-    if set(failed) != _FAILED_FIELDS:
-        raise ValueError(f"a [failed] outcome has the fields {sorted(_FAILED_FIELDS)}")
-    return MethodFailed(
-        context=ComparisonMatrixFailureContext(
-            phase=ComparisonMatrixPhase(_text(failed, "phase")),
-            method=PreconditionerName(_text(failed, "method")),
-            dataset=DatasetId(_text(failed, "dataset")),
-            matrix_id=MatrixId(_integer(failed, "matrix_id")),
-        ),
-        exception_type=_text(failed, "exception_type"),
-        reason=_text(failed, "reason"),
+def method_outcome_of(outcome: StageOutcome) -> MethodOutcome:
+    """The method's outcome an envelope records.
+
+    Raises:
+        ValueError: A failure's context has other keys than a compare failure's, or names no
+            phase.
+        TypeError: The matrix id is no integer.
+    """
+    match outcome:
+        case Completed():
+            return MethodCompleted()
+        case Failed(exception_type=exception_type, reason=reason, context=context):
+            return MethodFailed(_failure_context(context), exception_type, reason)
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _failure_context(context: Mapping[str, ContextValue]) -> ComparisonMatrixFailureContext:
+    if set(context) != set(_ContextKey):
+        raise ValueError(f"a compare failure's context has the fields {sorted(_ContextKey)}")
+    matrix_id = context[_ContextKey.MATRIX_ID]
+    if not isinstance(matrix_id, int):
+        raise TypeError(f"outcome context {_ContextKey.MATRIX_ID} must be an integer")
+    return ComparisonMatrixFailureContext(
+        phase=ComparisonMatrixPhase(context[_ContextKey.PHASE]),
+        method=PreconditionerName(str(context[_ContextKey.METHOD])),
+        dataset=DatasetId(str(context[_ContextKey.DATASET])),
+        matrix_id=MatrixId(matrix_id),
     )
-
-
-def _table(value: object) -> Mapping[str, object]:
-    if not isinstance(value, dict):
-        raise TypeError("[failed] must be a TOML table")
-    return value
-
-
-def _text(table: Mapping[str, object], key: str) -> str:
-    value = table[key]
-    if not isinstance(value, str):
-        raise TypeError(f"outcome field {key} must be a string")
-    return value
-
-
-def _integer(table: Mapping[str, object], key: str) -> int:
-    value = table[key]
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise TypeError(f"outcome field {key} must be an integer")
-    return value

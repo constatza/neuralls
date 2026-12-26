@@ -2,31 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import copy
+from collections.abc import Callable, Mapping
 from pathlib import Path, PurePosixPath
 
 import pytest
 
-from neuralls.composition.pipeline import (
-    compare_stage,
-    dataset_stage,
-    family_stage,
-    report_stage,
-    stage_start,
-    train_stage,
-)
 from neuralls.composition.pipeline.code_closure import (
     ModuleKind,
-    ModuleName,
     SourceModule,
     SourceTree,
 )
-from neuralls.composition.pipeline.render import (
-    LoadedCase,
-    LoadedFamily,
-    RenderedPipeline,
-    render_pipeline,
-)
+from neuralls.composition.pipeline.loaded import LoadedCase, LoadedCheckout, LoadedFamily
+from neuralls.composition.pipeline.operations.contract import work_module
+from neuralls.composition.pipeline.operations.registry import KINDS
+from neuralls.composition.pipeline.render import RenderedPipeline, render_pipeline
 from neuralls.composition.pipeline.runtime_versions import (
     PackagePin,
     ReleasePin,
@@ -34,7 +24,8 @@ from neuralls.composition.pipeline.runtime_versions import (
     RuntimeVersions,
 )
 from neuralls.domain.pipeline.paths import RepoPath
-from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.context import ConfigContext, SymbolicRoots
+from neuralls.platform.config.loaders import parse_case_config
 from neuralls.platform.config.models.data_models import (
     DataConfigFile,
     GenerationConfig,
@@ -114,20 +105,39 @@ def dataset() -> Callable[..., DataConfigFile]:
 
 
 @pytest.fixture
+def case(roots: SymbolicRoots) -> Callable[..., LoadedCase]:
+    """The case ``<case>/<config>`` naming ``datasets``, with the TOML tables of ``tables``."""
+
+    def build(
+        key: str, *datasets: DataConfigFile, tables: Mapping[str, object] | None = None
+    ) -> LoadedCase:
+        path = RepoPath(PurePosixPath("configs/cases", f"{key}.toml"))
+        raw = {
+            "datasets": [{"path": f"../../datasets/{dataset.id}.toml"} for dataset in datasets],
+            **copy.deepcopy(dict(tables or {})),
+        }
+        config = parse_case_config(
+            raw,
+            ConfigContext(
+                config_path=roots.repo_root.joinpath(*path.path.parts),
+                settings=roots.settings,
+                home_dir=roots.home,
+            ),
+            lambda source: {"id": source.stem},
+        )
+        return LoadedCase(path, config, datasets, ())
+
+    return build
+
+
+@pytest.fixture
 def sources() -> SourceTree:
-    """The stage runner modules and the stage start, empty."""
+    """The operations' work modules, empty."""
     return SourceTree(
         "neuralls",
         {
-            ModuleName(module.__name__): SourceModule(ModuleKind.MODULE, "")
-            for module in (
-                family_stage,
-                dataset_stage,
-                train_stage,
-                compare_stage,
-                report_stage,
-                stage_start,
-            )
+            work_module(operation): SourceModule(ModuleKind.MODULE, "")
+            for operation in KINDS.values()
         },
     )
 
@@ -145,6 +155,7 @@ def render(
     """Render ``cases`` beside ``family`` with the test launcher."""
 
     def run(*cases: LoadedCase) -> RenderedPipeline:
-        return render_pipeline(cases, (family,), sources, runtime, TEST_LAUNCHER, roots)
+        checkout = LoadedCheckout.of(cases, (family,), roots)
+        return render_pipeline(cases, checkout, sources, runtime, TEST_LAUNCHER)
 
     return run

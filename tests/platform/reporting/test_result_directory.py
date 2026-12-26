@@ -24,14 +24,16 @@ from neuralls.platform.config.models.preconditioner import PreconditionerType
 from neuralls.platform.reporting.benchmark_events import method_config_digest
 from neuralls.platform.reporting.method_outcome import MethodFailed
 from neuralls.platform.reporting.result_directory import (
-    ENVIRONMENT_FILE,
-    MEASURED_AT_FIELD,
-    OUTCOME_FILE,
     ConfigDigestMismatchError,
     FileBenchmarkMethodSink,
     FileWorkflowFailureSink,
-    NonUtcMomentError,
     read_result_datasets,
+)
+from neuralls.platform.reporting.result_envelope import (
+    ENVIRONMENT_FILE,
+    MEASURED_AT_FIELD,
+    OUTCOME_FILE,
+    NonUtcMomentError,
 )
 from neuralls.platform.reporting.stored_benchmark import (
     CompletedResult,

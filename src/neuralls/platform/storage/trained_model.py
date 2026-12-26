@@ -22,6 +22,7 @@ from typing import Final, assert_never
 
 import tomli_w
 
+from neuralls.domain.pipeline.operation import subject_segment
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import (
     CheckpointMd5,
@@ -70,12 +71,16 @@ _MD5: Final = "md5"
 
 def checkpoint_location(key: CaseConfigKey, assignment: AssignmentId) -> PurePosixPath:
     """``models/<case>/<config>/<assignment>/model.ckpt``, relative to the output data root."""
-    return PurePosixPath(MODELS_DIRNAME, key.case, key.config, assignment, CHECKPOINT_FILENAME)
+    return PurePosixPath(
+        MODELS_DIRNAME, key.case, key.config, subject_segment(assignment), CHECKPOINT_FILENAME
+    )
 
 
 def fit_record_location(key: CaseConfigKey, assignment: AssignmentId) -> PurePosixPath:
     """``fits/<case>/<config>/<assignment>.toml``, relative to the checkout."""
-    return PurePosixPath(FITS_DIRNAME, key.case, key.config, f"{assignment}{FIT_RECORD_SUFFIX}")
+    return PurePosixPath(
+        FITS_DIRNAME, key.case, key.config, f"{subject_segment(assignment)}{FIT_RECORD_SUFFIX}"
+    )
 
 
 @dataclass(frozen=True, slots=True)

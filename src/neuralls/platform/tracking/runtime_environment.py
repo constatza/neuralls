@@ -16,8 +16,8 @@ import torch
 from loguru import logger
 
 from neuralls.domain.pipeline.machine import MachineFact, MachineFacts, UnreportedMachineFactError
+from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.domain.pipeline.revision import (
-    DVC_LOCK_FILENAME,
     LockCommit,
     checkout_revision_of,
     lock_commit_of,
@@ -134,17 +134,16 @@ def checkout_revision(directory: Path) -> CheckoutRevision:
     return checkout_revision_of(_head(directory), porcelain)
 
 
-def lock_commit(directory: Path) -> LockCommit:
-    """Which commit's ``dvc.lock`` the checkout containing ``directory`` records results in.
+def lock_commit(checkout: Path, experiment_lock: RepoPath, data_lock: RepoPath) -> LockCommit:
+    """Which commit's locks the results of one experiment in ``checkout`` are recorded in.
 
     Raises:
         GitCommandError: A git command failed.
     """
-    tracked = _git_lines(directory, "ls-files", "--", DVC_LOCK_FILENAME)
-    status = _git_lines(
-        directory, "status", "--porcelain", _UNTRACKED_FILES, "--", DVC_LOCK_FILENAME
-    )
-    return lock_commit_of(_head(directory), tracked, status)
+    locks = (experiment_lock.render(), data_lock.render())
+    tracked = _git_lines(checkout, "ls-files", "--", *locks)
+    status = _git_lines(checkout, "status", "--porcelain", _UNTRACKED_FILES, "--", *locks)
+    return lock_commit_of(_head(checkout), experiment_lock.path, tracked, status)
 
 
 def _torchalg_revision() -> str | Unreported:

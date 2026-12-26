@@ -49,7 +49,7 @@ def compare_case(
     env_file: EnvFileOption = None,
     profile: ProfileOption = None,
 ) -> None:
-    """Run every compare method of each case config, writing results/<case>/<config>/<method>."""
+    """Run every compare method of each case config, writing results/<case>/<config>/compare/<method>."""
 
     def run_one(config: Path) -> None:
         try:

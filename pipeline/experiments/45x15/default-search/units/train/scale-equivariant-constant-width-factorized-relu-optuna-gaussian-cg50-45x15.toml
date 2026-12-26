@@ -1,0 +1,22 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+operation = "train"
+experiment = "45x15/default-search"
+subject = "scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15"
+datasets = [
+    { path = "../../../../../../configs/datasets/train/45x15/gaussian-cg50.toml" },
+]
+
+[[jobs]]
+id = "scale-equivariant-constant-width-factorized-relu-optuna"
+path = "../../../../../../configs/jobs/45x15/scale-equivariant-constant-width-factorized-relu-optuna.toml"
+architecture = "Constant-Width Scale-Equivariant FFNN ReLU"
+
+[[assignments]]
+id = "scale-equivariant-constant-width-factorized-relu-optuna-gaussian-cg50-45x15"
+dataset = "gaussian-cg50-45x15"
+job = "scale-equivariant-constant-width-factorized-relu-optuna"
+
+[comparison_baseline.presentation]
+rendering = "mathtext"
+
+[comparison_baseline.presentation.symbols]

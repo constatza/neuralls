@@ -10,6 +10,7 @@ from neuralls.composition.generation.dataset_builder import build_dataset, start
 from neuralls.composition.generation.dataset_plan import plan_dataset
 from neuralls.composition.generation.ports import GenerationTimingStore
 from neuralls.platform.config.loaders import load_data_config
+from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.types import DatasetId
@@ -17,6 +18,15 @@ from neuralls.shared.types import DatasetId
 
 def process_data_from_config(
     source: DatasetSource,
+    settings: NeurallsSettings,
+    timings: GenerationTimingStore,
+) -> Path:
+    """Read the dataset config ``source`` names and generate its dataset (`generate_dataset`)."""
+    return generate_dataset(load_data_config(source, settings), settings, timings)
+
+
+def generate_dataset(
+    config: DataConfigFile,
     settings: NeurallsSettings,
     timings: GenerationTimingStore,
 ) -> Path:
@@ -33,7 +43,7 @@ def process_data_from_config(
     leaves the dataset and its timing as they are.
 
     Args:
-        source: Where the dataset configuration is read from.
+        config: The dataset config.
         settings: Resolved runtime settings.
         timings: Where the generation's wall time and peak memory are kept.
 
@@ -45,7 +55,6 @@ def process_data_from_config(
             shows it (`plan_dataset`).
         DatasetInUseError: Another run reads or generates the dataset; nothing changed.
     """
-    config = load_data_config(source, settings)
     data_dir = config.output.data_dir or settings.processed_dir
     config = config.model_copy(update={"output": config.output.with_data_dir(data_dir)})
 

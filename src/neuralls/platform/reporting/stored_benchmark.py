@@ -46,16 +46,15 @@ from neuralls.platform.reporting.benchmark_events import (
 from neuralls.platform.reporting.method_outcome import (
     MethodCompleted,
     MethodFailed,
-    decode_outcome,
+    method_outcome_of,
 )
 from neuralls.platform.reporting.offline_cost_codec import decode_fit_stage
-from neuralls.platform.reporting.result_directory import (
-    ENVIRONMENT_FILE,
+from neuralls.platform.reporting.result_directory import ConfigDigestMismatchError, ResultSource
+from neuralls.platform.reporting.result_envelope import (
     OUTCOME_FILE,
-    ConfigDigestMismatchError,
     MeasuredAt,
-    ResultSource,
-    decode_result_environment,
+    read_environment,
+    read_outcome,
 )
 from neuralls.shared.digest import Digest, parse_digest
 from neuralls.shared.runtime_environment import (
@@ -320,10 +319,9 @@ def read_result_directory(source: ResultDirectory) -> StoredResult:
         ConfigDigestMismatchError: The summary's digest is not that of the stored configuration.
     """
     directory = source.path
-    outcome_path = directory / OUTCOME_FILE
-    if not outcome_path.is_file():
+    if not (directory / OUTCOME_FILE).is_file():
         raise IncompleteResultError(directory)
-    match decode_outcome(_load_toml(outcome_path)):
+    match method_outcome_of(read_outcome(directory)):
         case MethodFailed() as failed:
             return failed
         case MethodCompleted():
@@ -336,9 +334,7 @@ def read_result_directory(source: ResultDirectory) -> StoredResult:
     )
     if method.config_digest != recomputed:
         raise ConfigDigestMismatchError(directory, method.config_digest, recomputed)
-    environment, measured_at = decode_result_environment(
-        _string_fields(_load_toml(directory / ENVIRONMENT_FILE))
-    )
+    environment, measured_at = read_environment(directory)
     return CompletedResult(
         method=method,
         totals=totals,
@@ -350,13 +346,6 @@ def read_result_directory(source: ResultDirectory) -> StoredResult:
 
 def _load_toml(path: Path) -> dict[str, Any]:
     return tomllib.loads(path.read_text(encoding="utf-8"))
-
-
-def _string_fields(payload: Mapping[str, object]) -> dict[str, str]:
-    """The environment's fields, each of which the codec stores as a string."""
-    if not all(isinstance(value, str) for value in payload.values()):
-        raise ValueError("every environment field must be a string")
-    return {key: str(value) for key, value in payload.items()}
 
 
 def _read_method(

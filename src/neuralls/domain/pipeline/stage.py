@@ -1,6 +1,6 @@
-"""Pipeline stages and the graph that orders them.
+"""Pipeline stages, the graph that orders them and the file that declares them.
 
-One ``Stage`` type serves every stage kind; a kind is a builder function in composition, not a
+One ``Stage`` type serves every operation; an operation is an adapter in composition, not a
 variant here. Deps and outs keep the order the builder gives, so a rendered ``dvc.yaml`` lists
 them as the builder groups them (unit, configs, data, code) and the same inputs always render
 the same file.
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from neuralls.domain.pipeline.paths import RepoPath, RootedPath
 
@@ -78,15 +79,6 @@ class StageName:
             raise StageNameError(text)
         return cls(name)
 
-    def forced_rerun(self) -> str:
-        """The command that runs this one stage again even where DVC calls it up to date.
-
-        DVC records the hash a dep has after the stage's command, so a stage whose dep was
-        replaced during its run is up to date by DVC's record while its outs are of the old
-        dep.
-        """
-        return f"dvc repro -f -s {self.value}"
-
 
 class ParamsDepError(ValueError):
     """A params dep that names no key.
@@ -149,6 +141,10 @@ class CachedOut:
         """Return the out as ``dvc.yaml`` spells its path."""
         return self.path.render()
 
+    def relative_path(self) -> PurePosixPath:
+        """The path below the checkout."""
+        return self.path.path
+
 
 @dataclass(frozen=True, slots=True)
 class UncachedOut:
@@ -166,6 +162,10 @@ class UncachedOut:
     def render(self) -> str:
         """Return the out as ``dvc.yaml`` spells its path."""
         return self.path.render()
+
+    def relative_path(self) -> PurePosixPath:
+        """The path below the data root."""
+        return self.path.relative
 
 
 type Out = CachedOut | UncachedOut
@@ -302,3 +302,43 @@ class PipelineGraph:
             if stage.name in seen:
                 raise DuplicateStageNameError(stage.name)
             seen.add(stage.name)
+
+
+@dataclass(frozen=True, slots=True)
+class PipelineFile:
+    """One ``dvc.yaml`` of the checkout: where it lies and the stages it declares.
+
+    Attributes:
+        path: The file, relative to the checkout.
+        graph: Its stages. Every path in them is relative to the checkout root, wherever the
+            file lies.
+    """
+
+    path: RepoPath
+    graph: PipelineGraph
+
+
+@dataclass(frozen=True, slots=True)
+class StageAddress:
+    """One stage of the checkout: a stage name is unique only within its ``dvc.yaml``.
+
+    Attributes:
+        file: The ``dvc.yaml`` declaring it, relative to the checkout.
+        name: Its name in that file.
+    """
+
+    file: RepoPath
+    name: StageName
+
+    def render(self) -> str:
+        """The address as DVC's commands take it, from the checkout root: ``<file>:<name>``."""
+        return f"{self.file.render()}:{self.name.value}"
+
+    def forced_rerun(self) -> str:
+        """The command that runs this one stage again even where DVC calls it up to date.
+
+        DVC records the hash a dep has after the stage's command, so a stage whose dep was
+        replaced during its run is up to date by DVC's record while its outs are of the old
+        dep.
+        """
+        return f"dvc repro -f -s {self.render()}"

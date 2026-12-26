@@ -1,4 +1,6 @@
-"""Write a stage unit back as the config TOML it reads, naming no machine's directories.
+"""Write a stage unit's config back as TOML, naming no machine's directories.
+
+`unit_file.unit_document` puts the header naming the unit's operation before it.
 
 A unit is a config loaded with sentinel roots: a case (`units.py`, `load_symbolic_case_config`),
 a dataset config (`load_symbolic_data_config`) or a family config
@@ -49,9 +51,7 @@ from neuralls.platform.config.models.experiments import (
     comparison_baseline_table,
 )
 from neuralls.platform.config.models.family import FamilyConfigFile
-
-type TomlValue = str | int | float | bool | list[TomlValue] | dict[str, TomlValue]
-"""A value TOML can write: no null."""
+from neuralls.platform.config.unit_file import TomlValue
 
 _DATASETS_FIELD = "datasets"
 _COMPARE_FIELD = "compare"

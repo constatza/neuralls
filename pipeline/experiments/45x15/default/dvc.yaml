@@ -1,0 +1,181 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+vars:
+- ../../../../pipeline/machine.yaml
+stages:
+  compare-amg-levels2-pre2-post2-smootheromegaauto-aggregation-theta0p05-omegaauto:
+    cmd: neuralls stage pipeline/experiments/45x15/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/gaussian-cg10-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-gaussian-cg10-45x15:
+    cmd: neuralls stage pipeline/experiments/45x15/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/gaussian-cg10-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-smoother-filtered-probes-45x15:
+    cmd: neuralls stage pipeline/experiments/45x15/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_45x15.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - configs/datasets/train/45x15/smoother-filtered-probes.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/gaussian-cg10-45x15/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-45x15/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-45x15/split.json
+    - ${roots.processed}/smoother-filtered-probes-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_45x15
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg10-45x15:
+    cmd: neuralls stage pipeline/experiments/45x15/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/gaussian-cg10-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probes-45x15:
+    cmd: neuralls stage pipeline/experiments/45x15/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_45x15.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - configs/datasets/train/45x15/smoother-filtered-probes.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/gaussian-cg10-45x15/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-45x15/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-45x15/split.json
+    - ${roots.processed}/smoother-filtered-probes-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_45x15
+  compare-ic0:
+    cmd: neuralls stage pipeline/experiments/45x15/default/units/compare/ic0.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/default/units/compare/ic0.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/gaussian-cg10-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default/compare/ic0
+  compare-identity:
+    cmd: neuralls stage pipeline/experiments/45x15/default/units/compare/identity.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/default/units/compare/identity.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/gaussian-cg10-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default/compare/identity
+  compare-jacobi:
+    cmd: neuralls stage pipeline/experiments/45x15/default/units/compare/jacobi.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/default/units/compare/jacobi.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/gaussian-cg10-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/default/compare/jacobi
+  report:
+    cmd: neuralls stage pipeline/experiments/45x15/default/units/report.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/default/units/report.toml
+    - configs/datasets/train/45x15/gaussian-cg10.toml
+    - configs/datasets/train/45x15/smoother-filtered-probes.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/45x15/default/compare/identity
+    - results/45x15/default/compare/jacobi
+    - results/45x15/default/compare/ic0
+    - results/45x15/default/compare/amg_levels2_pre2_post2_smootheromegaauto_aggregation_theta0p05_omegaauto
+    - results/45x15/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg10_45x15
+    - results/45x15/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_45x15
+    - results/45x15/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_smoother_filtered_probes_45x15
+    - results/45x15/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probes_45x15
+    - ${roots.processed}/gaussian-cg10-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg10-45x15/split.json
+    - ${roots.processed}/gaussian-cg10-45x15/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-45x15/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-45x15/split.json
+    - ${roots.processed}/smoother-filtered-probes-45x15/manifest.json
+    - timings/datasets/gaussian-cg10-45x15.toml
+    - timings/datasets/smoother-filtered-probes-45x15.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/45x15/default

@@ -27,11 +27,12 @@ from neuralls.composition.comparison.method_data_origin import (
     TrainedModel,
 )
 from neuralls.domain.benchmarking.selection import ConfiguredReference
-from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.pipeline.operation import TRAIN
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.loaders import load_case_config
 from neuralls.platform.config.models.experiments import ReportSettings
 from neuralls.platform.config.models.preconditioner import NeuralPreconditionerConfig
+from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.units import report_unit
 from neuralls.platform.storage.trained_model import TrainedModels
@@ -192,9 +193,9 @@ def test_report_inputs_name_each_methods_result_the_recorded_splits_and_the_fit_
         _NET,
         TrainedModels(_KEY, settings.output_dir, tmp_path).files(_NET),
         processed / "train",
-        StageName("train-toy-default-net"),
+        subject_address(CaseConfigKey("toy", "default"), TRAIN, "net"),
     )
-    results = tmp_path / "results" / "toy" / "default"
+    results = tmp_path / "results" / "toy" / "default" / "compare"
     timings = tmp_path / "timings" / "datasets"
     assert (inputs.configs, inputs.dataset_dirs, inputs.fit_timings, inputs.fit_records) == (
         (

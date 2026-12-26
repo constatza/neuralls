@@ -1,0 +1,193 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+vars:
+- ../../../../pipeline/machine.yaml
+stages:
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-cg10-elasticity-32k:
+    cmd: neuralls stage pipeline/experiments/elasticity-32k/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_elasticity_32k.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/elasticity-32k/default/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_elasticity_32k.toml
+    - configs/datasets/train/elasticity-32k/cg10.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json
+    - ${roots.processed}/cg10-elasticity-32k/dataset.h5
+    - ${roots.processed}/cg10-elasticity-32k/split.json
+    - ${roots.processed}/cg10-elasticity-32k/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/elasticity-32k/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_elasticity_32k
+  compare-amg-levels3-pre2-post2-smootheromegaauto-aggregation-theta0p08-omegaauto:
+    cmd: neuralls stage pipeline/experiments/elasticity-32k/default/units/compare/amg_levels3_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/elasticity-32k/default/units/compare/amg_levels3_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/elasticity-32k/default/compare/amg_levels3_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto
+  compare-amg-levels3-pre2-post2-smootheromegaauto-localpodsa-r2-eta0p3-theta0p08-snap64-cg10-s-92c4246d1d:
+    cmd: neuralls stage pipeline/experiments/elasticity-32k/default/units/compare/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_s-92c4246d1d.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/elasticity-32k/default/units/compare/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_s-92c4246d1d.toml
+    - configs/datasets/train/elasticity-32k/cg10.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - configs/jobs/pod/local-sa-r2-eta0.3-levels3.toml
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json
+    - ${roots.processed}/cg10-elasticity-32k/dataset.h5
+    - ${roots.processed}/cg10-elasticity-32k/split.json
+    - ${roots.processed}/cg10-elasticity-32k/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/elasticity-32k/default/compare/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_s-92c4246d1d
+  compare-amg-levels3-pre2-post2-smootheromegaauto-localpodsa-r2-eta0p9-theta0p08-snap64-cg10-s-57b69b9a37:
+    cmd: neuralls stage pipeline/experiments/elasticity-32k/default/units/compare/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_s-57b69b9a37.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/elasticity-32k/default/units/compare/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_s-57b69b9a37.toml
+    - configs/datasets/train/elasticity-32k/cg10.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json
+    - ${roots.processed}/cg10-elasticity-32k/dataset.h5
+    - ${roots.processed}/cg10-elasticity-32k/split.json
+    - ${roots.processed}/cg10-elasticity-32k/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/elasticity-32k/default/compare/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_s-57b69b9a37
+  compare-asa-levels10-k1-iters5-maxcoarse800-theta0p08-omega1p33333-seed0-pre2-post2:
+    cmd: neuralls stage pipeline/experiments/elasticity-32k/default/units/compare/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/elasticity-32k/default/units/compare/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/elasticity-32k/default/compare/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+  compare-asa-levels10-k2-iters5-maxcoarse800-theta0p08-omega1p33333-seed0-pre2-post2:
+    cmd: neuralls stage pipeline/experiments/elasticity-32k/default/units/compare/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/elasticity-32k/default/units/compare/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/elasticity-32k/default/compare/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+  compare-asa-levels10-k4-iters5-maxcoarse800-theta0p08-omega1p33333-seed0-pre2-post2:
+    cmd: neuralls stage pipeline/experiments/elasticity-32k/default/units/compare/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/elasticity-32k/default/units/compare/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/elasticity-32k/default/compare/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+  compare-ic0:
+    cmd: neuralls stage pipeline/experiments/elasticity-32k/default/units/compare/ic0.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/elasticity-32k/default/units/compare/ic0.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/elasticity-32k/default/compare/ic0
+  compare-jacobi:
+    cmd: neuralls stage pipeline/experiments/elasticity-32k/default/units/compare/jacobi.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/elasticity-32k/default/units/compare/jacobi.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/elasticity-32k/default/compare/jacobi
+  report:
+    cmd: neuralls stage pipeline/experiments/elasticity-32k/default/units/report.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/elasticity-32k/default/units/report.toml
+    - configs/datasets/train/elasticity-32k/cg10.toml
+    - configs/datasets/test/elasticity-32k/gaussian-eval.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/local-sa-r2-eta0.9-levels3.toml
+    - configs/jobs/pod/local-sa-r2-eta0.3-levels3.toml
+    - results/elasticity-32k/default/compare/jacobi
+    - results/elasticity-32k/default/compare/ic0
+    - results/elasticity-32k/default/compare/amg_levels3_pre2_post2_smootheromegaauto_aggregation_theta0p08_omegaauto
+    - results/elasticity-32k/default/compare/asa_levels10_k1_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-32k/default/compare/asa_levels10_k2_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-32k/default/compare/asa_levels10_k4_iters5_maxcoarse800_theta0p08_omega1p33333_seed0_pre2_post2
+    - results/elasticity-32k/default/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_cg10_elasticity_32k
+    - results/elasticity-32k/default/compare/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p9_theta0p08_snap64_cg10_s-57b69b9a37
+    - results/elasticity-32k/default/compare/amg_levels3_pre2_post2_smootheromegaauto_localpodsa_r2_eta0p3_theta0p08_snap64_cg10_s-92c4246d1d
+    - ${roots.processed}/cg10-elasticity-32k/dataset.h5
+    - ${roots.processed}/cg10-elasticity-32k/split.json
+    - ${roots.processed}/cg10-elasticity-32k/manifest.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/dataset.h5
+    - ${roots.processed}/gaussian-eval-elasticity-32k/split.json
+    - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json
+    - timings/datasets/cg10-elasticity-32k.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/elasticity-32k/default

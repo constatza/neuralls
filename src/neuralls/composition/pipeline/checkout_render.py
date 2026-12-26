@@ -11,23 +11,11 @@ import os
 from pathlib import Path
 from typing import Final
 
-from neuralls.composition.assignments.compare_inputs import compare_inputs, unit_configs
-from neuralls.composition.assignments.compare_units import compare_units
-from neuralls.composition.assignments.report_inputs import ReportTarget, report_inputs
-from neuralls.composition.assignments.train_inputs import (
-    train_inputs,
-)
-from neuralls.composition.assignments.train_units import train_units
+from neuralls.composition.assignments.compare_inputs import unit_configs
 from neuralls.composition.pipeline.code_closure import read_source_tree
+from neuralls.composition.pipeline.loaded import LoadedCase, LoadedCheckout, LoadedFamily
 from neuralls.composition.pipeline.render import (
     PRODUCTION_LAUNCHER,
-    LoadedCase,
-    LoadedCompareUnit,
-    LoadedComparison,
-    LoadedFamily,
-    LoadedReport,
-    LoadedTrainUnit,
-    NoComparison,
     RenderedPipeline,
     render_pipeline,
     require_no_orphan_configs,
@@ -39,7 +27,6 @@ from neuralls.composition.pipeline.workspace import (
     write_workspace,
 )
 from neuralls.domain.pipeline.paths import repo_path
-from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.dlkit_bridge import require_no_dlkit_overrides
@@ -48,9 +35,7 @@ from neuralls.platform.config.loaders import (
     load_symbolic_data_config,
     load_symbolic_family_config,
 )
-from neuralls.platform.config.units import report_unit
 from neuralls.platform.storage.pipeline_workspace import FsPipelineWorkspace
-from neuralls.platform.storage.trained_model import TrainedModels
 
 _CASES_DIR: Final = Path("configs", "cases")
 _FAMILIES_DIR: Final = Path("configs", "families")
@@ -63,14 +48,12 @@ _INGREDIENT_DIRS: Final = (
 _CONFIG_GLOB: Final = "*.toml"
 _PACKAGE_DIR: Final = Path("src", "neuralls")
 _LOCK_FILE: Final = "uv.lock"
-_PROBE: Final = "dvc.yaml"
+_PROBE: Final = "uv.lock"
 """A child of the working directory, so the checkout search starts at the directory itself."""
 
 
 def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
-    """Load the case config at ``path``: its datasets, train, compare and report units, with ``roots``.
-
-    A case that plans no system (only trains) has no compare or report unit.
+    """Load the case config at ``path`` and the dataset configs it names, with ``roots``.
 
     Args:
         path: The case config, absolute and inside ``roots.repo_root``.
@@ -78,39 +61,16 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
 
     Raises:
         ConfigOutsideRepositoryError: The case names a config outside the checkout.
-        DuplicateMethodNameError: Two compare methods share a result identifier.
     """
     case = load_symbolic_case_config(path, roots)
-    config_dir = path.parent
-    location = repo_path(path, roots.repo_root)
-    configs = tuple(repo_path(named, roots.repo_root) for named in unit_configs(case, config_dir))
-    datasets = tuple(load_symbolic_data_config(entry.source, roots) for entry in case.datasets)
-    train = tuple(
-        LoadedTrainUnit(unit, train_inputs(unit, config_dir, roots.settings, roots.repo_root))
-        for unit in train_units(case, config_dir, roots.settings)
-    )
-    if not case.comparisons and not case.comparison_sweeps:
-        return LoadedCase(location, datasets, NoComparison(), train, configs)
-    report = report_unit(case)
-    key = CaseConfigKey.of(path)
-    models = TrainedModels(key, roots.settings.output_dir, roots.repo_root)
-    comparison = LoadedComparison(
-        tuple(
-            LoadedCompareUnit(unit, compare_inputs(unit.case, config_dir, roots.settings, models))
-            for unit in compare_units(case, config_dir, roots.settings)
-        ),
-        LoadedReport(
-            report,
-            report_inputs(
-                report,
-                config_dir,
-                roots.settings,
-                checkout=roots.repo_root,
-                target=ReportTarget(key),
-            ),
+    return LoadedCase(
+        path=repo_path(path, roots.repo_root),
+        config=case,
+        datasets=tuple(load_symbolic_data_config(entry.source, roots) for entry in case.datasets),
+        configs=tuple(
+            repo_path(named, roots.repo_root) for named in unit_configs(case, path.parent)
         ),
     )
-    return LoadedCase(location, datasets, comparison, train, configs)
 
 
 def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
@@ -121,7 +81,7 @@ def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
             into every train stage's job unseen by its deps.
         OrphanConfigError: A job, profile or dataset config under ``configs/`` that no case
             names.
-        Every error of `load_case` and of `render_pipeline`.
+        Every error of `load_case`, `LoadedCheckout.of` and `render_pipeline`.
     """
     require_no_dlkit_overrides(os.environ)
     root = roots.repo_root
@@ -142,11 +102,10 @@ def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
     )
     return render_pipeline(
         cases,
-        families,
+        LoadedCheckout.of(cases, families, roots),
         read_source_tree(root / _PACKAGE_DIR),
         read_runtime_versions(root / _LOCK_FILE),
         PRODUCTION_LAUNCHER,
-        roots,
     )
 
 

@@ -14,11 +14,13 @@ from neuralls.composition.comparison.trained_methods import (
     require_current_models,
     resolve_method,
 )
-from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.pipeline.operation import TRAIN
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.preconditioner import NeuralPreconditionerConfig
+from neuralls.platform.config.pipeline_files import subject_address
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.benchmark_events import TRAINED_MODELS_KEY
 from neuralls.platform.storage.trained_model import (
@@ -32,7 +34,7 @@ from neuralls.shared.types import AssignmentId, DatasetId
 from tests.dataset_support import write_stamped_manifest
 
 NET = AssignmentId("net")
-TRAIN_STAGE = StageName("train-case-config-net")
+TRAIN_STAGE = subject_address(CaseConfigKey("case", "config"), TRAIN, "net")
 DATA = parse_digest("sha256:" + "d" * 64)
 OTHER_DATA = parse_digest("sha256:" + "e" * 64)
 

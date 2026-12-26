@@ -14,9 +14,11 @@ from neuralls.shared.constants import EXIT_FAILURE
 
 
 def stage(
-    unit: Annotated[Path, typer.Argument(help="A unit file under pipeline/units/<kind>/.")],
+    unit: Annotated[
+        Path, typer.Argument(help="A unit file under pipeline/, naming its operation.")
+    ],
 ) -> None:
-    """Run the unit at UNIT in this process, by the kind its directory names.
+    """Run the unit at UNIT in this process, by the operation it names.
 
     The profile's data roots must match pipeline/machine.yaml, whose thread count the stage
     runs with.

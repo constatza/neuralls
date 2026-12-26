@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from neuralls.composition.pipeline.inputs import DatasetInputs, dataset_inputs
+from neuralls.composition.generation.dataset_inputs import DatasetInputs, dataset_inputs
 from neuralls.domain.generation.plan import GenerationPlan
 from neuralls.domain.generation.sample_ids import source_path_text
 from neuralls.domain.generation.source_streams import EnumerateBy

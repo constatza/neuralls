@@ -1,6 +1,7 @@
-"""What a checkout's ``dvc.lock`` records of its stages: the md5 of each dep and out.
+"""What a checkout's ``dvc.lock`` files record of its stages: the md5 of each dep and out.
 
-A publish logs the entries of its case's stages beside the session, so the session names the
+DVC keeps one lock beside each ``dvc.yaml``. A publish logs the entries of its experiment's
+stages, and of the data stages they read, beside the session, so the session names the
 exact inputs and outputs its results were recorded with, whatever commit later holds the lock.
 """
 
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import assert_never
 
 from neuralls.domain.pipeline.stage import StageName
 
@@ -36,7 +38,7 @@ class LockedStage:
 
 @dataclass(frozen=True, slots=True)
 class DvcLock:
-    """The stages a ``dvc.lock`` records, by name."""
+    """The stages one ``dvc.lock`` records, by name."""
 
     stages: Mapping[StageName, LockedStage]
 
@@ -44,17 +46,70 @@ class DvcLock:
         """The entries of ``names`` this lock records; a name it does not record is left out.
 
         Example:
-            A lock of ``compare-a-b-m`` and ``compare-c-d-m`` restricted to
-            ``[compare-a-b-m, report-a-b]`` holds ``compare-a-b-m`` alone.
+            A lock of ``compare-m`` and ``compare-n`` restricted to ``[compare-m, report]``
+            holds ``compare-m`` alone.
         """
         wanted = frozenset(names)
         return DvcLock({name: stage for name, stage in self.stages.items() if name in wanted})
 
+    def writing(self, paths: Iterable[str]) -> DvcLock:
+        """The entries with an out among ``paths``.
+
+        Example:
+            A lock whose ``dataset-d`` wrote ``timings/datasets/d.toml`` keeps that stage for
+            ``["timings/datasets/d.toml", "configs/x.toml"]`` and drops every other one.
+        """
+        wanted = frozenset(paths)
+        return DvcLock(
+            {
+                name: stage
+                for name, stage in self.stages.items()
+                if any(out.path in wanted for out in stage.outs)
+            }
+        )
+
+    def dep_paths(self) -> frozenset[str]:
+        """Every path a stage of this lock read."""
+        return frozenset(dep.path for stage in self.stages.values() for dep in stage.deps)
+
 
 @dataclass(frozen=True, slots=True)
 class NoLockFile:
-    """The checkout has no ``dvc.lock``: no stage of it has run there."""
+    """There is no ``dvc.lock`` beside a ``dvc.yaml``: no stage of it has run in the checkout."""
 
 
-type CheckoutLock = DvcLock | NoLockFile
-"""A checkout's ``dvc.lock``, or its absence."""
+type LockFile = DvcLock | NoLockFile
+"""The ``dvc.lock`` beside one ``dvc.yaml``, or its absence."""
+
+
+@dataclass(frozen=True, slots=True)
+class ExperimentLocks:
+    """What the checkout's locks record of one experiment and the data it reads.
+
+    Attributes:
+        experiment: The lock beside the experiment's ``dvc.yaml``.
+        data: The lock beside the ``dvc.yaml`` of the data stages every experiment shares.
+    """
+
+    experiment: LockFile
+    data: LockFile
+
+    def recording(self, stages: Iterable[StageName]) -> ExperimentLocks:
+        """The entries of the experiment's ``stages`` and of the data stages whose outs they read.
+
+        Every stage runs at the checkout root, so both locks spell one file alike.
+        """
+        match self.experiment:
+            case DvcLock() as lock:
+                experiment = lock.restricted_to(stages)
+            case NoLockFile():
+                return ExperimentLocks(NoLockFile(), NoLockFile())
+            case unreachable:
+                assert_never(unreachable)
+        match self.data:
+            case DvcLock() as lock:
+                return ExperimentLocks(experiment, lock.writing(experiment.dep_paths()))
+            case NoLockFile():
+                return ExperimentLocks(experiment, NoLockFile())
+            case unreachable:
+                assert_never(unreachable)

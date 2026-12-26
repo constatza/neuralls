@@ -38,18 +38,22 @@ from neuralls.composition.assignments.comparison_execute import (
 )
 from neuralls.composition.assignments.comparison_prepare import prepare_comparison_batch
 from neuralls.composition.comparison.trained_methods import require_current_models
+from neuralls.domain.pipeline.operation import COMPARE
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.settings import NeurallsSettings
-from neuralls.platform.reporting.method_outcome import MethodCompleted, MethodFailed, MethodOutcome
+from neuralls.platform.reporting.method_outcome import (
+    MethodCompleted,
+    MethodFailed,
+    MethodOutcome,
+    method_outcome_of,
+)
 from neuralls.platform.reporting.result_directory import (
     FileBenchmarkMethodSink,
     FileWorkflowFailureSink,
-    MeasuredAt,
-    read_outcome,
-    result_location,
 )
+from neuralls.platform.reporting.result_envelope import MeasuredAt, read_outcome, result_location
 from neuralls.platform.storage.dataset_hold import hold_datasets
 from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.platform.tracking.runtime_environment import collect_runtime_environment
@@ -95,8 +99,8 @@ class ComparedMethod:
 def result_directory(
     checkout: CheckoutRoot, case_config_path: CaseConfigPath, method: PreconditionerName
 ) -> Path:
-    """``<checkout>/results/<case>/<config>/<method>``: where a case's method writes."""
-    location = result_location(case_config_path.key, method)
+    """Where a case's method writes: its `result_location` in ``checkout``."""
+    location = result_location(case_config_path.key, COMPARE, method)
     return checkout.path.joinpath(*location.parts)
 
 
@@ -179,7 +183,7 @@ def run_compare_unit(
             execute_unit(batch, sinks=sinks, hold=hold, device=device, fit_device=fit_device)
         except MethodExecutionFailed as failure:
             logger.opt(exception=failure.__cause__).error("{}", failure)
-    return read_outcome(result_dir)
+    return method_outcome_of(read_outcome(result_dir))
 
 
 def run_comparison_batch(
@@ -188,7 +192,7 @@ def run_comparison_batch(
 ) -> tuple[ComparedMethod, ...]:
     """Load the case config from disk and run its compare units, one after another.
 
-    Each method writes ``results/<case>/<config>/<method>`` of the checkout holding the case
+    Each method writes its `result_directory` of the checkout holding the case
     config, in method order; a method loading a trained model reads it where the case config's
     ``train-*`` stages write it. A case with two methods of one name is refused before any
     method runs.

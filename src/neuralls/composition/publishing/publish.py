@@ -15,9 +15,9 @@ published once: the session carries the report's ``content_digest``, and publish
 whose digest a finished session already carries writes nothing. A publish that stops part way
 leaves its session FAILED, which does not count: the report is published again.
 
-The session names the lock its results were recorded in: the ``dvc.lock`` entries of the
-case's compare and report stages are logged beside it, and when one commit holds that lock it
-is the session's git commit.
+The session names the locks its results were recorded in: the ``dvc.lock`` entries of the
+experiment's compare and report stages, and of the data stages they read, are logged beside it,
+and when one commit holds those locks it is the session's git commit.
 """
 
 from __future__ import annotations
@@ -31,16 +31,15 @@ from typing import Final, Protocol, assert_never
 
 from mlflow.tracking import MlflowClient
 
-from neuralls.composition.assignments.report_inputs import ReportTarget
 from neuralls.composition.tracking.run_specs import (
     STARTED_AT_TAG,
     iso_timestamp,
     root_run_tags,
     title_tags,
 )
-from neuralls.domain.pipeline.lock import CheckoutLock, DvcLock, NoLockFile
+from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks, NoLockFile
+from neuralls.domain.pipeline.operation import COMPARE, REPORT
 from neuralls.domain.pipeline.revision import (
-    DVC_LOCK_FILENAME,
     LockAt,
     LockCommit,
     LockModified,
@@ -62,9 +61,15 @@ from neuralls.domain.solver.models.report_scope import AllMatrixSets, ReportScop
 from neuralls.domain.solver.reporting.report_levels import level_of_scope
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import CheckoutRoot, find_checkout_root
+from neuralls.platform.config.pipeline_files import (
+    DATA_LOCK,
+    experiment_lock,
+    subject_stage,
+    whole_stage,
+)
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
-from neuralls.platform.reporting.method_outcome import MethodFailed, OutcomeTable
+from neuralls.platform.reporting.method_outcome import MethodFailed
 from neuralls.platform.reporting.report_sink import (
     MATRIX_SETS_DIR,
     METHODS_FILE,
@@ -80,6 +85,7 @@ from neuralls.platform.reporting.report_sink import (
     read_metrics_file,
     scope_directory,
 )
+from neuralls.platform.reporting.result_envelope import OutcomeTable
 from neuralls.platform.reporting.run_names_file import RUN_NAMES_FILE, RunNames, read_run_names
 from neuralls.platform.reporting.stored_benchmark import (
     CompletedResult,
@@ -88,7 +94,7 @@ from neuralls.platform.reporting.stored_benchmark import (
     StoredResult,
     read_result_directory,
 )
-from neuralls.platform.storage.dvc_lock import lock_document, read_dvc_lock
+from neuralls.platform.storage.dvc_lock import locks_document, read_experiment_locks
 from neuralls.platform.tracking.method_run import (
     ENVIRONMENT_PARAM_PREFIX,
     METHOD_ARTIFACT_DIR,
@@ -124,21 +130,21 @@ REVISION_TAG: Final = "neuralls.revision"
 """Session tag holding the revision its methods ran at; several are sorted and comma-joined."""
 
 LOCK_COMMIT_TAG: Final = "neuralls.lock_commit"
-"""Session tag naming the commit whose ``dvc.lock`` records the results published (`LockAt`),
-or `LOCK_MODIFIED_TEXT` / `NO_TRACKED_LOCK_TEXT` when no commit holds that lock."""
+"""Session tag naming the commit whose locks record the results published (`LockAt`),
+or `LOCK_MODIFIED_TEXT` / `NO_TRACKED_LOCK_TEXT` when no commit holds them."""
 
 LOCK_MODIFIED_TEXT: Final = "modified"
-"""`LOCK_COMMIT_TAG` of a checkout whose ``dvc.lock`` differs from its commit's."""
+"""`LOCK_COMMIT_TAG` of a checkout where the experiment's or the data stages' lock differs from the commit's."""
 
 NO_TRACKED_LOCK_TEXT: Final = "untracked"
-"""`LOCK_COMMIT_TAG` of a checkout whose git tracks no ``dvc.lock``."""
+"""`LOCK_COMMIT_TAG` of a checkout whose git does not track the experiment's lock."""
 
 MACHINE_TAG: Final = "neuralls.machine"
 """Session tag holding the host its methods were timed on."""
 
 LOCK_ARTIFACT_FILE: Final = "dvc.lock.json"
-"""Session artifact holding the ``dvc.lock`` entries of the case's compare and report stages:
-the md5 of every dep and out its results and report were recorded with."""
+"""Session artifact holding the ``dvc.lock`` entries of the experiment's compare and report
+stages and of the data stages they read: the md5 of every dep and out of the results."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -357,14 +363,14 @@ class _SessionStamp:
     """When the publish started, what it ran at, and the checkout commit it was published from.
 
     Attributes:
-        lock: The ``dvc.lock`` entries of the case's stages, or `NoLockFile`.
+        locks: The ``dvc.lock`` entries of the experiment's stages and of the data they read.
     """
 
     started: datetime
     revision: SessionRevision
     machine: MachineEnvironment
     lock_commit: LockCommit
-    lock: CheckoutLock
+    locks: ExperimentLocks
 
     def run_name(self, phase: SessionPhase) -> str:
         """The name of a root run: its stage, the start and its revision."""
@@ -409,7 +415,7 @@ def publish_report(
     writer: RunWriter,
     started: datetime,
     lock_commit: LockCommit,
-    lock: CheckoutLock,
+    locks: ExperimentLocks,
 ) -> PublishOutcome:
     """Log the report in ``directory`` and the results it read, unless it is already published.
 
@@ -419,10 +425,11 @@ def publish_report(
         store: The experiments and earlier publishes.
         writer: Where the runs are written.
         started: When the publish started.
-        lock_commit: Which commit's ``dvc.lock`` records the results, tagged on the session,
+        lock_commit: Which commit's locks record the results, tagged on the session,
             and its ``mlflow.source.git.commit`` when it is `LockAt` a commit.
-        lock: The checkout's ``dvc.lock``: the entries of the case's compare and report
-            stages are logged as the session's `LOCK_ARTIFACT_FILE`.
+        locks: The locks of the report's experiment and of the data stages: the entries of
+            the compare and report stages, and of the data stages they read, are logged as
+            the session's `LOCK_ARTIFACT_FILE`.
 
     Raises:
         NotAReportDirectoryError: ``directory`` is not ``reports/<case>/<config>``.
@@ -435,7 +442,7 @@ def publish_report(
         PublishInterruptedError: A write failed after the session was created.
     """
     report = _read_report(directory, checkout)
-    stamp = _session_stamp(report, started, lock_commit, lock)
+    stamp = _session_stamp(report, started, lock_commit, locks)
     experiment_id = store.experiment(report.key.experiment_name)
     match store.published_session(experiment_id, report.digest):
         case str() as session_run_id:
@@ -454,22 +461,23 @@ def publish_report_directory(directory: Path, settings: NeurallsSettings) -> Pub
     """Publish the report in ``directory`` to this machine's tracking store.
 
     Raises:
-        GitCommandError: git cannot tell which commit holds the checkout's ``dvc.lock``;
+        GitCommandError: git cannot tell which commit holds the experiment's locks;
             nothing is published.
-        InvalidDvcLockError: The checkout's ``dvc.lock`` is not DVC's lock document.
+        InvalidDvcLockError: A lock is not DVC's lock document.
         Every error of `publish_report`.
     """
     store = resolve_session_tracking(settings).store
     client = MlflowClient(tracking_uri=store.uri)
     checkout = find_checkout_root(directory)
+    key = report_key(directory, checkout)
     return publish_report(
         directory,
         checkout,
         MlflowPublishStore(store, client),
         MlflowRunWriter(client),
         datetime.now(),
-        lock_commit(checkout.path),
-        read_dvc_lock(checkout.path / DVC_LOCK_FILENAME),
+        lock_commit(checkout.path, experiment_lock(key), DATA_LOCK),
+        read_experiment_locks(checkout.path, key),
     )
 
 
@@ -486,8 +494,10 @@ def _read_report(directory: Path, checkout: CheckoutRoot) -> _ReadReport:
         _read_result(entry, _unchanged(entry, checkout), names.methods[entry.method])
         for entry in listed
     )
-    target = ReportTarget(key)
-    stages = (*(target.compare_stage(entry.method) for entry in entries), target.report_stage())
+    stages = (
+        *(subject_stage(COMPARE, entry.method) for entry in entries),
+        whole_stage(REPORT),
+    )
     return _ReadReport(key, digest, methods, names, _placements(directory, names.scopes), stages)
 
 
@@ -568,7 +578,7 @@ def _stored_outcome(stored: StoredResult) -> OutcomeTable:
 
 
 def _session_stamp(
-    report: _ReadReport, started: datetime, lock_commit: LockCommit, lock: CheckoutLock
+    report: _ReadReport, started: datetime, lock_commit: LockCommit, locks: ExperimentLocks
 ) -> _SessionStamp:
     """The session's start, revision, machine, lock commit and its case's lock entries.
 
@@ -583,19 +593,8 @@ def _session_stamp(
         raise NoCompletedMethodError
     revision = session_revision(environment.revision for environment in completed)
     return _SessionStamp(
-        started, revision, completed[0].machine, lock_commit, _case_lock(lock, report.stages)
+        started, revision, completed[0].machine, lock_commit, locks.recording(report.stages)
     )
-
-
-def _case_lock(lock: CheckoutLock, stages: Sequence[StageName]) -> CheckoutLock:
-    """The entries of the case's compare and report ``stages`` the checkout's lock records."""
-    match lock:
-        case DvcLock():
-            return lock.restricted_to(stages)
-        case NoLockFile():
-            return lock
-        case unreachable:
-            assert_never(unreachable)
 
 
 def _revision_tag(revision: SessionRevision) -> str:
@@ -704,9 +703,9 @@ def _log_session(
             for key, value in encode_machine(stamp.machine).items()
         },
     )
-    match stamp.lock:
+    match stamp.locks.experiment:
         case DvcLock():
-            writer.log_dict(session_run_id, lock_document(stamp.lock), LOCK_ARTIFACT_FILE)
+            writer.log_dict(session_run_id, locks_document(stamp.locks), LOCK_ARTIFACT_FILE)
         case NoLockFile():
             pass
         case unreachable:

@@ -1,0 +1,224 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+vars:
+- ../../../../pipeline/machine.yaml
+stages:
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank10-n-1-data-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_45x15.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_45x15
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_45x15.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_45x15
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank200-n-1-data-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_45x15.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank200.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_45x15
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank300-n-1-data-gaussian-cg50-45x15:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_45x15.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_45x15.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank300.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_45x15
+  compare-amg-levels2-pre2-post2-smootheromegaauto-targetdim10-range0p01to0p99-step0p01:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01
+  compare-amg-levels2-pre2-post2-smootheromegaauto-targetdim100-range0p01to0p99-step0p01:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+  compare-amg-levels2-pre2-post2-smootheromegaauto-targetdim200-range0p01to0p99-step0p01:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01
+  compare-amg-levels2-pre2-post2-smootheromegaauto-targetdim300-range0p01to0p99-step0p01:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01
+  compare-ic0:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/ic0.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/ic0.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/ic0
+  compare-identity:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/identity.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/identity.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/identity
+  compare-jacobi:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/compare/jacobi.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/compare/jacobi.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/45x15/coarse-dim-search/compare/jacobi
+  report:
+    cmd: neuralls stage pipeline/experiments/45x15/coarse-dim-search/units/report.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/45x15/coarse-dim-search/units/report.toml
+    - configs/datasets/train/45x15/gaussian-cg50.toml
+    - configs/jobs/pod/pod-rank10.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - configs/jobs/pod/pod-rank200.toml
+    - configs/jobs/pod/pod-rank300.toml
+    - results/45x15/coarse-dim-search/compare/identity
+    - results/45x15/coarse-dim-search/compare/jacobi
+    - results/45x15/coarse-dim-search/compare/ic0
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim10_range0p01to0p99_step0p01
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim100_range0p01to0p99_step0p01
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim200_range0p01to0p99_step0p01
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_targetdim300_range0p01to0p99_step0p01
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank10_n-1_data_gaussian_cg50_45x15
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg50_45x15
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank200_n-1_data_gaussian_cg50_45x15
+    - results/45x15/coarse-dim-search/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank300_n-1_data_gaussian_cg50_45x15
+    - ${roots.processed}/gaussian-cg50-45x15/dataset.h5
+    - ${roots.processed}/gaussian-cg50-45x15/split.json
+    - ${roots.processed}/gaussian-cg50-45x15/manifest.json
+    - timings/datasets/gaussian-cg50-45x15.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/45x15/coarse-dim-search

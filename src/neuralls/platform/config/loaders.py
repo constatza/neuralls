@@ -73,11 +73,14 @@ def load_data_config(source: DatasetSource, settings: NeurallsSettings) -> DataC
     return _read_data_config(source, ctx, load_raw_toml)
 
 
+def parse_family_config(raw: Mapping[str, object], ctx: ConfigContext) -> FamilyConfigFile:
+    """Validate an already-read family config with context-aware path expansion."""
+    return FamilyConfigFile.model_validate(dict(raw), context=ctx.as_pydantic_context())
+
+
 def _read_family_config(ctx: ConfigContext, read_config: DatasetConfigReader) -> FamilyConfigFile:
     """Read, through ``read_config``, the family config at ``ctx.config_path`` and validate it."""
-    return FamilyConfigFile.model_validate(
-        dict(read_config(ctx.config_path)), context=ctx.as_pydantic_context()
-    )
+    return parse_family_config(read_config(ctx.config_path), ctx)
 
 
 def load_family_config(path: Path, settings: NeurallsSettings) -> FamilyConfigFile:

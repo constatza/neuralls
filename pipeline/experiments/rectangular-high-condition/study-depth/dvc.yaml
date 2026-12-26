@@ -1,0 +1,282 @@
+# Rendered by `neuralls pipeline render`; edit the configs, not this file.
+vars:
+- ../../../../pipeline/machine.yaml
+stages:
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg1-n1000-rect-b019304ab5:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg1_n1000_rect-b019304ab5.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg1_n1000_rect-b019304ab5.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg1_n1000_rect-b019304ab5
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg10-n1000-rec-c6d9dcf5a9:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_n1000_rec-c6d9dcf5a9.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_n1000_rec-c6d9dcf5a9.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_n1000_rec-c6d9dcf5a9
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg20-n1000-rec-a9070e4075:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_rec-a9070e4075.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_rec-a9070e4075.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20-n1000.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_rec-a9070e4075
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg40-n1000-rec-9ac2b5efbe:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg40_n1000_rec-9ac2b5efbe.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg40_n1000_rec-9ac2b5efbe.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg40_n1000_rec-9ac2b5efbe
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-gaussian-cg5-n1000-rect-cb8f9c7675:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg5_n1000_rect-cb8f9c7675.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg5_n1000_rect-cb8f9c7675.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg5_n1000_rect-cb8f9c7675
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-5098323c6c:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-5098323c6c.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-5098323c6c.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-5098323c6c
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-971d76fb78:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-971d76fb78.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-971d76fb78.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-971d76fb78
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-bdaecc6ec4:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-bdaecc6ec4.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-bdaecc6ec4.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-bdaecc6ec4
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-d32599145b:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-d32599145b.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-d32599145b.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-d32599145b
+  compare-amg-levels2-pre2-post2-smootheromegaauto-pod-rank100-n-1-data-smoother-filtered-probe-f961e4a8a2:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-f961e4a8a2.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-f961e4a8a2.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-n1000.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
+    - pipeline/code/compare.toml
+    - pipeline/runtime-versions.toml
+    params:
+    - pipeline/machine.yaml:
+      - machine
+    outs:
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-f961e4a8a2
+  report:
+    cmd: neuralls stage pipeline/experiments/rectangular-high-condition/study-depth/units/report.toml
+    wdir: ../../../..
+    deps:
+    - pipeline/experiments/rectangular-high-condition/study-depth/units/report.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg20-n1000.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-nu20-n1000.toml
+    - configs/datasets/train/rectangular-high-condition/gaussian-cg-depth.sweep.toml
+    - configs/datasets/train/rectangular-high-condition/smoother-filtered-probes-depth.sweep.toml
+    - configs/jobs/pod/pod-rank100.toml
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg20_n1000_rec-a9070e4075
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-f961e4a8a2
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg1_n1000_rect-b019304ab5
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg5_n1000_rect-cb8f9c7675
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg10_n1000_rec-c6d9dcf5a9
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_gaussian_cg40_n1000_rec-9ac2b5efbe
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-bdaecc6ec4
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-d32599145b
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-5098323c6c
+    - results/rectangular-high-condition/study-depth/compare/amg_levels2_pre2_post2_smootheromegaauto_pod_rank100_n-1_data_smoother_filtered_probe-971d76fb78
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/dataset.h5
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/split.json
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/manifest.json
+    - timings/datasets/gaussian-cg20-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu20-n1000-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg1-n1000-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg5-n1000-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg10-n1000-rectangular-high-condition.toml
+    - timings/datasets/gaussian-cg40-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu1-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu5-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu10-n1000-rectangular-high-condition.toml
+    - timings/datasets/smoother-filtered-probes-nu40-n1000-rectangular-high-condition.toml
+    - pipeline/code/report.toml
+    - pipeline/runtime-versions.toml
+    outs:
+    - reports/rectangular-high-condition/study-depth

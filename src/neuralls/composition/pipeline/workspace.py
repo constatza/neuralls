@@ -1,9 +1,10 @@
 """Write a rendered pipeline into the checkout, or check that the checkout already holds it.
 
-The render owns ``dvc.yaml``, ``pipeline/runtime-versions.toml`` and every file under
-``pipeline/units`` and ``pipeline/code``: a file there that the render no longer produces is
-stale (a dataset no case names any more) and is deleted, since DVC would otherwise keep a unit
-no stage reads. ``check_workspace`` compares without writing, so CI and the pre-commit hook can
+The render owns ``pipeline/runtime-versions.toml`` and every file under ``pipeline/code``,
+``pipeline/data`` and ``pipeline/experiments`` but the ``dvc.lock`` DVC writes beside each
+rendered ``dvc.yaml``. A file there that the render no longer produces is stale (the
+``dvc.yaml`` of a deleted case, the unit of a dataset no case names any more) and is deleted: DVC
+finds every ``dvc.yaml`` of the checkout by itself, so it would keep running those stages. ``check_workspace`` compares without writing, so CI and the pre-commit hook can
 fail on a committed pipeline that differs from a fresh render.
 """
 
@@ -18,20 +19,20 @@ import yaml
 
 from neuralls.composition.pipeline.layout import (
     CODE_DIR,
-    DVC_FILE,
     MACHINE_VARS_FILE,
     RUNTIME_VERSIONS_FILE,
-    UNITS_DIR,
 )
 from neuralls.composition.pipeline.render import RenderedPipeline
 from neuralls.domain.pipeline.dvc_document import to_dvc_document
 from neuralls.domain.pipeline.paths import RepoPath
+from neuralls.domain.pipeline.revision import DVC_LOCK_FILENAME
+from neuralls.platform.config.pipeline_files import DATA_DIR, DVC_FILENAME, EXPERIMENTS_DIR
 
 _RENDERED_HEADER: Final = (
     "# Rendered by `neuralls pipeline render`; edit the configs, not this file.\n"
 )
-_MANAGED_DIRS: Final = (UNITS_DIR, CODE_DIR)
-"""Directories whose every file the render produces; any other file there is stale."""
+_MANAGED_DIRS: Final = (CODE_DIR, DATA_DIR, EXPERIMENTS_DIR)
+"""Directories the render owns: any file there it neither writes nor leaves to DVC is stale."""
 _YAML_WIDTH: Final = 1 << 16
 """Wider than any ``dvc.yaml`` line, so a long command or path is never folded onto two lines."""
 
@@ -89,15 +90,21 @@ def _yaml(document: Mapping[str, object]) -> str:
 def pipeline_files(rendered: RenderedPipeline) -> dict[RepoPath, str]:
     """The text of every file ``rendered`` puts in the checkout.
 
-    ``dvc.yaml`` reads each machine's data roots from the git-ignored ``pipeline/machine.yaml``.
+    Each ``dvc.yaml`` reads the machine's data roots from the git-ignored ``pipeline/machine.yaml``.
     """
-    files = {
-        DVC_FILE: _RENDERED_HEADER + _yaml(to_dvc_document(rendered.graph, (MACHINE_VARS_FILE,))),
-        RUNTIME_VERSIONS_FILE: _RENDERED_HEADER + _toml(rendered.runtime_versions),
-    }
+    files = {RUNTIME_VERSIONS_FILE: _RENDERED_HEADER + _toml(rendered.runtime_versions)}
+    for file in rendered.files:
+        files[file.path] = _RENDERED_HEADER + _yaml(to_dvc_document(file, (MACHINE_VARS_FILE,)))
     for path, document in {**rendered.code, **rendered.units}.items():
         files[path] = _RENDERED_HEADER + _toml(document)
     return files
+
+
+def _is_lock_of(path: RepoPath, files: Mapping[RepoPath, str]) -> bool:
+    """Whether ``path`` is the ``dvc.lock`` beside a rendered ``dvc.yaml``: a run's record, kept."""
+    return (
+        path.path.name == DVC_LOCK_FILENAME and RepoPath(path.path.with_name(DVC_FILENAME)) in files
+    )
 
 
 def diff_workspace(files: Mapping[RepoPath, str], workspace: PipelineWorkspace) -> WorkspaceDiff:
@@ -116,7 +123,7 @@ def diff_workspace(files: Mapping[RepoPath, str], workspace: PipelineWorkspace) 
         path
         for directory in _MANAGED_DIRS
         for path in workspace.files_under(directory)
-        if path not in files
+        if path not in files and not _is_lock_of(path, files)
     ]
     return WorkspaceDiff(
         changed=tuple(sorted(changed, key=RepoPath.render)),
