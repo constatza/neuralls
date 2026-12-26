@@ -7,7 +7,8 @@ unit of a case in turn; both run `run_compare_unit`.
 
 A failure of the method itself, while it executes, is its result: ``outcome.toml`` holds
 ``[failed]`` and the run returns normally. Any other error (a config that does not load, a
-dataset not generated, a result that cannot be written) raises and leaves no outcome.
+dataset not generated or generated again meanwhile, a result that cannot be written) raises and
+leaves no outcome.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ from neuralls.platform.reporting.result_directory import (
     read_outcome,
     result_location,
 )
+from neuralls.platform.storage.dataset_hold import hold_datasets
 from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.platform.tracking.runtime_environment import collect_runtime_environment
 from neuralls.shared.device import resolve_device, warm_up_device
@@ -113,7 +115,8 @@ def run_compare_unit(
     names, with its copy in the checkpoint archive, which is what the method loads. All are
     checked before anything runs, so a missing or replaced checkpoint is an
     error, never the method's own setup failure. ``result_dir`` is then emptied, so it never
-    mixes two runs. The method's own failure is recorded as its ``[failed]`` outcome and
+    mixes two runs. The datasets the method solves and fits on are held from before these checks
+    until its outcome is written. The method's own failure is recorded as its ``[failed]`` outcome and
     returned.
 
     Args:
@@ -130,6 +133,9 @@ def run_compare_unit(
     Raises:
         NoComparisonsError: The unit plans no system.
         MissingCompareInputsError: An input the unit reads does not exist.
+        Every error of `hold_datasets`: another process is generating a dataset, or its last
+            generation did not finish. ``result_dir`` is untouched.
+        DatasetChangedError: A dataset was generated again while the method ran.
         InvalidFitRecordError: A trained model's fit record is malformed.
         StaleFitRecordError: A trained model the method loads is not of its current dataset
             or split, its checkpoint is not the one its fit record names, or that one is
@@ -141,32 +147,34 @@ def run_compare_unit(
     if not unit.comparisons and not unit.comparison_sweeps:
         raise NoComparisonsError
     config_dir = unit_path.resolve().parent
-    require_compare_inputs(compare_inputs(unit, config_dir, settings, models))
-    require_current_models(
-        trained_models(method_sources(unit, config_dir, settings, models)), settings
-    )
-    if result_dir.exists():
-        shutil.rmtree(result_dir)
-    batch = prepare_comparison_batch(unit, unit_path, settings, models)
-    device = resolve_device()
-    fit_device = batch_fit_device(batch, solver_device=device)
-    warm_up_device(device)
-    if fit_device != device:
-        warm_up_device(fit_device)
-    sinks = MethodSinks(
-        results=FileBenchmarkMethodSink(
-            result_dir,
-            batch_dataset_presentations(batch.items),
-            batch_solver_timing_contexts(batch.items),
-            collect_runtime_environment(device),
-            MeasuredAt(datetime.now(UTC)),
-        ),
-        failures=FileWorkflowFailureSink(result_dir),
-    )
-    try:
-        execute_unit(batch, sinks=sinks, device=device, fit_device=fit_device)
-    except MethodExecutionFailed as failure:
-        logger.opt(exception=failure.__cause__).error("{}", failure)
+    inputs = compare_inputs(unit, config_dir, settings, models)
+    require_compare_inputs(inputs)
+    with hold_datasets(inputs.dataset_dirs) as hold:
+        require_current_models(
+            trained_models(method_sources(unit, config_dir, settings, models)), settings
+        )
+        if result_dir.exists():
+            shutil.rmtree(result_dir)
+        batch = prepare_comparison_batch(unit, unit_path, settings, models)
+        device = resolve_device()
+        fit_device = batch_fit_device(batch, solver_device=device)
+        warm_up_device(device)
+        if fit_device != device:
+            warm_up_device(fit_device)
+        sinks = MethodSinks(
+            results=FileBenchmarkMethodSink(
+                result_dir,
+                batch_dataset_presentations(batch.items),
+                batch_solver_timing_contexts(batch.items),
+                collect_runtime_environment(device),
+                MeasuredAt(datetime.now(UTC)),
+            ),
+            failures=FileWorkflowFailureSink(result_dir),
+        )
+        try:
+            execute_unit(batch, sinks=sinks, hold=hold, device=device, fit_device=fit_device)
+        except MethodExecutionFailed as failure:
+            logger.opt(exception=failure.__cause__).error("{}", failure)
     return read_outcome(result_dir)
 
 

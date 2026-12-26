@@ -25,6 +25,7 @@ from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, TrackedRun
 from neuralls.platform.config.models.workspace import AssignmentWorkspace
 from neuralls.platform.config.tracking_store import ServerStore
+from neuralls.platform.storage.dataset_hold import DatasetHold
 from neuralls.platform.storage.trained_model import (
     CheckpointArchive,
     TrainedModelFiles,
@@ -107,6 +108,7 @@ def _finalize(
         split_digest=SPLIT_DIGEST,
         files=files,
         archive=archive,
+        hold=DatasetHold({}),
     )
 
 

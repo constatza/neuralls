@@ -217,7 +217,8 @@ def comparison(roots: SymbolicRoots, processed: Path, raw: Path) -> LoadedCompar
     eval_config = roots.repo_root / "configs" / "datasets" / "eval.toml"
     compare_inputs = CompareInputs(
         configs=(eval_config,),
-        dataset_files=(processed / "eval" / "dataset.h5", processed / "fit" / "split.json"),
+        dataset_dirs=(processed / "eval",),
+        training_dataset_dirs=(processed / "fit",),
         trained_models=(),
         raw_vectors=(raw / "rhs.txt",),
     )
@@ -266,7 +267,10 @@ def test_a_compare_stage_reads_its_inputs_and_the_machine_and_caches_its_result_
             _COMPARE_UNIT,
             "configs/datasets/eval.toml",
             "${roots.processed}/eval/dataset.h5",
+            "${roots.processed}/eval/split.json",
+            "${roots.processed}/eval/manifest.json",
             "${roots.processed}/fit/split.json",
+            "${roots.processed}/fit/manifest.json",
             "${roots.raw}/rhs.txt",
             "pipeline/code/compare.toml",
             _RUNTIME_VERSIONS,
@@ -296,6 +300,7 @@ def test_a_report_stage_reads_the_results_datasets_and_timings_but_not_the_machi
             "results/toy/default/jacobi",
             "${roots.processed}/eval/dataset.h5",
             "${roots.processed}/eval/split.json",
+            "${roots.processed}/eval/manifest.json",
             "${roots.processed}/fit/dataset.h5",
             "${roots.processed}/fit/split.json",
             "${roots.processed}/fit/manifest.json",
@@ -345,7 +350,8 @@ def trained_case(
         CompareUnit(PreconditionerName("neural_assignment_net"), jacobi.unit.case),
         CompareInputs(
             configs=(configs / "jobs" / "net.toml",),
-            dataset_files=(processed / "fit" / "split.json",),
+            dataset_dirs=(),
+            training_dataset_dirs=(processed / "fit",),
             trained_models=(
                 output / "models" / "toy" / "default" / "net" / "model.ckpt",
                 roots.repo_root / "fits" / "toy" / "default" / "net.toml",
@@ -389,6 +395,7 @@ def test_a_neural_compare_stage_reads_the_checkpoint_and_record_its_train_stage_
         _NEURAL_UNIT,
         "configs/jobs/net.toml",
         "${roots.processed}/fit/split.json",
+        "${roots.processed}/fit/manifest.json",
         _CHECKPOINT,
         _FIT_RECORD,
         "pipeline/code/compare.toml",

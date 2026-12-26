@@ -14,6 +14,7 @@ from neuralls.platform.config.loaders import load_data_config
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import DatasetSource
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.storage.dataset_hold import require_no_other_user
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.shared.types import DatasetId
 
@@ -38,7 +39,8 @@ def process_data_from_config(
     The dataset's earlier timing is discarded before the build and the new one kept in
     ``timings``, outside the dataset directory, only once the dataset and its split are
     written: a generation that fails part-way leaves no timing, never the previous
-    generation's.
+    generation's. The dataset's lock is tried before that, so a generation refused because
+    another run uses the dataset, which stays as it is, keeps its timing too.
 
     Args:
         source: Where the dataset configuration is read from.
@@ -47,14 +49,16 @@ def process_data_from_config(
 
     Returns:
         Path to output dataset directory.
+
+    Raises:
+        DatasetInUseError: Another process has the existing dataset open; nothing changed.
     """
     config = load_data_config(source, settings)
-    if config.output.data_dir is None:
-        config = config.model_copy(
-            update={"output": config.output.with_data_dir(settings.processed_dir)}
-        )
+    data_dir = config.output.data_dir or settings.processed_dir
+    config = config.model_copy(update={"output": config.output.with_data_dir(data_dir)})
 
     dataset = DatasetId(config.id)
+    require_no_other_user(data_dir / config.id)
     timings.discard(dataset)
     try:
         generated = process_config(

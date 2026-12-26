@@ -13,11 +13,17 @@ from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
+import tomli_w
 from tests.dataset_support import build_test_dataset, dataset_content_digest
+from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 from neuralls.composition.generation import dataset_builder
+from neuralls.composition.generation.process_data import process_data_from_config
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
+from neuralls.platform.config.models.dataset_source import DatasetFile
+from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.dataset_hold import DatasetChangedError, DatasetInUseError
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.manifest import GenerationInProgress, manifest_path_for
@@ -88,6 +94,27 @@ def test_a_rebuild_is_refused_while_a_reader_holds_the_dataset_and_changes_no_fi
         build(replacement_spec)
 
     assert (refused.value.dataset_dir, content_digest(dataset)) == (dataset, before)
+
+
+def test_a_refused_rebuild_keeps_the_timing_of_the_dataset_it_left(
+    tmp_path: Path, neuralls_settings: NeurallsSettings
+) -> None:
+    np.savetxt(tmp_path / "matrix.txt", 2.0 * np.eye(2))
+    document = {
+        "id": "shared",
+        "source": {"matrix_path": str(tmp_path / "matrix.txt"), "problem": "Test problem"},
+        "generation": {"scaling": {"kind": "none"}, "strategy": [{"name": "random", "samples": 9}]},
+    }
+    config = tmp_path / "shared.toml"
+    config.write_text(tomli_w.dumps(document), encoding="utf-8")
+    timings = InMemoryGenerationTimingStore()
+    dataset = process_data_from_config(DatasetFile(config), neuralls_settings, timings)
+    before = dict(timings.timings)
+
+    with _read_elsewhere(dataset / HDF5_FILENAME), pytest.raises(DatasetInUseError):
+        process_data_from_config(DatasetFile(config), neuralls_settings, timings)
+
+    assert timings.timings == before
 
 
 def _truncate(path: Path) -> None:

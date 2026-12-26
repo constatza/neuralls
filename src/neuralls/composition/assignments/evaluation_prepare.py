@@ -67,6 +67,11 @@ class EvaluationInputs:
     fit_record: Path
     split_file: Path
 
+    @property
+    def dataset_dir(self) -> Path:
+        """The dataset evaluated, whose directory holds the pinned split."""
+        return self.split_file.parent
+
 
 class MissingEvaluationInputsError(FileNotFoundError):
     """An assignment whose checkpoint, fit record or pinned split does not exist: train it first.

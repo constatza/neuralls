@@ -177,6 +177,9 @@ def ensure_experiment_on(client: MlflowClient, name: str, store: TrackingStore) 
     return experiment_id
 
 
-def finalize_session_parent_run(*, store: TrackingStore, run_id: str, status: RunStatus) -> None:
-    """Terminate a session parent run, the sweep parent dlkit created."""
+def terminate_run(*, store: TrackingStore, run_id: str, status: RunStatus) -> None:
+    """Set the final status of a run dlkit created: a sweep's parent, or a child it finished.
+
+    A child dlkit finished is failed this way when neuralls then discards its output.
+    """
     MlflowClient(tracking_uri=store.uri).set_terminated(run_id, status=status)

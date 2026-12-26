@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -46,8 +47,10 @@ from neuralls.platform.storage.trained_model import (
     checkpoint_md5,
     write_fit_record,
 )
+from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.digest import content_digest
 from neuralls.shared.types import AssignmentId, DatasetId
+from tests.comparison_support import write_dataset_config
 from tests.fakes.mlflow_client import FAKE_STORE
 
 pytestmark = pytest.mark.deferred_io("dataset-fixture-io")
@@ -245,9 +248,7 @@ def two_assignment_case_config(tmp_path: Path) -> Path:
         '[run]\ntype = "pod"\n\n[pod]\nrank = 4\n', encoding="utf-8"
     )
     (tmp_path / "datasets").mkdir()
-    (tmp_path / "datasets" / "test-solutions.toml").write_text(
-        'id = "test-solutions"\n', encoding="utf-8"
-    )
+    write_dataset_config(tmp_path / "datasets" / "test-solutions.toml", "test-solutions")
     return path
 
 
@@ -273,9 +274,12 @@ def test_one_failed_evaluation_keeps_the_others_and_fails_the_session(
     neuralls_settings,
     training_presentation: TrainingPresentation,
     eval_inputs: EvaluationInputs,
+    split_file: Path,
 ) -> None:
     """A child that fails in the sweep is reported failed; the other's result is kept."""
     cfg = load_case_config(two_assignment_case_config, neuralls_settings)
+    (split_file.parent / DATASET_MANIFEST_FILENAME).write_text("{}", encoding="utf-8")
+    inputs = replace(eval_inputs, split_file=split_file)
     fake_result = SimpleNamespace(mlflow_run_id="eval-1", metrics={"mae": 0.1}, figures={})
     sweep_result = SimpleNamespace(
         parent_run_id="parent-run-1",
@@ -295,9 +299,7 @@ def test_one_failed_evaluation_keeps_the_others_and_fails_the_session(
     )
 
     def _fake_prepare(*, assignment, **kwargs):
-        return _fake_prepared_evaluation(
-            tmp_path, assignment.id, training_presentation, eval_inputs
-        )
+        return _fake_prepared_evaluation(tmp_path, assignment.id, training_presentation, inputs)
 
     with (
         patch(
@@ -315,9 +317,7 @@ def test_one_failed_evaluation_keeps_the_others_and_fails_the_session(
             "neuralls.composition.assignments.evaluation.run_multirun_spec",
             return_value=sweep_result,
         ),
-        patch(
-            "neuralls.composition.assignments.evaluation.finalize_session_parent_run"
-        ) as finalize,
+        patch("neuralls.composition.assignments.evaluation.terminate_run") as finalize,
     ):
         batch = eval_batch(
             cfg=cfg,

@@ -43,6 +43,7 @@ from neuralls.platform.config.models.preconditioner import (
     PreconditionerType,
     StandardPreconditionerConfig,
 )
+from neuralls.platform.storage.dataset_hold import DatasetHold
 from neuralls.shared.device import FitDeviceUnavailable
 from neuralls.shared.types import (
     DatasetId,
@@ -58,6 +59,9 @@ from neuralls.shared.workflow_failures import (
 from tests.composition.workload_support import prepared_batch_of, prepared_system_stub
 from tests.loaders_support import CPU
 from tests.presentation_support import PreparedMethodFactory
+
+NO_DATASET = DatasetHold({})
+"""These units are stubs: they read no dataset."""
 
 
 def test_matrix_loader_releases_prepared_system_before_next_matrix_load(
@@ -204,7 +208,11 @@ def test_a_unit_runs_all_its_matrices_then_releases_then_persists(
     pending = _systems([StandardPreconditionerConfig(type=PreconditionerType.IDENTITY)])
 
     workload = execute_unit(
-        prepared_batch_of(pending), sinks=recording.sinks(), device=CPU, fit_device=CPU
+        prepared_batch_of(pending),
+        sinks=recording.sinks(),
+        hold=NO_DATASET,
+        device=CPU,
+        fit_device=CPU,
     )
 
     assert workload.method == PreconditionerName("identity")
@@ -231,7 +239,11 @@ def test_a_unit_of_two_methods_is_refused_before_it_runs(
 
     with pytest.raises(UnitMethodCountError) as refused:
         execute_unit(
-            prepared_batch_of(pending), sinks=recording.sinks(), device=CPU, fit_device=CPU
+            prepared_batch_of(pending),
+            sinks=recording.sinks(),
+            hold=NO_DATASET,
+            device=CPU,
+            fit_device=CPU,
         )
 
     assert refused.value.methods == (PreconditionerName("identity"), PreconditionerName("jacobi"))
@@ -290,7 +302,11 @@ def test_only_a_method_failure_is_recorded_with_its_own_context_and_nothing_is_p
 
     with pytest.raises(Exception) as raised:
         execute_unit(
-            prepared_batch_of(pending), sinks=recording.sinks(), device=CPU, fit_device=CPU
+            prepared_batch_of(pending),
+            sinks=recording.sinks(),
+            hold=NO_DATASET,
+            device=CPU,
+            fit_device=CPU,
         )
 
     assert events == []
@@ -326,7 +342,11 @@ def test_an_unreadable_matrix_raises_with_its_matrix_and_records_nothing(
 
     with pytest.raises(MatrixInputError) as raised:
         execute_unit(
-            prepared_batch_of(pending), sinks=recording.sinks(), device=CPU, fit_device=CPU
+            prepared_batch_of(pending),
+            sinks=recording.sinks(),
+            hold=NO_DATASET,
+            device=CPU,
+            fit_device=CPU,
         )
 
     assert (raised.value.dataset, raised.value.matrix_id) == (DatasetId("dataset-a"), MatrixId(7))

@@ -31,6 +31,7 @@ from neuralls.composition.assignments.assignment_subjects import (
     training_presentations,
 )
 from neuralls.composition.assignments.train_inputs import (
+    TrainInputs,
     require_train_inputs,
     train_inputs,
 )
@@ -50,6 +51,11 @@ from neuralls.domain.solver.models.fit_record import FitRecord
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import find_checkout_root
 from neuralls.platform.config.settings import NeurallsSettings
+from neuralls.platform.storage.dataset_hold import (
+    DatasetChangedError,
+    DatasetHold,
+    hold_datasets,
+)
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.platform.storage.split_store import FsSplitStore
 from neuralls.platform.storage.trained_model import (
@@ -60,9 +66,9 @@ from neuralls.platform.storage.trained_model import (
 )
 from neuralls.platform.tracking.environment import scoped_mlflow_environment
 from neuralls.platform.tracking.mlflow import (
-    finalize_session_parent_run,
     mlflow_environment,
     resolve_session_tracking,
+    terminate_run,
 )
 from neuralls.platform.tracking.run_names import render_training_label, run_name_text
 from neuralls.platform.tracking.runtime_environment import neuralls_revision
@@ -101,8 +107,10 @@ class Trained:
 class TrainingFailed:
     """An assignment whose training or finalization failed; no fit record names its checkpoint.
 
-    The checkpoint may have been written before finalization stopped, but its old fit record
-    was removed first and no new one was written, so no reader takes the checkpoint as current.
+    When its dataset changed during the training, the previous checkpoint and fit record are
+    untouched. Otherwise the checkpoint may have been written before finalization stopped, but
+    its old fit record was removed first and no new one was written, so no reader takes the
+    checkpoint as current.
 
     Attributes:
         assignment: The assignment.
@@ -222,21 +230,38 @@ def train_unit(
         models: Where the case's trained models go.
 
     Returns:
-        `Trained`, or `TrainingFailed` when dlkit's job or its finalization failed.
+        `Trained`, or `TrainingFailed` when dlkit's job or its finalization failed, or when
+        the dataset was generated again during the training.
 
     Raises:
         ArchiveRootUnsetError: The checkpoint archive root is unset.
         MissingTrainInputsError: An input the unit reads does not exist.
+        Every error of `hold_datasets`: another process is generating the dataset, or its last
+            generation did not finish.
         Every error of `prepare_training_settings`.
     """
     archive = checkpoint_archive(settings)
     config_dir = config_path.resolve().parent
     inputs = train_inputs(unit, config_dir, settings, models.checkout)
     require_train_inputs(inputs)
+    with hold_datasets((inputs.dataset_dir,)) as hold:
+        return _train_held(unit, config_path, settings, models, inputs, archive, hold)
+
+
+def _train_held(
+    unit: TrainUnit,
+    config_path: Path,
+    settings: NeurallsSettings,
+    models: TrainedModels,
+    inputs: TrainInputs,
+    archive: CheckpointArchive,
+    hold: DatasetHold,
+) -> TrainingOutcome:
+    """`train_unit` once its inputs exist and its dataset is held, until its files are written."""
     split_digest = content_digest(inputs.split)
     presentation = training_presentations(
         unit.case,
-        config_dir=config_dir,
+        config_dir=config_path.resolve().parent,
         settings=settings,
         assignment_ids=[unit.assignment],
         load_dataset=load_dataset_presentation,
@@ -283,10 +308,11 @@ def train_unit(
                 _FitData(dataset_id_of(inputs.dataset_dir), split_digest),
                 models.files(unit.assignment),
                 archive,
+                hold,
             )
         finally:
             cleanup_prepared_training(prepared)
-        finalize_session_parent_run(
+        terminate_run(
             store=store,
             run_id=sweep.parent_run_id,
             status="FINISHED" if isinstance(outcome, Trained) else "FAILED",
@@ -309,8 +335,13 @@ def _sweep_outcome(
     data: _FitData,
     files: TrainedModelFiles,
     archive: CheckpointArchive,
+    hold: DatasetHold,
 ) -> TrainingOutcome:
-    """The outcome of the sweep's one child, its checkpoint and fit record written on success."""
+    """The outcome of the sweep's one child, its checkpoint and fit record written on success.
+
+    dlkit has already ended the child's run as finished, so a child whose dataset changed is
+    failed in the tracking store here. The checkpoint dlkit uploaded with it stays there.
+    """
     assignment = AssignmentId(prepared.assignment.spec.assignment_id)
     match sweep.children:
         case (child,):
@@ -330,7 +361,15 @@ def _sweep_outcome(
                     split_digest=data.split_digest,
                     files=files,
                     archive=archive,
+                    hold=hold,
                 )
+            except DatasetChangedError as error:
+                logger.error("{} failed: {}", render_training_label(prepared.presentation), error)
+                if child.run_id is not None:
+                    terminate_run(
+                        store=prepared.tracking_store, run_id=child.run_id, status="FAILED"
+                    )
+                return TrainingFailed(assignment, str(error))
             except (*_FINALIZATION_ERRORS, UnmeasuredChildError) as error:
                 logger.error("{} failed: {}", render_training_label(prepared.presentation), error)
                 return TrainingFailed(assignment, str(error))

@@ -50,17 +50,42 @@ class CompareInputs:
     Attributes:
         configs: The repository configs the unit names: each dataset config or sweep spec,
             then each job config with the dlkit profile files it merges.
-        dataset_files: `DATASET_FILES_READ` of every matrix dataset and every fit dataset,
-            then `TRAINING_DATASET_FILES_READ` of every dataset a loaded model was trained on.
+        dataset_dirs: Every matrix dataset, then every fit dataset. The method solves or fits
+            on their rows, so compare holds them while it runs (`hold_datasets`).
+        training_dataset_dirs: Every dataset a loaded model was trained on. The method runs
+            from the model's archived checkpoint, not from these rows.
         trained_models: The checkpoint and fit record of every trained model a method loads,
             each an out of its assignment's ``train-*`` stage.
         raw_vectors: The vector files of ``raw_lhs`` and ``raw_rhs`` RHS sources.
     """
 
     configs: tuple[Path, ...]
-    dataset_files: tuple[Path, ...]
+    dataset_dirs: tuple[Path, ...]
+    training_dataset_dirs: tuple[Path, ...]
     trained_models: tuple[Path, ...]
     raw_vectors: tuple[Path, ...]
+
+    @property
+    def dataset_files(self) -> tuple[Path, ...]:
+        """What compare reads of each dataset, each file once.
+
+        `DATASET_FILES_READ` of ``dataset_dirs``, then `TRAINING_DATASET_FILES_READ` of
+        ``training_dataset_dirs``.
+        """
+        return unique(
+            (
+                *(
+                    directory / file
+                    for directory in self.dataset_dirs
+                    for file in DATASET_FILES_READ
+                ),
+                *(
+                    directory / file
+                    for directory in self.training_dataset_dirs
+                    for file in TRAINING_DATASET_FILES_READ
+                ),
+            )
+        )
 
     @property
     def files(self) -> tuple[Path, ...]:
@@ -105,20 +130,8 @@ def compare_inputs(
     )
     return CompareInputs(
         configs=unit_configs(unit, config_dir),
-        dataset_files=unique(
-            (
-                *(
-                    directory / file
-                    for directory in (*matrix_dirs, *fit_dataset_dirs(sources))
-                    for file in DATASET_FILES_READ
-                ),
-                *(
-                    model.dataset_dir / file
-                    for model in trained
-                    for file in TRAINING_DATASET_FILES_READ
-                ),
-            )
-        ),
+        dataset_dirs=unique((*matrix_dirs, *fit_dataset_dirs(sources))),
+        training_dataset_dirs=unique(model.dataset_dir for model in trained),
         trained_models=unique(
             path for model in trained for path in (model.files.checkpoint, model.files.fit_record)
         ),

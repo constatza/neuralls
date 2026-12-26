@@ -271,7 +271,7 @@ def test_training_a_case_writes_each_unit_checkpoint_and_fit_record(
         ),
         patch(f"{_MODULE}.prepare_training_settings", return_value=prepared) as prepare,
         patch(f"{_MODULE}.run_multirun_spec", side_effect=_finished_sweep(prepared)),
-        patch(f"{_MODULE}.finalize_session_parent_run"),
+        patch(f"{_MODULE}.terminate_run"),
     ):
         (outcome,) = train_case(case_path, archived_settings)
 

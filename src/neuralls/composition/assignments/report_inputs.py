@@ -34,10 +34,8 @@ from neuralls.platform.config.models.preconditioner import PreconditionerConfig
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.report_sink import report_location
 from neuralls.platform.reporting.result_directory import result_location
-from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.generation_timing import dataset_timing_location
 from neuralls.platform.storage.trained_model import TrainedModels
-from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.types import PreconditionerName
 
 COMPARE_STAGE_PREFIX = "compare"
@@ -45,10 +43,6 @@ COMPARE_STAGE_PREFIX = "compare"
 
 REPORT_STAGE_PREFIX = "report"
 """First word of every report stage's name: ``report-<case>-<config>``."""
-
-DATASET_FILES_RECORDED = (HDF5_FILENAME, SPLIT_FILENAME)
-"""The files the report reads from each dataset directory: the matrix of every row and the
-pinned split, which together say which matrices each fold holds (``splits.toml``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,10 +118,10 @@ class ReportInputs:
             then each job config with the dlkit profile files it merges.
         methods: Every method of the case, in case order.
         dataset_dirs: Every dataset the report records a pinned split of: the unit's
-            datasets, then each fit dataset not among them.
+            datasets, then each dataset a method was fitted or trained on not among them. The
+            report holds them while it runs (`hold_datasets`).
         fit_timings: The generation timing file of each dataset a method was fitted or
-            trained on, whose generation share the method is charged. A fit dataset is read
-            whole: its files are in its method's configuration digest.
+            trained on, whose generation share the method is charged.
         fit_records: The fit record of every trained model a method loads, which states the
             model's training wall time and the folds it read.
     """
@@ -140,20 +134,13 @@ class ReportInputs:
 
     @property
     def dataset_files(self) -> tuple[Path, ...]:
-        """`DATASET_FILES_RECORDED` of every dataset, `DATASET_FILES_READ` of every fit one."""
-        return unique(
-            (
-                *(
-                    directory / file
-                    for directory in self.dataset_dirs
-                    for file in DATASET_FILES_RECORDED
-                ),
-                *(
-                    directory / file
-                    for directory in self.fit_timings
-                    for file in DATASET_FILES_READ
-                ),
-            )
+        """`DATASET_FILES_READ` of every dataset.
+
+        The rows and the pinned split say which matrices each fold holds (``splits.toml``), the
+        manifest that the dataset is finished and unchanged while the report is written.
+        """
+        return tuple(
+            directory / file for directory in self.dataset_dirs for file in DATASET_FILES_READ
         )
 
     @property
@@ -196,13 +183,13 @@ def report_inputs(
     )
     fit_dirs = fit_dataset_dirs(sources)
     trained = trained_models(sources)
+    charged_dirs = unique((*fit_dirs, *(model.dataset_dir for model in trained)))
     dataset_dirs = unique(
         (
             *(resolve_dataset_dir(unit, config_dir, entry.id, settings) for entry in unit.datasets),
-            *fit_dirs,
+            *charged_dirs,
         )
     )
-    charged_dirs = unique((*fit_dirs, *(model.dataset_dir for model in trained)))
     return ReportInputs(
         configs=unit_configs(unit, config_dir),
         methods=tuple(

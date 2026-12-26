@@ -32,6 +32,7 @@ from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
 from neuralls.domain.solver.ports import BenchmarkMethodSink
 from neuralls.domain.solver.reporting.aggregation import summarize_method_workload
+from neuralls.platform.storage.dataset_hold import DatasetHold
 from neuralls.shared.device import fit_torch_device, release_device_memory
 from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
 from neuralls.shared.workflow_failures import WorkflowFailureSink
@@ -131,6 +132,7 @@ def execute_unit(
     batch: PreparedComparisonBatch,
     *,
     sinks: MethodSinks,
+    hold: DatasetHold,
     device: torch.device,
     fit_device: torch.device,
 ) -> CompletedMethodWorkload:
@@ -144,11 +146,14 @@ def execute_unit(
     raises is an input or a bug. Only a `METHOD_FAILURES` error while the method executes is
     its result: it is recorded into ``sinks.failures`` with its own context and raised as
     `MethodExecutionFailed`. Every other error raises as it is and records nothing, so no
-    outcome claims a result a rerun could change.
+    outcome claims a result a rerun could change. ``hold`` is checked before either sink
+    writes: a method that ran on a dataset another run replaced has neither completed nor
+    failed.
 
     Raises:
         UnitMethodCountError: The unit's systems solve with other than exactly one method.
         MatrixInputError: A matrix's systems could not be read.
+        DatasetChangedError: A dataset was generated again while the method ran.
         MethodExecutionFailed: The method stopped before its workload was complete.
     """
     method, matrices = _single_method(method_major_schedule(batch.items))
@@ -177,6 +182,7 @@ def execute_unit(
             device=device,
         )
     except METHOD_FAILURES as exc:
+        hold.require_all_unchanged()
         sinks.failures.record(exc.context, exc)
         raise MethodExecutionFailed(method.name) from exc
     finally:
@@ -188,6 +194,7 @@ def execute_unit(
         workload.solve_attempts,
         workload.workload_peak_memory,
     )
+    hold.require_all_unchanged()
     sinks.results.record_method(workload, summary)
     return workload
 

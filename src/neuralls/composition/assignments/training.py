@@ -44,6 +44,7 @@ from neuralls.platform.config.models.workspace import AssignmentWorkspace, Runna
 from neuralls.platform.config.registry import ResolvedAssignmentBinding
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import TrackingStore
+from neuralls.platform.storage.dataset_hold import DatasetHold
 from neuralls.platform.storage.trained_model import (
     CheckpointArchive,
     TrainedModelFiles,
@@ -230,10 +231,12 @@ def finalize_prepared_training(
     split_digest: Digest,
     files: TrainedModelFiles,
     archive: CheckpointArchive,
+    hold: DatasetHold,
 ) -> FitRecord:
     """Write one finished job's checkpoint, its archived copy and its fit record.
 
     The checkpoint is the one the job left on disk (`_resolve_local_training_checkpoint`).
+    A job whose dataset changed while it ran writes nothing, so the previous model stays.
     The assignment's old fit record is removed first; the checkpoint is then copied over
     ``files.checkpoint`` in place and kept in ``archive`` under its md5, and the record,
     which carries that md5, is written last. A finalization stopped halfway so leaves no
@@ -252,6 +255,7 @@ def finalize_prepared_training(
         split_digest: Content digest of the dataset's pinned split the job read.
         files: Where the assignment's checkpoint and fit record go.
         archive: The machine's write-once checkpoint archive.
+        hold: The job's dataset, held since before the job read it.
 
     Returns:
         The written fit record.
@@ -260,6 +264,7 @@ def finalize_prepared_training(
         WorkflowError: A search job's every trial failed or was pruned.
         MissingCheckpointError: The job left no checkpoint on disk.
         TrackingStoreMismatchError: dlkit reports a run in a store other than the session's.
+        DatasetChangedError: The dataset was generated again while the job used it.
         OSError: A file could not be written.
     """
     training_result = _unwrap_execution_result(execution_result)
@@ -272,6 +277,7 @@ def finalize_prepared_training(
     extra_feature_names = tuple(
         _extra_feature_names_from_settings(prepared.workflow_settings, prepared.contract)
     )
+    hold.require_all_unchanged()
     remove_fit_record(files.fit_record)
     write_checkpoint(checkpoint, files.checkpoint)
     md5 = checkpoint_md5(checkpoint)

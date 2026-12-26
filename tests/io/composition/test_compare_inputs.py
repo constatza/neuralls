@@ -135,18 +135,17 @@ def test_compare_inputs_name_its_configs_datasets_and_raw_vectors(
             tmp_path / "configs" / "jobs" / "net.toml",
             tmp_path / "configs" / "profiles" / "training.toml",
         ),
-        dataset_files=(
-            *(processed / "eval" / file for file in _DATASET_FILES),
-            *(processed / "fit" / file for file in _DATASET_FILES),
-            *(processed / "train" / file for file in _TRAINING_FILES),
-        ),
+        dataset_dirs=(processed / "eval", processed / "fit"),
+        training_dataset_dirs=(processed / "train",),
         trained_models=(net.checkpoint, net.fit_record),
         raw_vectors=(tmp_path / "raw" / "lhs.txt",),
     )
     with pytest.raises(MissingCompareInputsError) as raised:
         require_compare_inputs(inputs)
     assert raised.value.missing == (
-        *inputs.dataset_files,
+        *(processed / "eval" / file for file in _DATASET_FILES),
+        *(processed / "fit" / file for file in _DATASET_FILES),
+        *(processed / "train" / file for file in _TRAINING_FILES),
         *inputs.trained_models,
         *inputs.raw_vectors,
     )

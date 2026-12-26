@@ -2,16 +2,26 @@
 
 Every checkout of a machine reads and writes one ``<processed>/<id>``, and DVC locks only its own
 checkout, so one checkout can regenerate a dataset while another reads it. HDF5's file lock is
-what both sides share: a generation asks for it before it changes any file.
+what both sides share: a generation asks for it before it changes any file, and a run holds it
+for as long as it reads (`hold_datasets`). A file system may not honour the lock, so a run also
+checks, before it writes any output, that its datasets are the ones it started on.
 """
 
 from __future__ import annotations
 
+from collections.abc import Generator, Iterable, Mapping
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 import h5py
 
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
+from neuralls.platform.storage.manifest import manifest_path_for
+from neuralls.platform.storage.manifest_io import load_dataset_manifest
+from neuralls.platform.storage.split_store import FsSplitStore
+from neuralls.shared.constants import SPLIT_FILENAME
+from neuralls.shared.digest import Digest, content_digest
 
 
 class DatasetInUseError(RuntimeError):
@@ -67,3 +77,96 @@ def require_no_other_user(dataset_dir: Path) -> None:
     except OSError as error:
         if is_lock_refusal(error):
             raise DatasetInUseError(dataset_dir) from error
+
+
+@dataclass(frozen=True, slots=True)
+class _DatasetDigests:
+    """The digests of a dataset's two text files.
+
+    The manifest names the digest of ``dataset.h5``, which is too large to read again, and a
+    build replaces the manifest before it touches the data.
+    """
+
+    manifest: Digest
+    split: Digest
+
+
+def _dataset_digests(dataset_dir: Path) -> _DatasetDigests:
+    """The digests of the dataset as it is now.
+
+    Raises:
+        FileNotFoundError: The dataset has no manifest or no split.
+    """
+    return _DatasetDigests(
+        manifest=content_digest(manifest_path_for(dataset_dir)),
+        split=content_digest(dataset_dir / SPLIT_FILENAME),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetHold:
+    """The datasets a run reads, as they were when it started (`hold_datasets`)."""
+
+    _started_on: Mapping[Path, _DatasetDigests]
+
+    def require_unchanged(self, dataset_dir: Path) -> None:
+        """Fail unless the held dataset is still the one the run started on.
+
+        Raises:
+            DatasetChangedError: Its manifest or its split is another one, or is gone.
+        """
+        try:
+            now = _dataset_digests(dataset_dir)
+        except FileNotFoundError as error:
+            raise DatasetChangedError(dataset_dir) from error
+        if now != self._started_on[dataset_dir]:
+            raise DatasetChangedError(dataset_dir)
+
+    def require_all_unchanged(self) -> None:
+        """`require_unchanged` for every held dataset."""
+        for dataset_dir in self._started_on:
+            self.require_unchanged(dataset_dir)
+
+
+@contextmanager
+def hold_datasets(dataset_dirs: Iterable[Path]) -> Generator[DatasetHold]:
+    """Keep every dataset open for reading, so no generation can replace it until the run ends.
+
+    Other readers still get in. Enter before the run reads anything of a dataset, and leave
+    once its outputs are written; check the hold before writing them. Every file is opened
+    before any digest is taken, so what the digests describe is already protected. A dataset
+    without a ``dataset.h5`` (zarr, npy) has no lock and is only checked.
+
+    Raises:
+        DatasetInUseError: Another process is writing a dataset.
+        StageInputsStale: A dataset has no pinned split.
+        FileNotFoundError: A dataset has no manifest.
+        DatasetGenerationIncompleteError: A dataset's last build did not finish.
+    """
+    held = tuple(dict.fromkeys(dataset_dirs))
+    with ExitStack() as handles:
+        for dataset_dir in held:
+            if (dataset_dir / HDF5_FILENAME).exists():
+                handles.enter_context(_open_for_reading(dataset_dir))
+        yield DatasetHold({dataset_dir: _start_on(dataset_dir) for dataset_dir in held})
+
+
+def _open_for_reading(dataset_dir: Path) -> h5py.File:
+    try:
+        return h5py.File(dataset_dir / HDF5_FILENAME, "r")
+    except OSError as error:
+        if is_lock_refusal(error):
+            raise DatasetInUseError(dataset_dir) from error
+        raise
+
+
+def _start_on(dataset_dir: Path) -> _DatasetDigests:
+    """The digests of a finished dataset.
+
+    Taken before the manifest is read: a build that starts in between is then either refused
+    here or seen as a change at the end, never taken as what the run started on.
+    """
+    FsSplitStore().require(dataset_dir)
+    digests = _dataset_digests(dataset_dir)
+    load_dataset_manifest(dataset_dir)
+    return digests

@@ -71,6 +71,7 @@ from neuralls.platform.reporting.stored_benchmark import (
     read_result_directory,
     read_stored_benchmark,
 )
+from neuralls.platform.storage.dataset_hold import DatasetHold, hold_datasets
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.platform.storage.generation_timing import read_dataset_timing
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
@@ -153,8 +154,27 @@ def run_report_unit(
         IncompleteResultError: A result directory has no ``outcome.toml``.
         StaleResultError: A result is of another method or configuration than the case's.
         StaleFitRecordError: A trained model's fit record is not of its current dataset.
+        Every error of `hold_datasets`: another process is generating a dataset, or its last
+            generation did not finish.
+        DatasetChangedError: A dataset was generated again while the report was written.
     """
     inputs = report_stage_inputs(unit, config_dir, settings, checkout=checkout.path, target=target)
+    with hold_datasets(inputs.dataset_dirs) as hold:
+        return _report_held(unit, inputs, hold, checkout=checkout, target=target)
+
+
+def _report_held(
+    unit: CaseConfig,
+    inputs: ReportStageInputs,
+    hold: DatasetHold,
+    *,
+    checkout: CheckoutRoot,
+    target: ReportTarget,
+) -> Path:
+    """`run_report_unit` while its datasets are held.
+
+    The figure index, which completes the report, is written only if none of them changed.
+    """
     reads = _read_results(inputs, checkout, target)
     stored = read_stored_benchmark(reads)
     report = unit.report
@@ -191,6 +211,7 @@ def run_report_unit(
             contexts_by_system=reported.solver_contexts,
         )
         _report_systems(sink, reported, notation, report.figure_style)
+        hold.require_all_unchanged()
         sink.finalize()
     except BaseException:
         shutil.rmtree(report_dir, ignore_errors=True)
