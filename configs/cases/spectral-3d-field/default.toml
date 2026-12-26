@@ -3,28 +3,12 @@ rtol = 1.0e-6
 atol = 1.0e-14
 max_iterations = 5000
 m_max = 20
-
-[[comparison_baseline.preconditioners]]
-name = "identity"
-type = "identity"
-
-[[comparison_baseline.preconditioners]]
-name = "jacobi"
-type = "jacobi"
+method_set = "../../method_sets/amg-small-theta.toml"
 
 # TODO: "ilu" removed - comparisons on this case stalled during its evaluation.
 # The cause is not diagnosed; this comparison builds dense matrices and uses the
 # dense ILU builder, so the sparse apply() path is not established as the culprit.
 # Profile the dense build and solve before re-adding it.
-
-[[comparison_baseline.preconditioners]]
-name = "ic0"
-type = "ic0"
-
-[[comparison_baseline.preconditioners]]
-name = "amg-small-theta"
-type = "amg"
-coarsening = { method = "aggregation", theta = 0.05 }
 
 [[comparison_baseline.preconditioners]]
 name = "asa-few-candidates"
@@ -66,36 +50,12 @@ path = "../../datasets/train/spectral-3d-field/smoother-filtered-probes-k40-n446
 id = "pod_rank100"
 path = "../../jobs/pod/pod-rank100.toml"
 
-# The dataset is a glob over many matrices (`*/K_ff.mtx`), so every recipe is one
-# [[comparison_sweeps]] entry solving on all 20 matrices of the pinned test
-# fold. Systems of one recipe form one reporting group.
+# The dataset is a glob over many matrices (`*/K_ff.mtx`), so every recipe
+# of the set is one sweep over all 20 matrices of the pinned test fold. Systems of one recipe form one reporting group.
 [[comparison_sweeps]]
-id_prefix = "gaussian"
+rhs_set = "../../rhs/gaussian-masked-sinusoidal-sweep.toml"
 matrix_dataset = "gaussian-cg20-spectral-3d-field"
 selector = { kind = "first_n", n = 20 }
-rhs_source = { kind = "gaussian" }
-seed = 42
-
-[[comparison_sweeps]]
-id_prefix = "gaussian-masked"
-matrix_dataset = "gaussian-cg20-spectral-3d-field"
-selector = { kind = "first_n", n = 20 }
-rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
-seed = 43
-
-[[comparison_sweeps]]
-id_prefix = "sinusoidal-low-freq"
-matrix_dataset = "gaussian-cg20-spectral-3d-field"
-selector = { kind = "first_n", n = 20 }
-rhs_source = { kind = "sinusoidal", omega = 6.283185307179586 }
-seed = 44
-
-[[comparison_sweeps]]
-id_prefix = "sinusoidal-high-freq"
-matrix_dataset = "gaussian-cg20-spectral-3d-field"
-selector = { kind = "first_n", n = 20 }
-rhs_source = { kind = "sinusoidal", omega = 62.83185307179586 }
-seed = 45
 
 [[assignments]]
 dataset = "gaussian-cg20-n280-spectral-3d-field"

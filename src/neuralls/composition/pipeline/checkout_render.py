@@ -34,6 +34,7 @@ from neuralls.platform.config.loaders.symbolic import (
     load_symbolic_case_config,
     load_symbolic_data_config,
     load_symbolic_family_config,
+    symbolic_config_sets,
 )
 from neuralls.platform.config.models.dataset_source import source_file
 from neuralls.platform.config.registry import resolve_job_config_path
@@ -44,7 +45,9 @@ _FAMILIES_DIR: Final = Path("configs", "families")
 _INGREDIENT_DIRS: Final = (
     Path("configs", "datasets"),
     Path("configs", "jobs"),
+    Path("configs", "method_sets"),
     Path("configs", "profiles"),
+    Path("configs", "rhs"),
 )
 """Where the configs a case names live; each one must be named by some case."""
 _CONFIG_GLOB: Final = "*.toml"
@@ -71,6 +74,7 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
         for entry in case.jobs
     )
     configs = (
+        *symbolic_config_sets(path, roots),
         *(source_file(entry.source) for entry in case.datasets),
         *(file for _, job in jobs for file in job.files),
     )
@@ -91,7 +95,7 @@ def render_checkout(roots: SymbolicRoots) -> RenderedPipeline:
     Raises:
         DlkitOverridesError: A dlkit job patch variable (``DLKIT_<SECTION>__<key>``) is set, which dlkit would merge
             into every train stage's job unseen by its deps.
-        OrphanConfigError: A job, profile or dataset config under ``configs/`` that no case
+        OrphanConfigError: A set, job, profile or dataset config under ``configs/`` that no case
             names.
         Every error of `load_case`, `LoadedCheckout.of` and `render_pipeline`.
     """

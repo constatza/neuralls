@@ -1,0 +1,7 @@
+# A Gaussian right-hand side and one with a tenth of its entries kept, one draw each.
+[[recipes]]
+rhs_source = { kind = "gaussian" }
+seed = 42
+
+[[recipes]]
+rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }

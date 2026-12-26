@@ -1,0 +1,20 @@
+# The four right-hand-side classes of the study cases: one seed per class.
+[[recipes]]
+id = "gaussian"
+rhs_source = { kind = "gaussian" }
+seed = 42
+
+[[recipes]]
+id = "masked-gaussian"
+rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
+seed = 43
+
+[[recipes]]
+id = "sinusoidal-low-freq"
+rhs_source = { kind = "sinusoidal", omega = 6.283185307179586 }
+seed = 44
+
+[[recipes]]
+id = "sinusoidal-high-freq"
+rhs_source = { kind = "sinusoidal", omega = 62.83185307179586 }
+seed = 45

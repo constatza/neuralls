@@ -1,0 +1,17 @@
+# Identity, Jacobi, IC(0) and AMG with a small strength threshold.
+[[preconditioners]]
+name = "identity"
+type = "identity"
+
+[[preconditioners]]
+name = "jacobi"
+type = "jacobi"
+
+[[preconditioners]]
+name = "ic0"
+type = "ic0"
+
+[[preconditioners]]
+name = "amg-small-theta"
+type = "amg"
+coarsening = { method = "aggregation", theta = 0.05 }

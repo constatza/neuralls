@@ -1,0 +1,5 @@
+# The one right-hand-side class of the anisotropy and elasticity families.
+[[recipes]]
+id = "gaussian"
+rhs_source = { kind = "gaussian" }
+seed = 424242

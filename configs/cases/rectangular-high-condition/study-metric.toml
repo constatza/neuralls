@@ -30,32 +30,9 @@ path = "../../jobs/pod/pod-rank100-energy.toml"
 # 4 RHS recipes x 20 draws on the one RHC matrix: 80 systems per method.
 
 [[comparisons]]
-id = "gaussian"
+rhs_set = "../../rhs/gaussian-masked-sinusoidal.toml"
 matrix_dataset = "gaussian-cg20-rectangular-high-condition"
-rhs_source = { kind = "gaussian" }
 rhs_count = 20
-seed = 42
-
-[[comparisons]]
-id = "masked-gaussian"
-matrix_dataset = "gaussian-cg20-rectangular-high-condition"
-rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
-rhs_count = 20
-seed = 43
-
-[[comparisons]]
-id = "sinusoidal-low-freq"
-matrix_dataset = "gaussian-cg20-rectangular-high-condition"
-rhs_source = { kind = "sinusoidal", omega = 6.283185307179586 }
-rhs_count = 20
-seed = 44
-
-[[comparisons]]
-id = "sinusoidal-high-freq"
-matrix_dataset = "gaussian-cg20-rectangular-high-condition"
-rhs_source = { kind = "sinusoidal", omega = 62.83185307179586 }
-rhs_count = 20
-seed = 45
 
 [[assignments]]
 dataset = "gaussian-cg20-n1000-rectangular-high-condition"

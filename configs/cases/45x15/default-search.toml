@@ -49,13 +49,8 @@ path = "../../jobs/45x15/scale-equivariant-embedded-factorized-optuna.toml"
 architecture = "Embedded Scale-Equivariant FFNN"
 
 [[comparisons]]
+rhs_set = "../../rhs/gaussian-and-masked.toml"
 matrix_dataset = "gaussian-cg50-45x15"
-rhs_source = { kind = "gaussian" }
-seed = 42
-
-[[comparisons]]
-matrix_dataset = "gaussian-cg50-45x15"
-rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
 
 [[comparisons]]
 matrix_dataset = "gaussian-cg50-45x15"

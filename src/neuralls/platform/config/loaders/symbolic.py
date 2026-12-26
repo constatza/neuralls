@@ -12,6 +12,7 @@ from typing import Any
 
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots
 from neuralls.platform.config.loaders.case import parse_case_config
+from neuralls.platform.config.loaders.config_sets import config_set_files
 from neuralls.platform.config.loaders.dataset import parse_data_config, read_dataset_source
 from neuralls.platform.config.loaders.family import parse_family_config
 from neuralls.platform.config.loaders.toml_file import load_raw_toml
@@ -42,7 +43,7 @@ class ConfigOutsideRepositoryError(ValueError):
         self.repo_root = repo_root
         super().__init__(
             f"The config '{path}' is outside the repository '{repo_root}'; a symbolic load "
-            "reads only the case, dataset, sweep and family configs of the checkout."
+            "reads only the case, set, dataset, sweep and family configs of the checkout."
         )
 
 
@@ -61,16 +62,22 @@ def load_symbolic_case_config(path: Path, roots: SymbolicRoots) -> CaseConfig:
     """Read and validate the top-level case TOML with sentinel roots (`SymbolicRoots`).
 
     Every machine loads the same config: no profile, environment variable, env file or data
-    file is read, and every config read (the case and each dataset config and sweep spec it
-    names) lies inside ``roots.repo_root``.
+    file is read, and every config read (the case and each set, dataset config and sweep spec
+    it names) lies inside ``roots.repo_root``.
 
     Raises:
-        ConfigOutsideRepositoryError: The case (once resolved), a dataset config or a sweep
-            spec is outside the repository.
+        ConfigOutsideRepositoryError: The case (once resolved), a set, a dataset config or a
+            sweep spec is outside the repository.
     """
     ctx = ConfigContext.symbolic(path, roots)
     read = partial(read_repository_config, roots=roots)
     return parse_case_config(dict(read(ctx.config_path)), ctx, read)
+
+
+def symbolic_config_sets(path: Path, roots: SymbolicRoots) -> tuple[Path, ...]:
+    """The set files the case config at ``path`` names; the loaded case holds only their content."""
+    ctx = ConfigContext.symbolic(path, roots)
+    return config_set_files(read_repository_config(ctx.config_path, roots), ctx)
 
 
 def load_symbolic_data_config(source: DatasetSource, roots: SymbolicRoots) -> DataConfigFile:

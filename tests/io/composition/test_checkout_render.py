@@ -12,19 +12,23 @@ from neuralls.composition.pipeline.render import OrphanConfigError
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.context import SymbolicRoots
-from tests.comparison_support import write_dataset_config
 from tests.toy_checkout_support import render_toy_checkout
 
 
-def test_a_dataset_config_no_case_names_is_refused(tmp_path: Path) -> None:
-    datasets = tmp_path / "configs" / "datasets"
-    datasets.mkdir(parents=True)
-    write_dataset_config(datasets / "unused.toml", "unused")
+def test_a_config_or_set_no_case_names_is_refused(tmp_path: Path) -> None:
+    unused = tuple(
+        RepoPath(PurePosixPath(f"configs/{kind}/unused.toml"))
+        for kind in ("datasets", "jobs", "method_sets", "profiles", "rhs")
+    )
+    for path in unused:
+        file = tmp_path / path.path
+        file.parent.mkdir(parents=True)
+        file.touch()
 
     with pytest.raises(OrphanConfigError) as raised:
         render_checkout(SymbolicRoots.for_checkout(tmp_path))
 
-    assert raised.value.paths == (RepoPath(PurePosixPath("configs/datasets/unused.toml")),)
+    assert raised.value.paths == unused
 
 
 def _pod(dataset: str, **coarsening: object) -> dict[str, object]:
@@ -105,3 +109,32 @@ def test_methods_a_report_cannot_tell_apart_are_refused(
         return ()
 
     assert indistinct() == refused
+
+
+def test_a_case_naming_sets_renders_what_the_same_case_written_out_renders(
+    toy_configs: dict[str, dict[str, object]], tmp_path: Path
+) -> None:
+    """So a set is no stage's dep: no rendered file tells the two cases apart."""
+    methods = [{"name": "jacobi", "type": "jacobi"}]
+    recipe = {"rhs_source": {"kind": "gaussian"}, "seed": 3}
+    case = toy_configs["cases/toy/default.toml"]
+    written_out = {
+        **case,
+        "comparisons": [{"matrix_dataset": "fit", **recipe}],
+        **_comparing(*methods),
+    }
+    naming_sets = {
+        **case,
+        "comparisons": [{"matrix_dataset": "fit", "rhs_set": "../../rhs/one.toml"}],
+        "comparison_baseline": {"method_set": "../../method_sets/one.toml"},
+    }
+    sets = {
+        "rhs/one.toml": {"recipes": [recipe]},
+        "method_sets/one.toml": {"preconditioners": methods},
+    }
+
+    assert render_toy_checkout(
+        tmp_path / "sets", {**toy_configs, **sets, "cases/toy/default.toml": naming_sets}
+    ) == render_toy_checkout(
+        tmp_path / "written-out", {**toy_configs, "cases/toy/default.toml": written_out}
+    )

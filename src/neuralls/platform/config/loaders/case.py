@@ -1,4 +1,4 @@
-"""Read and validate a case config, its sweeps expanded and its dataset ids filled in."""
+"""Read and validate a case config, its sets and sweeps expanded and its dataset ids filled in."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from neuralls.platform.config.context import ConfigContext, anchor
+from neuralls.platform.config.loaders.config_sets import expand_config_sets
 from neuralls.platform.config.loaders.dataset import read_dataset_source
 from neuralls.platform.config.loaders.toml_file import RawConfigReader, load_raw_toml
 from neuralls.platform.config.models.dataset_source import (
@@ -158,15 +159,18 @@ def _expand_assignment_sweeps(raw: dict[str, Any], sweep_ids: Mapping[str, list[
 def parse_case_config(
     raw: dict[str, Any],
     ctx: ConfigContext,
-    read_dataset_config: RawConfigReader = load_raw_toml,
+    read_config: RawConfigReader = load_raw_toml,
 ) -> CaseConfig:
-    """Expand sweeps, fill dataset ids and validate an already-read case config.
+    """Expand sets and sweeps, fill dataset ids and validate an already-read case config.
 
-    `read_dataset_config` supplies the raw TOML of every dataset config and sweep spec a
-    `[[datasets]]` or `[[dataset_sweeps]]` entry names, so in-memory callers pass a lookup
-    and no file is read. Mutates `raw`.
+    `read_config` supplies the raw TOML of every set, dataset config and sweep spec the case
+    names, so in-memory callers pass a lookup and no file is read.
+
+    Raises:
+        Every error of `expand_config_sets` and of the case's own validation.
     """
-    sweep_ids = _resolve_dataset_entries(raw, ctx, read_dataset_config)
+    raw = expand_config_sets(raw, ctx, read_config)
+    sweep_ids = _resolve_dataset_entries(raw, ctx, read_config)
     _expand_assignment_sweeps(raw, sweep_ids)
     return CaseConfig.model_validate(raw, context=ctx.as_pydantic_context())
 

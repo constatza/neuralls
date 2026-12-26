@@ -3,23 +3,7 @@ rtol = 1.0e-6
 atol = 1.0e-14
 max_iterations = 5000
 m_max = 20
-
-[[comparison_baseline.preconditioners]]
-name = "identity"
-type = "identity"
-
-[[comparison_baseline.preconditioners]]
-name = "jacobi"
-type = "jacobi"
-
-[[comparison_baseline.preconditioners]]
-name = "ic0"
-type = "ic0"
-
-[[comparison_baseline.preconditioners]]
-name = "amg-dim100"
-type = "amg"
-coarsening = { method = "target_dim", target_coarse_dim = 100 }
+method_set = "../../method_sets/amg-dim100.toml"
 
 [[datasets]]
 path = "../../datasets/train/45x15randomE/gaussian-cg0.toml"

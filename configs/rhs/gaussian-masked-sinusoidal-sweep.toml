@@ -1,0 +1,21 @@
+# The recipes of gaussian-masked-sinusoidal.toml for the spectral-3d-field sweeps, whose systems
+# are named after the id "gaussian-masked".
+[[recipes]]
+id = "gaussian"
+rhs_source = { kind = "gaussian" }
+seed = 42
+
+[[recipes]]
+id = "gaussian-masked"
+rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
+seed = 43
+
+[[recipes]]
+id = "sinusoidal-low-freq"
+rhs_source = { kind = "sinusoidal", omega = 6.283185307179586 }
+seed = 44
+
+[[recipes]]
+id = "sinusoidal-high-freq"
+rhs_source = { kind = "sinusoidal", omega = 62.83185307179586 }
+seed = 45

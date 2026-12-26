@@ -105,7 +105,7 @@ class DuplicateExperimentError(ValueError):
 
 
 class OrphanConfigError(ValueError):
-    """Job, profile or dataset configs that no case names.
+    """Set, job, profile or dataset configs that no case names.
 
     No stage reads such a file, so an edit to it changes nothing the pipeline runs: it is
     either dead or a case forgot to name it.

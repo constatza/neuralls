@@ -3,38 +3,7 @@ rtol = 1.0e-6
 atol = 1.0e-14
 max_iterations = 5000
 m_max = 20
-
-[[comparison_baseline.preconditioners]]
-name = "identity"
-type = "identity"
-
-[[comparison_baseline.preconditioners]]
-name = "jacobi"
-type = "jacobi"
-
-[[comparison_baseline.preconditioners]]
-name = "ic0"
-type = "ic0"
-
-[[comparison_baseline.preconditioners]]
-name = "amg-dim10"
-type = "amg"
-coarsening = { method = "target_dim", target_coarse_dim = 10 }
-
-[[comparison_baseline.preconditioners]]
-name = "amg-dim100"
-type = "amg"
-coarsening = { method = "target_dim", target_coarse_dim = 100 }
-
-[[comparison_baseline.preconditioners]]
-name = "amg-dim200"
-type = "amg"
-coarsening = { method = "target_dim", target_coarse_dim = 200 }
-
-[[comparison_baseline.preconditioners]]
-name = "amg-dim300"
-type = "amg"
-coarsening = { method = "target_dim", target_coarse_dim = 300 }
+method_set = "../../method_sets/amg-coarse-dims.toml"
 
 [[datasets]]
 path = "../../datasets/train/rectangular-high-condition/gaussian-cg50.toml"
@@ -56,13 +25,8 @@ id = "pod_rank300"
 path = "../../jobs/pod/pod-rank300.toml"
 
 [[comparisons]]
+rhs_set = "../../rhs/gaussian-and-masked.toml"
 matrix_dataset = "gaussian-cg50-rectangular-high-condition"
-rhs_source = { kind = "gaussian" }
-seed = 42
-
-[[comparisons]]
-matrix_dataset = "gaussian-cg50-rectangular-high-condition"
-rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
 
 [[assignments]]
 dataset = "gaussian-cg50-rectangular-high-condition"

@@ -43,36 +43,12 @@ path = "../../jobs/pod/pod-rank200.toml"
 id = "pod-c300"
 path = "../../jobs/pod/pod-rank300.toml"
 
-# The dataset is a glob over many matrices (`*/K_ff.mtx`), so every recipe is one
-# [[comparison_sweeps]] entry solving on all 20 matrices of the pinned test
-# fold. Systems of one recipe form one reporting group.
+# The dataset is a glob over many matrices (`*/K_ff.mtx`), so every recipe
+# of the set is one sweep over all 20 matrices of the pinned test fold. Systems of one recipe form one reporting group.
 [[comparison_sweeps]]
-id_prefix = "gaussian"
+rhs_set = "../../rhs/gaussian-masked-sinusoidal-sweep.toml"
 matrix_dataset = "gaussian-cg20-spectral-3d-field"
 selector = { kind = "first_n", n = 20 }
-rhs_source = { kind = "gaussian" }
-seed = 42
-
-[[comparison_sweeps]]
-id_prefix = "gaussian-masked"
-matrix_dataset = "gaussian-cg20-spectral-3d-field"
-selector = { kind = "first_n", n = 20 }
-rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
-seed = 43
-
-[[comparison_sweeps]]
-id_prefix = "sinusoidal-low-freq"
-matrix_dataset = "gaussian-cg20-spectral-3d-field"
-selector = { kind = "first_n", n = 20 }
-rhs_source = { kind = "sinusoidal", omega = 6.283185307179586 }
-seed = 44
-
-[[comparison_sweeps]]
-id_prefix = "sinusoidal-high-freq"
-matrix_dataset = "gaussian-cg20-spectral-3d-field"
-selector = { kind = "first_n", n = 20 }
-rhs_source = { kind = "sinusoidal", omega = 62.83185307179586 }
-seed = 45
 
 [[assignments]]
 dataset = "gaussian-cg20-n1120-spectral-3d-field"

@@ -82,11 +82,9 @@ id = "local_sa_eta03_levels4"
 path = "../../jobs/pod/local-sa-r2-eta0.3-levels4.toml"
 
 [[comparison_sweeps]]
-id_prefix = "gaussian"
+rhs_set = "../../rhs/gaussian-family.toml"
 matrix_dataset = "gaussian-eval-ani-64k"
 selector = { kind = "first_n", n = 5 }
-rhs_source = { kind = "gaussian" }
-seed = 424242
 
 [[assignments]]
 dataset = "cg10-ani-64k"

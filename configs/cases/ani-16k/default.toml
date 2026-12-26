@@ -11,57 +11,7 @@ max_iterations = 2000
 m_max = 20
 # POD and POD-SA fits run on the CPU; the CUDA fit path is not exercised here.
 fit_device = "cpu"
-
-[[comparison_baseline.preconditioners]]
-name = "jacobi"
-type = "jacobi"
-
-[[comparison_baseline.preconditioners]]
-name = "ic0"
-type = "ic0"
-
-# SA with the strength threshold tuned for the family (theta 0.08, V(2,2)).
-[[comparison_baseline.preconditioners]]
-name = "sa"
-type = "amg"
-n_levels = 3
-coarsening = { method = "aggregation", theta = 0.08 }
-
-# Adaptive SA in its audited configuration (theta 0.08, V(2,2), 5 candidate sweeps,
-# coarsest at most 800 rows), at 1, 2 and 4 candidates.
-
-[[comparison_baseline.preconditioners]]
-name = "asa-k1"
-type = "adaptive_sa_amg"
-num_candidates = 1
-candidate_iters = 5
-n_levels = 10
-max_coarse = 800
-theta = 0.08
-n_pre = 2
-n_post = 2
-
-[[comparison_baseline.preconditioners]]
-name = "asa-k2"
-type = "adaptive_sa_amg"
-num_candidates = 2
-candidate_iters = 5
-n_levels = 10
-max_coarse = 800
-theta = 0.08
-n_pre = 2
-n_post = 2
-
-[[comparison_baseline.preconditioners]]
-name = "asa-k4"
-type = "adaptive_sa_amg"
-num_candidates = 4
-candidate_iters = 5
-n_levels = 10
-max_coarse = 800
-theta = 0.08
-n_pre = 2
-n_post = 2
+method_set = "../../method_sets/adaptive-sa.toml"
 
 [[datasets]]
 path = "../../datasets/train/ani-16k/cg10.toml"
@@ -82,11 +32,9 @@ id = "local_sa_eta03_levels3"
 path = "../../jobs/pod/local-sa-r2-eta0.3-levels3.toml"
 
 [[comparison_sweeps]]
-id_prefix = "gaussian"
+rhs_set = "../../rhs/gaussian-family.toml"
 matrix_dataset = "gaussian-eval-ani-16k"
 selector = { kind = "first_n", n = 5 }
-rhs_source = { kind = "gaussian" }
-seed = 424242
 
 [[assignments]]
 dataset = "cg10-ani-16k"

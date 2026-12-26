@@ -3,23 +3,7 @@ rtol = 1.0e-6
 atol = 1.0e-14
 max_iterations = 5000
 m_max = 20
-
-[[comparison_baseline.preconditioners]]
-name = "identity"
-type = "identity"
-
-[[comparison_baseline.preconditioners]]
-name = "jacobi"
-type = "jacobi"
-
-[[comparison_baseline.preconditioners]]
-name = "ic0"
-type = "ic0"
-
-[[comparison_baseline.preconditioners]]
-name = "amg-small-theta"
-type = "amg"
-coarsening = { method = "aggregation", theta = 0.05 }
+method_set = "../../method_sets/amg-small-theta.toml"
 
 # [[comparison_baseline.preconditioners]]
 # name = "asa-few-candidates"
@@ -52,13 +36,8 @@ id = "pod_rank100"
 path = "../../jobs/pod/pod-rank100.toml"
 
 [[comparisons]]
+rhs_set = "../../rhs/gaussian-and-masked.toml"
 matrix_dataset = "gaussian-cg10-spheres-50x"
-rhs_source = { kind = "gaussian" }
-seed = 42
-
-[[comparisons]]
-matrix_dataset = "gaussian-cg10-spheres-50x"
-rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
 
 [[comparisons]]
 id = "sinusoidal-low-freq"

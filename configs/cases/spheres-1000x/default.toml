@@ -3,23 +3,7 @@ rtol = 1.0e-6
 atol = 1.0e-14
 max_iterations = 5000
 m_max = 20
-
-[[comparison_baseline.preconditioners]]
-name = "identity"
-type = "identity"
-
-[[comparison_baseline.preconditioners]]
-name = "jacobi"
-type = "jacobi"
-
-[[comparison_baseline.preconditioners]]
-name = "ic0"
-type = "ic0"
-
-[[comparison_baseline.preconditioners]]
-name = "amg-small-theta"
-type = "amg"
-coarsening = { method = "aggregation", theta = 0.05 }
+method_set = "../../method_sets/amg-small-theta.toml"
 
 # [[comparison_baseline.preconditioners]]
 # name = "asa-few-candidates"
@@ -65,32 +49,9 @@ id = "pod_rank100"
 path = "../../jobs/pod/pod-rank100.toml"
 
 [[comparisons]]
-id = "gaussian"
+rhs_set = "../../rhs/gaussian-masked-sinusoidal.toml"
 matrix_dataset = "gaussian-cg10-spheres-1000x"
-rhs_source = { kind = "gaussian" }
 rhs_count = 20
-seed = 42
-
-[[comparisons]]
-id = "masked-gaussian"
-matrix_dataset = "gaussian-cg10-spheres-1000x"
-rhs_source = { kind = "gaussian", mask = { kind = "random", density = 0.1 } }
-rhs_count = 20
-seed = 43
-
-[[comparisons]]
-id = "sinusoidal-low-freq"
-matrix_dataset = "gaussian-cg10-spheres-1000x"
-rhs_source = { kind = "sinusoidal", omega = 6.283185307179586 }
-rhs_count = 20
-seed = 44
-
-[[comparisons]]
-id = "sinusoidal-high-freq"
-matrix_dataset = "gaussian-cg10-spheres-1000x"
-rhs_source = { kind = "sinusoidal", omega = 62.83185307179586 }
-rhs_count = 20
-seed = 45
 
 [[assignments]]
 dataset = "gaussian-cg10-spheres-1000x"
