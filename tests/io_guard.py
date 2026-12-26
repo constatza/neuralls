@@ -10,6 +10,9 @@ What counts: any write or sqlite connection; a mkdir, remove, rename, copy or tr
 pytest's basetemp; and any read of a file under pytest's basetemp or of a non-Python file under
 ``tests/``. What does not: imports and bytecode caches, reads of the installed environment and
 of the package sources, empty directories pytest creates for ``tmp_path``.
+
+`recorded_reads` uses the same events to list what a block of code reads, for a test whose
+subject is that list.
 """
 
 from __future__ import annotations
@@ -18,10 +21,12 @@ import functools
 import os
 import sys
 from collections.abc import Callable, Generator, Iterable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import h5py
+import polars
 import pytest
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -128,6 +133,63 @@ def is_boundary_test(path: Path) -> bool:
     return path.relative_to(TESTS_DIR).parts[0] in BOUNDARY_DIRS
 
 
+# --- recording reads ---------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class ReadLog:
+    """The files a block of code read, leaving out what it had itself written before.
+
+    Attributes:
+        read: Each file, in the order it was first opened; an SQLite database it connected to is
+            one too.
+        written: Each file it opened for writing and each file or directory it created by a
+            rename, a link or a mkdir.
+    """
+
+    read: dict[Path, None] = field(default_factory=dict)
+    written: set[Path] = field(default_factory=set)
+
+    def record(self, event: str, args: tuple[object, ...], cwd: Path) -> None:
+        """Take in one audit event. It is raised before the action, so the disk is as it was."""
+        match event, args:
+            case "open", (str() | bytes() | os.PathLike() as target, mode, flags, *_):
+                path = _absolute(target, cwd)
+                if _reads(mode, flags):
+                    self._read(path)
+                if _writes(mode, flags):
+                    self.written.add(path)
+            case "sqlite3.connect", (str() | bytes() | os.PathLike() as database, *_):
+                self._read(_absolute(database, cwd))
+            case "os.mkdir", (str() | bytes() | os.PathLike() as target, *_):
+                path = _absolute(target, cwd)
+                if not path.exists():
+                    self.written.add(path)
+            case "os.rename" | "os.link", (_, str() | bytes() | os.PathLike() as target, *_):
+                self.written.add(_absolute(target, cwd))
+
+    def _read(self, path: Path) -> None:
+        if self.written.isdisjoint((path, *path.parents)) and path.is_file():
+            self.read[path] = None
+
+
+def _reads(mode: object, flags: object) -> bool:
+    if isinstance(flags, int):
+        return flags & (os.O_WRONLY | os.O_RDWR) != os.O_WRONLY
+    return isinstance(mode, str) and mode[:1] in ("r", "a")
+
+
+@contextmanager
+def recorded_reads() -> Generator[ReadLog]:
+    """Log what the block reads, in any thread of this process; a child process is not seen."""
+    log = ReadLog()
+    _WATCH.log = log
+    try:
+        yield log
+    finally:
+        _WATCH.log = None
+
+
 # --- pytest shell -------------------------------------------------------------------------
 
 
@@ -138,14 +200,18 @@ class _Watch:
     roots: GuardRoots | None = None
     nodeid: str | None = None
     found: list[IoViolation] = field(default_factory=list)
+    log: ReadLog | None = None
 
 
 _WATCH = _Watch()
 _WATCHED_EVENTS = frozenset({"open", "os.mkdir", "sqlite3.connect", *_MUTATING_EVENTS})
+_LOGGED_EVENTS = _WATCHED_EVENTS | {"os.link"}
 _STORES_BEFORE = pytest.StashKey[frozenset[str]]()
 
 
 def _audit(event: str, args: tuple[object, ...]) -> None:
+    if _WATCH.log is not None and event in _LOGGED_EVENTS:
+        _WATCH.log.record(event, args, _cwd())
     if event not in _WATCHED_EVENTS or _WATCH.nodeid is None or _WATCH.roots is None:
         return
     violation = classify(event, args, _WATCH.roots, _cwd())
@@ -169,16 +235,33 @@ def _audited_hdf5_open(original: Callable[..., None]) -> Callable[..., None]:
 
     @functools.wraps(original)
     def init(
-        self: h5py.File, name: object, mode: str | None = None, *args: object, **kwargs: object
+        self: h5py.File, name: object, mode: str = "r", *args: object, **kwargs: object
     ) -> None:
         if isinstance(name, str | bytes | os.PathLike):
-            sys.audit("open", name, mode or "r", None)
+            sys.audit("open", name, mode, None)
         original(self, name, mode, *args, **kwargs)
 
     return init
 
 
 h5py.File.__init__ = _audited_hdf5_open(h5py.File.__init__)
+
+
+def _audited_parquet_read(
+    original: Callable[..., polars.DataFrame],
+) -> Callable[..., polars.DataFrame]:
+    """Polars opens files in Rust, as unseen by the `open` audit event as libhdf5's."""
+
+    @functools.wraps(original)
+    def read_parquet(source: object, *args: object, **kwargs: object) -> polars.DataFrame:
+        if isinstance(source, str | os.PathLike):
+            sys.audit("open", source, "r", None)
+        return original(source, *args, **kwargs)
+
+    return read_parquet
+
+
+polars.read_parquet = _audited_parquet_read(polars.read_parquet)
 
 
 def pytest_configure(config: pytest.Config) -> None:

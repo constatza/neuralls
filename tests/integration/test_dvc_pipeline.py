@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -12,12 +11,10 @@ from pathlib import Path
 
 import pytest
 import scipy.sparse as sp
-import tomli_w
-from tests.architecture_support import REPO_ROOT
+from tests.toy_checkout_support import render_toy_checkout
 from typer.testing import CliRunner
 
 from neuralls.cli.main import app
-from neuralls.composition.pipeline.checkout_render import write_rendered_checkout
 from neuralls.composition.pipeline.machine import write_machine
 from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks
 from neuralls.platform.config.case_path import CaseConfigKey
@@ -99,20 +96,14 @@ def checkout(
     """The working directory: a git and DVC checkout of cases ``toy/one`` and ``toy/two``,
     rendered, on the machine of `machine_settings`."""
     root = tmp_path / "checkout"
-    configs = root / "configs"
-    (configs / "datasets").mkdir(parents=True)
-    (configs / "cases" / "toy").mkdir(parents=True)
-    (configs / "datasets" / "toy.toml").write_text(tomli_w.dumps(DATASET), encoding="utf-8")
-    for key, max_iterations in ((ONE, 20), (TWO, 30)):
-        (configs / "cases" / f"{key}.toml").write_text(
-            tomli_w.dumps(_case(max_iterations)), encoding="utf-8"
-        )
-    shutil.copytree(
-        REPO_ROOT / "src" / "neuralls",
-        root / "src" / "neuralls",
-        ignore=shutil.ignore_patterns("__pycache__"),
+    render_toy_checkout(
+        root,
+        {
+            "datasets/toy.toml": DATASET,
+            f"cases/{ONE}.toml": _case(max_iterations=20),
+            f"cases/{TWO}.toml": _case(max_iterations=30),
+        },
     )
-    shutil.copy(REPO_ROOT / "uv.lock", root)
     for name in tuple(os.environ):
         if name.startswith("NEURALLS_"):
             monkeypatch.delenv(name)
@@ -124,7 +115,6 @@ def checkout(
     monkeypatch.chdir(root)
     for command in (("git", "init", "-q"), (sys.executable, "-m", "dvc", "init", "-q")):
         subprocess.run(command, check=True)
-    write_rendered_checkout(root)
     write_machine(CheckoutRoot(root), machine_settings, 1)
     return root
 
