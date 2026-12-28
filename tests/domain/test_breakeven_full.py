@@ -18,7 +18,6 @@ from neuralls.domain.benchmarking.breakeven_full import (
     count_bounds,
 )
 from neuralls.domain.solver.models.cost import (
-    NO_OFFLINE_COST,
     Known,
     NotApplicable,
     OfflineStages,
@@ -26,6 +25,7 @@ from neuralls.domain.solver.models.cost import (
 )
 from neuralls.domain.solver.models.statistics import Interval
 from neuralls.shared.types import CostProvenance, PreconditionerName
+from tests.measurement_support import NO_OFFLINE_COST
 from tests.observation_support import solved_row, synthetic_observations
 
 CLASSICAL = PreconditionerName("classical")

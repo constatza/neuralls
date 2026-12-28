@@ -17,7 +17,6 @@ from neuralls.composition.assignments.runtime_dataset_contract import (
 from neuralls.platform.storage.training_artifacts import (
     TrainingArrays,
     ZarrArraySource,
-    parameters_zarr_paths,
 )
 from neuralls.shared.constants import PARAMETERS_ZARR_PREFIX
 
@@ -95,8 +94,8 @@ def test_two_extras_map_by_index(
     assert [e.name for e in entries] == ["x", "matrix", "condition", "query"]
     assert isinstance(entries[2], ZarrEntry)
     assert isinstance(entries[3], ZarrEntry)
-    assert entries[2].path == parameters_zarr_paths(two_param_arrays)[0]
-    assert entries[3].path == parameters_zarr_paths(two_param_arrays)[1]
+    assert entries[2].path == two_param_arrays.parameter_sources[0].path
+    assert entries[3].path == two_param_arrays.parameter_sources[1].path
 
 
 def test_too_many_extras_raises(

@@ -14,7 +14,6 @@ from neuralls.platform.storage.training_artifacts import (
     ZarrArraySource,
     load_array_source_sample,
     load_training_arrays,
-    parameters_zarr_paths,
 )
 from neuralls.shared.constants import PARAMETERS_ZARR_PREFIX
 from neuralls.shared.system_scaling import NoScaling
@@ -107,10 +106,10 @@ def two_parameters_zarrs(minimal_dataset: Path) -> Path:
 def test_load_training_arrays_detects_parameters_zarr(two_parameters_zarrs: Path) -> None:
     arrays = load_training_arrays(two_parameters_zarrs)
 
-    assert len(arrays.parameter_sources) == 2
-    assert isinstance(arrays.parameter_sources[0], ZarrArraySource)
-    assert parameters_zarr_paths(arrays)[0].stem == f"{PARAMETERS_ZARR_PREFIX}0"
-    assert parameters_zarr_paths(arrays)[1].stem == f"{PARAMETERS_ZARR_PREFIX}1"
+    assert [(type(source), source.path.stem) for source in arrays.parameter_sources] == [
+        (ZarrArraySource, f"{PARAMETERS_ZARR_PREFIX}0"),
+        (ZarrArraySource, f"{PARAMETERS_ZARR_PREFIX}1"),
+    ]
 
 
 def test_load_training_arrays_returns_empty_parameters_when_absent(

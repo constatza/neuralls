@@ -103,7 +103,7 @@ _IMAGE_SUFFIXES = (".png", ".svg", ".pdf", ".jpg")
 _FILE_ID = re.compile(r"_id$|^(dataset|method|group|assignment|system)s?$|_(dataset|method)$")
 _SLUGGERS = frozenset({"sanitize_metric_key_segment", "sanitize_filename", "text_slug"})
 _TAG_SETTERS = frozenset({"set_tag", "log_param"})
-_TAG_MAP_SETTERS = frozenset({"set_tags", "log_params"})
+_TAG_MAP_SETTERS = frozenset({"log_params"})
 _RUN_NAME_POSITIONS = {"open_run": 2, "create_run": 1}
 """Run creators of ``platform/tracking/run_writer.py`` and the position of their name argument."""
 _ARTIFACT_DIRECTORY_POSITION = 2
@@ -208,12 +208,6 @@ SCOPES: dict[str, SinkScope] = {
                 "platform/reporting/figure_card.py",
                 "__post_init__",
                 "validates that a card names its figure files by a bare stem",
-            ),
-            Allowed(
-                PATH_AS_NAME,
-                "composition/comparison/source_handlers.py",
-                "resolve",
-                "records the RHS source location as a machine provenance field, never drawn",
             ),
             Allowed(
                 CLASS_NAME,
@@ -433,8 +427,8 @@ def _is_file_name_id(node: ast.AST) -> bool:
 def _is_tag_value_id(call: ast.Call) -> bool:
     """A tag or param whose value is an f-string interpolating an id.
 
-    ``set_tag``/``log_param`` take the value as an argument; ``set_tags``/``log_params`` take a
-    mapping of values.
+    ``set_tag``/``log_param`` take the value as an argument; ``log_params`` takes a mapping of
+    values.
     """
     setter = _identifier_of(call.func)
     if setter in _TAG_MAP_SETTERS:
@@ -618,7 +612,7 @@ def test_every_allowance_states_its_reason(name: str) -> None:
             TAG_VALUE_ID,
         ),
         (
-            'def f(w, run_id, dataset_id):\n    w.set_tags(run_id, {"d": f"x-{dataset_id}"})\n',
+            'def f(w, run_id, dataset_id):\n    w.log_params(run_id, {"d": f"x-{dataset_id}"})\n',
             TAG_VALUE_ID,
         ),
         (
@@ -647,7 +641,7 @@ def test_the_checker_detects_each_rule(source: str, rule: str) -> None:
         "def f(d):\n    return d.name\n",
         "def f(mlflow, run):\n    mlflow.start_run(run_name=run_name_text(run))\n",
         "def f(w, e, run):\n    open_run(w, e, run_name_text(run), {})\n",
-        'def f(w, run_id, label):\n    w.set_tags(run_id, {"dataset": f"{label}"})\n',
+        'def f(w, run_id, label):\n    w.log_params(run_id, {"dataset": f"{label}"})\n',
         'def f(result):\n    logger.info("{}", render_training_label(result.presentation))\n',
         'def f(run_id):\n    logger.info("Logged to MLflow run {}", run_id)\n',
         'def f(bundle):\n    logger.info("matrix {}", int(bundle.matrix_id))\n',

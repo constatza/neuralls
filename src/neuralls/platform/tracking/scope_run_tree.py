@@ -54,11 +54,6 @@ class ScopeRunTree:
     name_of: Callable[[ReportScope], str]
     _run_ids: dict[ReportScope, str] = field(default_factory=dict)
 
-    @property
-    def created_scopes(self) -> tuple[ReportScope, ...]:
-        """The scopes whose runs were created, in creation order (parents first)."""
-        return tuple(self._run_ids)
-
     def run_id(self, scope: ReportScope, root_run_id: str) -> str:
         """The run of ``scope``, creating it (and its ancestors) under its parent first."""
         parent = parent_scope(scope)

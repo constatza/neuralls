@@ -293,7 +293,6 @@ class DatasetSourceHandler:
             matrix_dataset_id=ctx.matrix_dataset_id,
             matrix_index=ctx.matrix_index,
             matrix_provenance=ctx.matrix_provenance,
-            rhs_dataset_id=str(ctx.matrix_path),
             rhs_sample_index=triplet.sample_index,
             row_kind=triplet.row_kind,
             rhs_source_kind=ctx.rhs_source_kind,

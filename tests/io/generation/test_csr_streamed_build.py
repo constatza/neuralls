@@ -12,12 +12,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.dataset_support import build_test_dataset, dataset_content_digest
+from tests.dataset_support import build_test_dataset, dataset_content_digest, stored_csr_sample
 
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
-from neuralls.platform.storage.dataset_readers import (
-    load_matrix_sparse_sample,
-)
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import DatasetFormat, MatrixFormat, SparsityPattern
 
@@ -83,6 +80,6 @@ def test_csr_streamed_round_trip_returns_the_source_matrix(
     )
     source_matrix = np.loadtxt(atomic_matrix_dir / _SINGLE_MATRIX_FILE)
 
-    stored = load_matrix_sparse_sample(dataset_dir, 0).toarray()
+    stored = stored_csr_sample(dataset_dir, 0).toarray()
 
     np.testing.assert_array_equal(stored, source_matrix)

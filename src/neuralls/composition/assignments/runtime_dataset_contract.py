@@ -12,7 +12,6 @@ class RuntimeDatasetContract:
     primary_input_name: str
     matrix_input_name: str
     target_name: str
-    prediction_name: str
     loss_target_key: str
 
 
@@ -22,6 +21,5 @@ def default_training_dataset_contract() -> RuntimeDatasetContract:
         primary_input_name="x",
         matrix_input_name="matrix",
         target_name="y",
-        prediction_name="y_pred",
         loss_target_key="targets.y",
     )

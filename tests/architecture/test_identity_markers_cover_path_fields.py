@@ -24,7 +24,9 @@ from neuralls.platform.config.models.preconditioner import (
     ConcretePreconditionerConfig,
     NeuralTransferConfig,
 )
-from neuralls.shared.digest import MARKER_TYPES, canonical
+from neuralls.shared.digest import Cosmetic, InputConfig, InputData, InputDataset, canonical
+
+MARKER_TYPES: tuple[type, ...] = (Cosmetic, InputData, InputDataset, InputConfig)
 
 ROOTS: list[object] = [
     pytest.param(ComparisonConfig, id="ComparisonConfig"),

@@ -53,40 +53,6 @@ def comparison_result_without_cost_data() -> CGComparisonResult:
     )
 
 
-@pytest.fixture
-def comparison_result_with_zero_iterations() -> CGComparisonResult:
-    """A CGComparisonResult where the "identity" baseline converged immediately (0 iterations)."""
-    return CGComparisonResult(
-        x=np.zeros(10),
-        converged=True,
-        iterations=0,
-        residual=1e-8,
-        residual_abs=1e-8,
-        residual_history_rel=[1e-8],
-        residual_history_abs=[1e-8],
-        preconditioner="identity",
-        initial_guess=np.zeros(10),
-        exact_error=None,
-        rhs_norm=1.0,
-        breakdown=False,
-        solve_time_seconds=0.0,
-        solve_peak_memory_bytes=0,
-        solve_device=ComputeDevice.CPU,
-    )
-
-
-def test_avg_iteration_time_divides_solve_time_by_iterations(
-    comparison_result_with_cost_data: CGComparisonResult,
-) -> None:
-    assert comparison_result_with_cost_data.avg_iteration_time_seconds == 1.0 / 5
-
-
-def test_avg_iteration_time_none_with_zero_iterations(
-    comparison_result_with_zero_iterations: CGComparisonResult,
-) -> None:
-    assert comparison_result_with_zero_iterations.avg_iteration_time_seconds is None
-
-
 def test_peak_memory_bytes_takes_max_of_setup_and_solve(
     comparison_result_with_cost_data: CGComparisonResult,
 ) -> None:

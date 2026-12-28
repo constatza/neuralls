@@ -1,6 +1,6 @@
 """Write-side storage for CSR system matrices.
 
-The on-disk schema lives in ``csr_layout``. Writing goes through the sparse
+The on-disk schema is documented in ``platform/sparse_io/README.md``. Writing goes through the sparse
 backend registry, so a dataset holds either a zarr group or an hdf5 group.
 """
 
@@ -13,7 +13,7 @@ from neuralls.platform.sparse_io.protocol import (
     SparseReader,
     SparseStreamWriter,
 )
-from neuralls.platform.sparse_io.registry import backend_for, open_stream_writer
+from neuralls.platform.sparse_io.registry import open_stream_writer, reader_for
 from neuralls.platform.storage.manifest import DatasetArtifact
 from neuralls.shared.types import DatasetFormat, LayoutType, MatrixFormat
 
@@ -34,7 +34,7 @@ def _csr_artifact(layout: LayoutType, sample_count: int, member_path: str) -> Da
 
 
 def _zarr_reader() -> SparseReader:
-    return backend_for(_ZARR_FORMAT)[0]
+    return reader_for(_ZARR_FORMAT)
 
 
 def describe_csr_matrix_group(group_dir: Path, *, member_path: str) -> DatasetArtifact:

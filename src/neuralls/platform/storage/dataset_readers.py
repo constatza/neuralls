@@ -13,7 +13,7 @@ from scipy.sparse import csr_array
 from neuralls.domain.solver.utils.validation import validate_ax_equals_b
 from neuralls.platform.sparse_io.components import to_scipy
 from neuralls.platform.sparse_io.protocol import SparseLocation
-from neuralls.platform.sparse_io.registry import backend_for
+from neuralls.platform.sparse_io.registry import reader_for
 from neuralls.platform.storage.manifest import (
     DatasetArtifact,
     DatasetManifest,
@@ -21,7 +21,7 @@ from neuralls.platform.storage.manifest import (
     PersistedMatrixScaling,
 )
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
-from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, REGENERATE_DATASETS_COMMAND
+from neuralls.shared.constants import REGENERATE_DATASETS_COMMAND
 from neuralls.shared.enum_codecs import decode_row_kind_array
 from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId, RowKind
 
@@ -47,7 +47,6 @@ class DatasetArtifacts:
     """Explicit resolved dataset contract used by storage readers."""
 
     root: Path
-    manifest_path: Path
     matrix: ResolvedDatasetArtifact
     rhs: ResolvedDatasetArtifact
     solutions: ResolvedDatasetArtifact
@@ -101,7 +100,6 @@ def resolve_dataset_artifacts(dataset_dir: str | Path) -> DatasetArtifacts:
     manifest = _require_manifest(root)
     return DatasetArtifacts(
         root=root,
-        manifest_path=root / DATASET_MANIFEST_FILENAME,
         matrix=_resolve_artifact(root, manifest.matrix),
         rhs=_resolve_artifact(root, manifest.rhs),
         solutions=_resolve_artifact(root, manifest.solutions),
@@ -394,7 +392,7 @@ def _read_csr_sample(artifact: ResolvedDatasetArtifact, sample_index: int) -> cs
     """
     if artifact.matrix_format is not MatrixFormat.CSR:
         raise ValueError(f"Matrix artifact at {artifact.path} is not stored as CSR")
-    reader, _ = backend_for(artifact.format)
+    reader = reader_for(artifact.format)
     location = SparseLocation(path=artifact.path, key=artifact.key)
     return to_scipy(reader.read_sample(location, sample_index))
 
@@ -403,30 +401,10 @@ def _load_matrix_dense_sample(artifact: ResolvedDatasetArtifact, sample_index: i
     """Load one matrix sample as a dense ndarray, densifying CSR storage.
 
     Densification is explicit here because callers of this function need an ndarray.
-    New code should use ``load_matrix_sparse_sample``.
     """
     if artifact.matrix_format is MatrixFormat.CSR:
         return _read_csr_sample(artifact, sample_index).toarray()
     return _load_sample(artifact, sample_index)
-
-
-def load_matrix_sparse_sample(dataset_dir: str | Path, sample_index: int) -> csr_array:
-    """Load one matrix sample as a ``csr_array`` from a manifest-driven dataset.
-
-    CSR datasets are read directly. A dense dataset is converted to CSR after
-    loading, so callers can use one return type for either storage.
-
-    Args:
-        dataset_dir: Dataset directory containing ``manifest.json``.
-        sample_index: Physical matrix sample index.
-
-    Returns:
-        The matrix as a ``csr_array``.
-    """
-    artifact = resolve_dataset_artifacts(dataset_dir).matrix
-    if artifact.matrix_format is MatrixFormat.CSR:
-        return _read_csr_sample(artifact, sample_index)
-    return csr_array(_load_sample(artifact, sample_index))
 
 
 def _row_matrix(

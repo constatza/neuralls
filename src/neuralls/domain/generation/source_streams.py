@@ -15,7 +15,6 @@ entirely in ``platform/storage/matrix_readers.py``.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
@@ -48,32 +47,12 @@ def _normalize_vector(array: np.ndarray, source: Path) -> np.ndarray:
     raise ValueError(f"Expected vector from {source}, got shape {arr.shape}")
 
 
-def _dense_to_sparse_components(
-    matrix: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, tuple[int, int]]:
-    """Convert dense matrix to COO payload components."""
-    rows, cols = np.nonzero(matrix)
-    values = np.asarray(matrix[rows, cols], dtype=np.float64)
-    indices = np.vstack((rows, cols)).astype(np.int64, copy=False)
-    return indices, values, (int(matrix.shape[0]), int(matrix.shape[1]))
-
-
 @dataclass(frozen=True, slots=True)
 class DenseMatrixSample:
     """One dense matrix sample."""
 
     sample_id: int
     matrix: np.ndarray
-
-
-@dataclass(frozen=True, slots=True)
-class SparseMatrixSample:
-    """One sparse matrix sample as COO payload arrays."""
-
-    sample_id: int
-    indices: np.ndarray
-    values: np.ndarray
-    size: tuple[int, int]
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,18 +80,6 @@ class MatrixSampleStream(Protocol):
         """Load one matrix sample in the requested storage format."""
         ...
 
-    def load_sparse_sample(self, sample_id: int) -> SparseMatrixSample:
-        """Load one matrix sample as sparse COO components."""
-        ...
-
-    def iter_dense_samples(self) -> Iterator[DenseMatrixSample]:
-        """Iterate all dense matrix samples."""
-        ...
-
-    def iter_sparse_samples(self) -> Iterator[SparseMatrixSample]:
-        """Iterate all sparse matrix samples."""
-        ...
-
 
 @runtime_checkable
 class VectorSampleStream(Protocol):
@@ -125,10 +92,6 @@ class VectorSampleStream(Protocol):
 
     def load_sample(self, sample_id: int) -> VectorSample:
         """Load one vector sample."""
-        ...
-
-    def iter_samples(self) -> Iterator[VectorSample]:
-        """Iterate all vector samples."""
         ...
 
 
@@ -176,11 +139,6 @@ class _SampleStream[T](ABC):
         """Read and build one sample."""
         return self._build(self._source.read(sample_id))
 
-    def _iter(self) -> Iterator[T]:
-        """Iterate every sample in sample-id order."""
-        for sample_id in self.sample_ids:
-            yield self._load(sample_id)
-
 
 def _check_matrix_raw(raw: _RawSample) -> None:
     """Reject raw arrays that are not a single 2D matrix."""
@@ -222,26 +180,6 @@ class _MatrixStream(_SampleStream[DenseMatrixSample]):
                     return csr_array(raw.array, dtype=np.float64)
                 return csr_array(np.asarray(raw.array, dtype=np.float64))
 
-    def load_sparse_sample(self, sample_id: int) -> SparseMatrixSample:
-        """Load one matrix sample as sparse COO components."""
-        dense = self.load_dense_sample(sample_id)
-        indices, values, size = _dense_to_sparse_components(dense.matrix)
-        return SparseMatrixSample(
-            sample_id=sample_id,
-            indices=indices,
-            values=values,
-            size=size,
-        )
-
-    def iter_dense_samples(self) -> Iterator[DenseMatrixSample]:
-        """Iterate all dense matrix samples."""
-        return self._iter()
-
-    def iter_sparse_samples(self) -> Iterator[SparseMatrixSample]:
-        """Iterate all sparse matrix samples."""
-        for sample_id in self.sample_ids:
-            yield self.load_sparse_sample(sample_id)
-
 
 class _VectorStream(_SampleStream[VectorSample]):
     """`VectorSampleStream` implementation over any raw source."""
@@ -256,10 +194,6 @@ class _VectorStream(_SampleStream[VectorSample]):
     def load_sample(self, sample_id: int) -> VectorSample:
         """Load one vector sample."""
         return self._load(sample_id)
-
-    def iter_samples(self) -> Iterator[VectorSample]:
-        """Iterate all vector samples."""
-        return self._iter()
 
 
 class NpyMatrixStream(_MatrixStream):
@@ -463,7 +397,6 @@ __all__ = [
     "GlobMatrixStream",
     "GlobVectorStream",
     "MatrixSampleStream",
-    "SparseMatrixSample",
     "VectorSample",
     "VectorSampleStream",
     "open_matrix_stream",

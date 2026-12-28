@@ -64,7 +64,6 @@ class StreamKind:
         txt_stream: Single-``.txt`` stream class.
         open: Factory choosing the stream class by path expression.
         load: Array of one loaded sample.
-        iterations: Sample ids of every iteration method the stream offers.
         npy_stack: Array of two samples stacked in one ``.npy`` file.
         npy_too_many_dims: ``.npy`` array whose rank no stream of this kind accepts.
         txt_wrong_rank: ``.txt`` array whose rank this kind rejects.
@@ -78,7 +77,6 @@ class StreamKind:
     txt_stream: type
     open: Callable[..., Any]
     load: Callable[[Any, int], np.ndarray]
-    iterations: Callable[[Any], list[list[int]]]
     npy_stack: np.ndarray
     npy_too_many_dims: np.ndarray
     txt_wrong_rank: np.ndarray
@@ -115,10 +113,6 @@ MATRIX_KIND = StreamKind(
     txt_stream=TxtMatrixStream,
     open=open_matrix_stream,
     load=lambda stream, sample_id: stream.load_dense_sample(sample_id).matrix,
-    iterations=lambda stream: [
-        [s.sample_id for s in stream.iter_dense_samples()],
-        [s.sample_id for s in stream.iter_sparse_samples()],
-    ],
     npy_stack=np.stack([_marker_matrix(1.0), _marker_matrix(5.0)]),
     npy_too_many_dims=np.ones((2, 2, 2, 2), dtype=np.float64),
     txt_wrong_rank=np.array([1.0, 2.0, 3.0]),
@@ -132,7 +126,6 @@ VECTOR_KIND = StreamKind(
     txt_stream=TxtVectorStream,
     open=open_vector_stream,
     load=lambda stream, sample_id: stream.load_sample(sample_id).vector,
-    iterations=lambda stream: [[s.sample_id for s in stream.iter_samples()]],
     npy_stack=np.stack([_marker_vector(1.0), _marker_vector(5.0)]),
     npy_too_many_dims=np.ones((2, 2, 2), dtype=np.float64),
     txt_wrong_rank=np.ones((3, 2), dtype=np.float64),
@@ -167,17 +160,16 @@ def numbered_dir(kind: StreamKind, archive: InMemoryArchiveSource) -> Path:
     )
 
 
-# --- sample ids and iteration ----------------------------------------------------
+# --- sample ids ----------------------------------------------------------------
 
 
 @pytest.mark.parametrize("kind", [MATRIX_KIND, VECTOR_KIND], ids=["matrix", "vector"])
-def test_glob_derives_ids_from_trailing_digits_and_iterates_in_id_order(
+def test_glob_derives_ids_from_trailing_digits_in_id_order(
     kind: StreamKind, archive: InMemoryArchiveSource, readers: MatrixReaders, numbered_dir: Path
 ) -> None:
     stream = kind.glob(str(numbered_dir / f"{kind.stem}_*.txt"), archive, readers)
 
     assert stream.sample_ids == (2, 7, 10)
-    assert {tuple(ids) for ids in kind.iterations(stream)} == {(2, 7, 10)}
     for sample_id, value in ((2, 2.0), (7, 7.0), (10, 10.0)):
         np.testing.assert_array_equal(kind.load(stream, sample_id), kind.marker(value))
 
@@ -337,40 +329,6 @@ def test_glob_vector_reshapes_a_column_npy_to_one_vector(
     np.testing.assert_array_equal(VECTOR_KIND.load(stream, 1), _marker_vector(1.0))
 
 
-@pytest.mark.parametrize(
-    ("path", "expression", "contents", "sample_id", "dense"),
-    [
-        pytest.param(
-            ARCHIVE_DIR / "sparse_source" / "A_1.txt",
-            str(ARCHIVE_DIR / "sparse_source" / "A_*.txt"),
-            np.array([[0.0, 2.0], [3.0, 0.0]]),
-            1,
-            np.array([[0.0, 2.0], [3.0, 0.0]]),
-            id="glob-txt",
-        ),
-    ],
-)
-def test_sparse_sample_components_reconstruct_the_dense_matrix(
-    archive: InMemoryArchiveSource,
-    readers: MatrixReaders,
-    path: Path,
-    expression: str,
-    contents: np.ndarray,
-    sample_id: int,
-    dense: np.ndarray,
-) -> None:
-    archive.add(path, contents)
-
-    sample = open_matrix_stream(
-        expression, readers=readers, archive_source=archive
-    ).load_sparse_sample(sample_id)
-
-    reconstructed = np.zeros(sample.size, dtype=np.float64)
-    reconstructed[sample.indices[0], sample.indices[1]] = sample.values
-    assert sample.size == dense.shape
-    np.testing.assert_array_equal(reconstructed, dense)
-
-
 # --- single-file streams ---------------------------------------------------------
 
 
@@ -384,7 +342,6 @@ def test_single_file_stream_exposes_one_sample(
         stream = kind.single(suffix, path, readers)
 
         assert stream.sample_ids == (0,)
-        assert {tuple(ids) for ids in kind.iterations(stream)} == {(0,)}
         np.testing.assert_array_equal(kind.load(stream, 0), kind.marker(1.0))
         with pytest.raises(KeyError):
             kind.load(stream, 1)
@@ -408,7 +365,6 @@ def test_factory_npy_stack_exposes_every_sample(
     stream = kind.open(str(path), readers=readers, archive_source=archive)
 
     assert stream.sample_ids == (0, 1)
-    assert {tuple(ids) for ids in kind.iterations(stream)} == {(0, 1)}
     np.testing.assert_array_equal(kind.load(stream, 1), kind.npy_stack[1])
 
     # Unlike the glob variant, a single-file (n,1) .npy is n length-1 vectors.

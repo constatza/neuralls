@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal, cast, overload
+from typing import Any, cast, overload
 
 import numpy as np
 
@@ -27,7 +27,6 @@ class MatrixStrategyRegistration:
     """Registered strategy entry for matrix-only generators."""
 
     strategy: MatrixGenerationStrategy
-    supports_single_rhs: Literal[False] = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +34,6 @@ class ArchiveStrategyRegistration:
     """Registered strategy entry for generators that read archive files."""
 
     strategy: ArchiveGenerationStrategy
-    supports_single_rhs: Literal[False] = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +41,6 @@ class SingleRhsStrategyRegistration:
     """Registered strategy entry for single-RHS-capable generators."""
 
     strategy: SingleRhsGenerationStrategy
-    supports_single_rhs: Literal[True] = True
 
 
 StrategyRegistration = (

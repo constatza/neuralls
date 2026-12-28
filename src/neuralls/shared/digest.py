@@ -87,7 +87,6 @@ class InputConfig:
 
 
 type Marker = Cosmetic | InputData | InputDataset | InputConfig
-MARKER_TYPES: tuple[type, ...] = (Cosmetic, InputData, InputDataset, InputConfig)
 
 
 def _dumps(structure: Json) -> str:

@@ -23,7 +23,7 @@ from neuralls.domain.presentation.provenance import DatasetPresentation, Dataset
 from neuralls.platform.config.models.data_models import DataConfigFile, SplitConfig
 from neuralls.platform.sparse_io.components import to_scipy
 from neuralls.platform.sparse_io.protocol import SparseLocation
-from neuralls.platform.sparse_io.registry import backend_for
+from neuralls.platform.sparse_io.registry import reader_for
 from neuralls.platform.storage.dataset_readers import (
     DatasetArtifacts,
     ResolvedDatasetArtifact,
@@ -144,10 +144,18 @@ def iter_csr_samples(artifact: ResolvedDatasetArtifact) -> Iterator[csr_array]:
     """
     if artifact.matrix_format is not MatrixFormat.CSR:
         raise ValueError(f"Matrix artifact at {artifact.path} is not stored as CSR")
-    reader, _ = backend_for(artifact.format)
+    reader = reader_for(artifact.format)
     location = SparseLocation(path=artifact.path, key=artifact.key)
     count = reader.summary(location).sample_count
     return (to_scipy(reader.read_sample(location, index)) for index in range(count))
+
+
+def stored_csr_sample(dataset_dir: Path, sample_index: int) -> csr_array:
+    """One stored CSR matrix sample of a dataset, by storage position."""
+    artifact = resolve_dataset_artifacts(dataset_dir).matrix
+    reader = reader_for(artifact.format)
+    location = SparseLocation(path=artifact.path, key=artifact.key)
+    return to_scipy(reader.read_sample(location, sample_index))
 
 
 def _artifact_roles(artifacts: DatasetArtifacts) -> dict[str, ResolvedDatasetArtifact]:

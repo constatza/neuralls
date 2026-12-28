@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import polars as pl
 import pytest
+from tests.measurement_support import NO_OFFLINE_COST
 
 from neuralls.domain.solver.models.benchmark_events import UnknownPeakMemory
 from neuralls.domain.solver.models.cost import (
-    NO_OFFLINE_COST,
     FitFolds,
     Known,
     MeasuredFit,

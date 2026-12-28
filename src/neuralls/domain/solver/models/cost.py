@@ -246,7 +246,3 @@ class OfflineStages:
             max(memories) if memories else None,
             CostProvenance.MEASURED if live else CostProvenance.HISTORICAL,
         )
-
-
-NO_OFFLINE_COST = OfflineStages(generation=NotApplicable(), fit=NotApplicable())
-"""A method with nothing to generate or fit: its full cost is its online cost."""

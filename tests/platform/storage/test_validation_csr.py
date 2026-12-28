@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
@@ -13,9 +12,6 @@ import zarr
 from scipy import sparse as scipy_sparse
 from scipy.sparse import csr_array, csr_matrix
 
-from neuralls.platform.sparse_io.components import CsrComponents, to_components
-from neuralls.platform.sparse_io.hdf5_store import Hdf5SparseWriter
-from neuralls.platform.sparse_io.protocol import SparseLocation
 from neuralls.platform.storage.csr_storage import open_csr_matrix_stream
 from neuralls.platform.storage.validation import validate_comparison_matrix_input
 from neuralls.shared.types import LayoutType
@@ -37,11 +33,6 @@ def csr_matrices() -> tuple[csr_array, ...]:
 
 
 @pytest.fixture
-def csr_components(csr_matrices: tuple[csr_array, ...]) -> list[CsrComponents]:
-    return [to_components(matrix) for matrix in csr_matrices]
-
-
-@pytest.fixture
 def zarr_csr_group_dir(tmp_path: Path, csr_matrices: tuple[csr_array, ...]) -> Path:
     group_dir = tmp_path / "zarr_csr"
     stream = open_csr_matrix_stream(
@@ -53,10 +44,16 @@ def zarr_csr_group_dir(tmp_path: Path, csr_matrices: tuple[csr_array, ...]) -> P
 
 
 @pytest.fixture
-def hdf5_csr_dataset_dir(tmp_path: Path, csr_components: Sequence[CsrComponents]) -> Path:
+def hdf5_csr_dataset_dir(tmp_path: Path, csr_matrices: tuple[csr_array, ...]) -> Path:
     dataset_dir = tmp_path / "hdf5_csr"
-    location = SparseLocation(path=dataset_dir / HDF5_FILENAME, key=CSR_GROUP_KEY)
-    Hdf5SparseWriter().write(location, csr_components)
+    stream = open_csr_matrix_stream(
+        "hdf5",
+        dataset_dir / HDF5_FILENAME,
+        planned_samples=len(csr_matrices),
+        layout=LayoutType.MANY_MATRICES,
+    )
+    stream.write_batch(csr_matrices)
+    stream.close()
     return dataset_dir
 
 

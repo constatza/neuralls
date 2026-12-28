@@ -1,8 +1,8 @@
 """Format-name to backend lookup for sparse batch storage.
 
-``backend_for`` is the only place where a storage format name selects code.
-Callers pass the format name recorded in the dataset manifest, so adding a
-format means adding one entry here.
+``reader_for`` and ``open_stream_writer`` are the only places where a storage format
+name selects code. Callers pass the format name recorded in the dataset manifest, so
+adding a format means adding one entry to each mapping here.
 """
 
 from __future__ import annotations
@@ -15,27 +15,24 @@ from neuralls.platform.sparse_io.hdf5_store import (
     HDF5_GROUP_KEY,
     Hdf5MemberSink,
     Hdf5SparseReader,
-    Hdf5SparseWriter,
 )
 from neuralls.platform.sparse_io.protocol import (
     CsrMemberSink,
     SparseLocation,
     SparseReader,
     SparseStreamWriter,
-    SparseWriter,
 )
 from neuralls.platform.sparse_io.stream import CsrStreamWriter
 from neuralls.platform.sparse_io.zarr_store import (
     ZarrMemberSink,
     ZarrSparseReader,
-    ZarrSparseWriter,
 )
 from neuralls.shared.types import LayoutType
 
-_BACKENDS: Final[Mapping[str, tuple[SparseReader, SparseWriter]]] = MappingProxyType(
+_READERS: Final[Mapping[str, SparseReader]] = MappingProxyType(
     {
-        "zarr": (ZarrSparseReader(), ZarrSparseWriter()),
-        "hdf5": (Hdf5SparseReader(), Hdf5SparseWriter()),
+        "zarr": ZarrSparseReader(),
+        "hdf5": Hdf5SparseReader(),
     }
 )
 
@@ -83,19 +80,19 @@ def open_stream_writer(
     return CsrStreamWriter(open_sink(location), planned_samples, layout)
 
 
-def backend_for(format_name: str) -> tuple[SparseReader, SparseWriter]:
-    """Return the (reader, writer) pair registered for a storage format.
+def reader_for(format_name: str) -> SparseReader:
+    """Return the reader registered for a storage format.
 
     Args:
         format_name: Storage format name, for example ``"zarr"``.
 
     Returns:
-        The reader and writer backends for that format.
+        The reader backend for that format.
 
     Raises:
-        ValueError: If no backend is registered for ``format_name``.
+        ValueError: If no reader is registered for ``format_name``.
     """
-    backend = _BACKENDS.get(format_name)
-    if backend is None:
+    reader = _READERS.get(format_name)
+    if reader is None:
         raise ValueError(f"no sparse backend registered for format {format_name!r}")
-    return backend
+    return reader

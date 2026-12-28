@@ -13,10 +13,9 @@ import numpy as np
 import pytest
 from scipy import sparse
 from scipy.io import mmread, mmwrite
-from tests.dataset_support import build_test_dataset
+from tests.dataset_support import build_test_dataset, stored_csr_sample
 
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.storage.dataset_readers import load_matrix_sparse_sample
 from neuralls.platform.storage.datasets import load_dense_training_arrays
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import MatrixFormat
@@ -58,7 +57,7 @@ def test_csr_generation_stores_the_source_matrix_and_consistent_systems(
         matrix_format=MatrixFormat.CSR,
     )
 
-    stored = load_matrix_sparse_sample(out_dir, 0)
+    stored = stored_csr_sample(out_dir, 0)
     source = _read_mtx(sparse_spd_mtx)
     assert isinstance(stored, sparse.csr_array)
     difference = stored - source

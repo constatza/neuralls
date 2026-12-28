@@ -71,10 +71,8 @@ def test_resolve_comparison_input_generates_a_synthetic_rhs(
         rhs_source_params=params,
     )
 
-    assert resolved.rhs_source_type == "generated"
     assert resolved.rhs_source_kind is kind
     assert resolved.rhs.shape == (2,)
-    assert resolved.rhs_dataset_id is None
     assert resolved.lhs is None
     assert np.all(np.abs(resolved.rhs) <= magnitude_bound)
     assert not np.allclose(resolved.rhs, resolved.rhs[0])
@@ -103,7 +101,6 @@ def test_resolve_comparison_input_scales_raw_lhs_into_rhs(
     assert resolved.rhs is not None and resolved.lhs is not None
     np.testing.assert_allclose(resolved.rhs, np.array([45.0, -25.0], dtype=np.float64))
     np.testing.assert_allclose(resolved.lhs, np.array([2.0, -1.0], dtype=np.float64))
-    assert resolved.rhs_source_type == "raw_lhs"
     assert resolved.rhs_sample_index == 0
     assert resolved.row_kind is RowKind.STANDARD
     assert resolved.rhs_source_kind is ComparisonRhsSourceKind.RAW_LHS
@@ -177,8 +174,6 @@ def test_resolve_comparison_input_loads_the_requested_row_of_the_entrys_own_data
         rhs_source_params={"sample_index": 1},
     )
 
-    assert resolved.rhs_source_type == "dataset"
-    assert resolved.rhs_dataset_id == str(safe_dataset)
     assert resolved.rhs_sample_index == 1
     assert resolved.row_kind is RowKind.STANDARD
     assert resolved.rhs_source_kind is ComparisonRhsSourceKind.DATASET

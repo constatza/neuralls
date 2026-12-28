@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from neuralls.domain.solver.models.cost import (
-    NO_OFFLINE_COST,
     FitFolds,
     FitJob,
     GenerationCost,
@@ -19,6 +18,7 @@ from neuralls.domain.solver.models.cost import (
     Unavailable,
 )
 from neuralls.shared.types import CostProvenance, FitDevice
+from tests.measurement_support import NO_OFFLINE_COST
 
 WHOLE = TrainShare(1.0, FitFolds.TRAIN)
 GENERATED = Known(10.0, 400, CostProvenance.HISTORICAL)

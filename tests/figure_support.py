@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import PurePosixPath
 
-from neuralls.domain.solver.models.cost import NO_OFFLINE_COST, OfflineStages
+from neuralls.domain.solver.models.cost import OfflineStages
 from neuralls.domain.solver.models.group_outcomes import GroupReport
 from neuralls.domain.solver.reporting.metrics import MetricId
 from neuralls.platform.reporting.figure_card import FigureCard, build_figure_card
@@ -20,6 +20,7 @@ from neuralls.shared.runtime_environment import CleanRevision
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import PreconditionerName
 from tests.environment_support import SESSION_MACHINE
+from tests.measurement_support import NO_OFFLINE_COST
 
 JACOBI_RESULT = ResultSource(
     PurePosixPath("results/case/config/jacobi"), "sha256:" + "c" * 64, CleanRevision("a" * 40)

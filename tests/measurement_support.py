@@ -14,9 +14,12 @@ from neuralls.domain.solver.models.benchmark_events import (
     UnknownPeakMemory,
     UnmeasuredResidual,
 )
+from neuralls.domain.solver.models.cost import NotApplicable, OfflineStages
 from neuralls.shared.device import SingleRun
 from neuralls.shared.types import ComputeDevice, PreconditionerName, SetupEventId
 
+NO_OFFLINE_COST = OfflineStages(generation=NotApplicable(), fit=NotApplicable())
+"""A method with nothing to generate or fit: its full cost is its online cost."""
 SINGLE_RUN = SingleRun()
 """Repeat agreement of a solve timed once."""
 NO_RESIDUAL = UnmeasuredResidual()

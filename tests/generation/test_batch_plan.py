@@ -71,7 +71,6 @@ def test_plan_totals_match_strategy_counts(
         multi_matrix_spec.mixture.total,
     )
     assert plan.total_rows == sum(budget.values())
-    assert dict(plan.strategy_totals) == budget
     assert sum(binding.total_rows for binding in plan.bindings) == plan.total_rows
 
 

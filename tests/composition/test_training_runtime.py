@@ -28,7 +28,6 @@ from neuralls.platform.storage.training_artifacts import (
     NpyArraySource,
     TrainingArrays,
     ZarrArraySource,
-    matrix_zarr_path,
 )
 from neuralls.shared.types import MatrixFormat
 
@@ -114,7 +113,7 @@ def test_create_feature_configs_returns_rhs_and_matrix(sample_arrays: TrainingAr
     matrix_feature = next(f for f in features if f.name == "matrix")
     assert isinstance(matrix_feature, ZarrEntry)
     assert matrix_feature.model_input is False
-    assert matrix_feature.path == matrix_zarr_path(sample_arrays)
+    assert matrix_feature.path == sample_arrays.matrix_source.path
 
 
 def test_create_feature_configs_rejects_matrix_on_csr_storage(
@@ -152,7 +151,6 @@ def test_contract_override_drives_injection_and_validation(
         primary_input_name="lhs",
         matrix_input_name="matrix",
         target_name="rhs",
-        prediction_name="rhs_pred",
         loss_target_key="targets.rhs",
     )
     features = _create_feature_entries(

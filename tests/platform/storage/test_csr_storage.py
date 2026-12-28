@@ -9,13 +9,10 @@ import numpy as np
 import pytest
 import zarr
 from scipy.sparse import csr_array
+from tests.dataset_support import stored_csr_sample
 
-from neuralls.platform.storage.csr_layout import choose_layout
 from neuralls.platform.storage.csr_storage import describe_csr_matrix_group, open_csr_matrix_stream
-from neuralls.platform.storage.dataset_readers import (
-    load_matrix_dense_sample,
-    load_matrix_sparse_sample,
-)
+from neuralls.platform.storage.dataset_readers import load_matrix_dense_sample
 from neuralls.platform.storage.manifest import DatasetArtifact, DatasetScaling
 from neuralls.platform.storage.manifest_io import (
     load_dataset_manifest,
@@ -110,14 +107,13 @@ def _save_manifest(
 def _csr_dataset(
     dataset_dir: Path,
     matrices: tuple[csr_array, ...],
+    layout: LayoutType,
     rhs_and_solutions: tuple[np.ndarray, np.ndarray],
 ) -> Path:
     """Write a complete CSR dataset (matrix group, rhs, solutions, manifest)."""
     dataset_dir.mkdir(parents=True, exist_ok=True)
     group_dir = dataset_dir / MATRIX_DATASET_MEMBER
-    stream = open_csr_matrix_stream(
-        "zarr", group_dir, planned_samples=len(matrices), layout=choose_layout(matrices)
-    )
+    stream = open_csr_matrix_stream("zarr", group_dir, planned_samples=len(matrices), layout=layout)
     stream.write_batch(matrices)
     stream.close()
     artifact = describe_csr_matrix_group(group_dir, member_path=MATRIX_DATASET_MEMBER)
@@ -125,23 +121,16 @@ def _csr_dataset(
     return dataset_dir
 
 
-def test_choose_layout_broadcasts_only_a_shared_pattern(
-    shared_pattern: tuple[csr_array, ...], distinct_patterns: tuple[csr_array, ...]
-) -> None:
-    assert (choose_layout(shared_pattern), choose_layout(distinct_patterns)) == (
-        LayoutType.SHARED_PATTERN,
-        LayoutType.MANY_MATRICES,
-    )
-
-
 def test_per_sample_round_trip_reads_each_matrix(
     tmp_path: Path,
     distinct_patterns: tuple[csr_array, ...],
     rhs_and_solutions: tuple[np.ndarray, np.ndarray],
 ) -> None:
-    dataset_dir = _csr_dataset(tmp_path / "ds", distinct_patterns, rhs_and_solutions)
+    dataset_dir = _csr_dataset(
+        tmp_path / "ds", distinct_patterns, LayoutType.MANY_MATRICES, rhs_and_solutions
+    )
     for index, original in enumerate(distinct_patterns):
-        loaded = load_matrix_sparse_sample(dataset_dir, index)
+        loaded = stored_csr_sample(dataset_dir, index)
         assert loaded.shape == original.shape
         assert _same_matrix(loaded, original)
 
@@ -151,11 +140,13 @@ def test_broadcast_round_trip_reads_each_sample_values(
     shared_pattern: tuple[csr_array, ...],
     rhs_and_solutions: tuple[np.ndarray, np.ndarray],
 ) -> None:
-    dataset_dir = _csr_dataset(tmp_path / "ds", shared_pattern, rhs_and_solutions)
+    dataset_dir = _csr_dataset(
+        tmp_path / "ds", shared_pattern, LayoutType.SHARED_PATTERN, rhs_and_solutions
+    )
     manifest_matrix = load_dataset_manifest(dataset_dir)["matrix"]
     assert manifest_matrix["layout"] == LayoutType.SHARED_PATTERN.value
     for index, original in enumerate(shared_pattern):
-        loaded = load_matrix_sparse_sample(dataset_dir, index)
+        loaded = stored_csr_sample(dataset_dir, index)
         assert loaded.shape == original.shape
         assert _same_matrix(loaded, original)
 
@@ -165,7 +156,9 @@ def test_dense_reader_densifies_csr_dataset(
     distinct_patterns: tuple[csr_array, ...],
     rhs_and_solutions: tuple[np.ndarray, np.ndarray],
 ) -> None:
-    dataset_dir = _csr_dataset(tmp_path / "ds", distinct_patterns, rhs_and_solutions)
+    dataset_dir = _csr_dataset(
+        tmp_path / "ds", distinct_patterns, LayoutType.MANY_MATRICES, rhs_and_solutions
+    )
     dense = load_matrix_dense_sample(dataset_dir, 1)
     assert isinstance(dense, np.ndarray)
     np.testing.assert_array_equal(dense, distinct_patterns[1].toarray())
@@ -197,4 +190,3 @@ def test_legacy_dense_manifest_without_matrix_format_loads_dense(
 
     assert load_dataset_manifest(dataset_dir)["matrix"].get("matrix_format") is None
     np.testing.assert_array_equal(load_matrix_dense_sample(dataset_dir, 2), dense_stack[2])
-    assert load_matrix_sparse_sample(dataset_dir, 2).shape == (ROWS, ROWS)

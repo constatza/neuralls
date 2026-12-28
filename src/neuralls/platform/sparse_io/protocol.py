@@ -43,14 +43,6 @@ class SparseReader(Protocol):
     def read_sample(self, location: SparseLocation, sample_index: int) -> CsrComponents: ...
 
 
-class SparseWriter(Protocol):
-    """Writes a batch of CSR samples to a location."""
-
-    def write(
-        self, location: SparseLocation, samples: Sequence[CsrComponents]
-    ) -> SparseSummary: ...
-
-
 GROWABLE_CHUNK_ELEMENTS: Final = 4096
 """Chunk length of growable CSR members: appends extend the array in chunks of this many elements."""
 

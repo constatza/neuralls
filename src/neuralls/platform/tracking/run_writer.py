@@ -10,7 +10,6 @@ fluent API out of ``src/``.
 
 from __future__ import annotations
 
-import tempfile
 import time
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
@@ -18,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
-from mlflow.entities import Metric, Param, RunTag
+from mlflow.entities import Metric, Param
 from mlflow.tracking import MlflowClient
 from mlflow.tracking.context.registry import resolve_tags
 
@@ -64,16 +63,8 @@ class RunWriter(Protocol):
         """Log scalar metrics onto a run."""
         ...
 
-    def set_tags(self, run_id: str, tags: Mapping[str, str]) -> None:
-        """Set tags on a run."""
-        ...
-
     def log_artifact(self, run_id: str, local_path: Path, directory: str | None) -> None:
         """Upload a local file into ``directory`` of the run's artifacts."""
-        ...
-
-    def log_text(self, run_id: str, text: str, artifact_file: str) -> None:
-        """Store ``text`` as an artifact file of the run."""
         ...
 
     def log_dict(self, run_id: str, data: Mapping[str, object], artifact_file: str) -> None:
@@ -126,27 +117,9 @@ class MlflowRunWriter:
             run_id, metrics=[Metric(k, float(v), now, 0) for k, v in metrics.items()]
         )
 
-    def set_tags(self, run_id: str, tags: Mapping[str, str]) -> None:
-        """Set tags on a run."""
-        if tags:
-            self.client.log_batch(run_id, tags=[RunTag(k, v) for k, v in tags.items()])
-
     def log_artifact(self, run_id: str, local_path: Path, directory: str | None) -> None:
         """Upload a local file into ``directory`` of the run's artifacts (its root for ``None``)."""
         self.client.log_artifact(run_id, str(local_path), artifact_path=directory)
-
-    def log_text(self, run_id: str, text: str, artifact_file: str) -> None:
-        """Store ``text`` as an artifact file of the run, with LF line endings.
-
-        ``MlflowClient.log_text`` writes in text mode, so on Windows it stores CRLF and the
-        artifact's bytes differ from the same payload logged as bytes on any other platform.
-        """
-        artifact = Path(artifact_file)
-        with tempfile.TemporaryDirectory() as staging:
-            path = Path(staging) / artifact.name
-            path.write_text(text, encoding="utf-8", newline="\n")
-            parent = artifact.parent.as_posix()
-            self.client.log_artifact(run_id, str(path), None if parent == "." else parent)
 
     def log_dict(self, run_id: str, data: Mapping[str, object], artifact_file: str) -> None:
         """Store ``data`` as a JSON artifact file of the run."""

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Final
 
 from neuralls.platform.sparse_io.protocol import SparseLocation
-from neuralls.platform.sparse_io.registry import backend_for
+from neuralls.platform.sparse_io.registry import reader_for
 from neuralls.platform.storage.datasets import load_dataset_manifest, resolve_dataset_artifacts
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
@@ -46,7 +46,7 @@ def _is_csr_matrix_group(path: Path) -> bool:
     validation from drifting from the schema each backend actually reads.
     """
     format_name, location = _csr_probe_target(path)
-    reader, _ = backend_for(format_name)
+    reader = reader_for(format_name)
     try:
         reader.read_sample(location, _PROBE_SAMPLE_INDEX)
     except _UNREADABLE_CSR_ERRORS:

@@ -8,9 +8,7 @@ from tests.recipe_support import GAUSSIAN
 
 from neuralls.domain.solver.models.report_scope import (
     AllMatrixSets,
-    MatrixSet,
     MatrixSetRhsType,
-    ReportScope,
 )
 from neuralls.platform.tracking.scope_params import scope_params
 from neuralls.platform.tracking.scope_run_tree import REPORT_SCOPE_PHASE, ScopeRunTree
@@ -46,8 +44,6 @@ def test_an_rhs_type_creates_its_ancestors_first_in_order(
 ) -> None:
     run_id = tree.run_id(rhs_type, ROOT)
 
-    expected: list[ReportScope] = [MatrixSet(rhs_type.dataset), rhs_type]
-    assert tree.created_scopes == tuple(expected)
     assert [(run.parent_run_id, run.name) for run in runs.created] == [
         (ROOT, "MatrixSet"),
         ("child-1", "MatrixSetRhsType"),

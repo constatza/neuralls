@@ -14,10 +14,9 @@ import numpy as np
 import pytest
 from scipy import sparse
 from scipy.io import mmwrite
-from tests.dataset_support import build_test_dataset
+from tests.dataset_support import build_test_dataset, stored_csr_sample
 
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.storage.dataset_readers import load_matrix_sparse_sample
 from neuralls.platform.storage.datasets import load_dense_training_arrays
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import MatrixFormat
@@ -66,8 +65,8 @@ def test_directory_per_sample_glob_builds_two_distinct_csr_matrices(
         matrix_format=MatrixFormat.CSR,
     )
 
-    first = load_matrix_sparse_sample(out_dir, 0)
-    second = load_matrix_sparse_sample(out_dir, 1)
+    first = stored_csr_sample(out_dir, 0)
+    second = stored_csr_sample(out_dir, 1)
     assert isinstance(first, sparse.csr_array)
     assert isinstance(second, sparse.csr_array)
     assert (first - _spd(0.0)).nnz == 0

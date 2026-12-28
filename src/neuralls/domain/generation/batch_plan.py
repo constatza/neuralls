@@ -6,7 +6,7 @@ sample data, so the writer can size its outputs from it before generation starts
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .notices import RowsCapped
@@ -130,21 +130,6 @@ class BatchPlan:
         if not self.is_exact:
             raise ValueError("Plan has an open-ended strategy count; its row total is unknown.")
         return sum(strategy.rows for binding in self.bindings for strategy in binding.strategies)
-
-    @property
-    def strategy_totals(self) -> Mapping[str, int]:
-        """Planned rows per strategy, summed over bindings.
-
-        Raises:
-            ValueError: If the plan holds an open-ended ``ALL_SAMPLES`` count.
-        """
-        if not self.is_exact:
-            raise ValueError("Plan has an open-ended strategy count; its row totals are unknown.")
-        totals: dict[str, int] = {}
-        for binding in self.bindings:
-            for strategy in binding.strategies:
-                totals[strategy.name] = totals.get(strategy.name, 0) + strategy.rows
-        return totals
 
 
 def plan_batches(allocation: BindingAllocation) -> BatchPlan:

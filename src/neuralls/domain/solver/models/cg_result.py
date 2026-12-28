@@ -149,10 +149,6 @@ class CGComparisonResult:
     solve_peak_memory_bytes: int | None = None
     """Peak memory during the solve. None if not measured."""
 
-    setup_time_samples: tuple[float, ...] = ()
-    """Every timed build+setup execution behind `setup_cost` (its statistic), in run
-    order. Empty for a cache hit (the cost was copied forward) or a placeholder."""
-
     solve_time_samples: tuple[float, ...] = ()
     """Every timed solve execution behind `solve_time_seconds` (its statistic), in run
     order. Empty when the solve was not measured."""
@@ -168,16 +164,6 @@ class CGComparisonResult:
                 return history
             case EnergyErrorBound() | EnergyErrorUnavailable() | EnergyErrorFailed():
                 return None
-
-    @property
-    def avg_iteration_time_seconds(self) -> float | None:
-        """Solve time divided by iteration count — the averaged per-iteration solve cost.
-
-        Does not include generation or setup overhead.
-        """
-        if self.solve_time_seconds is None or self.iterations <= 0:
-            return None
-        return self.solve_time_seconds / self.iterations
 
     @property
     def peak_memory_bytes(self) -> int | None:

@@ -8,23 +8,20 @@ the group directory is the location.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 import zarr
 from numpy.typing import NDArray
 
-from neuralls.platform.sparse_io.components import INDEX_DTYPE, VALUE_DTYPE, CsrComponents, to_scipy
+from neuralls.platform.sparse_io.components import INDEX_DTYPE, VALUE_DTYPE, CsrComponents
 from neuralls.platform.sparse_io.layout import (
     DATA_ARRAY,
     INDICES_ARRAY,
     INDPTR_ARRAY,
     SAMPLE_OFFSETS_ARRAY,
     SHAPE_ARRAY,
-    choose_layout,
     indptr_offsets,
-    members_for,
 )
 from neuralls.platform.sparse_io.protocol import (
     GROWABLE_CHUNK_ELEMENTS,
@@ -32,20 +29,6 @@ from neuralls.platform.sparse_io.protocol import (
     SparseSummary,
 )
 from neuralls.shared.types import LayoutType
-
-
-class ZarrSparseWriter:
-    """Writes a batch of CSR samples as one zarr group, replacing any existing group."""
-
-    def write(self, location: SparseLocation, samples: Sequence[CsrComponents]) -> SparseSummary:
-        if not samples:
-            raise ValueError("cannot write an empty sample batch")
-        matrices = [to_scipy(sample) for sample in samples]
-        layout = choose_layout(matrices)
-        group = zarr.open_group(str(location.path), mode="w")
-        for name, values in members_for(layout, matrices).items():
-            group.create_array(name, data=values)
-        return SparseSummary(sample_count=len(samples), layout=layout)
 
 
 def _layout_of(group: zarr.Group) -> LayoutType:
@@ -70,7 +53,7 @@ def _int_array(member: zarr.Array, selection: slice | tuple[()] = ()) -> NDArray
 
 
 class ZarrSparseReader:
-    """Reads CSR samples from a group written by ``ZarrSparseWriter``."""
+    """Reads CSR samples from a group written through ``ZarrMemberSink``."""
 
     def summary(self, location: SparseLocation) -> SparseSummary:
         group = zarr.open_group(str(location.path), mode="r")

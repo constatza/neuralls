@@ -1,4 +1,4 @@
-"""Streamed CSR writes must store exactly what the whole-group sparse writer stores for the same samples."""
+"""Streamed CSR writes must read back as the samples written, whatever the batching."""
 
 from __future__ import annotations
 
@@ -11,11 +11,7 @@ from scipy.sparse import csr_array
 from neuralls.platform.sparse_io.components import CsrComponents, to_components
 from neuralls.platform.sparse_io.hdf5_store import HDF5_GROUP_KEY
 from neuralls.platform.sparse_io.protocol import SparseLocation
-from neuralls.platform.sparse_io.registry import backend_for, open_stream_writer
-from neuralls.platform.storage.csr_storage import (
-    describe_csr_matrix_group,
-    open_csr_matrix_stream,
-)
+from neuralls.platform.sparse_io.registry import open_stream_writer, reader_for
 from neuralls.shared.types import LayoutType
 
 MEMBER_PATH = "matrix"
@@ -35,7 +31,7 @@ def _location(format_name: str, root: Path, label: str) -> SparseLocation:
 
 
 def _read_all(format_name: str, location: SparseLocation, count: int) -> list[CsrComponents]:
-    reader, _ = backend_for(format_name)
+    reader = reader_for(format_name)
     return [reader.read_sample(location, index) for index in range(count)]
 
 
@@ -44,20 +40,6 @@ def _assert_components_equal(actual: CsrComponents, expected: CsrComponents) -> 
     assert actual.indptr.tolist() == expected.indptr.tolist()
     assert actual.indices.tolist() == expected.indices.tolist()
     assert actual.data.tolist() == expected.data.tolist()
-
-
-def _buffered_zarr(root: Path, samples: Sequence[csr_array]) -> Path:
-    """Reference zarr group written in one call by the whole-group sparse writer."""
-    group_dir = root / "buffered"
-    _buffered_sparse("zarr", SparseLocation(path=group_dir), samples)
-    return group_dir
-
-
-def _buffered_sparse(
-    format_name: str, location: SparseLocation, samples: Sequence[csr_array]
-) -> None:
-    _, writer = backend_for(format_name)
-    writer.write(location, [to_components(sample) for sample in samples])
 
 
 def _stream(
@@ -75,24 +57,6 @@ def _stream(
     assert summary.layout is layout
 
 
-def _assert_streamed_equals_buffered(
-    format_name: str,
-    root: Path,
-    samples: Sequence[csr_array],
-    batch_size: int,
-    layout: LayoutType,
-) -> None:
-    buffered = _location(format_name, root, "buffered")
-    streamed = _location(format_name, root, "streamed")
-    _buffered_sparse(format_name, buffered, samples)
-    _stream(format_name, streamed, samples, batch_size, layout)
-
-    expected = _read_all(format_name, buffered, len(samples))
-    actual = _read_all(format_name, streamed, len(samples))
-    for got, want in zip(actual, expected, strict=True):
-        _assert_components_equal(got, want)
-
-
 LAYOUTS = (
     pytest.param("per_sample_matrices", LayoutType.MANY_MATRICES, id="ragged"),
     pytest.param("shared_pattern_matrices", LayoutType.SHARED_PATTERN, id="shared_pattern"),
@@ -101,39 +65,20 @@ LAYOUTS = (
 
 @pytest.mark.parametrize("format_name", FORMATS)
 @pytest.mark.parametrize(("matrices_fixture", "layout"), LAYOUTS)
-def test_streamed_equals_buffered(
+def test_streamed_samples_read_back_as_written(
     request: pytest.FixtureRequest,
     format_name: str,
     tmp_path: Path,
     matrices_fixture: str,
     layout: LayoutType,
 ) -> None:
-    _assert_streamed_equals_buffered(
-        format_name,
-        tmp_path,
-        request.getfixturevalue(matrices_fixture),
-        TWO_SAMPLES_PER_BATCH,
-        layout,
-    )
+    samples = request.getfixturevalue(matrices_fixture)
+    streamed = _location(format_name, tmp_path, "streamed")
 
+    _stream(format_name, streamed, samples, TWO_SAMPLES_PER_BATCH, layout)
 
-def test_streamed_zarr_group_describes_like_the_buffered_group(
-    tmp_path: Path, shared_pattern_matrices: list[csr_array]
-) -> None:
-    matrices = shared_pattern_matrices
-    layout = LayoutType.SHARED_PATTERN
-    buffered_dir = _buffered_zarr(tmp_path, matrices)
-    streamed_dir = tmp_path / "streamed"
-    stream = open_csr_matrix_stream(
-        "zarr", streamed_dir, planned_samples=len(matrices), layout=layout
-    )
-    for batch in _batched(matrices, TWO_SAMPLES_PER_BATCH):
-        stream.write_batch(batch)
-    stream.close()
-
-    assert describe_csr_matrix_group(streamed_dir, member_path=MEMBER_PATH) == (
-        describe_csr_matrix_group(buffered_dir, member_path=MEMBER_PATH)
-    )
+    for got, sample in zip(_read_all(format_name, streamed, len(samples)), samples, strict=True):
+        _assert_components_equal(got, to_components(sample))
 
 
 @pytest.mark.parametrize("format_name", ["hdf5"])

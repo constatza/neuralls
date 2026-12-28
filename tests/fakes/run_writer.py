@@ -21,7 +21,6 @@ class RecordedRun:
     params: dict[str, str] = field(default_factory=dict)
     metrics: dict[str, float] = field(default_factory=dict)
     artifacts: dict[tuple[str | None, str], bytes] = field(default_factory=dict)
-    texts: dict[str, str] = field(default_factory=dict)
     dicts: dict[str, dict[str, object]] = field(default_factory=dict)
 
 
@@ -52,14 +51,8 @@ class RecordingRunWriter:
     def log_metrics(self, run_id: str, metrics: Mapping[str, float]) -> None:
         self._run(run_id).metrics.update(metrics)
 
-    def set_tags(self, run_id: str, tags: Mapping[str, str]) -> None:
-        self._run(run_id).tags.update(tags)
-
     def log_artifact(self, run_id: str, local_path: Path, directory: str | None) -> None:
         self._run(run_id).artifacts[directory, local_path.name] = local_path.read_bytes()
-
-    def log_text(self, run_id: str, text: str, artifact_file: str) -> None:
-        self._run(run_id).texts[artifact_file] = text
 
     def log_dict(self, run_id: str, data: Mapping[str, object], artifact_file: str) -> None:
         self._run(run_id).dicts[artifact_file] = dict(data)

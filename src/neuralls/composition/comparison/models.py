@@ -24,7 +24,6 @@ from neuralls.domain.solver.models.provenance import (
     MatrixProvenance,
     SharedSingleMatrix,
 )
-from neuralls.platform.config.models.comparison import RHS_SOURCE_MODEL_BY_KIND
 from neuralls.platform.config.models.dataset_source import (
     DatasetFile,
     DatasetUnit,
@@ -217,7 +216,6 @@ class ResolvedComparisonInput:
     matrix of a multi-matrix dataset: the claim the planner proved for the
     system, carried through so no resolved input is ever without one."""
     lhs: np.ndarray | None = None
-    rhs_dataset_id: str | None = None
     rhs_sample_index: int | None = None
     row_kind: RowKind | None = None
     rhs_source_kind: ComparisonRhsSourceKind | None = None
@@ -227,14 +225,6 @@ class ResolvedComparisonInput:
     ``alpha``), or None when the matrix came from a raw/external file with no
     manifest. Drives whether comparison-time code treats the matrix as already
     scaled (never rescale) or genuinely raw (compute ``alpha`` fresh)."""
-
-    @property
-    def rhs_source_type(self) -> str:
-        match self.rhs_source_kind:
-            case None:
-                return "unknown"
-            case kind:
-                return "generated" if RHS_SOURCE_MODEL_BY_KIND[kind].generated else str(kind)
 
 
 @dataclass(frozen=True, slots=True)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from neuralls.domain.solver.models.cost import (
-    NO_OFFLINE_COST,
     FitFolds,
     Known,
     OfflineStages,
@@ -18,6 +17,7 @@ from neuralls.domain.solver.reporting.full_cost import (
     full_cost_seconds,
 )
 from neuralls.shared.types import CostProvenance
+from tests.measurement_support import NO_OFFLINE_COST
 
 ONLINE_S = 7.5
 

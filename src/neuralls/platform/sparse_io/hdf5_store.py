@@ -16,7 +16,6 @@ bit-identical to the input arrays, and carry no creation or modification time
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
@@ -24,16 +23,14 @@ import h5py
 import numpy as np
 from numpy.typing import NDArray
 
-from neuralls.platform.sparse_io.components import CsrComponents, to_scipy
+from neuralls.platform.sparse_io.components import CsrComponents
 from neuralls.platform.sparse_io.layout import (
     DATA_ARRAY,
     INDICES_ARRAY,
     INDPTR_ARRAY,
     SAMPLE_OFFSETS_ARRAY,
     SHAPE_ARRAY,
-    choose_layout,
     indptr_offsets,
-    members_for,
 )
 from neuralls.platform.sparse_io.protocol import (
     GROWABLE_CHUNK_ELEMENTS,
@@ -55,32 +52,12 @@ and a content-addressed cache sees an unchanged dataset as unchanged.
 """
 
 
-class Hdf5SparseWriter:
-    """Writes a batch of CSR samples as one hdf5 group, replacing any existing group."""
-
-    def write(self, location: SparseLocation, samples: Sequence[CsrComponents]) -> SparseSummary:
-        if not samples:
-            raise ValueError("cannot write an empty sample batch")
-        matrices = [to_scipy(sample) for sample in samples]
-        layout = choose_layout(matrices)
-        members = members_for(layout, matrices)
-        key = _group_key(location)
-        location.path.parent.mkdir(parents=True, exist_ok=True)
-        with h5py.File(location.path, _OPEN_MODE_READ_WRITE) as file:
-            if key in file:
-                del file[key]
-            group = file.create_group(key)
-            for name, values in members.items():
-                group.create_dataset(name, data=values, track_times=HDF5_TRACK_TIMES)
-        return SparseSummary(sample_count=len(samples), layout=layout)
-
-
 def _group_key(location: SparseLocation) -> str:
     return location.key if location.key is not None else HDF5_GROUP_KEY
 
 
 class Hdf5SparseReader:
-    """Reads CSR samples from a group written by ``Hdf5SparseWriter``."""
+    """Reads CSR samples from a group written through ``Hdf5MemberSink``."""
 
     def summary(self, location: SparseLocation) -> SparseSummary:
         with h5py.File(location.path, "r") as file:
