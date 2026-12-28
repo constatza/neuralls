@@ -8,7 +8,7 @@ implementations are delegated to `torchalg`.
 
 `models/benchmark_events.py` defines the canonical online measurements:
 
-- `MatrixSetupEvent` records one method setup for one matrix.
+- `MatrixSetupEvent` records one method setup for one matrix, with the matrix's row count `n_dofs` (at least 1), set for a failed setup too.
 - `SolveAttempt` records one RHS attempt and requires its `SetupEventId`.
 - a completed setup (`SetupCompleted`) carries the warm-memo median and samples (`memo_warm_s`, `memo_warm_samples_s`), a failed one (`SetupFailed`) none; both events and every attempt carry the `RepeatAgreement` of their timed repeats (`repeats`);
 - setup and solve success/failure are closed variants;
@@ -152,6 +152,7 @@ unplanned system raise `ValueError`.
 | `convergence_factor` | `convergence_factor.py::convergence_factors` of the system's `convergence` rows; null without a stored history, without an iteration in it, or for a zero initial residual |
 | `true_residual_rel` | `solve_attempts.true_residual_rel`; null when unmeasured |
 | `stopping_threshold_rel` | `true_residual.stopping_threshold_rel(rtol, atol, rhs_norm)` from `planned_systems` and `solve_attempts.rhs_norm`; null without a nonzero measured RHS norm |
+| `n_dofs` | `setup_events.n_dofs` of the system's matrix, its row count; null without a setup event |
 | `timing_spread` | `(max - min) / median` of `solve_attempts.samples_s`; 0 for one sample, null without a solve row or for a zero median |
 | `setup_samples_s`, `solve_samples_s` | `setup_events.samples_s` of the system's matrix and `solve_attempts.samples_s`, every timed repeat of each event, which the two-level bootstrap redraws; null without the event |
 | `timing_statistic` | `planned_systems.timing_statistic`, the `TimingStatistic` the row's events were reduced by, which the two-level bootstrap reduces each redraw with |

@@ -157,6 +157,14 @@ def test_each_system_of_the_unbalanced_workload_has_its_hand_computed_values(
         assert values[system] == pytest.approx(expected), system
 
 
+def test_a_system_has_the_row_count_its_setup_event_recorded_and_none_without_the_event(
+    amg_observations: pl.DataFrame,
+) -> None:
+    sizes = dict(zip(amg_observations["system_id"], amg_observations["n_dofs"], strict=True))
+
+    assert sizes == {system: None if system == "m4-0" else 4 for system in AMG_ROWS}
+
+
 def test_a_method_that_never_got_past_setup_has_only_setup_failed_and_not_attempted_rows(
     unbalanced_observations: pl.DataFrame,
 ) -> None:

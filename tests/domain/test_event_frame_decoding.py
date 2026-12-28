@@ -53,6 +53,7 @@ def setup_events() -> tuple[MatrixSetupEvent, ...]:
             MeasuredPeakMemory(10),
             SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             setup_device=ComputeDevice.CPU,
+            n_dofs=4,
         ),
         MatrixSetupEvent(
             SetupEventId("e1"),
@@ -64,6 +65,7 @@ def setup_events() -> tuple[MatrixSetupEvent, ...]:
             UnknownPeakMemory(),
             SetupFailed("singular"),
             setup_device=ComputeDevice.CPU,
+            n_dofs=4,
         ),
     )
 

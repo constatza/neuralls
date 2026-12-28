@@ -221,6 +221,7 @@ def _setup_failed(
             peak_memory=MeasuredPeakMemory(timing.peak_memory_bytes),
             outcome=SetupFailed(f"{type(error).__name__}: {error}"),
             setup_device=ComputeDevice(_operand_device(run).type),
+            n_dofs=bundle.matrix.shape[0],
             repeats=Unchecked(),
         ),
         attempts=(),
@@ -399,6 +400,7 @@ def _execute_on_device(
         peak_memory=MeasuredPeakMemory(setup.fresh.peak_memory_bytes),
         outcome=setup.warm,
         setup_device=ComputeDevice(matrix.device.type),
+        n_dofs=matrix.shape[0],
         repeats=setup.agreement,
     )
     return _solve_bundle(run, bundle, matrix, setup.preconditioner, setup_event, dataset_text)

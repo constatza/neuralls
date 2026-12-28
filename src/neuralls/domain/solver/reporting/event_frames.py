@@ -52,6 +52,7 @@ SETUP_EVENT_SCHEMA: _Schema = {
     "setup_event_id": pl.String,
     "dataset": pl.String,
     "matrix_id": pl.Int64,
+    "n_dofs": pl.Int64,
     "method": pl.String,
     "setup_s": pl.Float64,
     "samples_s": pl.List(pl.Float64),
@@ -215,6 +216,7 @@ def build_setup_frame(events: Collection[MatrixSetupEvent]) -> pl.DataFrame:
                 "setup_event_id": event.event_id,
                 "dataset": event.dataset,
                 "matrix_id": event.matrix_id,
+                "n_dofs": event.n_dofs,
                 "method": event.method,
                 "setup_s": event.setup_s,
                 "samples_s": event.samples_s,
@@ -297,6 +299,7 @@ def decode_setup_frame(frame: pl.DataFrame) -> tuple[MatrixSetupEvent, ...]:
             samples_s=tuple(row["samples_s"]),
             peak_memory=_decode_memory(row["memory_status"], row["peak_memory_bytes"]),
             setup_device=ComputeDevice(row["setup_device"]),
+            n_dofs=row["n_dofs"],
             outcome=(
                 SetupCompleted(
                     memo_warm_s=row["memo_warm_setup_s"],

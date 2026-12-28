@@ -132,6 +132,7 @@ def workload(prepared_method: PreparedMethodFactory) -> CompletedMethodWorkload:
             MeasuredPeakMemory(128),
             SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             setup_device=ComputeDevice.CPU,
+            n_dofs=4,
         ),
     )
     attempts = (
@@ -217,6 +218,7 @@ def test_event_artifacts_round_trip_preserves_schema_values_order_links_and_vari
             "setup_event_id": pl.String,
             "dataset": pl.String,
             "matrix_id": pl.Int64,
+            "n_dofs": pl.Int64,
             "method": pl.String,
             "setup_s": pl.Float64,
             "samples_s": pl.List(pl.Float64),
@@ -266,6 +268,7 @@ def test_event_artifacts_round_trip_preserves_schema_values_order_links_and_vari
             "setup_event_id": "setup-0",
             "dataset": "dataset",
             "matrix_id": 0,
+            "n_dofs": 4,
             "method": "jacobi",
             "setup_s": 1.25,
             "samples_s": [1.0, 1.5, 1.25],
@@ -430,6 +433,7 @@ def test_a_failed_setup_round_trips_without_inventing_attempts_and_keeps_missing
         UnknownPeakMemory(),
         SetupFailed("assembly failed"),
         setup_device=ComputeDevice.CPU,
+        n_dofs=4,
     )
     incomplete_workload = replace(
         workload,

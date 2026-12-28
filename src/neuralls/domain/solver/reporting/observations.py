@@ -118,6 +118,7 @@ OBSERVATION_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "dataset": pl.String,
     "recipe": pl.String,
     "matrix_id": pl.Int64,
+    "n_dofs": pl.Int64,
     "system_id": pl.String,
     "rhs_ordinal": pl.Int64,
     "method": pl.String,
@@ -145,7 +146,8 @@ OBSERVATION_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
 setup and of its solve (null without the event), which the two-level bootstrap of a time
 redraws and reduces again by ``timing_statistic``, the planned system's ``TimingStatistic``.
 ``setup_repeat_status`` and ``solve_repeat_status`` are the stored repeat agreement of the two
-events (null without the event)."""
+events (null without the event). ``n_dofs`` is the row count of the system's matrix, recorded by
+its setup event (null without the event)."""
 
 _OBSERVATION_SORT_KEYS = ("method", "dataset", "matrix_id", "rhs_ordinal", "recipe", "system_id")
 _MATRIX_KEYS = ["dataset", "matrix_id"]
@@ -214,6 +216,7 @@ def observations(
     )
     setups = setup_events.select(
         *_MATRIX_KEYS,
+        "n_dofs",
         "setup_s",
         "setup_status",
         setup_samples_s=pl.col("samples_s"),

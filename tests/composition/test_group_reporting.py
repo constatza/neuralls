@@ -80,6 +80,7 @@ def test_group_reporting_reduces_completed_workload_events(
                 MeasuredPeakMemory(10),
                 SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
                 setup_device=ComputeDevice.CPU,
+                n_dofs=4,
             ),
         ),
         solve_attempts=(
@@ -137,6 +138,7 @@ def identity_workload(
                 MeasuredPeakMemory(1),
                 SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
                 setup_device=ComputeDevice.CPU,
+                n_dofs=4,
             )
             for tag in tags
         }

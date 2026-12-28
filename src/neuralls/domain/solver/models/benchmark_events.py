@@ -178,6 +178,8 @@ class MatrixSetupEvent:
     outcome: SetupOutcome
     setup_device: ComputeDevice
     """Device type the preconditioner was built on (the matrix's device at build time)."""
+    n_dofs: int
+    """Rows of the matrix: the size a cross-experiment series is drawn against."""
     repeats: RepeatAgreement = field(default_factory=SingleRun)
     """Whether the timed repeats of this setup reproduced the first one's built-operator
     fingerprint; a setup that raised is ``Unchecked``."""
@@ -186,6 +188,8 @@ class MatrixSetupEvent:
         """Reject impossible setup durations before they enter benchmark summaries."""
         _validate_non_negative(self.setup_s, "setup time")
         _validate_samples(self.samples_s)
+        if self.n_dofs < 1:
+            raise ValueError(f"a matrix has at least one row, got n_dofs={self.n_dofs}")
 
 
 @dataclass(frozen=True, slots=True)

@@ -88,6 +88,7 @@ def _setup(method: PreconditionerName, matrix: int = 0) -> MatrixSetupEvent:
         peak_memory=UnknownPeakMemory(),
         outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         setup_device=ComputeDevice.CPU,
+        n_dofs=4,
     )
 
 

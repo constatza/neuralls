@@ -84,6 +84,7 @@ def setup_event(
         peak_memory=measured_memory,
         outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
         setup_device=ComputeDevice.CPU,
+        n_dofs=4,
     )
 
 
@@ -149,6 +150,11 @@ NEGATIVE_QUANTITIES: tuple[Callable[[], object], ...] = (
         system_id=SystemId("ds-7-0"),
     ),
 )
+
+
+def test_a_setup_event_needs_a_matrix_with_at_least_one_row(setup_event: MatrixSetupEvent) -> None:
+    with pytest.raises(ValueError):
+        replace(setup_event, n_dofs=0)
 
 
 def test_event_components_reject_negative_quantities() -> None:

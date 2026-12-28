@@ -142,6 +142,7 @@ def _setup(
         peak_memory=MeasuredPeakMemory(bytes=100),
         outcome=outcome,
         setup_device=ComputeDevice.CPU,
+        n_dofs=4,
     )
 
 

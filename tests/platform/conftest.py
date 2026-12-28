@@ -134,6 +134,7 @@ def method_workload(
             MeasuredPeakMemory(1),
             SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             setup_device=ComputeDevice.CPU,
+            n_dofs=4,
         )
         attempt = attempt_for(
             tag,

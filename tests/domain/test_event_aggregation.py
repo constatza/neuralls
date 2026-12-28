@@ -67,6 +67,7 @@ def setup_frame_schema() -> pl.Schema:
             "setup_event_id": pl.String,
             "dataset": pl.String,
             "matrix_id": pl.Int64,
+            "n_dofs": pl.Int64,
             "method": pl.String,
             "setup_s": pl.Float64,
             "samples_s": pl.List(pl.Float64),
@@ -145,6 +146,7 @@ def setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, ...]:
             peak_memory=MeasuredPeakMemory(bytes=100),
             outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             setup_device=ComputeDevice.CPU,
+            n_dofs=4,
         ),
         MatrixSetupEvent(
             event_id=SetupEventId("setup-20"),
@@ -156,6 +158,7 @@ def setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, ...]:
             peak_memory=UnknownPeakMemory(),
             outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             setup_device=ComputeDevice.CPU,
+            n_dofs=4,
         ),
     )
 
@@ -222,6 +225,7 @@ def extreme_setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, 
             peak_memory=UnknownPeakMemory(),
             outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             setup_device=ComputeDevice.CPU,
+            n_dofs=4,
         ),
         MatrixSetupEvent(
             event_id=SetupEventId("extreme-20"),
@@ -233,6 +237,7 @@ def extreme_setup_events(method: PreconditionerName) -> tuple[MatrixSetupEvent, 
             peak_memory=UnknownPeakMemory(),
             outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             setup_device=ComputeDevice.CPU,
+            n_dofs=4,
         ),
     )
 
@@ -327,6 +332,7 @@ def ten_matrix_setup_events(
             peak_memory=UnknownPeakMemory(),
             outcome=SetupCompleted(memo_warm_s=0.5, memo_warm_samples_s=(0.5,)),
             setup_device=ComputeDevice.CPU,
+            n_dofs=4,
         )
         for index, setup_s in enumerate(ten_matrix_setup_seconds)
     )

@@ -448,7 +448,8 @@ A completed method workload is persisted as one artifact set, defined once by
 
 - `setup_events.parquet` (`setup_s` and `samples_s` are the fresh-memo timing; `memo_warm_setup_s`
   and `memo_warm_samples_s` the warm-memo timing of the same build, both null exactly for failed
-  setups, and a completed setup has at least one warm sample; `setup_device` is the `cpu`/`cuda`
+  setups, and a completed setup has at least one warm sample; `n_dofs` is the matrix's row count,
+  set for a failed setup too; `setup_device` is the `cpu`/`cuda`
   device the build ran on, and `solve_attempts.parquet` carries `solve_device` likewise; see
   `domain/solver/measurement-protocol.md`), `solve_attempts.parquet`, and `convergence.parquet` (one row per
   method, system and iteration with the relative residual and the nullable relative energy
