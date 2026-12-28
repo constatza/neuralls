@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import assert_never
+from typing import Final, assert_never
 
 import numpy as np
 import polars as pl
@@ -43,6 +43,10 @@ MIN_SLOPE_POINTS = 2
 
 SERIES_STATISTIC = "mean_over_systems"
 """The summary column a slope is fitted to: the mean over the point's held-out systems."""
+
+LINEAR_EXPONENT: Final = 1.0
+"""The slope of work proportional to the size, which a time is read against: a solver whose
+time follows it is optimal in $n$."""
 
 _POINT_COLUMNS: dict[str, pl.DataType | type[pl.DataType]] = {
     "series": pl.Int64,
@@ -146,10 +150,12 @@ class ScalingSeries:
 
     Attributes:
         identities: The method of each series; a series is named by its index here.
+        sizes: The size of each point, in the analysis's order.
         frame: The series table (``SERIES_SCHEMA``).
     """
 
     identities: tuple[MethodIdentity, ...]
+    sizes: tuple[int, ...]
     frame: pl.DataFrame
 
 
@@ -176,6 +182,23 @@ class NonPositive:
 
 
 type Slope = Fitted | TooFewPoints | NonPositive
+
+
+@dataclass(frozen=True, slots=True)
+class SeriesSlope:
+    """The slope of one series and metric against the size.
+
+    Attributes:
+        series: The series, by its index.
+        metric: The metric fitted.
+        fit: The slope, or why the series has none.
+        n_points: The points where the series has a value.
+    """
+
+    series: int
+    metric: MetricId
+    fit: Slope
+    n_points: int
 
 
 def loglog_slope(sizes: Sequence[int], values: Sequence[float]) -> Slope:
@@ -221,9 +244,11 @@ def scaling_series(
         MissingMethodPresentationError: A method of a point's systems has no identity.
     """
     series_of: dict[MethodIdentity, int] = {}
+    sizes: list[int] = []
     frames: list[pl.DataFrame] = []
     for index, point in enumerate(points):
         n_dofs = point_size(index, point)
+        sizes.append(n_dofs)
         names = _series_names(index, point, series_of)
         observations = point.systems.drop(HELD_OUT_COLUMN)
         summary = pl.concat(
@@ -240,7 +265,7 @@ def scaling_series(
             ).select(list(SERIES_SCHEMA))
         )
     frame = pl.concat(frames) if frames else pl.DataFrame(schema=SERIES_SCHEMA)
-    return ScalingSeries(tuple(series_of), frame.sort("series", "metric", "point"))
+    return ScalingSeries(tuple(series_of), tuple(sizes), frame.sort("series", "metric", "point"))
 
 
 def _series_names(
@@ -261,26 +286,41 @@ def _series_names(
     return names
 
 
-def scaling_slopes(series: ScalingSeries) -> pl.DataFrame:
-    """The log-log slope of every series and metric against the size, with ``SLOPES_SCHEMA``.
+def series_slopes(series: ScalingSeries) -> tuple[SeriesSlope, ...]:
+    """The log-log slope of every series and metric against the size, in series-table order.
 
     A point where the series has no value (no system the metric is defined on) is left out,
     so a method that failed at one size is fitted over the others.
     """
     valued = series.frame.filter(pl.col(SERIES_STATISTIC).is_not_null())
-    rows: list[dict[str, object]] = []
+    slopes: list[SeriesSlope] = []
     for number, metric in (
         series.frame.select("series", "metric").unique(maintain_order=True).rows()
     ):
         own = valued.filter((pl.col("series") == number) & (pl.col("metric") == metric))
         fit = loglog_slope(own["n_dofs"].to_list(), own[SERIES_STATISTIC].to_list())
-        rows.append(
-            {"series": number, "metric": metric, "n_points": own.height, **_slope_fields(fit)}
-        )
-    return pl.DataFrame(rows, schema=SLOPES_SCHEMA)
+        slopes.append(SeriesSlope(number, MetricId(metric), fit, own.height))
+    return tuple(slopes)
 
 
-def _slope_fields(fit: Slope) -> dict[str, object]:
+def slopes_table(slopes: Sequence[SeriesSlope]) -> pl.DataFrame:
+    """``slopes`` as a table with ``SLOPES_SCHEMA``."""
+    return pl.DataFrame(
+        [
+            {
+                "series": slope.series,
+                "metric": slope.metric.value,
+                "n_points": slope.n_points,
+                **slope_fields(slope.fit),
+            }
+            for slope in slopes
+        ],
+        schema=SLOPES_SCHEMA,
+    )
+
+
+def slope_fields(fit: Slope) -> dict[str, object]:
+    """The stored state of ``fit``: its status, and the slope of a fitted one."""
     match fit:
         case Fitted(slope=slope):
             return {"slope_status": SlopeStatus.FITTED.value, "slope": slope}
@@ -290,6 +330,14 @@ def _slope_fields(fit: Slope) -> dict[str, object]:
             return {"slope_status": SlopeStatus.NON_POSITIVE.value}
         case unreachable:
             assert_never(unreachable)
+
+
+def power_law(
+    sizes: Sequence[int], exponent: float, *, through: tuple[int, float]
+) -> tuple[float, ...]:
+    r"""$C n^p$ at every size of ``sizes``, $p$ = ``exponent``, with $C$ set by the point ``through``."""
+    anchor_size, anchor_value = through
+    return tuple(anchor_value * (size / anchor_size) ** exponent for size in sizes)
 
 
 def scaling_breakeven(

@@ -22,6 +22,7 @@ from neuralls.platform.reporting.figure_metadata import (
     TABLE_SUFFIX,
     FigureKind,
     NoTable,
+    SharedTable,
     SiblingTable,
 )
 from neuralls.shared.errors import ReasonedError
@@ -160,7 +161,7 @@ def _verify_table(figure: ReportFile, card: FigureCard, written: set[ReportFile]
                     IncompleteFigureRecordsReason.MISSING_TABLE,
                     f"figure {figure} has no table",
                 )
-        case NoTable():
+        case SharedTable() | NoTable():
             pass
         case unreachable:
             assert_never(unreachable)
@@ -235,23 +236,37 @@ def verify_figure_records(
             )
 
 
+def _figure_entries(entries: Sequence[FigureIndexEntry]) -> list[dict[str, Any]]:
+    return [
+        {
+            "paths": list(entry.paths),
+            "card": entry.card,
+            "kind": entry.kind.value,
+            "level": entry.level.value,
+            "scope": entry.scope,
+        }
+        for entry in entries
+    ]
+
+
 def index_payload(entries: Sequence[FigureIndexEntry], splits_file: str) -> dict[str, Any]:
     """The index as TOML-ready data; ``splits_file`` names the split records beside it."""
-    return {
-        "splits": splits_file,
-        "figures": [
-            {
-                "paths": list(entry.paths),
-                "card": entry.card,
-                "kind": entry.kind.value,
-                "level": entry.level.value,
-                "scope": entry.scope,
-            }
-            for entry in entries
-        ],
-    }
+    return {"splits": splits_file, "figures": _figure_entries(entries)}
+
+
+def analysis_index_payload(entries: Sequence[FigureIndexEntry]) -> dict[str, Any]:
+    """The index of an analysis over several reports, which cites no split records.
+
+    Each point's report, cited by the cards, holds the split its systems were held out by.
+    """
+    return {"figures": _figure_entries(entries)}
 
 
 def write_figure_index(path: Path, entries: Sequence[FigureIndexEntry], splits_file: str) -> None:
     """Write the index as TOML, citing the split records stored beside it."""
     path.write_bytes(tomli_w.dumps(index_payload(entries, splits_file)).encode("utf-8"))
+
+
+def write_analysis_index(path: Path, entries: Sequence[FigureIndexEntry]) -> None:
+    """Write the index of an analysis's figures as TOML."""
+    path.write_bytes(tomli_w.dumps(analysis_index_payload(entries)).encode("utf-8"))

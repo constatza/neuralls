@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import polars as pl
 
@@ -14,6 +14,7 @@ from neuralls.domain.benchmarking.breakeven_full import BREAKEVEN_FULL_SCHEMA
 from neuralls.domain.benchmarking.cost_curves import COST_CURVE_SCHEMA
 from neuralls.domain.benchmarking.paired import PAIRED_SCHEMA, SPEED_RATIO_SCHEMA
 from neuralls.domain.benchmarking.profiles import PROFILE_SERIES_SCHEMA
+from neuralls.domain.benchmarking.scaling import SeriesSlope
 from neuralls.domain.benchmarking.selection import ReferenceSelection
 from neuralls.domain.presentation.methods import ConfiguredMethodPresentation
 from neuralls.domain.solver.models.figure_scope import FigureScope
@@ -27,6 +28,7 @@ from neuralls.domain.solver.reporting.matrix_breakdown import MATRIX_BREAKDOWN_S
 from neuralls.domain.solver.reporting.metrics import MetricId
 from neuralls.domain.solver.reporting.report_levels import ReportLevelName
 from neuralls.domain.solver.reporting.summary import SUMMARY_SCHEMA, Population
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.reporting.figure_evidence import (
     FigureInterval,
     FigureTimingEvidence,
@@ -38,7 +40,7 @@ from neuralls.platform.reporting.result_directory import ResultSource
 from neuralls.shared.digest import Digest
 from neuralls.shared.rhs_recipe import RhsRecipe
 from neuralls.shared.scientific_description.policy import RenderProfile
-from neuralls.shared.types import DatasetId, PreconditionerName
+from neuralls.shared.types import AnalysisId, DatasetId, PreconditionerName
 
 CARD_PROFILE = RenderProfile(name="card", include_context=True)
 """Figure cards store the scope's full text on one line; wrapping is a drawing concern."""
@@ -65,12 +67,23 @@ class FigureKind(StrEnum):
     BREAKEVEN_FULL = "breakeven_full"
     RESIDUAL_HISTORY = "residual_history"
     ENERGY_HISTORY = "energy_history"
+    ITERATIONS_VS_N = "iterations_vs_n"
+    TIME_VS_N = "time_vs_n"
 
 
-GROUP_FIGURE_KINDS: frozenset[FigureKind] = frozenset(FigureKind) - {
-    FigureKind.RESIDUAL_HISTORY,
-    FigureKind.ENERGY_HISTORY,
-}
+HISTORY_FIGURE_KINDS: frozenset[FigureKind] = frozenset(
+    {FigureKind.RESIDUAL_HISTORY, FigureKind.ENERGY_HISTORY}
+)
+"""Kinds drawn from one method's or one system's stored convergence histories."""
+
+SCALING_FIGURE_KINDS: frozenset[FigureKind] = frozenset(
+    {FigureKind.ITERATIONS_VS_N, FigureKind.TIME_VS_N}
+)
+"""Kinds drawn from a scaling analysis: each method followed across system sizes."""
+
+GROUP_FIGURE_KINDS: frozenset[FigureKind] = (
+    frozenset(FigureKind) - HISTORY_FIGURE_KINDS - SCALING_FIGURE_KINDS
+)
 """Kinds drawn from a group outcome; each has a compact plotted table beside it."""
 
 TABLE_SUFFIX = ".parquet"
@@ -185,11 +198,21 @@ class SiblingTable:
 
 
 @dataclass(frozen=True, slots=True)
+class SharedTable:
+    """The figure draws from a table several figures of its directory share.
+
+    The table is written once by the code that writes the directory, not with any one figure.
+    """
+
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
 class NoTable:
     """The figure draws per-iteration histories, which stay in the compare artifacts."""
 
 
-type FigureTable = SiblingTable | NoTable
+type FigureTable = SiblingTable | SharedTable | NoTable
 
 
 class Statistic(StrEnum):
@@ -363,11 +386,96 @@ class MethodFigureMetadata(_FigureContext):
 
     def __post_init__(self) -> None:
         """Require a kind drawn from stored method histories."""
-        if self.kind in GROUP_FIGURE_KINDS:
+        if self.kind not in HISTORY_FIGURE_KINDS:
             raise ValueError(f"{self.kind.value} is not a method figure kind")
 
 
-type FigureMetadata = GroupFigureMetadata | MethodFigureMetadata
+@dataclass(frozen=True, slots=True)
+class NoSizeReference:
+    """The figure draws no reference line against the size."""
+
+
+@dataclass(frozen=True, slots=True)
+class PowerLawReference:
+    r"""The figure draws $C n^p$ for comparison, $p$ = ``exponent``, through its smallest value."""
+
+    exponent: float
+
+
+type SizeReference = NoSizeReference | PowerLawReference
+
+
+@dataclass(frozen=True, slots=True)
+class ScalingFigureSeries:
+    """One method a scaling figure follows across sizes.
+
+    Attributes:
+        series: Its index in the series table.
+        presentation: The method as configured, as the first point that has it lists it.
+    """
+
+    series: int
+    presentation: ConfiguredMethodPresentation
+
+
+@dataclass(frozen=True, slots=True)
+class CitedFile:
+    """A file a figure was computed from, by its name in its directory and its content digest."""
+
+    name: str
+    digest: Digest
+
+
+@dataclass(frozen=True, slots=True)
+class ScalingFigurePoint:
+    """One size of a scaling figure, and the report it was read from.
+
+    Attributes:
+        experiment: The experiment of this size.
+        n_dofs: The size of its systems.
+        n_systems: The held-out systems its completed methods were run on.
+        report: The experiment's report directory, relative to the checkout.
+        files: The files of the report the analysis read.
+    """
+
+    experiment: CaseConfigKey
+    n_dofs: int
+    n_systems: int
+    report: PurePosixPath
+    files: tuple[CitedFile, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ScalingFigureMetadata:
+    """Context of a figure of a scaling analysis: one line per method across the points.
+
+    ``metrics`` are the per-system quantities drawn, one panel each, and ``statistic`` what
+    is drawn of each at every point. ``slopes`` are the fitted exponents of every series for
+    those metrics, the evidence a reader checks a line against.
+    """
+
+    kind: FigureKind
+    metric_definition: str
+    analysis: AnalysisId
+    metrics: tuple[MetricId, ...]
+    statistic: Statistic
+    reference: SizeReference
+    series: tuple[ScalingFigureSeries, ...]
+    slopes: tuple[SeriesSlope, ...]
+    points: tuple[ScalingFigurePoint, ...]
+
+    def __post_init__(self) -> None:
+        """Require a kind drawn from a scaling analysis."""
+        if self.kind not in SCALING_FIGURE_KINDS:
+            raise ValueError(f"{self.kind.value} is not a scaling figure kind")
+
+    @property
+    def report_level(self) -> ReportLevelName:
+        """A scaling figure spans several experiments, so it belongs to none of their levels."""
+        return ReportLevelName.ANALYSIS
+
+
+type FigureMetadata = GroupFigureMetadata | MethodFigureMetadata | ScalingFigureMetadata
 """The closed set of figure contexts; a card stores exactly one of them."""
 
 
@@ -375,7 +483,7 @@ type FigureMetadata = GroupFigureMetadata | MethodFigureMetadata
 class FigurePlan[M: FigureMetadata]:
     """All presentation and scientific context decided before drawing.
 
-    ``title`` is fixed editorial wording; the subtitle is ``metadata.scope`` rendered
+    ``title`` is fixed editorial wording; the subtitle is the metadata's scope rendered
     when the figure is drawn.
     """
 

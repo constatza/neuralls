@@ -10,6 +10,7 @@ from neuralls.domain.solver.reporting.metrics import MetricId
 from neuralls.domain.solver.reporting.summary import Population
 from neuralls.platform.reporting.figure_metadata import (
     GROUP_FIGURE_KINDS,
+    SCALING_FIGURE_KINDS,
     FailureTreatment,
     FigureKind,
     Statistic,
@@ -24,18 +25,24 @@ from neuralls.platform.reporting.figure_recipes import (
     UnknownFigureVariantError,
     group_recipe,
     history_variant,
+    scaling_recipes,
 )
 from neuralls.platform.reporting.method_figures import METHOD_PLOTS
 
 
-def test_every_figure_kind_has_one_recipe_of_a_group_or_a_history_figure() -> None:
+def test_every_figure_kind_has_one_recipe_of_a_group_a_history_or_a_scaling_figure() -> None:
     group = {k for k, recipe in FIGURE_RECIPES.items() if isinstance(recipe, GroupFigureRecipe)}
     history = {k for k, recipe in FIGURE_RECIPES.items() if isinstance(recipe, HistoryFigureRecipe)}
+    scaling = {recipe.kind for recipe in scaling_recipes()}
 
     assert {kind: recipe.kind for kind, recipe in FIGURE_RECIPES.items()} == {
         kind: kind for kind in FigureKind
     }
-    assert (group, history) == (GROUP_FIGURE_KINDS, set(METHOD_PLOTS))
+    assert (group, history, scaling) == (
+        GROUP_FIGURE_KINDS,
+        set(METHOD_PLOTS),
+        SCALING_FIGURE_KINDS,
+    )
 
 
 def test_the_cost_breakdown_is_one_figure_of_offline_plus_online_totals() -> None:

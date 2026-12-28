@@ -31,6 +31,7 @@ class ReportLevelName(StrEnum):
     ALL_MATRIX_SETS = "all_matrix_sets"
     METHOD = "method"
     SYSTEM = "system"
+    ANALYSIS = "analysis"
 
 
 @dataclass(frozen=True, slots=True)

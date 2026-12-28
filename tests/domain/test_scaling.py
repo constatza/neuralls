@@ -21,7 +21,8 @@ from neuralls.domain.benchmarking.scaling import (
     loglog_slope,
     scaling_breakeven,
     scaling_series,
-    scaling_slopes,
+    series_slopes,
+    slopes_table,
 )
 from neuralls.domain.presentation.methods import (
     ConfiguredMethodPresentation,
@@ -166,7 +167,9 @@ def test_slopes_and_break_even_follow_each_series_across_the_sizes(
 ) -> None:
     series = scaling_series(points)
 
-    slopes = scaling_slopes(series).filter(pl.col("metric").is_in(["iterations", "solve_s"]))
+    slopes = slopes_table(series_slopes(series)).filter(
+        pl.col("metric").is_in(["iterations", "solve_s"])
+    )
     breakeven = scaling_breakeven(points, series)
 
     assert slopes.to_dicts() == [
@@ -201,7 +204,7 @@ def test_slopes_and_break_even_follow_each_series_across_the_sizes(
 def test_a_method_at_one_size_only_has_no_slope(point: PointBuilder) -> None:
     series = scaling_series([point(SIZES[0], "pod-small")])
 
-    assert scaling_slopes(series)["slope_status"].unique().to_list() == [
+    assert slopes_table(series_slopes(series))["slope_status"].unique().to_list() == [
         SlopeStatus.TOO_FEW_POINTS.value
     ]
 

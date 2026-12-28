@@ -47,6 +47,7 @@ from neuralls.platform.reporting.figure_metadata import (
     GroupAggregationRule,
     GroupFigureMetadata,
     NoTable,
+    SharedTable,
     SiblingTable,
     Statistic,
     TimingPolicy,
@@ -58,9 +59,11 @@ from neuralls.platform.reporting.figure_recipes import (
     GroupFigureRecipe,
     HistoryFigureRecipe,
     HistoryVariant,
+    ScalingFigureRecipe,
     drawn_reference,
     drawn_variants,
 )
+from neuralls.platform.reporting.scaling_tables import SERIES_FILE
 from neuralls.platform.reporting.stored_benchmark import StoredMethod
 from neuralls.shared.types import PreconditionerName
 
@@ -72,6 +75,8 @@ def table_of(stem: str, kind: FigureKind) -> FigureTable:
             return SiblingTable(f"{stem}{TABLE_SUFFIX}", table_kind)
         case HistoryFigureRecipe():
             return NoTable()
+        case ScalingFigureRecipe():
+            return SharedTable(SERIES_FILE)
         case unreachable:
             assert_never(unreachable)
 

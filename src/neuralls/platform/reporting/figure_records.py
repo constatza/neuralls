@@ -21,10 +21,12 @@ from neuralls.platform.reporting.figure_index import (
     ReportFile,
     index_of,
     verify_figure_records,
+    write_analysis_index,
     write_figure_index,
 )
 from neuralls.platform.reporting.figure_metadata import (
     NoTable,
+    SharedTable,
     SiblingTable,
     StagedFigure,
     StagedTabledFigure,
@@ -84,7 +86,7 @@ class FigureRecorder:
             case StagedFigure() as staged:
                 card = self._record_with_card(directory, staged)
                 match card.table:
-                    case NoTable():
+                    case NoTable() | SharedTable():
                         pass
                     case SiblingTable():
                         raise ValueError(f"figure {staged.plan.stem} needs its plotted table")
@@ -98,8 +100,10 @@ class FigureRecorder:
                             self.directory(directory) / name, check_table_kind(table, kind)
                         )
                         self._written.append(ReportFile(directory / name))
-                    case NoTable():
-                        raise ValueError(f"figure {staged.plan.stem} has no plotted table")
+                    case NoTable() | SharedTable():
+                        raise ValueError(
+                            f"figure {staged.plan.stem} has no plotted table of its own"
+                        )
                     case unreachable:
                         assert_never(unreachable)
             case unreachable:
@@ -132,9 +136,19 @@ class FigureRecorder:
         self, split_records: Sequence[DatasetSplitRecord]
     ) -> tuple[FigureIndexEntry, ...]:
         """Check every figure has its card, then write the split records and the index citing them."""
-        index = index_of(self._cards)
-        verify_figure_records(self._written, self._cards, index)
+        index = self._verified_index()
         root = self.directory(PurePosixPath("."))
         (root / SPLITS_FILE).write_bytes(encode_split_records(split_records))
         write_figure_index(root / FIGURE_INDEX_FILE, index, SPLITS_FILE)
+        return index
+
+    def write_analysis_index(self) -> tuple[FigureIndexEntry, ...]:
+        """Check every figure has its card, then write the index of an analysis's figures."""
+        index = self._verified_index()
+        write_analysis_index(self.directory(PurePosixPath(".")) / FIGURE_INDEX_FILE, index)
+        return index
+
+    def _verified_index(self) -> tuple[FigureIndexEntry, ...]:
+        index = index_of(self._cards)
+        verify_figure_records(self._written, self._cards, index)
         return index

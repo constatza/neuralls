@@ -14,6 +14,7 @@ from typing import Any, assert_never
 
 import tomli_w
 
+from neuralls.domain.benchmarking.scaling import SeriesSlope, slope_fields
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
     NoReferenceConfigured,
@@ -60,10 +61,15 @@ from neuralls.platform.reporting.figure_metadata import (
     FigureTable,
     GroupFigureMetadata,
     MethodFigureMetadata,
+    NoSizeReference,
     NoTable,
+    PowerLawReference,
     ReferenceSelectionKind,
     ReferenceUnavailableCauseKind,
+    ScalingFigureMetadata,
+    SharedTable,
     SiblingTable,
+    SizeReference,
 )
 from neuralls.platform.reporting.figure_planning import table_of
 from neuralls.platform.storage.facts_codec import (
@@ -93,12 +99,13 @@ class FigureCard:
     Attributes:
         stem: File stem shared by the figure's files, one per figure format.
         title: The figure's fixed editorial title.
-        scope_display: ``metadata.scope`` rendered as plain text.
-        metadata: The scientific context the figure was drawn with; its ``sources`` name the
-            result directories, their digests and revisions, and the files the figure was
-            computed from.
+        scope_display: What the figure covers, as plain text: the scope of an experiment's
+            figure, the analysis and its sizes of a scaling figure.
+        metadata: The scientific context the figure was drawn with; its ``sources`` (or, for
+            a scaling figure, its ``points``) name what the figure was computed from, by path
+            and digest.
         environment: The device, CPU, threads and library build every method of the figure
-            was timed on, read from the methods' ``environment.toml``.
+            was timed on.
     """
 
     stem: str
@@ -132,11 +139,19 @@ def build_figure_card(
     notation: NotationPolicy,
 ) -> FigureCard:
     """The card of the figure with file stem ``stem``, rendering its scope as plain text."""
-    plain = replace(notation, target=RenderTarget.PLAIN)
+    match metadata:
+        case GroupFigureMetadata(scope=scope) | MethodFigureMetadata(scope=scope):
+            plain = replace(notation, target=RenderTarget.PLAIN)
+            scope_display = render_figure_scope(scope, CARD_PROFILE, plain).text
+        case ScalingFigureMetadata(analysis=analysis, points=points):
+            sizes = ", ".join(str(point.n_dofs) for point in points)
+            scope_display = f"scaling analysis '{analysis}' over n = {sizes}"
+        case unreachable:
+            assert_never(unreachable)
     return FigureCard(
         stem=stem,
         title=title,
-        scope_display=render_figure_scope(metadata.scope, CARD_PROFILE, plain).text,
+        scope_display=scope_display,
         metadata=metadata,
         environment=environment,
     )
@@ -325,9 +340,31 @@ def _group_payload(metadata: GroupFigureMetadata) -> dict[str, Any]:
     }
 
 
-def card_payload(card: FigureCard) -> dict[str, Any]:
-    """The card as TOML-ready data: structure, typed values and the rendered scope text."""
-    metadata = card.metadata
+class SizeReferenceKind(StrEnum):
+    """The card's name for the reference line of a scaling figure."""
+
+    NONE = "none"
+    POWER_LAW = "power_law"
+
+
+def _encode_size_reference(reference: SizeReference) -> dict[str, Any]:
+    match reference:
+        case NoSizeReference():
+            return {"kind": SizeReferenceKind.NONE.value}
+        case PowerLawReference(exponent=exponent):
+            return {"kind": SizeReferenceKind.POWER_LAW.value, "exponent": exponent}
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _encode_slope(slope: SeriesSlope) -> dict[str, Any]:
+    return {"metric": slope.metric.value, **slope_fields(slope.fit), "n_points": slope.n_points}
+
+
+def _experiment_payload(
+    card: FigureCard, metadata: GroupFigureMetadata | MethodFigureMetadata
+) -> dict[str, Any]:
+    """The card of a figure of one experiment's report: its scope, methods and result sources."""
     payload: dict[str, Any] = {
         "stem": card.stem,
         "files": list(card.files),
@@ -380,10 +417,76 @@ def card_payload(card: FigureCard) -> dict[str, Any]:
             pass
         case unreachable:
             assert_never(unreachable)
+    return payload
+
+
+def _scaling_payload(card: FigureCard, metadata: ScalingFigureMetadata) -> dict[str, Any]:
+    """The card of a scaling figure: what it draws, and the evidence and reports under it.
+
+    Each series carries its fitted exponents, each point its system count, and each point's
+    report is cited by its path and the digests of the files read.
+    """
+    return {
+        "stem": card.stem,
+        "files": list(card.files),
+        "kind": metadata.kind.value,
+        "title": card.title,
+        "metric_definition": metadata.metric_definition,
+        "level": metadata.report_level.value,
+        "analysis": str(metadata.analysis),
+        "metrics": [metric.value for metric in metadata.metrics],
+        "statistic": metadata.statistic.value,
+        "reference_line": _encode_size_reference(metadata.reference),
+        "scope": {"display": card.scope_display},
+        "series": [
+            {
+                "series": series.series,
+                "presentation": encode_method_presentation(series.presentation),
+                "slopes": [
+                    _encode_slope(slope)
+                    for slope in metadata.slopes
+                    if slope.series == series.series
+                ],
+            }
+            for series in metadata.series
+        ],
+        "points": [
+            {
+                "point": index,
+                "experiment": str(point.experiment),
+                "n_dofs": point.n_dofs,
+                "n_systems": point.n_systems,
+            }
+            for index, point in enumerate(metadata.points)
+        ],
+        "source": {
+            "environment": encode_machine(card.environment),
+            "reports": {
+                str(point.experiment): {
+                    "path": point.report.as_posix(),
+                    "files": {cited.name: cited.digest for cited in point.files},
+                }
+                for point in metadata.points
+            },
+        },
+    }
+
+
+def card_payload(card: FigureCard) -> dict[str, Any]:
+    """The card as TOML-ready data: structure, typed values and the rendered scope text."""
+    match card.metadata:
+        case GroupFigureMetadata() | MethodFigureMetadata() as metadata:
+            payload = _experiment_payload(card, metadata)
+        case ScalingFigureMetadata() as metadata:
+            payload = _scaling_payload(card, metadata)
+        case unreachable:
+            assert_never(unreachable)
     match card.table:
         case SiblingTable(name=name, kind=kind):
             payload["table"] = name
             payload["table_kind"] = kind.value
+        case SharedTable(name=name):
+            payload["table"] = name
         case NoTable():
             pass
         case unreachable:

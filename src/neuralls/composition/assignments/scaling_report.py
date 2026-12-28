@@ -2,8 +2,9 @@
 
 Never solves, times or reads a result directory. Each point's ``methods.toml`` and
 ``systems.parquet`` are read, the points checked to have been timed on one machine, and the
-series, slopes and break-evens written into ``reports/<case>/<config>/scaling/<id>``, which is
-emptied first and removed again when the analysis fails, so it never holds a partial one.
+series, slopes and break-evens, the figures drawn from the series with their cards, and last
+the figure index written into ``reports/<case>/<config>/scaling/<id>``, which is emptied
+first and removed again when the analysis fails, so it never holds a partial one.
 """
 
 from __future__ import annotations
@@ -23,15 +24,27 @@ from neuralls.composition.assignments.scaling_inputs import (
 )
 from neuralls.domain.benchmarking.scaling import (
     ScalingSeries,
+    SeriesSlope,
     SizePoint,
     scaling_breakeven,
     scaling_series,
-    scaling_slopes,
+    series_slopes,
+    slopes_table,
 )
-from neuralls.domain.presentation.methods import method_identity
+from neuralls.domain.presentation.methods import (
+    ConfiguredMethodPresentation,
+    MethodIdentity,
+    method_identity,
+)
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.units import narrow_to_analysis
+from neuralls.platform.reporting.figure_metadata import (
+    CitedFile,
+    ScalingFigurePoint,
+    ScalingFigureSeries,
+)
+from neuralls.platform.reporting.figure_records import FigureRecorder
 from neuralls.platform.reporting.methods_file import (
     ListedCompleted,
     ListedFailed,
@@ -39,10 +52,16 @@ from neuralls.platform.reporting.methods_file import (
     MethodsFile,
     read_methods_file,
 )
+from neuralls.platform.reporting.scaling_figures import (
+    ScalingFigureInputs,
+    record_scaling_figures,
+)
 from neuralls.platform.reporting.scaling_tables import ScalingTables, write_scaling_tables
 from neuralls.platform.reporting.stored_benchmark import MachineMismatchError
 from neuralls.platform.reporting.systems_table import read_systems_table
+from neuralls.shared.digest import content_digest
 from neuralls.shared.runtime_environment import MachineEnvironment
+from neuralls.shared.types import AnalysisId
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -84,11 +103,15 @@ class ScalingResult:
     Attributes:
         machine: The machine every point was timed on.
         series: Every method followed across the points.
+        slopes: The fitted exponent of every series and metric.
+        n_systems: The held-out systems of each point's completed methods, in point order.
         tables: The series, slopes and break-even tables.
     """
 
     machine: MachineEnvironment
     series: ScalingSeries
+    slopes: tuple[SeriesSlope, ...]
+    n_systems: tuple[int, ...]
     tables: ScalingTables
 
 
@@ -147,11 +170,67 @@ def analyse_scaling(reads: Sequence[PointRead]) -> ScalingResult:
     machine = one_machine(reads)
     points = tuple(size_point(read) for read in reads)
     series = scaling_series(points)
+    slopes = series_slopes(series)
     return ScalingResult(
         machine,
         series,
-        ScalingTables(series.frame, scaling_slopes(series), scaling_breakeven(points, series)),
+        slopes,
+        tuple(point.systems["system_id"].n_unique() for point in points),
+        ScalingTables(series.frame, slopes_table(slopes), scaling_breakeven(points, series)),
     )
+
+
+def figure_series(
+    reads: Sequence[PointRead], series: ScalingSeries
+) -> tuple[ScalingFigureSeries, ...]:
+    """Each series of ``series`` with its method as the first of ``reads`` that has it lists it.
+
+    A series is one method by its facts, so every point that has it presents it alike.
+    """
+    presentations: dict[MethodIdentity, ConfiguredMethodPresentation] = {}
+    for read in reads:
+        for listed in read.completed():
+            presentations.setdefault(method_identity(listed.presentation), listed.presentation)
+    return tuple(
+        ScalingFigureSeries(number, presentations[identity])
+        for number, identity in enumerate(series.identities)
+    )
+
+
+def figure_inputs(
+    analysis: AnalysisId,
+    reads: Sequence[PointRead],
+    result: ScalingResult,
+    cited: Sequence[tuple[CitedFile, ...]],
+) -> ScalingFigureInputs:
+    """What the figures of ``analysis`` are drawn and recorded from.
+
+    Args:
+        analysis: The analysis.
+        reads: Its points as read back.
+        result: `analyse_scaling` of ``reads``.
+        cited: The files read of each point's report with their digests, in point order.
+    """
+    points = tuple(
+        ScalingFigurePoint(
+            read.report.experiment, n_dofs, n_systems, read.report.report.path, files
+        )
+        for read, n_dofs, n_systems, files in zip(
+            reads, result.series.sizes, result.n_systems, cited, strict=True
+        )
+    )
+    return ScalingFigureInputs(
+        analysis,
+        figure_series(reads, result.series),
+        points,
+        result.slopes,
+        result.tables.series,
+    )
+
+
+def cite_files(report: PointReport) -> tuple[CitedFile, ...]:
+    """The two files read of ``report``, each with the digest of its content now."""
+    return tuple(CitedFile(file.name, content_digest(file)) for file in report.files)
 
 
 def run_scaling_unit(unit: CaseConfig, *, checkout: CheckoutRoot, target: ScalingTarget) -> Path:
@@ -168,13 +247,20 @@ def run_scaling_unit(unit: CaseConfig, *, checkout: CheckoutRoot, target: Scalin
     """
     (analysis,) = narrow_to_analysis(unit, target.analysis).analyses
     inputs = scaling_inputs(analysis, checkout.path)
-    result = analyse_scaling(tuple(read_point(point) for point in inputs.points))
+    reads = tuple(read_point(point) for point in inputs.points)
+    result = analyse_scaling(reads)
+    figures = figure_inputs(
+        analysis.id, reads, result, tuple(cite_files(read.report) for read in reads)
+    )
     directory = checkout.path.joinpath(*target.directory.path.parts)
     if directory.exists():
         shutil.rmtree(directory)
     try:
         directory.mkdir(parents=True)
         write_scaling_tables(directory, result.tables)
+        recorder = FigureRecorder(directory, unit.presentation.notation_policy(), result.machine)
+        record_scaling_figures(recorder, figures)
+        recorder.write_analysis_index()
     except BaseException:
         shutil.rmtree(directory, ignore_errors=True)
         raise

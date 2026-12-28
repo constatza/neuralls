@@ -6,6 +6,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import assert_never
 
+from neuralls.domain.benchmarking.scaling import LINEAR_EXPONENT
 from neuralls.domain.solver.models.group_outcomes import GroupReport
 from neuralls.domain.solver.reporting.metrics import METRICS, MetricId
 from neuralls.domain.solver.reporting.summary import (
@@ -16,6 +17,9 @@ from neuralls.platform.reporting.cohort_variants import cohort_level, cohort_var
 from neuralls.platform.reporting.figure_metadata import (
     FailureTreatment,
     FigureKind,
+    NoSizeReference,
+    PowerLawReference,
+    SizeReference,
     Statistic,
     TableKind,
 )
@@ -114,7 +118,25 @@ class HistoryFigureRecipe:
     failure_treatment: FailureTreatment
 
 
-type FigureRecipe = GroupFigureRecipe | HistoryFigureRecipe
+@dataclass(frozen=True, slots=True)
+class ScalingFigureRecipe:
+    """Everything fixed about a kind drawn from a scaling analysis.
+
+    The figure has one log-log panel per metric of ``metrics``, each drawing ``statistic`` of
+    the metric at every size, one line per method, and ``reference`` beside them. An analysis
+    has one figure of each kind, so ``stem`` is the file stem itself.
+    """
+
+    kind: FigureKind
+    stem: str
+    title: str
+    metric_definition: str
+    metrics: tuple[MetricId, ...]
+    statistic: Statistic
+    reference: SizeReference
+
+
+type FigureRecipe = GroupFigureRecipe | HistoryFigureRecipe | ScalingFigureRecipe
 
 
 @dataclass(frozen=True, slots=True)
@@ -511,9 +533,33 @@ FIGURE_RECIPES: Mapping[FigureKind, FigureRecipe] = {
             ),
             FailureTreatment.NONE,
         ),
+        ScalingFigureRecipe(
+            FigureKind.ITERATIONS_VS_N,
+            "iterations_vs_n",
+            "Iterations against System Size",
+            f"mean of {METRICS[MetricId.ITERATIONS].label} over the held-out systems each "
+            "method converged on at every size, one line per method matched across sizes by "
+            "its facts; log-log axes",
+            (MetricId.ITERATIONS,),
+            Statistic.MEAN_OVER_SYSTEMS,
+            NoSizeReference(),
+        ),
+        ScalingFigureRecipe(
+            FigureKind.TIME_VS_N,
+            "time_vs_n",
+            "Time against System Size",
+            f"mean of {METRICS[MetricId.SETUP_S].label} and of "
+            f"{METRICS[MetricId.SOLVE_S].label} over the held-out systems at every size, one "
+            "panel each and one line per method matched across sizes by its facts; log-log "
+            "axes; the reference line is work proportional to the size, drawn through the "
+            "smallest value at the smallest size",
+            (MetricId.SETUP_S, MetricId.SOLVE_S),
+            Statistic.MEAN_OVER_SYSTEMS,
+            PowerLawReference(LINEAR_EXPONENT),
+        ),
     )
 }
-"""One recipe per figure kind, in the order group figures are planned and drawn."""
+"""One recipe per figure kind, in the order figures are planned and drawn."""
 
 
 def group_recipe(kind: FigureKind) -> GroupFigureRecipe:
@@ -523,6 +569,8 @@ def group_recipe(kind: FigureKind) -> GroupFigureRecipe:
             return recipe
         case HistoryFigureRecipe():
             raise NotAGroupKindError(f"{kind.value} is drawn from a stored method")
+        case ScalingFigureRecipe():
+            raise NotAGroupKindError(f"{kind.value} is drawn from a scaling analysis")
         case unreachable:
             assert_never(unreachable)
 
@@ -534,8 +582,17 @@ def history_variant(kind: FigureKind) -> HistoryVariant:
             return variant
         case GroupFigureRecipe():
             raise NotAHistoryKindError(f"{kind.value} is drawn from a group report")
+        case ScalingFigureRecipe():
+            raise NotAHistoryKindError(f"{kind.value} is drawn from a scaling analysis")
         case unreachable:
             assert_never(unreachable)
+
+
+def scaling_recipes() -> tuple[ScalingFigureRecipe, ...]:
+    """Every figure a scaling analysis gets, in registry order."""
+    return tuple(
+        recipe for recipe in FIGURE_RECIPES.values() if isinstance(recipe, ScalingFigureRecipe)
+    )
 
 
 def group_recipes() -> tuple[GroupFigureRecipe, ...]:

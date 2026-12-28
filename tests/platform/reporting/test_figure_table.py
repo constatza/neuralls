@@ -20,9 +20,12 @@ from neuralls.domain.solver.models.workload import CompleteWorkloadSummary, Meth
 from neuralls.platform.reporting.figure_metadata import (
     FULL_COST_BREAKDOWN_SCHEMA,
     GROUP_FIGURE_KINDS,
+    SCALING_FIGURE_KINDS,
     WORKLOAD_SCHEMA,
     FigureKind,
+    FigureTable,
     NoTable,
+    SharedTable,
     SiblingTable,
 )
 from neuralls.platform.reporting.figure_planning import table_of
@@ -225,10 +228,15 @@ def test_empty_input_gives_an_empty_table_with_the_schema(
     assert (table.height, dict(table.schema)) == (0, schema)
 
 
-def test_a_group_kind_has_a_same_stem_table_of_its_recipes_kind() -> None:
+def _expected_table(kind: FigureKind) -> FigureTable:
+    if kind in GROUP_FIGURE_KINDS:
+        return SiblingTable("fig.parquet", group_recipe(kind).table)
+    if kind in SCALING_FIGURE_KINDS:
+        return SharedTable("series.parquet")
+    return NoTable()
+
+
+def test_a_group_kind_has_a_same_stem_table_and_a_scaling_kind_the_shared_series_table() -> None:
     assert {kind: table_of("fig", kind) for kind in FigureKind} == {
-        kind: SiblingTable("fig.parquet", group_recipe(kind).table)
-        if kind in GROUP_FIGURE_KINDS
-        else NoTable()
-        for kind in FigureKind
+        kind: _expected_table(kind) for kind in FigureKind
     }

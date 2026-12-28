@@ -47,15 +47,15 @@ from neuralls.domain.solver.reporting.summary import (
 from neuralls.platform.reporting import figure_planning
 from neuralls.platform.reporting.cohort_variants import CohortSplit, cohort_split
 from neuralls.platform.reporting.figure_metadata import (
-    GROUP_FIGURE_KINDS,
+    HISTORY_FIGURE_KINDS,
     TABLE_SCHEMAS,
     FailureTreatment,
-    FigureKind,
 )
 from neuralls.platform.reporting.figure_planning import figure_plans
 from neuralls.platform.reporting.figure_recipes import (
     group_recipe,
     history_variant,
+    scaling_recipes,
 )
 from neuralls.platform.reporting.figure_summaries import figure_summaries
 from neuralls.platform.reporting.figure_table import (
@@ -164,8 +164,9 @@ _EXPECTED_SUMMARY: dict[str, SummaryOf] = {
 
 def test_every_variant_has_its_own_file_stem() -> None:
     group = [variant.stem for _, variant in _PROFILE_VARIANTS]
-    history = [history_variant(kind).stem for kind in set(FigureKind) - GROUP_FIGURE_KINDS]
-    stems = [*group, *history]
+    history = [history_variant(kind).stem for kind in HISTORY_FIGURE_KINDS]
+    scaling = [recipe.stem for recipe in scaling_recipes()]
+    stems = [*group, *history, *scaling]
 
     assert len(stems) == len(set(stems))
 
