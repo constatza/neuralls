@@ -13,7 +13,6 @@ from neuralls.platform.storage.dataset_readers import (
     InconsistentMatrixStorageError,
     MissingMatrixSampleIndexError,
     ResolvedDatasetArtifact,
-    load_matrix_dense_sample,
     matrix_row,
     resolve_canonical_training_triplet,
     resolve_dataset_artifacts,
@@ -145,17 +144,6 @@ def test_matrix_scaling_of_a_dataset_without_matrix_binding_is_refused(tmp_path:
         try_read_matrix_scaling(dataset_dir, 0)
 
     assert error.value.dataset_dir == dataset_dir
-
-
-def test_load_matrix_dense_sample_hands_each_caller_its_own_array(tmp_path: Path) -> None:
-    """No process-wide cache: mutating one result cannot change the next read."""
-    dataset_dir = _build_dataset(tmp_path)
-    first = load_matrix_dense_sample(dataset_dir, sample_index=0)
-    expected = first.copy()
-
-    first[:] = 0.0
-
-    np.testing.assert_array_equal(load_matrix_dense_sample(dataset_dir, sample_index=0), expected)
 
 
 def test_triplet_loads_the_matrix_bound_to_the_row_when_ids_differ_from_rows(

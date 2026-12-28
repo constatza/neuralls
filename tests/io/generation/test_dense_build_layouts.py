@@ -8,25 +8,21 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.dataset_support import build_test_dataset
+from tests.dataset_support import build_test_dataset, stored_dense_sample
 
 from neuralls.domain.generation.source_streams import (
     EnumerateBy,
 )
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.platform.storage.dataset_readers import (
+    load_dense_training_arrays,
     load_matrix_sample_index,
     load_optional_row_kind_codes,
     load_parameter_arrays,
 )
-from neuralls.platform.storage.datasets import (
-    load_dataset_manifest,
-    load_dense_training_arrays,
-    load_matrix_dense_sample,
-)
 from neuralls.platform.storage.enum_codecs import decode_row_kind_array
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME as DENSE_DATASET_FILE
-from neuralls.platform.storage.manifest_io import read_dataset_manifest
+from neuralls.platform.storage.manifest_io import load_dataset_manifest, read_dataset_manifest
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import DatasetFormat, RowKind
 
@@ -89,7 +85,7 @@ def test_build_dataset_stores_each_source_matrix_once(
     rhs, solutions = load_dense_training_arrays(out_dir)
     assert rhs.shape == solutions.shape == (expected_rows, 2)
     assert read_dataset_manifest(out_dir).matrix.shape[0] == len(expected_matrices)
-    stored = np.stack([load_matrix_dense_sample(out_dir, i) for i in range(len(expected_matrices))])
+    stored = np.stack([stored_dense_sample(out_dir, i) for i in range(len(expected_matrices))])
     np.testing.assert_allclose(stored, expected_matrices)
 
 

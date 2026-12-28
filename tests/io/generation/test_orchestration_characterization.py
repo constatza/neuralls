@@ -20,19 +20,16 @@ from typing import Any
 import numpy as np
 import pytest
 from tests.case_run_support import generate_from_file
-from tests.dataset_support import build_test_dataset
+from tests.dataset_support import build_test_dataset, stored_dense_sample
 from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.platform.storage.dataset_readers import (
+    load_dense_training_arrays,
     load_matrix_sample_index,
     load_parameter_arrays,
 )
-from neuralls.platform.storage.datasets import (
-    load_dataset_manifest,
-    load_dense_training_arrays,
-    load_matrix_dense_sample,
-)
+from neuralls.platform.storage.manifest_io import load_dataset_manifest
 from neuralls.shared.system_scaling import GershgorinScaling, NoScaling
 
 _FLOAT_RTOL = 1e-12
@@ -128,7 +125,7 @@ def test_multi_matrix_mixture_stored_matrix_and_manifest(
 ) -> None:
     """The stored first matrix is its source times the chosen scale; the manifest records it."""
     raw = np.loadtxt(spd_matrix_dir / "A_000.txt")
-    stored = load_matrix_dense_sample(multi_matrix_mixture_dataset, 0)
+    stored = stored_dense_sample(multi_matrix_mixture_dataset, 0)
     np.testing.assert_allclose(stored, raw * _FIRST_MATRIX_SCALE, rtol=_FLOAT_RTOL)
 
     manifest = load_dataset_manifest(multi_matrix_mixture_dataset)
@@ -234,7 +231,7 @@ def test_single_matrix_parameter_stream_dataset(
     seed derivation: any change to how the binding seed is derived changes them.
     """
     rhs, solutions = load_dense_training_arrays(single_matrix_parameter_stream_dataset)
-    matrix = load_matrix_dense_sample(single_matrix_parameter_stream_dataset, 0)
+    matrix = stored_dense_sample(single_matrix_parameter_stream_dataset, 0)
     parameters = load_parameter_arrays(single_matrix_parameter_stream_dataset)
 
     assert (rhs.shape, solutions.shape) == ((4, 4), (4, 4))

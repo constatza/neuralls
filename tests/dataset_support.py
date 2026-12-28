@@ -158,6 +158,15 @@ def stored_csr_sample(dataset_dir: Path, sample_index: int) -> csr_array:
     return to_scipy(reader.read_sample(location, sample_index))
 
 
+def stored_dense_sample(dataset_dir: Path, sample_index: int = 0) -> np.ndarray:
+    """One stored matrix sample of a dataset as a dense array, by storage position."""
+    artifact = resolve_dataset_artifacts(dataset_dir).matrix
+    if artifact.matrix_format is MatrixFormat.CSR:
+        return stored_csr_sample(dataset_dir, sample_index).toarray()
+    with open_resolved_array(artifact) as array:
+        return np.asarray(array[sample_index : sample_index + 1], dtype=np.float64)[0]
+
+
 def _artifact_roles(artifacts: DatasetArtifacts) -> dict[str, ResolvedDatasetArtifact]:
     """Name every persisted artifact except the matrix by a stable, format-independent role."""
     roles: dict[str, ResolvedDatasetArtifact] = {

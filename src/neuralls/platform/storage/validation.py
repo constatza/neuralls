@@ -7,8 +7,9 @@ from typing import Final
 
 from neuralls.platform.sparse_io.protocol import SparseLocation
 from neuralls.platform.sparse_io.registry import reader_for
-from neuralls.platform.storage.datasets import load_dataset_manifest, resolve_dataset_artifacts
+from neuralls.platform.storage.dataset_readers import resolve_dataset_artifacts
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
+from neuralls.platform.storage.manifest_io import load_dataset_manifest
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME
 from neuralls.shared.types import DatasetFormat
 

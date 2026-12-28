@@ -25,7 +25,7 @@ from neuralls.domain.generation.ports import ArchiveSource
 from neuralls.domain.generation.seeds import derive_seed, derive_strategy_seed
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DerivedSeed
-from neuralls.platform.storage.datasets import load_dense_training_arrays
+from neuralls.platform.storage.dataset_readers import load_dense_training_arrays
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import GenerationStrategyKind

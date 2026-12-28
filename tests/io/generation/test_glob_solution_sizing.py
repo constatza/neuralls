@@ -20,7 +20,7 @@ from neuralls.domain.generation.notices import RowCapSource, RowsCapped
 from neuralls.domain.generation.orchestration import _prepare_generation_context
 from neuralls.domain.generation.ports import ArchiveSource
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.storage.datasets import load_dense_training_arrays
+from neuralls.platform.storage.dataset_readers import load_dense_training_arrays
 
 _NUM_MATRICES = 2
 _N = 4

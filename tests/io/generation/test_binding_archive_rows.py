@@ -12,7 +12,7 @@ from tests.dataset_support import build_test_dataset
 from neuralls.domain.generation.batch_plan import ALL_SAMPLES
 from neuralls.domain.generation.orchestration import BatchStream
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.storage.datasets import load_dense_training_arrays
+from neuralls.platform.storage.dataset_readers import load_dense_training_arrays
 
 
 @pytest.fixture

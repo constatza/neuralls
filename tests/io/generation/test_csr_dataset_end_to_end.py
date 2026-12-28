@@ -16,7 +16,7 @@ from scipy.io import mmread, mmwrite
 from tests.dataset_support import build_test_dataset, stored_csr_sample
 
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.storage.datasets import load_dense_training_arrays
+from neuralls.platform.storage.dataset_readers import load_dense_training_arrays
 from neuralls.shared.system_scaling import NoScaling
 from neuralls.shared.types import MatrixFormat
 

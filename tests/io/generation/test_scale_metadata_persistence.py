@@ -6,12 +6,15 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.dataset_support import build_test_dataset
+from tests.dataset_support import build_test_dataset, stored_dense_sample
 
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.storage.datasets import load_dataset_manifest, load_matrix_dense_sample
 from neuralls.platform.storage.manifest import DatasetScaling
-from neuralls.platform.storage.manifest_io import read_dataset_manifest, save_dataset_manifest
+from neuralls.platform.storage.manifest_io import (
+    load_dataset_manifest,
+    read_dataset_manifest,
+    save_dataset_manifest,
+)
 from neuralls.shared.system_scaling import (
     DimensionFactor,
     GershgorinScaling,
@@ -70,7 +73,7 @@ def test_gershgorin_dataset_records_scaling_and_matrix_alpha(
     assert scaling.matrix_norm_type == "spectral"
     assert dict(scaling.matrix_scales) == {0: pytest.approx(alpha, rel=1e-15)}
     np.testing.assert_allclose(
-        np.diag(load_matrix_dense_sample(output_dir, 0)), np.full(_SIZE, _DIAGONAL / alpha)
+        np.diag(stored_dense_sample(output_dir, 0)), np.full(_SIZE, _DIAGONAL / alpha)
     )
 
 

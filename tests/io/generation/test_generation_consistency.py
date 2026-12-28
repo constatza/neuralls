@@ -14,13 +14,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tests.dataset_support import build_test_dataset
+from tests.dataset_support import build_test_dataset, stored_dense_sample
 
 from neuralls.domain.generation.specs import DatasetSpec, MixtureSpec, SourceSpec
-from neuralls.platform.storage.datasets import (
-    load_dense_training_arrays,
-    load_matrix_dense_sample,
-)
+from neuralls.platform.storage.dataset_readers import load_dense_training_arrays
 from neuralls.shared.system_scaling import GershgorinScaling, SystemScaling
 
 
@@ -70,7 +67,7 @@ def verify_dataset_consistency(dataset_dir: Path) -> tuple[bool, float]:
     Returns:
         Tuple of (is_consistent, max_relative_error).
     """
-    A = load_matrix_dense_sample(dataset_dir, sample_index=0)
+    A = stored_dense_sample(dataset_dir, sample_index=0)
     X_rhs, Y_sol = load_dense_training_arrays(dataset_dir)
 
     max_error = 0.0

@@ -9,10 +9,9 @@ import numpy as np
 import pytest
 import zarr
 from scipy.sparse import csr_array
-from tests.dataset_support import stored_csr_sample
+from tests.dataset_support import stored_csr_sample, stored_dense_sample
 
 from neuralls.platform.storage.csr_storage import describe_csr_matrix_group, open_csr_matrix_stream
-from neuralls.platform.storage.dataset_readers import load_matrix_dense_sample
 from neuralls.platform.storage.manifest import DatasetArtifact, DatasetScaling
 from neuralls.platform.storage.manifest_io import (
     load_dataset_manifest,
@@ -151,19 +150,6 @@ def test_broadcast_round_trip_reads_each_sample_values(
         assert _same_matrix(loaded, original)
 
 
-def test_dense_reader_densifies_csr_dataset(
-    tmp_path: Path,
-    distinct_patterns: tuple[csr_array, ...],
-    rhs_and_solutions: tuple[np.ndarray, np.ndarray],
-) -> None:
-    dataset_dir = _csr_dataset(
-        tmp_path / "ds", distinct_patterns, LayoutType.MANY_MATRICES, rhs_and_solutions
-    )
-    dense = load_matrix_dense_sample(dataset_dir, 1)
-    assert isinstance(dense, np.ndarray)
-    np.testing.assert_array_equal(dense, distinct_patterns[1].toarray())
-
-
 def test_legacy_dense_manifest_without_matrix_format_loads_dense(
     tmp_path: Path, rhs_and_solutions: tuple[np.ndarray, np.ndarray]
 ) -> None:
@@ -189,4 +175,4 @@ def test_legacy_dense_manifest_without_matrix_format_loads_dense(
     manifest_file.write_text(json.dumps(raw), encoding="utf-8")
 
     assert load_dataset_manifest(dataset_dir)["matrix"].get("matrix_format") is None
-    np.testing.assert_array_equal(load_matrix_dense_sample(dataset_dir, 2), dense_stack[2])
+    np.testing.assert_array_equal(stored_dense_sample(dataset_dir, 2), dense_stack[2])

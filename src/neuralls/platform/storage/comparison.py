@@ -8,13 +8,11 @@ import numpy as np
 from loguru import logger
 from scipy.sparse import csr_array
 
+from neuralls.platform.storage.dataset_readers import load_dense_training_arrays
+from neuralls.platform.storage.manifest_io import load_dataset_manifest
 from neuralls.shared.types import SystemMatrix
 
 from .dataset_readers import load_row_matrix
-from .datasets import (
-    load_dataset_manifest,
-    load_dense_training_arrays,
-)
 
 
 def _flatten_rhs_if_needed(arr: np.ndarray, source_path: Path) -> np.ndarray:

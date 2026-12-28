@@ -397,16 +397,6 @@ def _read_csr_sample(artifact: ResolvedDatasetArtifact, sample_index: int) -> cs
     return to_scipy(reader.read_sample(location, sample_index))
 
 
-def _load_matrix_dense_sample(artifact: ResolvedDatasetArtifact, sample_index: int) -> np.ndarray:
-    """Load one matrix sample as a dense ndarray, densifying CSR storage.
-
-    Densification is explicit here because callers of this function need an ndarray.
-    """
-    if artifact.matrix_format is MatrixFormat.CSR:
-        return _read_csr_sample(artifact, sample_index).toarray()
-    return _load_sample(artifact, sample_index)
-
-
 def _row_matrix(
     artifacts: DatasetArtifacts, bindings: np.ndarray, row: int, dataset_dir: str | Path
 ) -> csr_array:
@@ -434,15 +424,6 @@ def load_row_matrix(dataset_dir: str | Path, row: int) -> csr_array:
             f"row={row} out of range for {dataset_dir} (available rows: 0..{bindings.shape[0] - 1})."
         )
     return _row_matrix(artifacts, bindings, row, dataset_dir)
-
-
-def load_matrix_dense_sample(dataset_dir: str | Path, sample_index: int = 0) -> np.ndarray:
-    """Load one dense matrix sample from a manifest-driven dataset directory.
-
-    For CSR datasets this reads the sparse sample and calls ``.toarray()``,
-    so the result is a full dense matrix.
-    """
-    return _load_matrix_dense_sample(resolve_dataset_artifacts(dataset_dir).matrix, sample_index)
 
 
 def read_training_sample_count(artifacts: DatasetArtifacts) -> int:
