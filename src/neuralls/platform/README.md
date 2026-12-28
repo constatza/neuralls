@@ -718,10 +718,9 @@ Dataset storage is split by responsibility:
   `describe_csr_matrix_group`, which reads the manifest descriptor back from a zarr group.
 - `storage/dataset_readers.py`: manifest-driven read helpers and explicit resolved dataset contracts;
   `load_row_matrix` reads a row's CSR matrix through the reader registered for the artifact's
-  format (dense datasets are converted to CSR); `load_matrix_dense_sample` densifies CSR datasets via
-  `.toarray()`.
+  format (dense datasets are converted to CSR).
 
-`storage/manifest_io.py::load_dataset_manifest` and `storage/dataset_readers.py::load_matrix_dense_sample` read from disk on every call: no process-wide cache, so a read after a write or a regeneration in the same process always sees the files as they are now (a manifest is small JSON, and a dense sample is read once per caller).
+`storage/manifest_io.py::load_dataset_manifest` reads from disk on every call: no process-wide cache, so a read after a write or a regeneration in the same process always sees the file as it is now (a manifest is small JSON).
 
 Safe comparison selection relies on manifest-declared metadata artifacts stored
 in the dataset's native format. Mature datasets may expose:
