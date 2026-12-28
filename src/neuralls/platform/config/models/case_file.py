@@ -33,21 +33,27 @@ class RepeatedAnalysisIdError(ValueError):
         super().__init__(f"the case declares several analyses with the id '{analysis}'")
 
 
-class ScalingCaseComparesError(ValueError):
-    """A case that declares both an analysis and systems of its own.
+class AnalysisCaseExperimentError(ValueError):
+    """A case that declares both an analysis and an experiment of its own.
 
-    An analysis writes under the case's report directory, which is the whole out of the report
-    stage a case with systems has; the two outs would overlap.
+    An analysis case only reads the reports of other experiments. Its analyses write under
+    the case's report directory, which is the whole out of the report stage a case with
+    systems has, so the two outs would overlap; and an assignment trains a model no stage of
+    the case would use.
 
     Attributes:
         analyses: The case's analyses.
+        tables: The case file's tables that declare the experiment, in file-schema order.
     """
 
-    def __init__(self, analyses: tuple[AnalysisId, ...]) -> None:
+    def __init__(self, analyses: tuple[AnalysisId, ...], tables: tuple[str, ...]) -> None:
         self.analyses = analyses
+        self.tables = tables
+        declared = ", ".join(f"[[{table}]]" for table in tables)
         super().__init__(
-            f"a case with analyses {analyses} declares no [[comparisons]] or "
-            "[[comparison_sweeps]]: name the experiments it reads in the analysis instead."
+            f"a case with [[{ANALYSES_TABLE}]] ({', '.join(analyses)}) also declares {declared}. "
+            "An analysis case only reads the reports of other experiments: move the "
+            f"analyses to a case file of their own, or remove {declared}."
         )
 
 
@@ -58,7 +64,7 @@ class CaseFile(BaseModel):
         case: Everything but ``[[analyses]]``: what the train, compare and report stages are
             narrowed from.
         analyses: Work over the reports of other experiments, from ``[[analyses]]``; a case
-            that declares one declares no systems of its own.
+            that declares one declares no assignments and no systems of its own.
     """
 
     case: CaseConfig
@@ -67,16 +73,25 @@ class CaseFile(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     @model_validator(mode="after")
-    def _require_distinct_analyses_and_no_systems(self) -> Self:
-        """Reject a repeated analysis id, and analyses beside systems.
+    def _require_distinct_analyses_and_no_experiment(self) -> Self:
+        """Reject a repeated analysis id, and analyses beside an experiment.
 
         Raises:
             RepeatedAnalysisIdError: The first id two analyses share.
-            ScalingCaseComparesError: The case declares analyses and systems.
+            AnalysisCaseExperimentError: The case declares analyses and assignments,
+                comparisons or comparison sweeps.
         """
         for analysis, count in Counter(entry.id for entry in self.analyses).items():
             if count > 1:
                 raise RepeatedAnalysisIdError(analysis)
-        if self.analyses and (self.case.comparisons or self.case.comparison_sweeps):
-            raise ScalingCaseComparesError(tuple(analysis.id for analysis in self.analyses))
+        experiment = (
+            ("assignments", self.case.assignments),
+            ("comparisons", self.case.comparisons),
+            ("comparison_sweeps", self.case.comparison_sweeps),
+        )
+        declared = tuple(table for table, entries in experiment if entries)
+        if self.analyses and declared:
+            raise AnalysisCaseExperimentError(
+                tuple(analysis.id for analysis in self.analyses), declared
+            )
         return self

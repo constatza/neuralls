@@ -173,6 +173,19 @@ class PointRead:
                     assert_never(unreachable)
         return tuple(completed)
 
+    def failed(self) -> tuple[ListedFailed, ...]:
+        """The methods the report lists as failed, in file order."""
+        failed: list[ListedFailed] = []
+        for listed in self.methods.methods:
+            match listed:
+                case ListedFailed():
+                    failed.append(listed)
+                case ListedCompleted() | ListedMissing():
+                    pass
+                case unreachable:
+                    assert_never(unreachable)
+        return tuple(failed)
+
 
 def read_point(report: PointReport) -> PointRead:
     """Read the two files of ``report``.
@@ -206,6 +219,7 @@ def sized_point(read: PointRead) -> SizePoint:
         ),
         methods={listed.method: method_identity(listed.presentation) for listed in completed},
         offline={listed.method: listed.offline for listed in completed},
+        failed=[method_identity(listed.presentation) for listed in read.failed()],
     )
     match point:
         case SizePoint():

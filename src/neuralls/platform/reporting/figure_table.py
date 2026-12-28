@@ -160,11 +160,21 @@ TABLE_METHOD_KEYS: Mapping[TableKind, MethodKeys] = {
 """Which columns of each kind's table name methods."""
 
 KINDS_WITHOUT_GROUP_COUNTS = frozenset(
-    {TableKind.PAIRED, TableKind.MATRIX_BREAKDOWN, TableKind.WORKLOAD}
+    {
+        TableKind.PAIRED,
+        TableKind.MATRIX_BREAKDOWN,
+        TableKind.WORKLOAD,
+        TableKind.SUMMARY,
+        TableKind.COHORT_SUMMARY,
+        TableKind.SERIES,
+        TableKind.BREAKEVEN_FULL,
+    }
 )
-"""Kinds that gain no planned and converged counts of the group: a paired row is one system and
-a breakdown row one matrix, neither an aggregate over the group, and the workload table states
-both counts under its own names."""
+"""Kinds that gain no planned and converged counts of the group, so a row holds one planned
+count with one meaning: a paired row is one system and a breakdown row one matrix, neither an
+aggregate over the group; the workload, summary and profile tables state the planned count of
+their own unit, which for a setup time is a matrix and not a system; and a break-even row
+compares two methods, where the counts of one alone would read as the pair's."""
 
 
 def identified_table(
@@ -174,6 +184,7 @@ def identified_table(
 
     Raises:
         InvalidFigureTableError: ``table`` does not have the schema of ``kind``.
+        FactColumnClashError: A column of ``kind`` has the name of an identity column.
     """
     return with_group_identity(
         check_table_kind(table, kind),

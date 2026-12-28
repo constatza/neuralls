@@ -28,6 +28,7 @@ from neuralls.composition.assignments.scaling_points import (
     sized_point,
 )
 from neuralls.domain.benchmarking.scaling import (
+    RHS_CLASS_COLUMN,
     ScalingSeries,
     SeriesKey,
     SeriesSlope,
@@ -135,7 +136,9 @@ def analyse_scaling(reads: Sequence[PointRead]) -> ScalingResult:
         points,
         series,
         slopes,
-        ScalingTables(series.frame, slopes_table(slopes), scaling_breakeven(points, series)),
+        ScalingTables(
+            series.frame, slopes_table(slopes, series), scaling_breakeven(points, series)
+        ),
     )
 
 
@@ -210,7 +213,12 @@ def figure_inputs(
     classes: list[ScalingClassInputs] = []
     for recipe in dict.fromkeys(key.recipe for key in result.series.keys):
         series = tuple(
-            (ScalingFigureSeries(number, presentations[key.identity]), key)
+            (
+                ScalingFigureSeries(
+                    number, presentations[key.identity], result.series.missing[number]
+                ),
+                key,
+            )
             for number, key in numbered
             if key.recipe == recipe
         )
@@ -232,7 +240,7 @@ def figure_inputs(
                 class_legend(analysis, recipe, series, notation),
                 points,
                 tuple(slope for slope in result.slopes if slope.recipe == recipe),
-                result.tables.series.filter(pl.col("recipe") == recipe),
+                result.tables.series.filter(pl.col(RHS_CLASS_COLUMN) == recipe),
             )
         )
     return ScalingFigureInputs(analysis, tuple(classes))
@@ -253,6 +261,7 @@ def run_scaling_unit(unit: CaseFile, *, checkout: CheckoutRoot, target: ScalingT
 
     Raises:
         UnknownAnalysisError: ``unit`` does not declare the analysis ``target`` names.
+        IndistinctMethodFactsError: Two series of one class have the same facts.
         Every error of `read_point`, `analyse_scaling` and `figure_inputs`.
     """
     (analysis,) = narrow_to_analysis(unit, target.analysis).analyses
@@ -268,20 +277,20 @@ def run_scaling_unit(unit: CaseFile, *, checkout: CheckoutRoot, target: ScalingT
         shutil.rmtree(directory)
     try:
         directory.mkdir(parents=True)
-        presentations = _presentations(reads)
-        write_scaling_tables(
+        tables = write_scaling_tables(
             directory,
             result.tables,
             series_fact_columns(
-                {
-                    number: presentations[key.identity]
-                    for number, key in enumerate(result.series.keys)
-                }
+                [
+                    {entry.series: entry.presentation for entry in of_class.series}
+                    for of_class in figures.classes
+                ]
             ),
+            [read.report.experiment for read in reads],
         )
         recorder = FigureRecorder(directory, notation, result.machine)
         record_scaling_figures(recorder, figures)
-        recorder.write_analysis_index()
+        recorder.write_analysis_index(tables)
     except BaseException:
         shutil.rmtree(directory, ignore_errors=True)
         raise

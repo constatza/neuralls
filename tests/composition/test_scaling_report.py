@@ -18,9 +18,11 @@ from neuralls.composition.assignments.scaling_report import (
     analyse_scaling,
     figure_inputs,
 )
+from neuralls.domain.benchmarking.scaling import AbsenceReason, MissingPoint
 from neuralls.domain.presentation.methods import StandaloneMethodPresentation
 from neuralls.domain.solver.reporting.metrics import MetricId
 from neuralls.platform.config.case_path import CaseConfigKey
+from neuralls.platform.reporting.methods_file import ListedMethod
 from neuralls.shared.runtime_environment import MachineEnvironment
 from neuralls.shared.scientific_description.catalog import ASSIGNMENT, make_fact
 from neuralls.shared.scientific_description.models import ScientificDescription, fact_identity
@@ -103,17 +105,30 @@ def alike_reads() -> tuple[PointRead, ...]:
     return (point_read(SMALL, SIZES[0], listed),)
 
 
-def test_a_method_that_failed_at_one_size_has_no_row_there(reads: tuple[PointRead, ...]) -> None:
-    """Its series holds the sizes it completed, and its slope is fitted over those."""
-    result = analyse_scaling(reads)
+@pytest.mark.parametrize(
+    ("middle", "reason"),
+    [
+        ((completed(JACOBI), failed(CHEBYSHEV)), AbsenceReason.METHOD_FAILED),
+        ((completed(JACOBI),), AbsenceReason.METHOD_NOT_RUN),
+    ],
+    ids=["failed", "not-listed"],
+)
+def test_a_series_without_a_size_is_fitted_over_the_others_and_names_the_gap(
+    reads: tuple[PointRead, ...], middle: tuple[ListedMethod, ...], reason: AbsenceReason
+) -> None:
+    """Chebyshev has no value at the middle size: its slope is no fit over every size."""
+    gapped = (reads[0], point_read(MIDDLE, SIZES[1], middle), reads[2])
+
+    result = analyse_scaling(gapped)
+
     iterations = result.tables.series.filter(metric=MetricId.ITERATIONS.value)
     slopes = result.tables.slopes.filter(metric=MetricId.ITERATIONS.value)
-
     assert (
         result.machine,
         iterations.select("series", "point", "n_dofs", "method", "mean_over_systems").rows(),
-        slopes.select("series", "recipe", "slope_status", "n_sizes").rows(),
+        slopes.select("series", "rhs_class", "slope_status", "n_sizes", "missing_points").rows(),
         [round(slope, 6) for slope in slopes["slope"]],
+        result.series.missing,
     ) == (
         SESSION_MACHINE,
         [
@@ -121,8 +136,18 @@ def test_a_method_that_failed_at_one_size_has_no_row_there(reads: tuple[PointRea
             (0, 2, 1600, "chebyshev", CHEBYSHEV_ITERATIONS),
             *((1, point, n, "jacobi", jacobi_iterations(n)) for point, n in enumerate(SIZES)),
         ],
-        [(0, RHS_CLASS, "fitted", 2), (1, RHS_CLASS, "fitted", 3)],
+        [
+            (
+                0,
+                RHS_CLASS,
+                "fitted_with_missing_points",
+                2,
+                [{"point": 1, "reason": reason.value}],
+            ),
+            (1, RHS_CLASS, "fitted", 3, []),
+        ],
         [0.0, 0.5],
+        ((MissingPoint(1, reason),), ()),
     )
 
 

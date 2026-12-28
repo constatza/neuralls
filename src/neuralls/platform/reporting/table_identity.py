@@ -16,7 +16,9 @@ from typing import Final, assert_never
 import polars as pl
 
 from neuralls.domain.presentation.fact_columns import (
-    FactColumn,
+    MATRIX_SET_COLUMN,
+    RHS_CLASS_COLUMN,
+    MethodColumn,
     MethodFactTable,
     method_fact_table,
 )
@@ -30,12 +32,6 @@ from neuralls.domain.solver.models.labels import (
 from neuralls.domain.solver.reporting.observations import Outcome
 from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.types import PreconditionerName
-
-MATRIX_SET_COLUMN: Final = "matrix_set"
-"""The matrix set the table's group lies in; null where the group pools several."""
-
-RHS_CLASS_COLUMN: Final = "rhs_class"
-"""The recipe key of the group's right-hand-side class; null where the group pools several."""
 
 N_PLANNED_SYSTEMS_COLUMN: Final = "n_planned_systems"
 """The systems of the group the row's method planned."""
@@ -51,7 +47,28 @@ REFERENCE_PREFIX: Final = "reference_"
 OBSERVATION_METHOD_COLUMN: Final = "method"
 OBSERVATION_MATRIX_SET_COLUMN: Final = "dataset"
 OBSERVATION_RHS_CLASS_COLUMN: Final = "recipe"
-"""The observation view states the matrix set and the class of every system itself."""
+"""The observation view states the matrix set and the class of every system itself, under the
+names its computations use; a stored table states them as `MATRIX_SET_COLUMN` and
+`RHS_CLASS_COLUMN`."""
+
+
+class FactColumnClashError(ValueError):
+    """A table already has a column with the name of a fact column it would gain.
+
+    A join would rename the second silently, and a reader would then take the table's own
+    column for the method's fact.
+
+    Attributes:
+        columns: The names both have, sorted.
+    """
+
+    def __init__(self, columns: tuple[str, ...]) -> None:
+        self.columns = columns
+        super().__init__(
+            f"the table's own columns {list(columns)} have the names of fact columns of its "
+            "methods. No case change resolves this: a fact key and a table column of neuralls "
+            "share a name, and one of the two has to be renamed in the code."
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,25 +90,55 @@ type MethodKeys = OneMethod | MethodPair
 
 
 @dataclass(frozen=True, slots=True)
+class OneMatrixSet:
+    """A table whose every row lies in one matrix set and one right-hand-side class.
+
+    Attributes:
+        matrix_set: The column holding the matrix set.
+        rhs_class: The column holding the recipe key of the right-hand-side class.
+    """
+
+    matrix_set: str
+    rhs_class: str
+
+
+@dataclass(frozen=True, slots=True)
+class AcrossMatrixSets:
+    """A table whose rows each span several matrix sets, on one right-hand-side class.
+
+    Attributes:
+        rhs_class: The column holding the recipe key of the right-hand-side class.
+    """
+
+    rhs_class: str
+
+
+type ScopeColumns = OneMatrixSet | AcrossMatrixSets
+"""Which columns of a stored table say what its rows' systems are."""
+
+STORED_SCOPE: Final = OneMatrixSet(MATRIX_SET_COLUMN, RHS_CLASS_COLUMN)
+"""The scope columns of a table whose rows each lie in one matrix set."""
+
+
+@dataclass(frozen=True, slots=True)
 class TableColumns:
     """Which columns of a stored table hold its identity.
 
     Attributes:
         method: The column holding the method's key, which only joins tables of one report.
-        matrix_set: The column holding the matrix set.
-        rhs_class: The column holding the recipe key of the right-hand-side class.
-        facts: The fact columns of ``method``.
-        reference_facts: The fact columns of the method compared against; empty when a row
-            stands for one method.
-        counts: The planned and converged system counts; empty when a row is no aggregate over
-            the group's systems or the table states them under its own names.
+        scope: The columns holding the matrix set and the right-hand-side class.
+        facts: The identifying columns of ``method``.
+        reference_facts: Those of the method compared against; empty when a row stands for
+            one method.
+        counts: The planned and converged system counts of the row's method in the group;
+            empty when a row is no aggregate over the group's systems, states its own planned
+            count, or compares two methods.
     """
 
     method: str
-    matrix_set: str
-    rhs_class: str
-    facts: tuple[FactColumn, ...]
-    reference_facts: tuple[FactColumn, ...] = ()
+    scope: ScopeColumns
+    facts: tuple[MethodColumn, ...]
+    reference_facts: tuple[MethodColumn, ...] = ()
     counts: tuple[str, ...] = ()
 
 
@@ -113,8 +160,12 @@ class GroupIdentity:
 def method_fact_columns(
     methods: Mapping[PreconditionerName, ConfiguredMethodPresentation],
 ) -> MethodFactTable:
-    """The facts of ``methods`` keyed by the observation view's method column."""
-    return method_fact_table(methods, OBSERVATION_METHOD_COLUMN, pl.String)
+    """The facts of a report's ``methods`` keyed by the observation view's method column.
+
+    Raises:
+        IndistinctMethodFactsError: Two of the methods have the same facts.
+    """
+    return method_fact_table([methods], OBSERVATION_METHOD_COLUMN, pl.String)
 
 
 def group_identity(
@@ -159,7 +210,14 @@ def _scope_columns(label: GroupLabel) -> list[pl.Expr]:
 
 
 def with_method_facts(table: pl.DataFrame, facts: MethodFactTable) -> pl.DataFrame:
-    """``table`` with the fact columns of the method each row names in ``facts.key``, appended."""
+    """``table`` with the fact columns of the method each row names in ``facts.key``, appended.
+
+    Raises:
+        FactColumnClashError: ``table`` has a column with the name of one of the fact columns.
+    """
+    clashing = set(table.columns) & {column.name for column in facts.columns}
+    if clashing:
+        raise FactColumnClashError(tuple(sorted(clashing)))
     return table.join(facts.frame, on=facts.key, how="left", maintain_order="left")
 
 
@@ -172,14 +230,16 @@ def with_group_identity(
         table: A group figure's table.
         keys: Which of its columns name methods.
         identity: The identity of the figure's group.
-        counts: Whether a row is an aggregate over the group's systems that does not already
-            state the method's planned and converged counts.
+        counts: Whether a row gains its method's planned and converged counts of the group.
+
+    Raises:
+        FactColumnClashError: ``table`` has a column with the name of an identity column.
     """
     own = identity.facts.prefixed(keys.method, "")
     identified = with_method_facts(table.with_columns(_scope_columns(identity.label)), own)
     match keys:
         case OneMethod():
-            reference_facts: tuple[FactColumn, ...] = ()
+            reference_facts: tuple[MethodColumn, ...] = ()
         case MethodPair(reference=reference):
             compared = identity.facts.prefixed(reference, REFERENCE_PREFIX)
             identified = with_method_facts(identified, compared)
@@ -195,8 +255,7 @@ def with_group_identity(
         )
     return identified, TableColumns(
         method=keys.method,
-        matrix_set=MATRIX_SET_COLUMN,
-        rhs_class=RHS_CLASS_COLUMN,
+        scope=STORED_SCOPE,
         facts=own.columns,
         reference_facts=reference_facts,
         counts=COUNT_COLUMNS if counts else (),

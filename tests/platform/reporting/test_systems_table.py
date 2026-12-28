@@ -7,7 +7,11 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from neuralls.domain.presentation.fact_columns import MethodFactTable
+from neuralls.domain.presentation.fact_columns import (
+    MATRIX_SET_COLUMN,
+    RHS_CLASS_COLUMN,
+    MethodFactTable,
+)
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord, MatrixDisjoint
 from neuralls.domain.solver.reporting.systems import systems_frame
 from neuralls.platform.reporting.benchmark_events import BenchmarkSchemaMismatchError
@@ -16,7 +20,11 @@ from neuralls.platform.reporting.systems_table import (
     read_systems_table,
     write_systems_table,
 )
-from neuralls.platform.reporting.table_identity import TableColumns, with_method_facts
+from neuralls.platform.reporting.table_identity import (
+    OneMatrixSet,
+    TableColumns,
+    with_method_facts,
+)
 from neuralls.shared.types import DatasetId, MatrixId
 
 
@@ -44,9 +52,12 @@ def test_the_systems_view_reads_back_without_the_fact_columns_stored_after_it(
     columns = write_systems_table(path, systems, method_facts)
 
     assert read_systems_table(path).equals(systems)
-    assert pl.read_parquet(path).equals(with_method_facts(systems, method_facts))
+    stored = systems.rename({"dataset": MATRIX_SET_COLUMN, "recipe": RHS_CLASS_COLUMN})
+    assert pl.read_parquet(path).equals(with_method_facts(stored, method_facts))
     assert columns == TableColumns(
-        method="method", matrix_set="dataset", rhs_class="recipe", facts=method_facts.columns
+        method="method",
+        scope=OneMatrixSet(MATRIX_SET_COLUMN, RHS_CLASS_COLUMN),
+        facts=method_facts.columns,
     )
 
 

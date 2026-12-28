@@ -14,7 +14,7 @@ from neuralls.domain.benchmarking.breakeven_full import BREAKEVEN_FULL_SCHEMA
 from neuralls.domain.benchmarking.cost_curves import COST_CURVE_SCHEMA
 from neuralls.domain.benchmarking.paired import PAIRED_SCHEMA, SPEED_RATIO_SCHEMA
 from neuralls.domain.benchmarking.profiles import PROFILE_SERIES_SCHEMA
-from neuralls.domain.benchmarking.scaling import SeriesSlope
+from neuralls.domain.benchmarking.scaling import MissingPoint, SeriesSlope
 from neuralls.domain.benchmarking.selection import ReferenceSelection
 from neuralls.domain.presentation.methods import ConfiguredMethodPresentation
 from neuralls.domain.solver.models.figure_scope import FigureScope
@@ -413,10 +413,12 @@ class ScalingFigureSeries:
     Attributes:
         series: Its index in the series table.
         presentation: The method as configured, as the first point that has it lists it.
+        missing: The points that hold the figure's class and no row of the series.
     """
 
     series: int
     presentation: ConfiguredMethodPresentation
+    missing: tuple[MissingPoint, ...]
 
 
 @dataclass(frozen=True, slots=True)

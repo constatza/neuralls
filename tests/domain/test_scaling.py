@@ -62,7 +62,7 @@ OTHER_DATASET = DatasetId("another-mesh")
 SINE_CLASS = recipe_key(SINE)
 SINE_MATRICES = 3
 SINE_ITERATIONS = 31
-ITERATION_COLUMNS = ("series", "recipe", "point", "n_dofs", "method", "mean_over_systems")
+ITERATION_COLUMNS = ("series", "rhs_class", "point", "n_dofs", "method", "mean_over_systems")
 
 type PointBuilder = Callable[..., SizePoint | PointDefect]
 
@@ -147,6 +147,7 @@ def point(identities: Mapping[str, MethodIdentity]) -> PointBuilder:
             systems,
             {PreconditionerName(name): identities[name] for name in ("jacobi", pod_name, *extra)},
             offline,
+            (),
         )
 
     return build
@@ -201,7 +202,10 @@ def two_class_points(identities: Mapping[str, MethodIdentity]) -> tuple[SizePoin
             recipe=SINE_CLASS,
         )
         built = size_point(
-            pl.concat([gaussian, sine]), {jacobi: identities["jacobi"]}, {jacobi: NotApplicable()}
+            pl.concat([gaussian, sine]),
+            {jacobi: identities["jacobi"]},
+            {jacobi: NotApplicable()},
+            (),
         )
         if not isinstance(built, SizePoint):
             raise TypeError(built)
@@ -266,11 +270,11 @@ def test_each_right_hand_side_class_is_its_own_series_and_never_pooled(
     series = scaling_series(two_class_points)
 
     iterations = series.frame.filter(pl.col("metric") == "iterations")
-    slopes = slopes_table(series_slopes(series)).filter(pl.col("metric") == "iterations")
+    slopes = slopes_table(series_slopes(series), series).filter(pl.col("metric") == "iterations")
     assert (
         [key.recipe for key in series.keys],
         iterations.select(*ITERATION_COLUMNS, "n_planned").rows(),
-        slopes.select("series", "recipe", "slope_status", "n_sizes").rows(),
+        slopes.select("series", "rhs_class", "slope_status", "n_sizes").rows(),
         [round(slope, 9) for slope in slopes["slope"]],
     ) == (
         [RHS_CLASS, SINE_CLASS],
@@ -290,16 +294,16 @@ def test_slopes_and_break_even_follow_each_series_across_the_sizes(
 ) -> None:
     series = scaling_series(points)
 
-    slopes = slopes_table(series_slopes(series)).filter(
+    slopes = slopes_table(series_slopes(series), series).filter(
         pl.col("metric").is_in(["iterations", "solve_s"])
     )
     breakeven = scaling_breakeven(points, series)
 
-    assert slopes.drop("incomplete_points").to_dicts() == [
+    assert slopes.drop("incomplete_points", "missing_points").to_dicts() == [
         pytest.approx(
             {
                 "series": number,
-                "recipe": RHS_CLASS,
+                "rhs_class": RHS_CLASS,
                 "metric": metric,
                 "slope_status": SlopeStatus.FITTED.value,
                 "slope": slope,
@@ -314,13 +318,22 @@ def test_slopes_and_break_even_follow_each_series_across_the_sizes(
             (1, "solve_s", 1.0),
         )
     ]
-    columns = ("point", "recipe", "n_dofs", "series", "reference_series", "method", "break_even")
+    columns = (
+        "point",
+        "rhs_class",
+        "matrix_set",
+        "n_dofs",
+        "series",
+        "reference_series",
+        "method",
+        "break_even",
+    )
     assert breakeven.select(*columns, "breakeven_full").to_dicts() == [
         pytest.approx(dict(zip((*columns, "breakeven_full"), row, strict=True)))
         for row in (
-            (0, RHS_CLASS, 100, 1, 0, "pod-small", "never", None),
-            (1, RHS_CLASS, 400, 1, 0, "pod-small", "never", None),
-            (2, RHS_CLASS, 1600, 1, 0, "pod-large", "breaks_even", FIT_S / 0.016),
+            (0, RHS_CLASS, DATASET, 100, 1, 0, "pod-small", "never", None),
+            (1, RHS_CLASS, DATASET, 400, 1, 0, "pod-small", "never", None),
+            (2, RHS_CLASS, DATASET, 1600, 1, 0, "pod-large", "breaks_even", FIT_S / 0.016),
         )
     ]
 
@@ -351,7 +364,7 @@ def test_a_series_with_an_unconverged_system_has_no_slope_where_the_mean_omits_i
 def test_a_method_at_one_size_only_has_no_slope(sized: Callable[..., SizePoint]) -> None:
     series = scaling_series([sized(SIZES[0], "pod-small")])
 
-    assert slopes_table(series_slopes(series))["slope_status"].unique().to_list() == [
+    assert slopes_table(series_slopes(series), series)["slope_status"].unique().to_list() == [
         SlopeStatus.TOO_FEW_POINTS.value
     ]
 
@@ -379,4 +392,4 @@ def test_an_experiment_that_is_no_point_is_returned_as_its_defect(
 
 
 def test_an_experiment_without_a_system_is_no_point() -> None:
-    assert size_point(point_systems([], SIZES[0]), {}, {}) == NoCompletedMethod()
+    assert size_point(point_systems([], SIZES[0]), {}, {}, ()) == NoCompletedMethod()

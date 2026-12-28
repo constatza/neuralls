@@ -8,8 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from neuralls.composition.assignments.scaling_points import MissingPointReportError, read_point
-from neuralls.composition.assignments.scaling_report import analyse_scaling, figure_inputs
+from neuralls.composition.assignments.scaling_points import (
+    MissingPointReportError,
+    PointRead,
+    read_point,
+)
+from neuralls.composition.assignments.scaling_report import (
+    ScalingResult,
+    analyse_scaling,
+    figure_inputs,
+)
 from neuralls.domain.solver.reporting.metrics import MetricId
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.reporting.figure_metadata import CitedFile, FigureKind
@@ -20,6 +28,8 @@ from neuralls.platform.reporting.scaling_figures import (
     record_scaling_figures,
 )
 from neuralls.platform.reporting.scaling_panels import MarkPopulation, scaling_panels
+from neuralls.platform.reporting.scaling_tables import series_fact_columns, write_scaling_tables
+from neuralls.platform.reporting.table_index import TableIndexEntry
 from neuralls.platform.storage.facts_codec import encode_method_presentation, encode_recipe
 from neuralls.shared.digest import Digest
 from neuralls.shared.runtime_environment import encode_machine
@@ -63,19 +73,41 @@ def rounded(value: Nested) -> Nested:
 
 
 @pytest.fixture
-def inputs(notation: NotationPolicy) -> ScalingFigureInputs:
+def result() -> tuple[tuple[PointRead, ...], ScalingResult]:
     """Jacobi at 100 and 400 unknowns, Chebyshev at 100 only: a line and a single point."""
     reads = (
         point_read(SMALL, 100, (completed(JACOBI), completed(CHEBYSHEV))),
         point_read(LARGE, 400, (completed(JACOBI),)),
     )
+    return reads, analyse_scaling(reads)
+
+
+@pytest.fixture
+def inputs(
+    result: tuple[tuple[PointRead, ...], ScalingResult], notation: NotationPolicy
+) -> ScalingFigureInputs:
+    """What the figures of ``result`` are drawn from, each report cited by two digests."""
     cited = (
         CitedFile("methods.toml", METHODS_DIGEST),
         CitedFile("systems.parquet", SYSTEMS_DIGEST),
     )
-    return figure_inputs(
-        AnalysisId("dofs"), reads, analyse_scaling(reads), (cited, cited), notation
+    return figure_inputs(AnalysisId("dofs"), *result, (cited, cited), notation)
+
+
+@pytest.fixture
+def stored_tables(
+    result: tuple[tuple[PointRead, ...], ScalingResult],
+    inputs: ScalingFigureInputs,
+    tmp_path: Path,
+) -> tuple[TableIndexEntry, ...]:
+    """The tables of ``result`` written at the analysis's root, as its index lists them."""
+    facts = series_fact_columns(
+        [
+            {entry.series: entry.presentation for entry in of_class.series}
+            for of_class in inputs.classes
+        ]
     )
+    return write_scaling_tables(tmp_path, result[1].tables, facts, (SMALL, LARGE))
 
 
 def _recipe(kind: FigureKind) -> ScalingFigureRecipe:
@@ -127,12 +159,15 @@ def test_a_time_panel_draws_each_series_and_the_linear_reference_through_the_sma
 
 
 def test_each_scaling_figure_is_recorded_with_its_card_and_the_index_lists_both(
-    inputs: ScalingFigureInputs, notation: NotationPolicy, tmp_path: Path
+    inputs: ScalingFigureInputs,
+    stored_tables: tuple[TableIndexEntry, ...],
+    notation: NotationPolicy,
+    tmp_path: Path,
 ) -> None:
     recorder = FigureRecorder(tmp_path, notation, SESSION_MACHINE)
 
     record_scaling_figures(recorder, inputs)
-    recorder.write_analysis_index()
+    recorder.write_analysis_index(stored_tables)
 
     def parsed(name: str) -> Nested:
         return rounded(tomllib.loads((tmp_path / name).read_text(encoding="utf-8")))
@@ -148,6 +183,7 @@ def test_each_scaling_figure_is_recorded_with_its_card_and_the_index_lists_both(
             {"metric": "solve_s", **solve, "n_sizes": n_sizes},
         ]
 
+    family = {"family": {"type": "text"}}
     report_files = {"methods.toml": METHODS_DIGEST, "systems.parquet": SYSTEMS_DIGEST}
     assert (parsed(f"{CLASS_DIR}/time_vs_n.toml"), parsed("figure_index.toml")) == (
         {
@@ -167,11 +203,13 @@ def test_each_scaling_figure_is_recorded_with_its_card_and_the_index_lists_both(
                 {
                     "series": 0,
                     "presentation": encode_method_presentation(completed(CHEBYSHEV).presentation),
+                    "missing_points": [{"point": 1, "reason": "method_not_run"}],
                     "slopes": slopes({"slope_status": "too_few_points"}, 1),
                 },
                 {
                     "series": 1,
                     "presentation": encode_method_presentation(completed(JACOBI).presentation),
+                    "missing_points": [],
                     "slopes": slopes({"slope_status": "fitted", "slope": 1.5}, 2),
                 },
             ],
@@ -212,7 +250,38 @@ def test_each_scaling_figure_is_recorded_with_its_card_and_the_index_lists_both(
                     "scope": SCOPE,
                 }
                 for stem in ("iterations_vs_n", "time_vs_n")
-            ]
+            ],
+            "tables": [
+                {
+                    "path": "breakeven.parquet",
+                    "kind": "scaling_breakeven",
+                    "method": "series",
+                    "matrix_set": "matrix_set",
+                    "rhs_class": "rhs_class",
+                    "counts": [],
+                    "facts": family,
+                    "reference_facts": {"reference_family": {"type": "text"}},
+                },
+                {
+                    "path": "series.parquet",
+                    "kind": "scaling_series",
+                    "method": "series",
+                    "matrix_set": "matrix_set",
+                    "rhs_class": "rhs_class",
+                    "counts": [],
+                    "facts": family,
+                    "reference_facts": {},
+                },
+                {
+                    "path": "slopes.parquet",
+                    "kind": "scaling_slopes",
+                    "method": "series",
+                    "rhs_class": "rhs_class",
+                    "counts": [],
+                    "facts": family,
+                    "reference_facts": {},
+                },
+            ],
         },
     )
 

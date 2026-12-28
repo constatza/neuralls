@@ -47,7 +47,6 @@ from neuralls.domain.solver.reporting.report_levels import ReportLevelName
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.reporting.benchmark_events import MethodBenchmarkArtifacts
 from neuralls.platform.reporting.figure_formats import FigureTarget
-from neuralls.platform.reporting.figure_index import TableIndexEntry
 from neuralls.platform.reporting.figure_metadata import (
     FigureMethod,
     FigureSlugs,
@@ -87,10 +86,10 @@ from neuralls.platform.reporting.stored_benchmark import (
 )
 from neuralls.platform.reporting.systems_table import (
     SYSTEMS_FILE,
-    SYSTEMS_TABLE_KIND,
     write_systems_table,
 )
 from neuralls.platform.reporting.table_identity import group_identity, method_fact_columns
+from neuralls.platform.reporting.table_index import RootTableKind, TableIndexEntry
 from neuralls.platform.tracking.run_names import render_method_label, render_session_title
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import DatasetId, PreconditionerName, SystemId
@@ -306,7 +305,7 @@ class OpenReport:
             {method.name: method.presentation.prepared.configured for method in self.methods}
         )
         columns = write_systems_table(root / SYSTEMS_FILE, systems, facts)
-        self._root_tables.append(TableIndexEntry(SYSTEMS_FILE, SYSTEMS_TABLE_KIND, columns))
+        self._root_tables.append(TableIndexEntry(SYSTEMS_FILE, RootTableKind.SYSTEMS, columns))
 
     def finalize(self) -> FinalizedReport:
         """Write each scope's metrics, the methods file, the run names, the split records and the index."""

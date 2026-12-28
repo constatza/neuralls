@@ -18,9 +18,9 @@ from neuralls.platform.config.models.analyses import (
     ScalingPoint,
 )
 from neuralls.platform.config.models.case_file import (
+    AnalysisCaseExperimentError,
     CaseFile,
     RepeatedAnalysisIdError,
-    ScalingCaseComparesError,
 )
 from neuralls.shared.types import AnalysisId
 from tests.comparison_support import (
@@ -115,8 +115,18 @@ SYSTEMS = [{"id": "c", "matrix_dataset": "solutions", "rhs_source": {"kind": "ga
                 "comparisons": SYSTEMS,
                 "analyses": [_scaling(DOFS, str(SMALL), str(LARGE))],
             },
-            ScalingCaseComparesError,
-            {"analyses": (DOFS,)},
+            AnalysisCaseExperimentError,
+            {"analyses": (DOFS,), "tables": ("comparisons",)},
+        ),
+        (
+            {
+                "datasets": [{"path": "datasets/solutions.toml"}],
+                "jobs": [{"id": "net", "path": "jobs/net.toml"}],
+                "assignments": [{"id": "a", "job": "net", "dataset": "solutions"}],
+                "analyses": [_scaling(DOFS, str(SMALL), str(LARGE))],
+            },
+            AnalysisCaseExperimentError,
+            {"analyses": (DOFS,), "tables": ("assignments",)},
         ),
         (
             {"analyses": [_scaling(DOFS, str(SMALL), str(LARGE))] * 2},
@@ -124,7 +134,13 @@ SYSTEMS = [{"id": "c", "matrix_dataset": "solutions", "rhs_source": {"kind": "ga
             {"analysis": DOFS},
         ),
     ],
-    ids=["no-config-part", "repeated-experiment", "case-with-systems", "repeated-id"],
+    ids=[
+        "no-config-part",
+        "repeated-experiment",
+        "case-with-systems",
+        "case-with-assignments",
+        "repeated-id",
+    ],
 )
 def test_an_invalid_analysis_is_a_typed_load_error(
     parse_case_file_in_memory: CaseFileParser,

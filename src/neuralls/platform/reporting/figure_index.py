@@ -15,7 +15,12 @@ from typing import Any, assert_never
 
 import tomli_w
 
-from neuralls.domain.presentation.fact_columns import FactColumn
+from neuralls.domain.presentation.fact_columns import (
+    FactColumn,
+    MethodColumn,
+    NameColumn,
+    column_type,
+)
 from neuralls.domain.solver.reporting.report_levels import ReportLevelName
 from neuralls.platform.reporting.figure_card import FigureCard, card_name
 from neuralls.platform.reporting.figure_formats import split_figure_file
@@ -26,7 +31,12 @@ from neuralls.platform.reporting.figure_metadata import (
     SharedTable,
     SiblingTable,
 )
-from neuralls.platform.reporting.table_identity import TableColumns
+from neuralls.platform.reporting.table_identity import (
+    AcrossMatrixSets,
+    OneMatrixSet,
+    ScopeColumns,
+)
+from neuralls.platform.reporting.table_index import TableIndexEntry
 from neuralls.shared.errors import ReasonedError
 
 FIGURE_INDEX_FILE = "figure_index.toml"
@@ -140,21 +150,6 @@ class FigureIndexEntry:
     scope: str
 
 
-@dataclass(frozen=True, slots=True)
-class TableIndexEntry:
-    """Where one stored table is, what it holds and which of its columns hold its identity.
-
-    Attributes:
-        path: The table, relative to the report root.
-        kind: What its rows are: a `TableKind` value, or the name of a root table.
-        columns: Its identity columns, so a reader finds them without opening the table.
-    """
-
-    path: str
-    kind: str
-    columns: TableColumns
-
-
 def index_of(cards: Mapping[ReportFile, FigureCard]) -> tuple[FigureIndexEntry, ...]:
     """One entry per card, in a deterministic order, locating the files each card names."""
     entries = [
@@ -266,22 +261,46 @@ def _figure_entries(entries: Sequence[FigureIndexEntry]) -> list[dict[str, Any]]
     ]
 
 
-def _fact_types(columns: Sequence[FactColumn]) -> dict[str, str]:
-    return {column.name: column.type.value for column in columns}
+def _column_entry(column: MethodColumn) -> dict[str, str]:
+    """What a reader needs of one identifying column: its type and, for a fact, key and symbol."""
+    held = {"type": column_type(column).value}
+    match column:
+        case NameColumn():
+            return held
+        case FactColumn(fact=fact, symbol=symbol):
+            return {**held, "fact": fact.value, "symbol": symbol}
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _fact_entries(columns: Sequence[MethodColumn]) -> dict[str, dict[str, str]]:
+    return {column.name: _column_entry(column) for column in columns}
+
+
+def _scope_entry(scope: ScopeColumns) -> dict[str, str]:
+    match scope:
+        case OneMatrixSet(matrix_set=matrix_set, rhs_class=rhs_class):
+            return {"matrix_set": matrix_set, "rhs_class": rhs_class}
+        case AcrossMatrixSets(rhs_class=rhs_class):
+            return {"rhs_class": rhs_class}
+        case unreachable:
+            assert_never(unreachable)
 
 
 def _table_entries(tables: Sequence[TableIndexEntry]) -> list[dict[str, Any]]:
-    """One entry per table: the names of its identity columns, each fact with its type."""
+    """One entry per table: the names of its identity columns, each fact with type and symbol.
+
+    A table whose rows span several matrix sets has no ``matrix_set``.
+    """
     return [
         {
             "path": table.path,
-            "kind": table.kind,
+            "kind": table.kind.value,
             "method": table.columns.method,
-            "matrix_set": table.columns.matrix_set,
-            "rhs_class": table.columns.rhs_class,
+            **_scope_entry(table.columns.scope),
             "counts": list(table.columns.counts),
-            "facts": _fact_types(table.columns.facts),
-            "reference_facts": _fact_types(table.columns.reference_facts),
+            "facts": _fact_entries(table.columns.facts),
+            "reference_facts": _fact_entries(table.columns.reference_facts),
         }
         for table in sorted(tables, key=lambda table: table.path)
     ]
@@ -298,12 +317,14 @@ def index_payload(
     }
 
 
-def analysis_index_payload(entries: Sequence[FigureIndexEntry]) -> dict[str, Any]:
+def analysis_index_payload(
+    entries: Sequence[FigureIndexEntry], tables: Sequence[TableIndexEntry]
+) -> dict[str, Any]:
     """The index of an analysis over several reports, which cites no split records.
 
     Each point's report, cited by the cards, holds the split its systems were held out by.
     """
-    return {"figures": _figure_entries(entries)}
+    return {"figures": _figure_entries(entries), "tables": _table_entries(tables)}
 
 
 def write_figure_index(
@@ -316,6 +337,8 @@ def write_figure_index(
     path.write_bytes(tomli_w.dumps(index_payload(entries, tables, splits_file)).encode("utf-8"))
 
 
-def write_analysis_index(path: Path, entries: Sequence[FigureIndexEntry]) -> None:
-    """Write the index of an analysis's figures as TOML."""
-    path.write_bytes(tomli_w.dumps(analysis_index_payload(entries)).encode("utf-8"))
+def write_analysis_index(
+    path: Path, entries: Sequence[FigureIndexEntry], tables: Sequence[TableIndexEntry]
+) -> None:
+    """Write the index of an analysis's figures and tables as TOML."""
+    path.write_bytes(tomli_w.dumps(analysis_index_payload(entries, tables)).encode("utf-8"))

@@ -542,9 +542,18 @@ n_sizes)` per series and metric, `n_sizes` the distinct sizes where the series h
 n_defined)`, when a row of the series has `n_defined < n_planned` (`incomplete_point()`), since a
 mean over the systems that converged is over another subset at each size and a line through
 such means follows the subsets; else the `LineFit` of `mean_over_systems` over the points where
-the series has a value. `slopes_table(slopes)` stores them (`SLOPES_SCHEMA`: `series`, `recipe`,
-`metric`, `slope_status` a `SlopeStatus`, `slope`, `n_sizes` and `incomplete_points`, a list of
-structs set for `incomplete_points` only; from `slope_fields`). `power_law(sizes, exponent,
+the series has a value. A point that holds the series' class and no row of the series is a
+`MissingPoint(point, reason)` of `ScalingSeries.missing`, its `AbsenceReason` `method_failed` (the
+point's report lists the method as failed) or `method_not_run` (it lists no result of it on the
+class: not declared, or without a result, which a report cannot tell apart); a line fitted over
+the sizes left is `FittedWithMissingPoints(slope)`, never `Fitted`, so a method that cannot run
+at a size stays drawable and its slope is not read as one over every size.
+`slopes_table(slopes, series)` stores them (`SLOPES_SCHEMA`: `series`, `rhs_class`, `metric`,
+`slope_status` a `SlopeStatus`, `slope`, `n_sizes`, `incomplete_points`, a list of structs set
+for `incomplete_points` only, and `missing_points`, a list of `{point, reason}` set whatever the
+status; from `slope_fields` and `missing_point_fields`). The series and break-even tables state
+`rhs_class` and the point's `matrix_set`; differing planned counts between sizes show in each
+series row's `n_planned` and in the card's per-point `n_systems`. `power_law(sizes, exponent,
 through=)` is $C n^p$ through one point, the reference a figure draws with `LINEAR_EXPONENT` (1,
 work proportional to $n$). `scaling_breakeven(points, series)` is `breakeven_full` of each
 right-hand-side class of each point, over its own systems, with `point`, `recipe`, `n_dofs`,

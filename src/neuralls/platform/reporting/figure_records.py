@@ -19,7 +19,6 @@ from neuralls.platform.reporting.figure_index import (
     FIGURE_INDEX_FILE,
     FigureIndexEntry,
     ReportFile,
-    TableIndexEntry,
     index_of,
     verify_figure_records,
     write_analysis_index,
@@ -36,6 +35,7 @@ from neuralls.platform.reporting.figure_metadata import (
 )
 from neuralls.platform.reporting.figure_table import identified_table, write_group_table
 from neuralls.platform.reporting.split_records import SPLITS_FILE, encode_split_records
+from neuralls.platform.reporting.table_index import TableIndexEntry
 from neuralls.shared.runtime_environment import MachineEnvironment
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
@@ -102,7 +102,7 @@ class FigureRecorder:
                         write_group_table(self.directory(directory) / name, stored)
                         location = ReportFile(directory / name)
                         self._written.append(location)
-                        self._tables.append(TableIndexEntry(str(location), kind.value, columns))
+                        self._tables.append(TableIndexEntry(str(location), kind, columns))
                     case NoTable() | SharedTable():
                         raise ValueError(
                             f"figure {staged.plan.stem} has no plotted table of its own"
@@ -151,10 +151,17 @@ class FigureRecorder:
         )
         return index
 
-    def write_analysis_index(self) -> tuple[FigureIndexEntry, ...]:
-        """Check every figure has its card, then write the index of an analysis's figures."""
+    def write_analysis_index(
+        self, root_tables: Sequence[TableIndexEntry]
+    ) -> tuple[FigureIndexEntry, ...]:
+        """Check every figure has its card, then write the index of an analysis.
+
+        It lists ``root_tables``, the tables written at the analysis's root beside it.
+        """
         index = self._verified_index()
-        write_analysis_index(self.directory(PurePosixPath(".")) / FIGURE_INDEX_FILE, index)
+        write_analysis_index(
+            self.directory(PurePosixPath(".")) / FIGURE_INDEX_FILE, index, root_tables
+        )
         return index
 
     def _verified_index(self) -> tuple[FigureIndexEntry, ...]:

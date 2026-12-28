@@ -87,13 +87,22 @@ def test_the_table_beside_a_figure_is_the_one_its_card_names(
             "method": "method",
             "matrix_set": "matrix_set",
             "rhs_class": "rhs_class",
-            "counts": ["n_planned_systems", "n_converged_systems"],
+            "counts": [],
             "facts": {
-                "family": "text",
-                "θ": "decimal",
-                "c": "integer",
-                "k": "integer",
-                "N": "integer",
+                "family": {"type": "text"},
+                "threshold": {"type": "decimal", "fact": "threshold", "symbol": "θ"},
+                "rank": {"type": "integer", "fact": "rank", "symbol": "c"},
+                "fit_data": {"type": "text"},
+                "fit_data_iteration_count": {
+                    "type": "integer",
+                    "fact": "iteration_count",
+                    "symbol": "k",
+                },
+                "fit_data_sample_count": {
+                    "type": "integer",
+                    "fact": "sample_count",
+                    "symbol": "N",
+                },
             },
             "reference_facts": {},
         }

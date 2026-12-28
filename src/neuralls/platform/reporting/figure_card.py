@@ -14,7 +14,11 @@ from typing import Any, assert_never
 
 import tomli_w
 
-from neuralls.domain.benchmarking.scaling import SeriesSlope, slope_fields
+from neuralls.domain.benchmarking.scaling import (
+    SeriesSlope,
+    missing_point_fields,
+    slope_fields,
+)
 from neuralls.domain.benchmarking.selection import (
     ConfiguredReference,
     NoReferenceConfigured,
@@ -425,9 +429,11 @@ def _experiment_payload(
 def _scaling_payload(card: FigureCard, metadata: ScalingFigureMetadata) -> dict[str, Any]:
     """The card of a scaling figure: what it draws, and the evidence and reports under it.
 
-    Each series carries its fitted exponents, or why it has none, each point its matrix set
-    and its system count of the figure's right-hand-side class, and each point's report is
-    cited by its path and the digests of the files read.
+    Each series carries its fitted exponents, or why it has none, and the points that hold
+    the class but no value of it, each with the reason; each point carries its matrix set and
+    its system count of the figure's right-hand-side class, so sizes that planned different
+    numbers of systems show; and each point's report is cited by its path and the digests of
+    the files read.
     """
     return {
         "stem": card.stem,
@@ -446,6 +452,7 @@ def _scaling_payload(card: FigureCard, metadata: ScalingFigureMetadata) -> dict[
             {
                 "series": series.series,
                 "presentation": encode_method_presentation(series.presentation),
+                "missing_points": missing_point_fields(series.missing),
                 "slopes": [
                     _encode_slope(slope)
                     for slope in metadata.slopes

@@ -16,11 +16,16 @@ gives $p$ exactly: 1 for work linear in $n$, 0 for an iteration count independen
 fitted only to a series whose every point has a value for all its planned systems: a mean over
 the systems that converged is a mean over another subset at every size where some did not, and
 a line through such means follows the subsets, not the method.
+
+A series may lack a point that holds its right-hand-side class: its method failed there, or
+was not run there (a dense method above the memory limit). Such a `MissingPoint` is recorded
+with its reason, and a slope over the remaining sizes is the distinct state
+`FittedWithMissingPoints`, so a reader never takes it for a fit over every size.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, assert_never
@@ -29,6 +34,7 @@ import numpy as np
 import polars as pl
 
 from neuralls.domain.benchmarking.breakeven_full import BREAKEVEN_FULL_SCHEMA, breakeven_full
+from neuralls.domain.presentation.fact_columns import MATRIX_SET_COLUMN, RHS_CLASS_COLUMN
 from neuralls.domain.presentation.methods import (
     MethodIdentity,
     MissingMethodPresentationError,
@@ -54,33 +60,51 @@ LINEAR_EXPONENT: Final = 1.0
 """The slope of work proportional to the size, which a time is read against: a solver whose
 time follows it is optimal in $n$."""
 
+SERIES_COLUMN: Final = "series"
+"""The series a row belongs to, by its index; it only joins the tables of one analysis."""
+
+REFERENCE_SERIES_COLUMN: Final = "reference_series"
+"""The series a break-even row compares its own against."""
+
+POINT_COLUMN: Final = "point"
+"""The position of a row's point among the analysis's points."""
+
+_OBSERVATION_RHS_CLASS: Final = "recipe"
+"""The systems view's name of the right-hand-side class, which the tables here restate."""
+
 _POINT_COLUMNS: dict[str, pl.DataType | type[pl.DataType]] = {
-    "series": pl.Int64,
-    "recipe": pl.String,
-    "point": pl.Int64,
+    SERIES_COLUMN: pl.Int64,
+    RHS_CLASS_COLUMN: pl.String,
+    POINT_COLUMN: pl.Int64,
+    MATRIX_SET_COLUMN: pl.String,
     "n_dofs": pl.Int64,
 }
 
 SERIES_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {**_POINT_COLUMNS, **SUMMARY_SCHEMA}
 """One row per series, point and metric of `SCALING_METRICS`: the summary of the method's own
 systems of the series' right-hand-side class at that point (``Population.OWN``), with the
-series index, the class's recipe key, the point's position among the analysis's points and its
-size. ``method`` is the method's name in that point's experiment. ``n_planned`` and
+series index, the class's recipe key, the point's position among the analysis's points, its
+matrix set and its size. ``method`` is the method's name in that point's experiment. ``n_planned`` and
 ``n_defined`` say whether the point's statistic is over every planned system
 (`incomplete_point`)."""
 
 BREAKEVEN_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     **_POINT_COLUMNS,
-    "reference_series": pl.Int64,
+    REFERENCE_SERIES_COLUMN: pl.Int64,
     **BREAKEVEN_FULL_SCHEMA,
 }
 """The offline break-even table of every point and right-hand-side class, each row with its
-point, its size and the series of both methods."""
+point, its matrix set, its size and the series of both methods."""
 
 _INCOMPLETE_POINT_FIELDS: dict[str, pl.DataType | type[pl.DataType]] = {
-    "point": pl.Int64,
+    POINT_COLUMN: pl.Int64,
     "n_planned": pl.Int64,
     "n_defined": pl.Int64,
+}
+
+_MISSING_POINT_FIELDS: dict[str, pl.DataType | type[pl.DataType]] = {
+    POINT_COLUMN: pl.Int64,
+    "reason": pl.String,
 }
 
 
@@ -88,23 +112,28 @@ class SlopeStatus(StrEnum):
     """The stored state of a slope row: one per `Slope` variant."""
 
     FITTED = "fitted"
+    FITTED_WITH_MISSING_POINTS = "fitted_with_missing_points"
     TOO_FEW_POINTS = "too_few_points"
     NON_POSITIVE = "non_positive"
     INCOMPLETE_POINTS = "incomplete_points"
 
 
 SLOPES_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
-    "series": pl.Int64,
-    "recipe": pl.String,
+    SERIES_COLUMN: pl.Int64,
+    RHS_CLASS_COLUMN: pl.String,
     "metric": pl.String,
     "slope_status": pl.String,
     "slope": pl.Float64,
     "n_sizes": pl.Int64,
     "incomplete_points": pl.List(pl.Struct(_INCOMPLETE_POINT_FIELDS)),
+    "missing_points": pl.List(pl.Struct(_MISSING_POINT_FIELDS)),
 }
-"""One row per series and metric. ``slope`` is set only for ``fitted``; ``n_sizes`` counts the
-distinct sizes where the series has a value; ``incomplete_points`` lists, for
-``incomplete_points`` only, the points whose statistic is not over every planned system."""
+"""One row per series and metric. ``slope`` is set for ``fitted``, a fit over every point that
+holds the series' class, and for ``fitted_with_missing_points``, a fit over the sizes left;
+``n_sizes`` counts the distinct sizes where the series has a value; ``incomplete_points``
+lists, for ``incomplete_points`` only, the points whose statistic is not over every planned
+system; ``missing_points`` lists, whatever the status, the points that hold the series' class
+and no row of the series, each with its `AbsenceReason`."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +185,7 @@ class SizePoint:
         systems: Its systems view (``SYSTEMS_SCHEMA``): held out, of one matrix set and size.
         methods: The identity of every method of ``systems``, no two alike.
         offline: Each method's whole offline cost, as its report lists it.
+        failed: The identities of the methods its report lists as failed.
         matrix_set: The matrix set of its systems.
         n_dofs: The size of its systems.
     """
@@ -163,6 +193,7 @@ class SizePoint:
     systems: pl.DataFrame
     methods: Mapping[PreconditionerName, MethodIdentity]
     offline: Mapping[PreconditionerName, StageCost]
+    failed: frozenset[MethodIdentity]
     matrix_set: DatasetId
     n_dofs: int
 
@@ -175,6 +206,27 @@ class SeriesKey:
     recipe: RecipeKey
 
 
+class AbsenceReason(StrEnum):
+    """Why a series has no row at a point that holds its right-hand-side class.
+
+    ``METHOD_FAILED``: the point's report lists the method as failed. ``METHOD_NOT_RUN``: the
+    report lists no result of the method on the class, because its experiment does not
+    declare the method or holds no result of it; a report states no facts of a method
+    without a result, so the two cannot be told apart.
+    """
+
+    METHOD_FAILED = "method_failed"
+    METHOD_NOT_RUN = "method_not_run"
+
+
+@dataclass(frozen=True, slots=True)
+class MissingPoint:
+    """A point that holds a series' right-hand-side class and no row of the series."""
+
+    point: int
+    reason: AbsenceReason
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class ScalingSeries:
     """Every method and right-hand-side class followed across the points.
@@ -183,16 +235,29 @@ class ScalingSeries:
         keys: What each series follows; a series is named by its index here.
         sizes: The size of each point, in the analysis's order.
         frame: The series table (``SERIES_SCHEMA``).
+        missing: Per series, in the order of ``keys``, the points it lacks.
     """
 
     keys: tuple[SeriesKey, ...]
     sizes: tuple[int, ...]
     frame: pl.DataFrame
+    missing: tuple[tuple[MissingPoint, ...], ...]
 
 
 @dataclass(frozen=True, slots=True)
 class Fitted:
-    """A fitted log-log slope."""
+    """A log-log slope fitted over every point that holds the series' class."""
+
+    slope: float
+
+
+@dataclass(frozen=True, slots=True)
+class FittedWithMissingPoints:
+    """A log-log slope fitted over the sizes left: the series lacks a point of its class.
+
+    The line is the method's over the sizes it ran at, which is all a method that cannot run
+    at a size has; the series' `MissingPoint`s say which sizes and why.
+    """
 
     slope: float
 
@@ -231,7 +296,7 @@ class IncompletePoints:
 type LineFit = Fitted | TooFewPoints | NonPositive
 """What fitting a line to given values comes to."""
 
-type Slope = LineFit | IncompletePoints
+type Slope = LineFit | FittedWithMissingPoints | IncompletePoints
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,6 +333,7 @@ def size_point(
     systems: pl.DataFrame,
     methods: Mapping[PreconditionerName, MethodIdentity],
     offline: Mapping[PreconditionerName, StageCost],
+    failed: Collection[MethodIdentity],
 ) -> SizePoint | PointDefect:
     """One experiment as a point of a scaling analysis, or why it is none.
 
@@ -275,6 +341,7 @@ def size_point(
         systems: The systems view (``SYSTEMS_SCHEMA``) of its completed methods.
         methods: The identity of every method of ``systems``.
         offline: Each method's whole offline cost.
+        failed: The identities of the methods its report lists as failed.
 
     Raises:
         MissingMethodPresentationError: A method of ``systems`` has no identity.
@@ -300,7 +367,7 @@ def size_point(
         other = taken.setdefault(identity, method)
         if other != method:
             return SharedIdentity((other, method))
-    return SizePoint(systems, methods, offline, matrix_sets[0], sizes[0])
+    return SizePoint(systems, methods, offline, frozenset(failed), matrix_sets[0], sizes[0])
 
 
 def scaling_series(
@@ -314,14 +381,21 @@ def scaling_series(
     """
     series_of: dict[SeriesKey, int] = {}
     frames: list[pl.DataFrame] = []
+    present: set[tuple[int, int]] = set()
+    classes_at: list[frozenset[RecipeKey]] = []
     for index, point in enumerate(points):
         observations = point.systems.drop(HELD_OUT_COLUMN)
-        classes = observations.select("method", "recipe").unique().sort("method", "recipe")
+        classes = (
+            observations.select("method", _OBSERVATION_RHS_CLASS)
+            .unique()
+            .sort("method", _OBSERVATION_RHS_CLASS)
+        )
         for method, recipe in classes.rows():
             key = SeriesKey(point.methods[PreconditionerName(method)], RecipeKey(recipe))
-            series_of.setdefault(key, len(series_of))
-        for (recipe,), of_class in observations.sort("recipe").group_by(
-            "recipe", maintain_order=True
+            present.add((series_of.setdefault(key, len(series_of)), index))
+        classes_at.append(frozenset(RecipeKey(recipe) for _, recipe in classes.rows()))
+        for (recipe,), of_class in observations.sort(_OBSERVATION_RHS_CLASS).group_by(
+            _OBSERVATION_RHS_CLASS, maintain_order=True
         ):
             numbers = {
                 method: series_of[
@@ -337,17 +411,34 @@ def scaling_series(
             )
             frames.append(
                 summary.with_columns(
-                    series=pl.col("method").replace_strict(numbers, return_dtype=pl.Int64),
-                    recipe=pl.lit(str(recipe), dtype=pl.String),
-                    point=pl.lit(index, dtype=pl.Int64),
-                    n_dofs=pl.lit(point.n_dofs, dtype=pl.Int64),
+                    pl.col("method")
+                    .replace_strict(numbers, return_dtype=pl.Int64)
+                    .alias(SERIES_COLUMN),
+                    pl.lit(str(recipe), dtype=pl.String).alias(RHS_CLASS_COLUMN),
+                    pl.lit(index, dtype=pl.Int64).alias(POINT_COLUMN),
+                    pl.lit(str(point.matrix_set), dtype=pl.String).alias(MATRIX_SET_COLUMN),
+                    pl.lit(point.n_dofs, dtype=pl.Int64).alias("n_dofs"),
                 ).select(list(SERIES_SCHEMA))
             )
     frame = pl.concat(frames) if frames else pl.DataFrame(schema=SERIES_SCHEMA)
+    missing = tuple(
+        tuple(
+            MissingPoint(
+                index,
+                AbsenceReason.METHOD_FAILED
+                if key.identity in point.failed
+                else AbsenceReason.METHOD_NOT_RUN,
+            )
+            for index, point in enumerate(points)
+            if key.recipe in classes_at[index] and (number, index) not in present
+        )
+        for key, number in series_of.items()
+    )
     return ScalingSeries(
         tuple(series_of),
         tuple(point.n_dofs for point in points),
-        frame.sort("series", "metric", "point"),
+        frame.sort(SERIES_COLUMN, "metric", POINT_COLUMN),
+        missing,
     )
 
 
@@ -364,15 +455,18 @@ def incomplete_point() -> pl.Expr:
 def series_slopes(series: ScalingSeries) -> tuple[SeriesSlope, ...]:
     """The log-log slope of every series and metric against the size, in series-table order.
 
-    A series with an `incomplete_point` has no slope. A point the series has no row at (its
-    method did not complete there, or the experiment lacks its right-hand-side class) is
-    simply absent, and the slope is fitted over the others.
+    A series with an `incomplete_point` has no slope. A point the series has no row at is
+    left out of the fit: where that point holds the series' class (`ScalingSeries.missing`)
+    a fitted slope is `FittedWithMissingPoints`; where the point's experiment lacks the class
+    altogether, the series has nothing to miss there.
     """
     slopes: list[SeriesSlope] = []
     for number, recipe, metric in (
-        series.frame.select("series", "recipe", "metric").unique(maintain_order=True).rows()
+        series.frame.select(SERIES_COLUMN, RHS_CLASS_COLUMN, "metric")
+        .unique(maintain_order=True)
+        .rows()
     ):
-        own = series.frame.filter((pl.col("series") == number) & (pl.col("metric") == metric))
+        own = series.frame.filter((pl.col(SERIES_COLUMN) == number) & (pl.col("metric") == metric))
         valued = own.filter(pl.col(SERIES_STATISTIC).is_not_null())
         incomplete = tuple(
             IncompletePoint(point, n_planned, n_defined)
@@ -380,11 +474,18 @@ def series_slopes(series: ScalingSeries) -> tuple[SeriesSlope, ...]:
             .select(list(_INCOMPLETE_POINT_FIELDS))
             .rows()
         )
-        fit: Slope = (
-            IncompletePoints(incomplete)
-            if incomplete
-            else loglog_slope(valued["n_dofs"].to_list(), valued[SERIES_STATISTIC].to_list())
-        )
+        fit: Slope
+        if incomplete:
+            fit = IncompletePoints(incomplete)
+        else:
+            line = loglog_slope(valued["n_dofs"].to_list(), valued[SERIES_STATISTIC].to_list())
+            match line:
+                case Fitted(slope=slope) if series.missing[number]:
+                    fit = FittedWithMissingPoints(slope)
+                case Fitted() | TooFewPoints() | NonPositive():
+                    fit = line
+                case unreachable:
+                    assert_never(unreachable)
         slopes.append(
             SeriesSlope(
                 number, RecipeKey(recipe), MetricId(metric), fit, valued["n_dofs"].n_unique()
@@ -393,16 +494,22 @@ def series_slopes(series: ScalingSeries) -> tuple[SeriesSlope, ...]:
     return tuple(slopes)
 
 
-def slopes_table(slopes: Sequence[SeriesSlope]) -> pl.DataFrame:
-    """``slopes`` as a table with ``SLOPES_SCHEMA``."""
+def missing_point_fields(missing: Sequence[MissingPoint]) -> list[dict[str, object]]:
+    """``missing`` as stored: each point's position and the reason."""
+    return [{POINT_COLUMN: point.point, "reason": point.reason.value} for point in missing]
+
+
+def slopes_table(slopes: Sequence[SeriesSlope], series: ScalingSeries) -> pl.DataFrame:
+    """``slopes`` of ``series`` as a table with ``SLOPES_SCHEMA``."""
     return pl.DataFrame(
         [
             {
-                "series": slope.series,
-                "recipe": str(slope.recipe),
+                SERIES_COLUMN: slope.series,
+                RHS_CLASS_COLUMN: str(slope.recipe),
                 "metric": slope.metric.value,
                 "n_sizes": slope.n_sizes,
                 "incomplete_points": [],
+                "missing_points": missing_point_fields(series.missing[slope.series]),
                 **slope_fields(slope.fit),
             }
             for slope in slopes
@@ -416,6 +523,8 @@ def slope_fields(fit: Slope) -> dict[str, object]:
     match fit:
         case Fitted(slope=slope):
             return {"slope_status": SlopeStatus.FITTED.value, "slope": slope}
+        case FittedWithMissingPoints(slope=slope):
+            return {"slope_status": SlopeStatus.FITTED_WITH_MISSING_POINTS.value, "slope": slope}
         case TooFewPoints():
             return {"slope_status": SlopeStatus.TOO_FEW_POINTS.value}
         case NonPositive():
@@ -425,7 +534,7 @@ def slope_fields(fit: Slope) -> dict[str, object]:
                 "slope_status": SlopeStatus.INCOMPLETE_POINTS.value,
                 "incomplete_points": [
                     {
-                        "point": point.point,
+                        POINT_COLUMN: point.point,
                         "n_planned": point.n_planned,
                         "n_defined": point.n_defined,
                     }
@@ -452,29 +561,30 @@ def scaling_breakeven(
     Each right-hand-side class of a point has its own rows, over its own systems only.
     ``series`` is `scaling_series` of the same ``points``, which names each row's two methods.
     """
-    keys = ["point", "recipe", "method"]
-    located = series.frame.select(*keys, "series", "n_dofs").unique()
+    keys = [POINT_COLUMN, RHS_CLASS_COLUMN, "method"]
+    located = series.frame.select(*keys, SERIES_COLUMN, MATRIX_SET_COLUMN, "n_dofs").unique()
     frames = [
         breakeven_full(of_class, point.offline, seed=seed)
         .with_columns(
-            point=pl.lit(index, dtype=pl.Int64), recipe=pl.lit(str(recipe), dtype=pl.String)
+            pl.lit(index, dtype=pl.Int64).alias(POINT_COLUMN),
+            pl.lit(str(recipe), dtype=pl.String).alias(RHS_CLASS_COLUMN),
         )
         .join(located, on=keys, how="left", maintain_order="left")
         .join(
             located.select(
-                "point",
-                "recipe",
-                reference_method=pl.col("method"),
-                reference_series=pl.col("series"),
+                POINT_COLUMN,
+                RHS_CLASS_COLUMN,
+                pl.col("method").alias("reference_method"),
+                pl.col(SERIES_COLUMN).alias(REFERENCE_SERIES_COLUMN),
             ),
-            on=["point", "recipe", "reference_method"],
+            on=[POINT_COLUMN, RHS_CLASS_COLUMN, "reference_method"],
             how="left",
             maintain_order="left",
         )
         .select(list(BREAKEVEN_SCHEMA))
         for index, point in enumerate(points)
         for (recipe,), of_class in point.systems.drop(HELD_OUT_COLUMN)
-        .sort("recipe")
-        .group_by("recipe", maintain_order=True)
+        .sort(_OBSERVATION_RHS_CLASS)
+        .group_by(_OBSERVATION_RHS_CLASS, maintain_order=True)
     ]
     return pl.concat(frames) if frames else pl.DataFrame(schema=BREAKEVEN_SCHEMA)
