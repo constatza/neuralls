@@ -30,7 +30,13 @@ from neuralls.composition.comparison.models import (
     canonical_method_config,
 )
 from neuralls.domain.benchmarking.selection import ConfiguredReference
-from neuralls.domain.presentation.methods import ExecutedMethod
+from neuralls.domain.presentation.fact_columns import MethodFactTable
+from neuralls.domain.presentation.methods import (
+    ConfiguredMethodPresentation,
+    ExecutedMethod,
+    StandaloneMethodPresentation,
+    qualify_method,
+)
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.benchmark_events import (
     MatrixSetupEvent,
@@ -90,7 +96,14 @@ from neuralls.platform.reporting.figure_metadata import (
     Statistic,
     TimingPolicy,
 )
+from neuralls.platform.reporting.table_identity import (
+    GroupIdentity,
+    group_identity,
+    method_fact_columns,
+)
 from neuralls.shared.rhs_recipe import SinusoidalRecipe
+from neuralls.shared.scientific_description.catalog import RANK, THRESHOLD, make_fact
+from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling
 from neuralls.shared.types import (
     ComputeDevice,
@@ -297,6 +310,41 @@ def workload_summaries() -> tuple[MethodWorkloadSummary, ...]:
         )
         for events in unbalanced_events().values()
     )
+
+
+@pytest.fixture(scope="module")
+def configured_methods(
+    dataset_presentation: DatasetPresentation,
+) -> dict[PreconditionerName, ConfiguredMethodPresentation]:
+    """The report workload's methods: Jacobi, an AMG and a POD fit on truncated-CG errors."""
+    return {
+        PreconditionerName("jacobi"): StandaloneMethodPresentation(ScientificDescription("Jacobi")),
+        PreconditionerName("amg"): StandaloneMethodPresentation(
+            ScientificDescription("SA", facts=(make_fact(THRESHOLD, 0.25),))
+        ),
+        PreconditionerName("broken"): qualify_method(
+            ScientificDescription("POD", facts=(make_fact(RANK, 100),)),
+            dataset_presentation,
+            fit_rows=80,
+        ),
+    }
+
+
+@pytest.fixture(scope="module")
+def method_facts(
+    configured_methods: dict[PreconditionerName, ConfiguredMethodPresentation],
+) -> MethodFactTable:
+    """The fact columns of the report workload's methods."""
+    return method_fact_columns(configured_methods)
+
+
+@pytest.fixture(scope="module")
+def profile_identity(
+    profile_report: RecipeProfileReport,
+    configured_methods: dict[PreconditionerName, ConfiguredMethodPresentation],
+) -> GroupIdentity:
+    """The identity every table of ``profile_report`` is stored with."""
+    return group_identity(profile_report.label, configured_methods, profile_report.observations)
 
 
 @pytest.fixture(scope="module")

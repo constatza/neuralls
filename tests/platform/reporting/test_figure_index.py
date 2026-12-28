@@ -195,9 +195,9 @@ def test_an_index_is_written_as_its_payload_without_card_parameters(
     entries = index_of(cards)
     path = tmp_path / "figure_index.toml"
 
-    write_figure_index(path, entries, SPLITS)
+    write_figure_index(path, entries, (), SPLITS)
 
-    payload = index_payload(entries, SPLITS)
+    payload = index_payload(entries, (), SPLITS)
     assert tomllib.loads(path.read_text(encoding="utf-8")) == payload
     assert all(
         set(entry) == {"paths", "card", "kind", "level", "scope"} for entry in payload["figures"]

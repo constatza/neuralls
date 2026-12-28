@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import assert_never
 
+import polars as pl
 import tomli_w
 
 from neuralls.domain.benchmarking.paired import (
@@ -46,6 +47,7 @@ from neuralls.domain.solver.reporting.report_levels import ReportLevelName
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
 from neuralls.platform.reporting.benchmark_events import MethodBenchmarkArtifacts
 from neuralls.platform.reporting.figure_formats import FigureTarget
+from neuralls.platform.reporting.figure_index import TableIndexEntry
 from neuralls.platform.reporting.figure_metadata import (
     FigureMethod,
     FigureSlugs,
@@ -83,6 +85,12 @@ from neuralls.platform.reporting.stored_benchmark import (
     ReadOutcome,
     StoredMethod,
 )
+from neuralls.platform.reporting.systems_table import (
+    SYSTEMS_FILE,
+    SYSTEMS_TABLE_KIND,
+    write_systems_table,
+)
+from neuralls.platform.reporting.table_identity import group_identity, method_fact_columns
 from neuralls.platform.tracking.run_names import render_method_label, render_session_title
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import DatasetId, PreconditionerName, SystemId
@@ -150,6 +158,7 @@ class OpenReport:
     _metrics: dict[PurePosixPath, dict[str, float]] = field(default_factory=dict)
     _scopes: dict[PurePosixPath, ReportScope] = field(default_factory=dict)
     _system_keys: dict[tuple[PurePosixPath, str], SystemId] = field(default_factory=dict)
+    _root_tables: list[TableIndexEntry] = field(default_factory=list)
 
     def _directory_of(self, scope: ReportScope) -> PurePosixPath:
         directory = scope_directory(scope)
@@ -249,6 +258,11 @@ class OpenReport:
             f"group:{outcome.group_id}", scope_label(presentation.scope, self.notation)
         )
         stored = {name: self._stored(name) for name in presentation.methods}
+        identity = group_identity(
+            outcome.label,
+            {name: method.prepared.configured for name, method in presentation.methods.items()},
+            outcome.observations,
+        )
         plans = figure_plans(outcome, presentation, file_key, stored)
         directory = scope_dir / GROUP_REPORT_DIR
         self.recorder.check_free(directory, [plan.stem for plan in plans])
@@ -258,6 +272,7 @@ class OpenReport:
             GroupStyler(presentation, self.notation, self.figure_style),
             self.recorder.directory(directory),
             plans,
+            identity,
         )
         for figure in figures:
             self.recorder.record(directory, figure)
@@ -284,6 +299,15 @@ class OpenReport:
         for staged in figures:
             self.recorder.record(directory, staged)
 
+    def write_systems(self, systems: pl.DataFrame) -> None:
+        """Write the systems view ``systems`` of the completed methods, with their facts, at the root."""
+        root = self.recorder.directory(ROOT_SCOPE_DIR)
+        facts = method_fact_columns(
+            {method.name: method.presentation.prepared.configured for method in self.methods}
+        )
+        columns = write_systems_table(root / SYSTEMS_FILE, systems, facts)
+        self._root_tables.append(TableIndexEntry(SYSTEMS_FILE, SYSTEMS_TABLE_KIND, columns))
+
     def finalize(self) -> FinalizedReport:
         """Write each scope's metrics, the methods file, the run names, the split records and the index."""
         for directory, metrics in self._metrics.items():
@@ -293,7 +317,7 @@ class OpenReport:
             tomli_w.dumps(methods_payload(self.recorder.machine, self.results)).encode("utf-8")
         )
         write_run_names(root / RUN_NAMES_FILE, self._run_names())
-        self.recorder.write_index(self.split_records)
+        self.recorder.write_index(self.split_records, self._root_tables)
         return FinalizedReport()
 
     def _run_names(self) -> RunNames:

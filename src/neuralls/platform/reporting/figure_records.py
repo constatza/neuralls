@@ -19,6 +19,7 @@ from neuralls.platform.reporting.figure_index import (
     FIGURE_INDEX_FILE,
     FigureIndexEntry,
     ReportFile,
+    TableIndexEntry,
     index_of,
     verify_figure_records,
     write_analysis_index,
@@ -33,7 +34,7 @@ from neuralls.platform.reporting.figure_metadata import (
     UploadableFigure,
     collision_key,
 )
-from neuralls.platform.reporting.figure_table import check_table_kind, write_group_table
+from neuralls.platform.reporting.figure_table import identified_table, write_group_table
 from neuralls.platform.reporting.split_records import SPLITS_FILE, encode_split_records
 from neuralls.shared.runtime_environment import MachineEnvironment
 from neuralls.shared.scientific_description.policy import NotationPolicy
@@ -60,6 +61,7 @@ class FigureRecorder:
     _taken: dict[PurePosixPath, set[str]] = field(default_factory=dict)
     _written: list[ReportFile] = field(default_factory=list)
     _cards: dict[ReportFile, FigureCard] = field(default_factory=dict)
+    _tables: list[TableIndexEntry] = field(default_factory=list)
 
     def directory(self, relative: PurePosixPath) -> Path:
         """The report directory ``relative`` to the root, created on first request."""
@@ -92,14 +94,15 @@ class FigureRecorder:
                         raise ValueError(f"figure {staged.plan.stem} needs its plotted table")
                     case unreachable:
                         assert_never(unreachable)
-            case StagedTabledFigure(figure=staged, table=table):
+            case StagedTabledFigure(figure=staged, table=table, identity=identity):
                 card = self._record_with_card(directory, staged)
                 match card.table:
                     case SiblingTable(name=name, kind=kind):
-                        write_group_table(
-                            self.directory(directory) / name, check_table_kind(table, kind)
-                        )
-                        self._written.append(ReportFile(directory / name))
+                        stored, columns = identified_table(table, kind, identity)
+                        write_group_table(self.directory(directory) / name, stored)
+                        location = ReportFile(directory / name)
+                        self._written.append(location)
+                        self._tables.append(TableIndexEntry(str(location), kind.value, columns))
                     case NoTable() | SharedTable():
                         raise ValueError(
                             f"figure {staged.plan.stem} has no plotted table of its own"
@@ -133,13 +136,19 @@ class FigureRecorder:
         return card
 
     def write_index(
-        self, split_records: Sequence[DatasetSplitRecord]
+        self, split_records: Sequence[DatasetSplitRecord], root_tables: Sequence[TableIndexEntry]
     ) -> tuple[FigureIndexEntry, ...]:
-        """Check every figure has its card, then write the split records and the index citing them."""
+        """Check every figure has its card, then write the split records and the index citing them.
+
+        The index lists every group figure's table and ``root_tables``, the tables written at
+        the report root beside it, each with its identity columns.
+        """
         index = self._verified_index()
         root = self.directory(PurePosixPath("."))
         (root / SPLITS_FILE).write_bytes(encode_split_records(split_records))
-        write_figure_index(root / FIGURE_INDEX_FILE, index, SPLITS_FILE)
+        write_figure_index(
+            root / FIGURE_INDEX_FILE, index, (*self._tables, *root_tables), SPLITS_FILE
+        )
         return index
 
     def write_analysis_index(self) -> tuple[FigureIndexEntry, ...]:

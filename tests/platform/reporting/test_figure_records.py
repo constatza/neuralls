@@ -23,12 +23,14 @@ from neuralls.platform.reporting.figure_metadata import (
     FigureKind,
     StagedFigure,
     StagedTabledFigure,
+    TableKind,
 )
 from neuralls.platform.reporting.figure_planning import figure_plans
 from neuralls.platform.reporting.figure_records import FigureRecorder
 from neuralls.platform.reporting.figure_summaries import figure_summaries
-from neuralls.platform.reporting.figure_table import InvalidFigureTableError
+from neuralls.platform.reporting.figure_table import InvalidFigureTableError, identified_table
 from neuralls.platform.reporting.split_records import SPLITS_FILE
+from neuralls.platform.reporting.table_identity import GroupIdentity
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
 GROUP_DIRECTORY = PurePosixPath("group_reports")
@@ -54,6 +56,7 @@ def test_the_table_beside_a_figure_is_the_one_its_card_names(
     recorder: FigureRecorder,
     profile_report: RecipeProfileReport,
     repeated_timing_presentation: GroupPresentation,
+    profile_identity: GroupIdentity,
 ) -> None:
     plan = next(
         plan
@@ -66,13 +69,36 @@ def test_the_table_beside_a_figure_is_the_one_its_card_names(
     ]
     target = _written_target(tmp_path / "drawn", plan.stem)
 
-    recorder.record(GROUP_DIRECTORY, StagedTabledFigure(StagedFigure(plan, target), table))
-    recorder.write_index(())
+    recorder.record(
+        GROUP_DIRECTORY, StagedTabledFigure(StagedFigure(plan, target), table, profile_identity)
+    )
+    recorder.write_index((), ())
 
     group = recorder.root / GROUP_DIRECTORY
     card = tomllib.loads((group / card_name(plan.stem)).read_text(encoding="utf-8"))
     name = str(card["table"])
-    assert_frame_equal(pl.read_parquet(group / name), table)
+    stored, columns = identified_table(table, TableKind.SERIES, profile_identity)
+    assert_frame_equal(pl.read_parquet(group / name), stored)
+    index = tomllib.loads((recorder.root / FIGURE_INDEX_FILE).read_text(encoding="utf-8"))
+    assert index["tables"] == [
+        {
+            "path": (GROUP_DIRECTORY / name).as_posix(),
+            "kind": "series",
+            "method": "method",
+            "matrix_set": "matrix_set",
+            "rhs_class": "rhs_class",
+            "counts": ["n_planned_systems", "n_converged_systems"],
+            "facts": {
+                "family": "text",
+                "θ": "decimal",
+                "c": "integer",
+                "k": "integer",
+                "N": "integer",
+            },
+            "reference_facts": {},
+        }
+    ]
+    assert columns.facts == profile_identity.facts.columns
     assert card["files"] == list(figure_files(plan.stem))
     assert {path.name for path in group.iterdir()} == {*card["files"], card_name(plan.stem), name}
     assert {path.name for path in recorder.root.iterdir()} == {
@@ -87,6 +113,7 @@ def test_a_table_of_another_kind_than_the_cards_is_not_recorded(
     recorder: FigureRecorder,
     profile_report: RecipeProfileReport,
     repeated_timing_presentation: GroupPresentation,
+    profile_identity: GroupIdentity,
 ) -> None:
     plan = next(
         plan
@@ -99,14 +126,17 @@ def test_a_table_of_another_kind_than_the_cards_is_not_recorded(
     ]
 
     with pytest.raises(InvalidFigureTableError):
-        recorder.record(GROUP_DIRECTORY, StagedTabledFigure(StagedFigure(plan, target), other_kind))
+        recorder.record(
+            GROUP_DIRECTORY,
+            StagedTabledFigure(StagedFigure(plan, target), other_kind, profile_identity),
+        )
 
 
 def test_the_index_cites_the_split_records_written_to_the_report_root(
     recorder: FigureRecorder,
     split_records: tuple[DatasetSplitRecord, ...],
 ) -> None:
-    recorder.write_index(split_records)
+    recorder.write_index(split_records, ())
 
     assert tomllib.loads((recorder.root / SPLITS_FILE).read_text(encoding="utf-8")) == {
         "datasets": {
@@ -134,4 +164,5 @@ def test_the_index_cites_the_split_records_written_to_the_report_root(
     assert tomllib.loads((recorder.root / FIGURE_INDEX_FILE).read_text(encoding="utf-8")) == {
         "splits": SPLITS_FILE,
         "figures": [],
+        "tables": [],
     }

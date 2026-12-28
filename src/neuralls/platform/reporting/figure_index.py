@@ -15,6 +15,7 @@ from typing import Any, assert_never
 
 import tomli_w
 
+from neuralls.domain.presentation.fact_columns import FactColumn
 from neuralls.domain.solver.reporting.report_levels import ReportLevelName
 from neuralls.platform.reporting.figure_card import FigureCard, card_name
 from neuralls.platform.reporting.figure_formats import split_figure_file
@@ -25,6 +26,7 @@ from neuralls.platform.reporting.figure_metadata import (
     SharedTable,
     SiblingTable,
 )
+from neuralls.platform.reporting.table_identity import TableColumns
 from neuralls.shared.errors import ReasonedError
 
 FIGURE_INDEX_FILE = "figure_index.toml"
@@ -138,6 +140,21 @@ class FigureIndexEntry:
     scope: str
 
 
+@dataclass(frozen=True, slots=True)
+class TableIndexEntry:
+    """Where one stored table is, what it holds and which of its columns hold its identity.
+
+    Attributes:
+        path: The table, relative to the report root.
+        kind: What its rows are: a `TableKind` value, or the name of a root table.
+        columns: Its identity columns, so a reader finds them without opening the table.
+    """
+
+    path: str
+    kind: str
+    columns: TableColumns
+
+
 def index_of(cards: Mapping[ReportFile, FigureCard]) -> tuple[FigureIndexEntry, ...]:
     """One entry per card, in a deterministic order, locating the files each card names."""
     entries = [
@@ -249,9 +266,36 @@ def _figure_entries(entries: Sequence[FigureIndexEntry]) -> list[dict[str, Any]]
     ]
 
 
-def index_payload(entries: Sequence[FigureIndexEntry], splits_file: str) -> dict[str, Any]:
+def _fact_types(columns: Sequence[FactColumn]) -> dict[str, str]:
+    return {column.name: column.type.value for column in columns}
+
+
+def _table_entries(tables: Sequence[TableIndexEntry]) -> list[dict[str, Any]]:
+    """One entry per table: the names of its identity columns, each fact with its type."""
+    return [
+        {
+            "path": table.path,
+            "kind": table.kind,
+            "method": table.columns.method,
+            "matrix_set": table.columns.matrix_set,
+            "rhs_class": table.columns.rhs_class,
+            "counts": list(table.columns.counts),
+            "facts": _fact_types(table.columns.facts),
+            "reference_facts": _fact_types(table.columns.reference_facts),
+        }
+        for table in sorted(tables, key=lambda table: table.path)
+    ]
+
+
+def index_payload(
+    entries: Sequence[FigureIndexEntry], tables: Sequence[TableIndexEntry], splits_file: str
+) -> dict[str, Any]:
     """The index as TOML-ready data; ``splits_file`` names the split records beside it."""
-    return {"splits": splits_file, "figures": _figure_entries(entries)}
+    return {
+        "splits": splits_file,
+        "figures": _figure_entries(entries),
+        "tables": _table_entries(tables),
+    }
 
 
 def analysis_index_payload(entries: Sequence[FigureIndexEntry]) -> dict[str, Any]:
@@ -262,9 +306,14 @@ def analysis_index_payload(entries: Sequence[FigureIndexEntry]) -> dict[str, Any
     return {"figures": _figure_entries(entries)}
 
 
-def write_figure_index(path: Path, entries: Sequence[FigureIndexEntry], splits_file: str) -> None:
+def write_figure_index(
+    path: Path,
+    entries: Sequence[FigureIndexEntry],
+    tables: Sequence[TableIndexEntry],
+    splits_file: str,
+) -> None:
     """Write the index as TOML, citing the split records stored beside it."""
-    path.write_bytes(tomli_w.dumps(index_payload(entries, splits_file)).encode("utf-8"))
+    path.write_bytes(tomli_w.dumps(index_payload(entries, tables, splits_file)).encode("utf-8"))
 
 
 def write_analysis_index(path: Path, entries: Sequence[FigureIndexEntry]) -> None:

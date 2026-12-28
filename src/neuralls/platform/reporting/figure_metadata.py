@@ -37,6 +37,7 @@ from neuralls.platform.reporting.figure_evidence import (
 )
 from neuralls.platform.reporting.figure_formats import FigureTarget
 from neuralls.platform.reporting.result_directory import ResultSource
+from neuralls.platform.reporting.table_identity import GroupIdentity
 from neuralls.shared.digest import Digest
 from neuralls.shared.rhs_recipe import RhsRecipe
 from neuralls.shared.scientific_description.policy import RenderProfile
@@ -519,10 +520,14 @@ class StagedFigure:
 
 @dataclass(frozen=True, slots=True)
 class StagedTabledFigure:
-    """A staged group figure together with the table it plots, uploaded beside it."""
+    """A staged group figure with the table it plots and the identity of its group.
+
+    The table is stored beside the figure with the identity columns appended.
+    """
 
     figure: StagedFigure
     table: pl.DataFrame
+    identity: GroupIdentity
 
 
 type UploadableFigure = StagedFigure | StagedTabledFigure

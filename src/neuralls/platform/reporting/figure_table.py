@@ -30,6 +30,14 @@ from neuralls.platform.reporting.figure_metadata import (
     TableKind,
 )
 from neuralls.platform.reporting.offline_cost_codec import fit_origin_kind, stage_status
+from neuralls.platform.reporting.table_identity import (
+    GroupIdentity,
+    MethodKeys,
+    MethodPair,
+    OneMethod,
+    TableColumns,
+    with_group_identity,
+)
 from neuralls.shared.types import PreconditionerName
 
 
@@ -131,6 +139,48 @@ def _generation_charge(generation: GenerationCost) -> dict[str, float | str | No
 def write_group_table(path: Path, table: pl.DataFrame) -> None:
     """Write ``table`` as parquet."""
     table.write_parquet(path)
+
+
+_METHOD = OneMethod("method")
+_METHOD_ID = OneMethod("method_id")
+
+TABLE_METHOD_KEYS: Mapping[TableKind, MethodKeys] = {
+    TableKind.SUMMARY: _METHOD,
+    TableKind.SERIES: _METHOD,
+    TableKind.PAIRED: _METHOD,
+    TableKind.SPEED_RATIO: _METHOD,
+    TableKind.WORKLOAD: _METHOD_ID,
+    TableKind.COST_CURVES: _METHOD,
+    TableKind.COHORT_SUMMARY: _METHOD,
+    TableKind.COHORT_RATIO_OF_SUMS: _METHOD,
+    TableKind.MATRIX_BREAKDOWN: _METHOD,
+    TableKind.FULL_COST_BREAKDOWN: _METHOD_ID,
+    TableKind.BREAKEVEN_FULL: MethodPair("method", "reference_method"),
+}
+"""Which columns of each kind's table name methods."""
+
+KINDS_WITHOUT_GROUP_COUNTS = frozenset(
+    {TableKind.PAIRED, TableKind.MATRIX_BREAKDOWN, TableKind.WORKLOAD}
+)
+"""Kinds that gain no planned and converged counts of the group: a paired row is one system and
+a breakdown row one matrix, neither an aggregate over the group, and the workload table states
+both counts under its own names."""
+
+
+def identified_table(
+    table: pl.DataFrame, kind: TableKind, identity: GroupIdentity
+) -> tuple[pl.DataFrame, TableColumns]:
+    """``table`` of ``kind`` as it is stored: with its group's identity columns after its own.
+
+    Raises:
+        InvalidFigureTableError: ``table`` does not have the schema of ``kind``.
+    """
+    return with_group_identity(
+        check_table_kind(table, kind),
+        TABLE_METHOD_KEYS[kind],
+        identity,
+        counts=kind not in KINDS_WITHOUT_GROUP_COUNTS,
+    )
 
 
 def check_table_kind(table: pl.DataFrame, kind: TableKind) -> pl.DataFrame:

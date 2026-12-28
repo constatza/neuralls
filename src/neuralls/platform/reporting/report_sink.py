@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import assert_never
 
+import polars as pl
+
 from neuralls.domain.presentation.provenance import DatasetPresentation
 from neuralls.domain.solver.models.group_outcomes import (
     RecipeProfileReport,
@@ -97,6 +99,10 @@ class FileReportSink:
     ) -> None:
         """Write one system's per-method metrics and figures into its RHS type's directory."""
         self._open().report_system(scope, metrics, figures)
+
+    def write_systems(self, systems: pl.DataFrame) -> None:
+        """Write the systems view of the completed methods, with their facts, at the root."""
+        self._open().write_systems(systems)
 
     def finalize(self) -> None:
         """Write the figure index; the report accepts nothing afterwards."""

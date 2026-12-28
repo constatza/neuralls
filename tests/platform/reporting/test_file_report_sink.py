@@ -883,4 +883,5 @@ def test_finalize_writes_the_methods_splits_and_index_files(
                 "scope": card["scope"]["display"],
             }
         ],
+        "tables": [],
     }

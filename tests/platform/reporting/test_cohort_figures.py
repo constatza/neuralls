@@ -36,6 +36,7 @@ from neuralls.platform.reporting.figure_recipes import group_recipe
 from neuralls.platform.reporting.figure_summaries import figure_summaries
 from neuralls.platform.reporting.group_drawers import FigureData
 from neuralls.platform.reporting.group_plots import GroupStyler, write_outcome_plots
+from neuralls.platform.reporting.table_identity import group_identity
 from neuralls.shared.rhs_recipe import recipe_key
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
@@ -166,6 +167,7 @@ def write_all(
             GroupStyler(presentation, notation, FigureStyleConfig()),
             tmp_path,
             plans,
+            group_identity(all_sets_report.label, {}, all_sets_report.observations),
         )
         return (
             {plan.stem: plan.metadata for plan in plans},

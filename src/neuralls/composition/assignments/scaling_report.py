@@ -59,7 +59,11 @@ from neuralls.platform.reporting.scaling_figures import (
     record_scaling_figures,
 )
 from neuralls.platform.reporting.scaling_plots import series_key
-from neuralls.platform.reporting.scaling_tables import ScalingTables, write_scaling_tables
+from neuralls.platform.reporting.scaling_tables import (
+    ScalingTables,
+    series_fact_columns,
+    write_scaling_tables,
+)
 from neuralls.shared.digest import content_digest
 from neuralls.shared.rhs_recipe import RecipeKey, parse_recipe_key
 from neuralls.shared.runtime_environment import MachineEnvironment
@@ -264,7 +268,17 @@ def run_scaling_unit(unit: CaseFile, *, checkout: CheckoutRoot, target: ScalingT
         shutil.rmtree(directory)
     try:
         directory.mkdir(parents=True)
-        write_scaling_tables(directory, result.tables)
+        presentations = _presentations(reads)
+        write_scaling_tables(
+            directory,
+            result.tables,
+            series_fact_columns(
+                {
+                    number: presentations[key.identity]
+                    for number, key in enumerate(result.series.keys)
+                }
+            ),
+        )
         recorder = FigureRecorder(directory, notation, result.machine)
         record_scaling_figures(recorder, figures)
         recorder.write_analysis_index()

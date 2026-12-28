@@ -7,6 +7,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+from neuralls.domain.presentation.fact_columns import MethodFactTable
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord, MatrixDisjoint
 from neuralls.domain.solver.reporting.systems import systems_frame
 from neuralls.platform.reporting.benchmark_events import BenchmarkSchemaMismatchError
@@ -15,6 +16,7 @@ from neuralls.platform.reporting.systems_table import (
     read_systems_table,
     write_systems_table,
 )
+from neuralls.platform.reporting.table_identity import TableColumns, with_method_facts
 from neuralls.shared.types import DatasetId, MatrixId
 
 
@@ -34,21 +36,27 @@ def systems(report_observations: pl.DataFrame) -> pl.DataFrame:
     return systems_frame(report_observations, [record])
 
 
-def test_the_systems_table_reads_back_as_written(systems: pl.DataFrame, tmp_path: Path) -> None:
+def test_the_systems_view_reads_back_without_the_fact_columns_stored_after_it(
+    systems: pl.DataFrame, method_facts: MethodFactTable, tmp_path: Path
+) -> None:
     path = tmp_path / "report" / SYSTEMS_FILE
 
-    write_systems_table(path, systems)
+    columns = write_systems_table(path, systems, method_facts)
 
     assert read_systems_table(path).equals(systems)
+    assert pl.read_parquet(path).equals(with_method_facts(systems, method_facts))
+    assert columns == TableColumns(
+        method="method", matrix_set="dataset", rhs_class="recipe", facts=method_facts.columns
+    )
 
 
 def test_a_table_without_the_systems_schema_is_neither_written_nor_read(
-    systems: pl.DataFrame, report_observations: pl.DataFrame, tmp_path: Path
+    report_observations: pl.DataFrame, method_facts: MethodFactTable, tmp_path: Path
 ) -> None:
     path = tmp_path / SYSTEMS_FILE
 
     with pytest.raises(BenchmarkSchemaMismatchError) as unwritten:
-        write_systems_table(path, report_observations)
+        write_systems_table(path, report_observations, method_facts)
     report_observations.write_parquet(path)
     with pytest.raises(BenchmarkSchemaMismatchError) as unread:
         read_systems_table(path)

@@ -28,6 +28,7 @@ from neuralls.platform.reporting.figure_text import (
 from neuralls.platform.reporting.figure_writer import use_headless_backend
 from neuralls.platform.reporting.group_drawers import FigureData
 from neuralls.platform.reporting.group_style import GroupStyle
+from neuralls.platform.reporting.table_identity import GroupIdentity
 from neuralls.shared.scientific_description.policy import NotationPolicy
 
 
@@ -74,11 +75,13 @@ def write_outcome_plots(
     styler: GroupStyler,
     directory: Path,
     plans: Sequence[FigurePlan[GroupFigureMetadata]],
+    identity: GroupIdentity,
 ) -> tuple[StagedTabledFigure, ...]:
     """Draw every planned figure whose data supports it, in plan order.
 
     ``summaries`` holds the frame of each planned variant by stem (``figure_summaries``); a figure
-    draws it whole over the group's observations and is staged with it as its table.
+    draws it whole over the group's observations and is staged with it as its table, which is
+    stored with the columns of ``identity``.
     """
     use_headless_backend()
     drawn: list[StagedTabledFigure] = []
@@ -96,5 +99,5 @@ def write_outcome_plots(
         with paper_style():
             target = recipe.draw(data, FigureTarget(directory, plan.stem))
         if target is not None:
-            drawn.append(StagedTabledFigure(StagedFigure(plan, target), summary))
+            drawn.append(StagedTabledFigure(StagedFigure(plan, target), summary, identity))
     return tuple(drawn)
