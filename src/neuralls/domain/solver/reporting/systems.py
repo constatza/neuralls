@@ -1,7 +1,12 @@
 """The systems view of a report: its observations, each marked held out or not.
 
 An analysis over several reports reads this one table per report, so it never opens a result
-directory or a dataset to learn whether a system's matrix was kept from every fit.
+directory or a dataset to learn whether a system's matrix lies in its dataset's test fold.
+
+The mark is about the system's own dataset only. A method fitted on another dataset is not
+checked against it: that the other dataset holds none of these matrices is a property of the
+dataset configs (a family's construction members feed the fit datasets, its held-out members
+the evaluation ones), which nothing here reads.
 """
 
 from __future__ import annotations
@@ -15,7 +20,8 @@ from neuralls.domain.solver.reporting.observations import OBSERVATION_SCHEMA
 from neuralls.shared.types import DatasetId
 
 HELD_OUT_COLUMN = "held_out"
-"""True where the system's matrix is in its dataset's test fold and in no fit fold."""
+"""True where the system's matrix is in the test fold of its own dataset's pinned split, a
+split that keeps each matrix in one fold; no other dataset's folds are consulted."""
 
 SYSTEMS_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     **OBSERVATION_SCHEMA,
