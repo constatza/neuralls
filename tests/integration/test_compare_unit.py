@@ -81,6 +81,7 @@ from neuralls.domain.pipeline.lock import (
 from neuralls.domain.pipeline.operation import DATASET, REPORT
 from neuralls.domain.pipeline.revision import LockAt, LockCommit, NoTrackedLock
 from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.presentation.methods import StandaloneMethodPresentation
 from neuralls.domain.solver.models.provenance import HeldOutMatrix, MatrixProvenance
 from neuralls.domain.solver.models.report_scope import AllMatrixSets
 from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
@@ -116,7 +117,11 @@ from neuralls.platform.reporting.method_outcome import (
     MethodFailed,
     method_outcome_of,
 )
-from neuralls.platform.reporting.methods_file import METHODS_FILE
+from neuralls.platform.reporting.methods_file import (
+    METHODS_FILE,
+    ListedMissing,
+    read_methods_file,
+)
 from neuralls.platform.reporting.metrics_file import METRICS_FILE, read_metrics_file
 from neuralls.platform.reporting.report_layout import (
     MATRIX_SETS_DIR,
@@ -131,6 +136,7 @@ from neuralls.platform.reporting.run_names_file import (
     read_run_names,
 )
 from neuralls.platform.reporting.split_records import SPLITS_FILE
+from neuralls.platform.reporting.systems_table import SYSTEMS_FILE, read_systems_table
 from neuralls.platform.storage.dvc_lock import locks_document
 from neuralls.platform.tracking.method_run import METHOD_ARTIFACT_DIR
 from neuralls.platform.tracking.run_writer import GIT_COMMIT_TAG, PARENT_RUN_TAG
@@ -517,24 +523,38 @@ def test_the_report_unit_writes_the_report_from_the_result_directories(
     (report,) = report_work.run(unit, neuralls_settings)
 
     assert report == checkout / "reports" / "cases" / "sweep"
-    assert tomllib.loads((report / METHODS_FILE).read_text(encoding="utf-8")) == {
-        "methods": {
-            str(name): {
-                "path": f"results/cases/sweep/compare/{name}",
-                "digest": content_digest(_result_dir(checkout, name)),
-                "outcome": outcomes[str(name)],
-                **(
-                    {
-                        "generation": {"status": "not_applicable"},
-                        "offline": {"status": "not_applicable"},
-                    }
-                    if outcomes[str(name)] == "completed"
-                    else {}
-                ),
-            }
-            for name in METHODS
+    not_applicable = {"status": "not_applicable"}
+    listed = tomllib.loads((report / METHODS_FILE).read_text(encoding="utf-8"))
+    assert set(listed) == {"machine", "methods"}
+    assert {
+        name: {key: value for key, value in entry.items() if key != "presentation"}
+        for name, entry in listed["methods"].items()
+    } == {
+        str(name): {
+            "path": f"results/cases/sweep/compare/{name}",
+            "digest": content_digest(_result_dir(checkout, name)),
+            "outcome": outcomes[str(name)],
+            **(
+                {"generation": not_applicable, "fit": not_applicable, "offline": not_applicable}
+                if outcomes[str(name)] == "completed"
+                else {}
+            ),
         }
+        for name in METHODS
     }
+    methods_file = read_methods_file(report / METHODS_FILE)
+    presented = [
+        method.presentation
+        for method in methods_file.methods
+        if not isinstance(method, ListedMissing)
+    ]
+    assert [type(presentation) for presentation in presented] == [
+        StandaloneMethodPresentation
+    ] * len(METHODS)
+    systems = read_systems_table(report / SYSTEMS_FILE)
+    completed = sorted(name for name, outcome in outcomes.items() if outcome == "completed")
+    assert systems["method"].unique().sort().to_list() == completed
+    assert systems["n_dofs"].null_count() == 0
     index = tomllib.loads((report / FIGURE_INDEX_FILE).read_text(encoding="utf-8"))
     assert index["splits"] == SPLITS_FILE
     assert (report / SPLITS_FILE).is_file()

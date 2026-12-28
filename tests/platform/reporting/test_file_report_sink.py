@@ -77,7 +77,14 @@ from neuralls.platform.reporting.figure_recipes import group_recipe
 from neuralls.platform.reporting.figure_records import DuplicateFigureNameError
 from neuralls.platform.reporting.group_drawers import FigureData
 from neuralls.platform.reporting.method_outcome import MethodFailed
-from neuralls.platform.reporting.methods_file import METHODS_FILE
+from neuralls.platform.reporting.methods_file import (
+    METHODS_FILE,
+    ListedCompleted,
+    ListedFailed,
+    ListedMissing,
+    MethodsFile,
+    read_methods_file,
+)
 from neuralls.platform.reporting.metrics_file import METRICS_FILE
 from neuralls.platform.reporting.open_report import (
     ScopeKeyCollisionError,
@@ -104,8 +111,14 @@ from neuralls.platform.reporting.stored_benchmark import (
     StoredMethod,
     WorkloadTotals,
 )
+from neuralls.platform.storage.facts_codec import encode_method_presentation
 from neuralls.platform.tracking.run_names import render_method_label, render_session_title
-from neuralls.shared.runtime_environment import CleanRevision, RuntimeEnvironment, Unreported
+from neuralls.shared.runtime_environment import (
+    CleanRevision,
+    RuntimeEnvironment,
+    Unreported,
+    encode_machine,
+)
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import DatasetId, MatrixId, PreconditionerName, SystemId
 from neuralls.shared.workflow_failures import (
@@ -762,6 +775,7 @@ def test_finalize_writes_the_methods_splits_and_index_files(
     sink: FileReportSink,
     root: Path,
     stored_methods: tuple[StoredMethod, ...],
+    results: tuple[ReadOutcome, ...],
     split_records: tuple[DatasetSplitRecord, ...],
     dataset_presentation: DatasetPresentation,
     notation: NotationPolicy,
@@ -787,12 +801,19 @@ def test_finalize_writes_the_methods_splits_and_index_files(
     )
 
     card_dir = scope_directory(system.rhs_type) / SYSTEM_DIR / "s0"
+    failed_presentation = next(
+        read.presentation.configured for read in results if isinstance(read, ReadFailed)
+    )
+    not_applicable = {"status": "not_applicable"}
     assert tomllib.loads((root / METHODS_FILE).read_text(encoding="utf-8")) == {
+        "machine": encode_machine(SESSION_MACHINE),
         "methods": {
             str(method.name): {
                 "path": method.source.path.as_posix(),
                 "digest": method.source.digest,
                 "outcome": "completed",
+                "fit": not_applicable,
+                "presentation": encode_method_presentation(method.presentation.prepared.configured),
                 **(
                     {
                         "generation": {"status": "unavailable", "reason": "no generation timing"},
@@ -802,10 +823,7 @@ def test_finalize_writes_the_methods_splits_and_index_files(
                         },
                     }
                     if method.name == UNTIMED_METHOD
-                    else {
-                        "generation": {"status": "not_applicable"},
-                        "offline": {"status": "not_applicable"},
-                    }
+                    else {"generation": not_applicable, "offline": not_applicable}
                 ),
             }
             for method in stored_methods
@@ -815,13 +833,41 @@ def test_finalize_writes_the_methods_splits_and_index_files(
                 "path": _result_path(FAILED_METHOD).as_posix(),
                 "digest": FAILED_DIGEST,
                 "outcome": "failed",
+                "presentation": encode_method_presentation(failed_presentation),
             },
             str(MISSING_METHOD): {
                 "path": _result_path(MISSING_METHOD).as_posix(),
                 "outcome": "missing",
             },
-        }
+        },
     }
+    assert read_methods_file(root / METHODS_FILE) == MethodsFile(
+        SESSION_MACHINE,
+        (
+            *(
+                ListedCompleted(
+                    method.name,
+                    method.source.path,
+                    method.source.digest,
+                    generation=(
+                        UNTIMED_GENERATION if method.name == UNTIMED_METHOD else NotApplicable()
+                    ),
+                    fit=NotApplicable(),
+                    offline=(
+                        Unavailable("generation: no generation timing")
+                        if method.name == UNTIMED_METHOD
+                        else NotApplicable()
+                    ),
+                    presentation=method.presentation.prepared.configured,
+                )
+                for method in stored_methods
+            ),
+            ListedFailed(
+                FAILED_METHOD, _result_path(FAILED_METHOD), FAILED_DIGEST, failed_presentation
+            ),
+            ListedMissing(MISSING_METHOD, _result_path(MISSING_METHOD)),
+        ),
+    )
     assert (root / SPLITS_FILE).read_bytes() == encode_split_records(split_records)
     card = _cards(root.joinpath(*card_dir.parts))["residual_history.toml"]
     assert tomllib.loads((root / FIGURE_INDEX_FILE).read_text(encoding="utf-8")) == {

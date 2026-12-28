@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import assert_never
 
 import numpy as np
 
@@ -63,6 +64,16 @@ class DatasetSplitRecord:
                         f"matrix ids {sorted(overlap)} of dataset {self.dataset!r} are in both "
                         "the fit and test folds"
                     )
+
+    def held_out_matrix_ids(self) -> tuple[MatrixId, ...]:
+        """The matrices no fit fold of this dataset read: none when its one matrix is shared."""
+        match self.separation:
+            case SingleMatrixShared():
+                return ()
+            case MatrixDisjoint():
+                return self.test_matrix_ids
+            case unreachable:
+                assert_never(unreachable)
 
 
 def build_split_record(

@@ -98,8 +98,11 @@ ids that sanitize alike raise `ScopeKeyCollisionError`). Directory names and met
 MLflow-safe, so publishing maps the tree onto runs one to one. The root also holds the method
 figures (`method_figures/`), `figure_index.toml`, `splits.toml` (each recorded dataset's pinned
 split: the unit's datasets and every fit dataset), `methods.toml` (each method's result
-path, content digest and outcome, and a completed method's charged generation and whole offline
-cost) and `run_names.toml` (the names its published runs take, a failed method's too). `ReportSink.report_system(scope, metrics, figures)` takes
+path, content digest and outcome, and a completed method's charged generation, fit and whole offline
+cost, a method's configured presentation, and the machine), `systems.parquet` (every planned
+system of every method with its observation columns and `held_out`, written by
+`comparison_report.py` from the report's observations and split records before the index) and
+`run_names.toml` (the names its published runs take, a failed method's too). `ReportSink.report_system(scope, metrics, figures)` takes
 the system's `StagedFigure`s (a `FigurePlan` plus the drawn file) so system figures carry the
 same cards. Postprocessing writes only through the `ReportSink` Protocol
 (`postprocessing/ports.py`: `register_method_figures`, `report`, `report_system`, `finalize`);

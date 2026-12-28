@@ -48,6 +48,7 @@ from neuralls.domain.presentation.planner import prepare_alone
 from neuralls.domain.solver.models.benchmark_events import SolveConverged
 from neuralls.domain.solver.models.report_scope import System
 from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
+from neuralls.domain.solver.reporting.systems import systems_frame
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
@@ -67,6 +68,7 @@ from neuralls.platform.reporting.stored_benchmark import (
     read_result_directory,
     read_stored_benchmark,
 )
+from neuralls.platform.reporting.systems_table import SYSTEMS_FILE, write_systems_table
 from neuralls.platform.storage.dataset_hold import DatasetHold, hold_datasets
 from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.platform.storage.generation_timing import read_dataset_timing
@@ -235,6 +237,9 @@ def _report_held(
             contexts_by_system=reported.solver_contexts,
         )
         _report_systems(sink, reported, notation, report.figure_style)
+        write_systems_table(
+            report_dir / SYSTEMS_FILE, systems_frame(reported.observations, split_records)
+        )
         hold.require_all_unchanged()
         sink.finalize()
     except BaseException:

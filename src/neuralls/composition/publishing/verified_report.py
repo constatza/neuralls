@@ -347,7 +347,7 @@ def verified_report(
     )
     locked_directory(report_out, checkout.path)
     digest = content_digest(directory)
-    entries = read_methods_file(directory / METHODS_FILE)
+    entries = read_methods_file(directory / METHODS_FILE).methods
     listed_outs = [
         StageOut(key, subject_stage(COMPARE, entry.method), entry.path) for entry in entries
     ]

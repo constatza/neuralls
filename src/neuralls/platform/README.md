@@ -30,8 +30,11 @@ The platform package isolates external integrations and side-effecting helpers.
   its RHS type's directory under `systems/<system_key>/` and `system/<system_key>/` metric keys,
   `report_layout.py::system_key` being its planned system id made MLflow-safe, since a system has no directory,
   and `methods.toml` and `run_names.toml` into the root), `methods_file.py` (`read_methods_file` reads `methods.toml`
-  back as `ListedCompleted(method, path, digest, generation, offline)`, `ListedFailed(method,
-  path, digest)` or `ListedMissing`), `metrics_file.py` (a scope's `metrics.toml`, numbers only,
+  back as `MethodsFile(machine, methods)`, each method a `ListedCompleted(method, path, digest,
+  generation, fit, offline, presentation)`, `ListedFailed(method, path, digest, presentation)` or
+  `ListedMissing`), `systems_table.py` (`systems.parquet` at the report root:
+  `write_systems_table` and `read_systems_table`, both refusing any other schema than
+  `domain/solver/reporting/systems.py::SYSTEMS_SCHEMA` with `BenchmarkSchemaMismatchError`), `metrics_file.py` (a scope's `metrics.toml`, numbers only,
   never booleans), `report_layout.py` (each scope's directory and the keys of its systems), `run_names_file.py` (`RunNames`: the session's rendered title, each completed
   or failed method's rendered name and the name of every scope below the root with its dataset and recipe;
   the report renders them because only it holds the case notation, and publishing reads them
@@ -551,7 +554,13 @@ results it was drawn from and the methods it lacks. A completed method also list
 `combined()`), each a stage table of `offline_cost_codec.py` (`encode_stage`, `decode_stage`)
 whose `status` says whether it is known, unavailable (with a `reason` and no number) or not
 applicable, so publishing logs `generation_s` and `offline_s` without the dataset timings and
-an unknown cost is never a zero.
+an unknown cost is never a zero. It lists the `fit` alone the same way, every method that has a
+result with its configured `presentation` (`facts_codec.py::encode_method_presentation`), and a
+root `machine` table (`encode_machine`, read back by `decode_machine`), so an analysis over several reports matches methods by
+their facts, reads each cost and checks the machines agree from this one file per report.
+`systems.parquet` beside it is the observation view of every method plus `held_out`, so the same
+analysis reads every system's `n_dofs`, outcome, iterations and times without opening a result
+directory.
 The stored config keeps each dataset source in its TOML form, so a report-time
 `pod_color_key` colour key groups methods by their fit dataset.
 

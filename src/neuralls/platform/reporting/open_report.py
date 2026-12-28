@@ -290,7 +290,7 @@ class OpenReport:
             write_metrics_file(self.recorder.directory(directory) / METRICS_FILE, metrics)
         root = self.recorder.directory(ROOT_SCOPE_DIR)
         (root / METHODS_FILE).write_bytes(
-            tomli_w.dumps(methods_payload(self.results)).encode("utf-8")
+            tomli_w.dumps(methods_payload(self.recorder.machine, self.results)).encode("utf-8")
         )
         write_run_names(root / RUN_NAMES_FILE, self._run_names())
         self.recorder.write_index(self.split_records)
