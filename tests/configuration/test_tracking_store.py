@@ -21,6 +21,8 @@ from neuralls.platform.config.tracking_store import (
 
 OUTPUT_ROOT = Path(__file__).parent / "output"
 """An absolute output root on every OS; no test reads or writes it."""
+FILESYSTEM_ROOT = Path(OUTPUT_ROOT.anchor)
+"""The root an absolute path starts from here: ``/``, or a drive such as ``D:/`` on Windows."""
 ENV_STORE = ServerStore(url="http://env.test:5000")
 PROFILE_STORE = ServerStore(url="http://profile.test:5000")
 
@@ -55,6 +57,11 @@ def test_a_store_round_trips_through_its_uri() -> None:
     ]
 
 
+def _sqlite_uri(db: Path) -> str:
+    """The URI text of a database path, without the checks `SqliteStore` makes."""
+    return f"sqlite:///{db.as_posix()}"
+
+
 def _rejection(build: Callable[[], object]) -> tuple[str, TrackingUriRejection]:
     with pytest.raises(TrackingUriError) as rejected:
         build()
@@ -70,9 +77,9 @@ def test_an_unusable_uri_is_rejected_with_its_reason() -> None:
         "sqlite://": TrackingUriRejection.MISSING_DATABASE_PATH,
         "sqlite:///mlruns/mlflow.db": TrackingUriRejection.RELATIVE_DATABASE_PATH,
         "sqlite:///.": TrackingUriRejection.RELATIVE_DATABASE_PATH,
-        "sqlite:////": TrackingUriRejection.ROOT_DATABASE_PATH,
-        "sqlite:////..": TrackingUriRejection.PARENT_SEGMENT,
-        "sqlite:////srv/mlflow.db?mode=ro": TrackingUriRejection.SQLITE_QUERY,
+        _sqlite_uri(FILESYSTEM_ROOT): TrackingUriRejection.ROOT_DATABASE_PATH,
+        _sqlite_uri(FILESYSTEM_ROOT / ".."): TrackingUriRejection.PARENT_SEGMENT,
+        f"{_sqlite_uri(OUTPUT_ROOT / 'mlflow.db')}?mode=ro": TrackingUriRejection.SQLITE_QUERY,
     }
 
     assert [_rejection(lambda uri=uri: parse_tracking_store(uri)) for uri in expected] == list(
