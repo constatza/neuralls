@@ -61,6 +61,7 @@ DATASET: Final = OperationName("dataset")
 TRAIN: Final = OperationName("train")
 COMPARE: Final = OperationName("compare")
 REPORT: Final = OperationName("report")
+SCALING: Final = OperationName("scaling")
 
 
 class SubjectNameError(ValueError):

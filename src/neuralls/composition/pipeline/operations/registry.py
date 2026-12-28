@@ -9,7 +9,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Final
 
-from neuralls.composition.pipeline.operations import compare, dataset, family, report, train
+from neuralls.composition.pipeline.operations import (
+    compare,
+    dataset,
+    family,
+    report,
+    scaling,
+    train,
+)
 from neuralls.composition.pipeline.operations.contract import (
     DataOperation,
     ExperimentOperation,
@@ -22,6 +29,7 @@ EXPERIMENT_OPERATIONS: Final[tuple[ExperimentOperation, ...]] = (
     train.OPERATION,
     compare.OPERATION,
     report.OPERATION,
+    scaling.OPERATION,
 )
 KINDS: Final[Mapping[OperationName, Operation]] = {
     operation.name: operation for operation in (*DATA_OPERATIONS, *EXPERIMENT_OPERATIONS)

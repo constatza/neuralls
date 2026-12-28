@@ -58,6 +58,14 @@ EXCLUDED = {
         "neuralls.composition.assignments.comparison_execute",
         "neuralls.composition.solvers",
     ),
+    "scaling": (
+        *RENDER_ONLY,
+        FAMILY_BUILDERS,
+        RUNTIME_ENVIRONMENT,
+        "neuralls.composition.comparison",
+        "neuralls.composition.solvers",
+        "neuralls.platform.storage.dataset_hold",
+    ),
 }
 
 

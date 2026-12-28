@@ -8,7 +8,7 @@ group figures under ``group_reports/``), its metrics in its ``metrics.toml``; a 
 directory of its own: its figures sit under ``systems/<system key>/`` of its RHS type's
 directory and its metrics are keyed ``system/<system key>/<metric>/<method>`` in that
 directory's ``metrics.toml``. The root also holds ``figure_index.toml``, ``splits.toml``,
-``methods.toml`` and ``run_names.toml``. Metric keys and directory names are MLflow-safe, so
+``methods.toml``, ``systems.parquet`` and ``run_names.toml``. Metric keys and directory names are MLflow-safe, so
 publishing maps the tree onto runs one to one.
 """
 
@@ -29,6 +29,7 @@ from neuralls.platform.reporting.report_metrics import (
     sanitize_metric_key_segment,
 )
 from neuralls.shared.rhs_recipe import recipe_key
+from neuralls.shared.types import AnalysisId
 
 ROOT_SCOPE_DIR: Final = PurePosixPath(".")
 """The directory of all matrix sets: the report's root."""
@@ -62,9 +63,21 @@ REPORTS_DIRNAME: Final = "reports"
 """The checkout directory every case config's report directory lies under."""
 
 
+SCALING_DIR: Final = "scaling"
+"""Directory of a case's report location holding one directory per scaling analysis."""
+
+
 def report_location(key: CaseConfigKey) -> PurePosixPath:
     """``reports/<case>/<config>``, relative to the checkout root."""
     return PurePosixPath(REPORTS_DIRNAME, key.case, key.config)
+
+
+def scaling_location(key: CaseConfigKey, analysis: AnalysisId) -> PurePosixPath:
+    """``reports/<case>/<config>/scaling/<analysis>``, relative to the checkout root.
+
+    A case that declares an analysis compares nothing, so no report is written above it.
+    """
+    return report_location(key) / SCALING_DIR / analysis
 
 
 def system_key(scope: System) -> str:

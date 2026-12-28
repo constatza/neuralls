@@ -168,18 +168,21 @@ class LoadedCheckout:
         families: Every family config, sorted by name.
         datasets: Every dataset config some case names, one per id, sorted by id.
         jobs: Every job some case names, one per id, sorted by id.
+        reported: Every experiment that has a report stage, which an analysis of another
+            case may read.
     """
 
     roots: SymbolicRoots
     families: tuple[LoadedFamily, ...]
     datasets: tuple[DataConfigFile, ...]
     jobs: tuple[LoadedJob, ...]
+    reported: frozenset[CaseConfigKey]
 
     @classmethod
     def of(
         cls, cases: Sequence[LoadedCase], families: Sequence[LoadedFamily], roots: SymbolicRoots
     ) -> LoadedCheckout:
-        """The families, and the datasets and jobs ``cases`` name.
+        """The families, the datasets and jobs ``cases`` name, and those of them with a report.
 
         Raises:
             ConflictingDatasetConfigError: Two cases name one id with different configs.
@@ -202,4 +205,5 @@ class LoadedCheckout:
             tuple(sorted(families, key=lambda family: family.name)),
             tuple(seen[dataset_id][0] for dataset_id in sorted(seen)),
             tuple(jobs[job_id][0] for job_id in sorted(jobs)),
+            frozenset(case.key for case in cases if case.plans_systems),
         )

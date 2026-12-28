@@ -22,9 +22,11 @@ from neuralls.composition.pipeline.loaded import (
 )
 from neuralls.composition.pipeline.operations import compare as compare_operation
 from neuralls.composition.pipeline.operations import report as report_operation
+from neuralls.composition.pipeline.operations import scaling as scaling_operation
 from neuralls.composition.pipeline.operations.compare import compare_plan
 from neuralls.composition.pipeline.operations.dataset import FamilyNotRenderedError
 from neuralls.composition.pipeline.operations.registry import KINDS
+from neuralls.composition.pipeline.operations.scaling import UnknownExperimentRefError
 from neuralls.composition.pipeline.operations.train import train_plan
 from neuralls.composition.pipeline.render import (
     OrphanConfigError,
@@ -32,7 +34,7 @@ from neuralls.composition.pipeline.render import (
     render_stage,
     require_no_orphan_configs,
 )
-from neuralls.domain.pipeline.operation import COMPARE, TRAIN
+from neuralls.domain.pipeline.operation import COMPARE, SCALING, TRAIN
 from neuralls.domain.pipeline.paths import DataRoot, RepoPath, RootedPath
 from neuralls.domain.pipeline.stage import StageName
 from neuralls.platform.config.case_path import CaseConfigKey
@@ -40,7 +42,7 @@ from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.models.data_models import DataConfigFile, StrategyConfig
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.registry import ResolvedAssignmentBinding
-from neuralls.shared.types import AssignmentId, DatasetId, PreconditionerName
+from neuralls.shared.types import AnalysisId, AssignmentId, DatasetId, PreconditionerName
 from tests.pipeline_support import (
     CACHED,
     LAUNCHER,
@@ -229,6 +231,108 @@ def test_a_case_that_only_trains_has_no_compare_and_no_report_stage(
         compare_operation.plans(trains, checkout),
         report_operation.plans(trains, checkout),
     ) == ((), ())
+
+
+@pytest.fixture
+def sized_cases(case: CaseFactory, dataset: DatasetFactory, raw: Path) -> tuple[LoadedCase, ...]:
+    """Two experiments that compare, one that only names a dataset, and a scaling case.
+
+    The scaling case names the two that compare, and the one that has no report.
+    """
+    sweep = {
+        "id_prefix": "g",
+        "matrix_dataset": "eval",
+        "rhs_source": {"kind": "gaussian"},
+        "seed": 0,
+        "selector": {"kind": "first_n", "n": 1},
+    }
+    compared = {"comparison_sweeps": [sweep]}
+    points = [{"experiment": "ani/small"}, {"experiment": "ani/large"}]
+    return (
+        case("ani/small", dataset("eval", raw / "a.mtx"), tables=compared),
+        case("ani/large", dataset("eval", raw / "a.mtx"), tables=compared),
+        case("ani/idle", dataset("eval", raw / "a.mtx")),
+        case(
+            "ani/sizes",
+            tables={
+                "analyses": [
+                    {"kind": "scaling", "id": "dofs", "points": points},
+                    {
+                        "kind": "scaling",
+                        "id": "unreported",
+                        "points": [*points, {"experiment": "ani/idle"}],
+                    },
+                ]
+            },
+        ),
+    )
+
+
+def test_a_scaling_stage_reads_two_files_of_each_points_report(
+    sized_cases: tuple[LoadedCase, ...], roots: SymbolicRoots
+) -> None:
+    """Its deps lie inside the report directories, so DVC runs those reports first; it times
+    nothing, so it has no machine dep."""
+    scaling = sized_cases[-1]
+    checkout = LoadedCheckout.of(sized_cases, (), roots)
+    plan = scaling_operation.scaling_plan(scaling, scaling.config.analyses[0], checkout)
+    unit = "pipeline/experiments/ani/sizes/units/scaling/dofs.toml"
+
+    assert (
+        stage_tuple(render_stage(KINDS[SCALING], plan, LAUNCHER).stage),
+        plan.document,
+    ) == (
+        (
+            "scaling-dofs",
+            f"python -m neuralls stage {unit}",
+            (
+                unit,
+                "reports/ani/small/methods.toml",
+                "reports/ani/small/systems.parquet",
+                "reports/ani/large/methods.toml",
+                "reports/ani/large/systems.parquet",
+                "pipeline/code/scaling.toml",
+                RUNTIME_VERSIONS,
+            ),
+            (),
+            ((CACHED, "reports/ani/sizes/scaling/dofs"),),
+        ),
+        {
+            "operation": "scaling",
+            "experiment": "ani/sizes",
+            "subject": "dofs",
+            "analyses": [
+                {
+                    "kind": "scaling",
+                    "id": "dofs",
+                    "points": [{"experiment": "ani/small"}, {"experiment": "ani/large"}],
+                }
+            ],
+            "comparison_baseline": {"presentation": {"rendering": "mathtext", "symbols": {}}},
+        },
+    )
+
+
+def test_an_analysis_of_an_experiment_without_a_report_is_a_render_error(
+    sized_cases: tuple[LoadedCase, ...], roots: SymbolicRoots
+) -> None:
+    """``ani/idle`` compares nothing, so no stage writes the report the analysis would read."""
+    checkout = LoadedCheckout.of(sized_cases, (), roots)
+
+    with pytest.raises(UnknownExperimentRefError) as raised:
+        scaling_operation.plans(sized_cases[-1], checkout)
+
+    assert (
+        raised.value.key,
+        raised.value.analysis,
+        raised.value.experiment,
+        raised.value.reported,
+    ) == (
+        CaseConfigKey("ani", "sizes"),
+        AnalysisId("unreported"),
+        CaseConfigKey("ani", "idle"),
+        (CaseConfigKey("ani", "large"), CaseConfigKey("ani", "small")),
+    )
 
 
 def test_a_neural_compare_stage_reads_the_checkpoint_and_record_its_train_stage_writes(

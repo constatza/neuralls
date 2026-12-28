@@ -26,6 +26,7 @@ from neuralls.domain.solver.models.benchmark_events import (
 )
 from neuralls.domain.solver.models.cost import FitStage, GenerationCost, OfflineStages
 from neuralls.domain.solver.models.system_provenance import SystemProvenance
+from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
     parse_preconditioner_config,
@@ -281,19 +282,21 @@ class PlannedSystemsMismatchError(ValueError):
 
 
 class MachineMismatchError(ValueError):
-    """Two methods of a report were timed on different machines or library builds.
+    """Times that would be compared were taken on different machines or library builds.
+
+    They are two methods of a report, or two experiments whose reports one analysis reads.
 
     Attributes:
-        first: The method whose machine the others are checked against.
-        other: The method timed elsewhere.
+        first: The method or experiment whose machine the others are checked against.
+        other: The one timed elsewhere.
         first_machine: The machine of ``first``.
         other_machine: The machine of ``other``.
     """
 
     def __init__(
         self,
-        first: PreconditionerName,
-        other: PreconditionerName,
+        first: PreconditionerName | CaseConfigKey,
+        other: PreconditionerName | CaseConfigKey,
         first_machine: MachineEnvironment,
         other_machine: MachineEnvironment,
     ) -> None:
@@ -302,7 +305,7 @@ class MachineMismatchError(ValueError):
         self.first_machine = first_machine
         self.other_machine = other_machine
         super().__init__(
-            f"methods {first!r} and {other!r} were timed on different machines "
+            f"'{first}' and '{other}' were timed on different machines "
             f"({first_machine} and {other_machine}); time both on one machine"
         )
 

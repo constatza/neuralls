@@ -12,7 +12,7 @@ checks the closures its code dep holds.
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from shutil import copy2
 
@@ -44,18 +44,22 @@ from neuralls.platform.storage.trained_model import (
 pytestmark = pytest.mark.integration
 
 MEMBERS = "${NEURALLS_RAW_DIR}/families/toy"
+FINE_MEMBERS = "${NEURALLS_RAW_DIR}/families/toy-fine"
 RAW_SOLUTION = "solution.txt"
 RAW_RHS = "rhs.txt"
 PARAMETERS_DIR = "parameters"
 ARCHIVE_DIR = "solutions"
 SIDE = 5
+FINE_SIDE = 9
 N_DOFS = (SIDE - 1) ** 2
 
 
-def _dataset(name: str, members: str, strategy: str, test_ratio: float) -> dict[str, object]:
+def _dataset(
+    name: str, members: str, strategy: str, test_ratio: float, family: str = MEMBERS
+) -> dict[str, object]:
     return {
         "id": name,
-        "source": {"problem": "Toy", "matrix_path": f"{MEMBERS}/{members}/*.npz"},
+        "source": {"problem": "Toy", "matrix_path": f"{family}/{members}/*.npz"},
         "generation": {"strategy": [{"name": strategy, "samples": 12}]},
         "split": {"test_ratio": test_ratio, "val_ratio": 0.0 if test_ratio else 0.25},
         "output": {"dataset_format": "hdf5"},
@@ -78,19 +82,47 @@ NETWORK: dict[str, object] = {
 }
 """The model and data sections of every network job."""
 
-CONFIGS: dict[str, dict[str, object]] = {
-    "families/toy.toml": {
+
+def _family(side: int, members: str) -> dict[str, object]:
+    return {
         "family": {
             "kind": "rotated_anisotropy",
-            "side": SIDE,
+            "side": side,
             "eps": 1e-2,
             "angle_deg": [20.0, 40.0],
         },
         "members": {"construction_seeds": [0, 1, 2, 3], "held_out_seeds": list(range(100, 112))},
-        "output": {"dir": MEMBERS},
-    },
+        "output": {"dir": members},
+    }
+
+
+def _gaussian_sweep(dataset: str) -> dict[str, object]:
+    return {
+        "id_prefix": "gaussian",
+        "matrix_dataset": dataset,
+        "rhs_source": {"kind": "gaussian"},
+        "seed": 0,
+        "selector": {"kind": "first_n", "n": 2},
+    }
+
+
+def _jacobi_case(dataset: str) -> dict[str, object]:
+    """Jacobi alone on the held-out members of ``dataset``: one size of the scaling analysis."""
+    return {
+        "comparison_baseline": {"max_iterations": 20, "preconditioners": [{"type": "jacobi"}]},
+        "datasets": [{"path": f"../../datasets/{dataset}.toml"}],
+        "comparison_sweeps": [_gaussian_sweep(dataset)],
+    }
+
+
+CONFIGS: dict[str, dict[str, object]] = {
+    "families/toy.toml": _family(SIDE, MEMBERS),
+    "families/toy-fine.toml": _family(FINE_SIDE, FINE_MEMBERS),
     "datasets/train.toml": _dataset("train", "construction", "gaussian_forward", 0.0),
     "datasets/eval.toml": _dataset("eval", "held-out", "gaussian_forward", 1.0),
+    "datasets/eval-fine.toml": _dataset(
+        "eval-fine", "held-out", "gaussian_forward", 1.0, FINE_MEMBERS
+    ),
     "datasets/archived.toml": {
         **_dataset("archived", "construction", "", 0.0),
         "source": {
@@ -207,6 +239,17 @@ CONFIGS: dict[str, dict[str, object]] = {
             )
         ],
     },
+    "cases/toy/coarse.toml": _jacobi_case("eval"),
+    "cases/toy/fine.toml": _jacobi_case("eval-fine"),
+    "cases/toy/sizes.toml": {
+        "analyses": [
+            {
+                "kind": "scaling",
+                "id": "dofs",
+                "points": [{"experiment": "toy/coarse"}, {"experiment": "toy/fine"}],
+            }
+        ]
+    },
 }
 """At least one stage of every operation, and each kind of input a stage opens by itself.
 
@@ -214,7 +257,8 @@ A family; three datasets over its members, one of them of archived solutions wit
 arrays; a trained and a searched network, a POD basis and a local prolongator fitted on one
 dataset, and a POD basis of what the network predicts from the parameters of the archived one;
 their comparison with Jacobi on the third dataset, for a drawn right-hand side, a stored solution
-and a stored right-hand side."""
+and a stored right-hand side. Jacobi again on the held-out members of the family at two mesh
+sizes, and the scaling analysis over those two reports."""
 
 
 @pytest.fixture(scope="module")
@@ -305,6 +349,34 @@ def _declared(stage: Stage, checkout: Path, machine: NeurallsSettings) -> tuple[
     return (*paths, *(archive.path(checkpoint_md5(path)) for path in checkpoints))
 
 
+def _reads_an_out_of(stage: Stage, producer: Stage) -> bool:
+    """Whether a dep of ``stage`` is an out of ``producer`` or lies inside one."""
+    outs = [out.render() for out in producer.outs]
+    return any(
+        dep.path.render() == out or dep.path.render().startswith(f"{out}/")
+        for dep in stage.path_deps()
+        for out in outs
+    )
+
+
+def _in_dependency_order(stages: Sequence[Stage]) -> list[Stage]:
+    """``stages`` with each one after every stage that writes one of its deps, as DVC runs them.
+
+    The render orders the stages of one file and sorts the files by name, which says nothing
+    about a stage that reads the out of another experiment's.
+    """
+    pending, ordered = list(stages), []
+    while pending:
+        ready = next(
+            stage
+            for stage in pending
+            if not any(_reads_an_out_of(stage, other) for other in pending if other is not stage)
+        )
+        pending.remove(ready)
+        ordered.append(ready)
+    return ordered
+
+
 @pytest.fixture(scope="module")
 def undeclared_reads(
     tmp_path_factory: pytest.TempPathFactory, machine: NeurallsSettings, tracking_store: Path
@@ -317,7 +389,9 @@ def undeclared_reads(
     found: dict[OperationName, dict[str, list[Path]]] = {}
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(checkout)
-        for stage in (stage for file in rendered.files for stage in file.graph.stages):
+        for stage in _in_dependency_order(
+            [stage for file in rendered.files for stage in file.graph.stages]
+        ):
             unit = checkout / stage.cmd[-1]
             operation = read_unit(unit).operation
             with recorded_reads() as log:
