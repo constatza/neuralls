@@ -407,7 +407,7 @@ type SizeReference = NoSizeReference | PowerLawReference
 
 @dataclass(frozen=True, slots=True)
 class ScalingFigureSeries:
-    """One method a scaling figure follows across sizes.
+    """One method a scaling figure follows across sizes, on the figure's right-hand-side class.
 
     Attributes:
         series: Its index in the series table.
@@ -432,13 +432,16 @@ class ScalingFigurePoint:
 
     Attributes:
         experiment: The experiment of this size.
+        matrix_set: The matrix set of its systems.
         n_dofs: The size of its systems.
-        n_systems: The held-out systems its completed methods were run on.
+        n_systems: The held-out systems of the figure's right-hand-side class its completed
+            methods were run on; 0 where the experiment has none of that class.
         report: The experiment's report directory, relative to the checkout.
         files: The files of the report the analysis read.
     """
 
     experiment: CaseConfigKey
+    matrix_set: DatasetId
     n_dofs: int
     n_systems: int
     report: PurePosixPath
@@ -449,7 +452,8 @@ class ScalingFigurePoint:
 class ScalingFigureMetadata:
     """Context of a figure of a scaling analysis: one line per method across the points.
 
-    ``metrics`` are the per-system quantities drawn, one panel each, and ``statistic`` what
+    The figure is of one class of right-hand sides, ``recipe``, on each point's one matrix
+    set, the only scope a mean is drawn at. ``metrics`` are the per-system quantities drawn, one panel each, and ``statistic`` what
     is drawn of each at every point. ``slopes`` are the fitted exponents of every series for
     those metrics, the evidence a reader checks a line against.
     """
@@ -457,6 +461,7 @@ class ScalingFigureMetadata:
     kind: FigureKind
     metric_definition: str
     analysis: AnalysisId
+    recipe: RhsRecipe
     metrics: tuple[MetricId, ...]
     statistic: Statistic
     reference: SizeReference

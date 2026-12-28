@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 import polars as pl
 
 from neuralls.composition.assignments.scaling_inputs import PointReport
-from neuralls.composition.assignments.scaling_report import PointRead
+from neuralls.composition.assignments.scaling_points import PointRead
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.domain.presentation.methods import StandaloneMethodPresentation
 from neuralls.domain.solver.models.cost import NotApplicable
@@ -20,11 +20,13 @@ from neuralls.platform.reporting.methods_file import (
     MethodsFile,
 )
 from neuralls.shared.digest import Digest
+from neuralls.shared.rhs_recipe import RecipeKey, recipe_key
 from neuralls.shared.runtime_environment import MachineEnvironment
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.types import PreconditionerName
 from tests.environment_support import SESSION_MACHINE
-from tests.observation_support import solved_row, synthetic_observations
+from tests.observation_support import SyntheticRow, solved_row, synthetic_observations
+from tests.recipe_support import GAUSSIAN
 
 JACOBI = PreconditionerName("jacobi")
 CHEBYSHEV = PreconditionerName("chebyshev")
@@ -35,6 +37,9 @@ DESCRIPTIONS = {
 RESULT_DIGEST = Digest("sha256:" + "c" * 64)
 N_MATRICES = 2
 CHEBYSHEV_ITERATIONS = 7
+RHS_CLASS = recipe_key(GAUSSIAN)
+SETUP_S_PER_DOF = 1e-7
+"""Every method's setup takes this long per unknown, so its slope against the size is 1."""
 
 
 def jacobi_iterations(n_dofs: int) -> int:
@@ -76,6 +81,23 @@ def point_report(experiment: CaseConfigKey) -> PointReport:
     )
 
 
+def point_systems(
+    rows: Sequence[SyntheticRow],
+    n_dofs: int,
+    *,
+    recipe: RecipeKey = RHS_CLASS,
+    held_out: bool = True,
+) -> pl.DataFrame:
+    """The systems view of ``rows``: one right-hand-side class of ``n_dofs`` unknowns, set up."""
+    return synthetic_observations(rows).with_columns(
+        recipe=pl.lit(str(recipe)),
+        n_dofs=pl.lit(n_dofs, dtype=pl.Int64),
+        setup_s=pl.lit(SETUP_S_PER_DOF * n_dofs),
+        setup_samples_s=pl.lit([SETUP_S_PER_DOF * n_dofs], dtype=pl.List(pl.Float64)),
+        held_out=pl.lit(value=held_out),
+    )
+
+
 def point_read(
     experiment: CaseConfigKey,
     n_dofs: int,
@@ -104,7 +126,8 @@ def point_read(
         for entry in listed
         if isinstance(entry, ListedCompleted)
     ]
-    systems = synthetic_observations(rows).with_columns(
-        n_dofs=pl.lit(n_dofs, dtype=pl.Int64), held_out=pl.lit(value=held_out)
+    return PointRead(
+        point_report(experiment),
+        MethodsFile(machine, tuple(listed)),
+        point_systems(rows, n_dofs, held_out=held_out),
     )
-    return PointRead(point_report(experiment), MethodsFile(machine, tuple(listed)), systems)

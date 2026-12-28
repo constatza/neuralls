@@ -31,6 +31,7 @@ from neuralls.domain.benchmarking.uncertainty import (
     TooFewMatrices,
 )
 from neuralls.domain.presentation.methods import ConfiguredMethodPresentation
+from neuralls.domain.presentation.recipes import render_recipe
 from neuralls.domain.solver.models.figure_scope import render_figure_scope
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
 from neuralls.domain.solver.reporting.cohorts import (
@@ -139,13 +140,14 @@ def build_figure_card(
     notation: NotationPolicy,
 ) -> FigureCard:
     """The card of the figure with file stem ``stem``, rendering its scope as plain text."""
+    plain = replace(notation, target=RenderTarget.PLAIN)
     match metadata:
         case GroupFigureMetadata(scope=scope) | MethodFigureMetadata(scope=scope):
-            plain = replace(notation, target=RenderTarget.PLAIN)
             scope_display = render_figure_scope(scope, CARD_PROFILE, plain).text
-        case ScalingFigureMetadata(analysis=analysis, points=points):
+        case ScalingFigureMetadata(analysis=analysis, recipe=recipe, points=points):
             sizes = ", ".join(str(point.n_dofs) for point in points)
-            scope_display = f"scaling analysis '{analysis}' over n = {sizes}"
+            rhs = render_recipe(recipe, CARD_PROFILE, plain)
+            scope_display = f"scaling analysis '{analysis}' over n = {sizes}, RHS {rhs}"
         case unreachable:
             assert_never(unreachable)
     return FigureCard(
@@ -358,7 +360,7 @@ def _encode_size_reference(reference: SizeReference) -> dict[str, Any]:
 
 
 def _encode_slope(slope: SeriesSlope) -> dict[str, Any]:
-    return {"metric": slope.metric.value, **slope_fields(slope.fit), "n_points": slope.n_points}
+    return {"metric": slope.metric.value, **slope_fields(slope.fit), "n_sizes": slope.n_sizes}
 
 
 def _experiment_payload(
@@ -423,8 +425,9 @@ def _experiment_payload(
 def _scaling_payload(card: FigureCard, metadata: ScalingFigureMetadata) -> dict[str, Any]:
     """The card of a scaling figure: what it draws, and the evidence and reports under it.
 
-    Each series carries its fitted exponents, each point its system count, and each point's
-    report is cited by its path and the digests of the files read.
+    Each series carries its fitted exponents, or why it has none, each point its matrix set
+    and its system count of the figure's right-hand-side class, and each point's report is
+    cited by its path and the digests of the files read.
     """
     return {
         "stem": card.stem,
@@ -434,6 +437,7 @@ def _scaling_payload(card: FigureCard, metadata: ScalingFigureMetadata) -> dict[
         "metric_definition": metadata.metric_definition,
         "level": metadata.report_level.value,
         "analysis": str(metadata.analysis),
+        "recipe": encode_recipe(metadata.recipe),
         "metrics": [metric.value for metric in metadata.metrics],
         "statistic": metadata.statistic.value,
         "reference_line": _encode_size_reference(metadata.reference),
@@ -454,6 +458,7 @@ def _scaling_payload(card: FigureCard, metadata: ScalingFigureMetadata) -> dict[
             {
                 "point": index,
                 "experiment": str(point.experiment),
+                "matrix_set": str(point.matrix_set),
                 "n_dofs": point.n_dofs,
                 "n_systems": point.n_systems,
             }

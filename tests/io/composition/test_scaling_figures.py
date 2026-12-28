@@ -1,15 +1,14 @@
-"""The figures of a scaling analysis: what each panel draws, and the cards and index recorded."""
+"""A scaling analysis from its reports to its figures: the panels drawn, the cards and index recorded."""
 
 from __future__ import annotations
 
 import tomllib
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
-from tests.environment_support import SESSION_MACHINE
-from tests.scaling_support import CHEBYSHEV, JACOBI, completed, point_read
 
+from neuralls.composition.assignments.scaling_points import MissingPointReportError, read_point
 from neuralls.composition.assignments.scaling_report import analyse_scaling, figure_inputs
 from neuralls.domain.solver.reporting.metrics import MetricId
 from neuralls.platform.config.case_path import CaseConfigKey
@@ -20,18 +19,31 @@ from neuralls.platform.reporting.scaling_figures import (
     ScalingFigureInputs,
     record_scaling_figures,
 )
-from neuralls.platform.reporting.scaling_panels import scaling_panels
-from neuralls.platform.storage.facts_codec import encode_method_presentation
+from neuralls.platform.reporting.scaling_panels import MarkPopulation, scaling_panels
+from neuralls.platform.storage.facts_codec import encode_method_presentation, encode_recipe
 from neuralls.shared.digest import Digest
 from neuralls.shared.runtime_environment import encode_machine
 from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import AnalysisId
+from tests.environment_support import SESSION_MACHINE
+from tests.observation_support import DATASET
+from tests.recipe_support import GAUSSIAN
+from tests.scaling_support import (
+    CHEBYSHEV,
+    JACOBI,
+    RHS_CLASS,
+    SETUP_S_PER_DOF,
+    completed,
+    point_read,
+    point_report,
+)
 
 SMALL = CaseConfigKey("ani-small", "default")
 LARGE = CaseConfigKey("ani-large", "default")
 METHODS_DIGEST = Digest("sha256:" + "a" * 64)
 SYSTEMS_DIGEST = Digest("sha256:" + "b" * 64)
-SCOPE = "scaling analysis 'dofs' over n = 100, 400"
+SCOPE = "scaling analysis 'dofs' over n = 100, 400, RHS Gaussian"
+CLASS_DIR = f"rhs_types/{RHS_CLASS}"
 ROUNDING = 9
 
 type Nested = dict[str, Nested] | list[Nested] | tuple[Nested, ...] | float | int | str
@@ -51,7 +63,7 @@ def rounded(value: Nested) -> Nested:
 
 
 @pytest.fixture
-def inputs() -> ScalingFigureInputs:
+def inputs(notation: NotationPolicy) -> ScalingFigureInputs:
     """Jacobi at 100 and 400 unknowns, Chebyshev at 100 only: a line and a single point."""
     reads = (
         point_read(SMALL, 100, (completed(JACOBI), completed(CHEBYSHEV))),
@@ -61,7 +73,9 @@ def inputs() -> ScalingFigureInputs:
         CitedFile("methods.toml", METHODS_DIGEST),
         CitedFile("systems.parquet", SYSTEMS_DIGEST),
     )
-    return figure_inputs(AnalysisId("dofs"), reads, analyse_scaling(reads), (cited, cited))
+    return figure_inputs(
+        AnalysisId("dofs"), reads, analyse_scaling(reads), (cited, cited), notation
+    )
 
 
 def _recipe(kind: FigureKind) -> ScalingFigureRecipe:
@@ -71,26 +85,45 @@ def _recipe(kind: FigureKind) -> ScalingFigureRecipe:
 def test_a_time_panel_draws_each_series_and_the_linear_reference_through_the_smallest_value(
     inputs: ScalingFigureInputs,
 ) -> None:
-    """A series at one size is a line of one point; a panel with no line has no reference."""
-    panels = scaling_panels(_recipe(FigureKind.TIME_VS_N), inputs.frame)
+    """A series at one size is a line of one mark."""
+    (of_class,) = inputs.classes
+    panels = scaling_panels(_recipe(FigureKind.TIME_VS_N), of_class.frame)
 
-    assert rounded([asdict(panel) for panel in panels]) == [
-        {
-            "metric": MetricId.SETUP_S,
-            "ylabel": "Mean setup time per matrix [s]",
-            "lines": [],
-            "reference": {},
-        },
-        {
-            "metric": MetricId.SOLVE_S,
-            "ylabel": "Mean solve-only time per system [s]",
-            "lines": [
-                {"series": 0, "sizes": [100], "values": [0.003]},
-                {"series": 1, "sizes": [100, 400], "values": [0.001, 0.008]},
-            ],
-            "reference": {"exponent": 1.0, "sizes": [100, 400], "values": [0.001, 0.004]},
-        },
-    ]
+    def marks(*values: tuple[int, float]) -> list[dict[str, object]]:
+        return [
+            {"n_dofs": n_dofs, "value": value, "population": MarkPopulation.COMPLETE}
+            for n_dofs, value in values
+        ]
+
+    assert rounded([asdict(panel) for panel in panels]) == rounded(
+        [
+            {
+                "metric": MetricId.SETUP_S,
+                "ylabel": "Mean setup time per matrix [s]",
+                "lines": [
+                    {"series": 0, "marks": marks((100, 100 * SETUP_S_PER_DOF))},
+                    {
+                        "series": 1,
+                        "marks": marks((100, 100 * SETUP_S_PER_DOF), (400, 400 * SETUP_S_PER_DOF)),
+                    },
+                ],
+                "reference": {
+                    "exponent": 1.0,
+                    "sizes": [100, 400],
+                    "values": [100 * SETUP_S_PER_DOF, 400 * SETUP_S_PER_DOF],
+                },
+            },
+            {
+                "metric": MetricId.SOLVE_S,
+                "ylabel": "Mean solve-only time per system [s]",
+                "lines": [
+                    {"series": 0, "marks": marks((100, 0.003))},
+                    {"series": 1, "marks": marks((100, 0.001), (400, 0.008))},
+                ],
+                "reference": {"exponent": 1.0, "sizes": [100, 400], "values": [0.001, 0.004]},
+            },
+        ]
+    )
 
 
 def test_each_scaling_figure_is_recorded_with_its_card_and_the_index_lists_both(
@@ -104,8 +137,19 @@ def test_each_scaling_figure_is_recorded_with_its_card_and_the_index_lists_both(
     def parsed(name: str) -> Nested:
         return rounded(tomllib.loads((tmp_path / name).read_text(encoding="utf-8")))
 
+    def slopes(solve: dict[str, object], n_sizes: int) -> list[dict[str, object]]:
+        setup: dict[str, object] = (
+            {"slope_status": "fitted", "slope": 1.0}
+            if n_sizes > 1
+            else {"slope_status": "too_few_points"}
+        )
+        return [
+            {"metric": "setup_s", **setup, "n_sizes": n_sizes},
+            {"metric": "solve_s", **solve, "n_sizes": n_sizes},
+        ]
+
     report_files = {"methods.toml": METHODS_DIGEST, "systems.parquet": SYSTEMS_DIGEST}
-    assert (parsed("time_vs_n.toml"), parsed("figure_index.toml")) == (
+    assert (parsed(f"{CLASS_DIR}/time_vs_n.toml"), parsed("figure_index.toml")) == (
         {
             "stem": "time_vs_n",
             "files": ["time_vs_n.png"],
@@ -114,6 +158,7 @@ def test_each_scaling_figure_is_recorded_with_its_card_and_the_index_lists_both(
             "metric_definition": _recipe(FigureKind.TIME_VS_N).metric_definition,
             "level": "analysis",
             "analysis": "dofs",
+            "recipe": encode_recipe(GAUSSIAN),
             "metrics": ["setup_s", "solve_s"],
             "statistic": "mean_over_systems",
             "reference_line": {"kind": "power_law", "exponent": 1.0},
@@ -122,28 +167,25 @@ def test_each_scaling_figure_is_recorded_with_its_card_and_the_index_lists_both(
                 {
                     "series": 0,
                     "presentation": encode_method_presentation(completed(CHEBYSHEV).presentation),
-                    "slopes": [
-                        {"metric": "setup_s", "slope_status": "too_few_points", "n_points": 0},
-                        {"metric": "solve_s", "slope_status": "too_few_points", "n_points": 1},
-                    ],
+                    "slopes": slopes({"slope_status": "too_few_points"}, 1),
                 },
                 {
                     "series": 1,
                     "presentation": encode_method_presentation(completed(JACOBI).presentation),
-                    "slopes": [
-                        {"metric": "setup_s", "slope_status": "too_few_points", "n_points": 0},
-                        {
-                            "metric": "solve_s",
-                            "slope_status": "fitted",
-                            "slope": 1.5,
-                            "n_points": 2,
-                        },
-                    ],
+                    "slopes": slopes({"slope_status": "fitted", "slope": 1.5}, 2),
                 },
             ],
             "points": [
-                {"point": 0, "experiment": "ani-small/default", "n_dofs": 100, "n_systems": 2},
-                {"point": 1, "experiment": "ani-large/default", "n_dofs": 400, "n_systems": 2},
+                {
+                    "point": point,
+                    "experiment": experiment,
+                    "matrix_set": str(DATASET),
+                    "n_dofs": n_dofs,
+                    "n_systems": 2,
+                }
+                for point, (experiment, n_dofs) in enumerate(
+                    (("ani-small/default", 100), ("ani-large/default", 400))
+                )
             ],
             "source": {
                 "environment": dict(encode_machine(SESSION_MACHINE)),
@@ -163,8 +205,8 @@ def test_each_scaling_figure_is_recorded_with_its_card_and_the_index_lists_both(
         {
             "figures": [
                 {
-                    "paths": [f"{stem}.png"],
-                    "card": f"{stem}.toml",
+                    "paths": [f"{CLASS_DIR}/{stem}.png"],
+                    "card": f"{CLASS_DIR}/{stem}.toml",
                     "kind": stem,
                     "level": "analysis",
                     "scope": SCOPE,
@@ -173,3 +215,13 @@ def test_each_scaling_figure_is_recorded_with_its_card_and_the_index_lists_both(
             ]
         },
     )
+
+
+def test_a_point_whose_report_was_not_written_is_refused_by_its_experiment(tmp_path: Path) -> None:
+    report = point_report(SMALL)
+    missing = replace(report, methods=tmp_path / report.methods, systems=tmp_path / report.systems)
+
+    with pytest.raises(MissingPointReportError) as raised:
+        read_point(missing)
+
+    assert (raised.value.experiment, raised.value.file) == (SMALL, missing.methods)

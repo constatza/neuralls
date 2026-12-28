@@ -13,7 +13,6 @@ import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import assert_never
 
 import polars as pl
 
@@ -22,8 +21,15 @@ from neuralls.composition.assignments.scaling_inputs import (
     ScalingTarget,
     scaling_inputs,
 )
+from neuralls.composition.assignments.scaling_points import (
+    PointRead,
+    one_machine,
+    read_point,
+    sized_point,
+)
 from neuralls.domain.benchmarking.scaling import (
     ScalingSeries,
+    SeriesKey,
     SeriesSlope,
     SizePoint,
     scaling_breakeven,
@@ -36,6 +42,7 @@ from neuralls.domain.presentation.methods import (
     MethodIdentity,
     method_identity,
 )
+from neuralls.domain.presentation.render import IndistinguishableMethodsError
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.units import narrow_to_analysis
@@ -45,55 +52,48 @@ from neuralls.platform.reporting.figure_metadata import (
     ScalingFigureSeries,
 )
 from neuralls.platform.reporting.figure_records import FigureRecorder
-from neuralls.platform.reporting.methods_file import (
-    ListedCompleted,
-    ListedFailed,
-    ListedMissing,
-    MethodsFile,
-    read_methods_file,
-)
+from neuralls.platform.reporting.figure_text import Legend, method_legend
 from neuralls.platform.reporting.scaling_figures import (
+    ScalingClassInputs,
     ScalingFigureInputs,
     record_scaling_figures,
 )
+from neuralls.platform.reporting.scaling_plots import series_key
 from neuralls.platform.reporting.scaling_tables import ScalingTables, write_scaling_tables
-from neuralls.platform.reporting.stored_benchmark import MachineMismatchError
-from neuralls.platform.reporting.systems_table import read_systems_table
 from neuralls.shared.digest import content_digest
+from neuralls.shared.rhs_recipe import RecipeKey, parse_recipe_key
 from neuralls.shared.runtime_environment import MachineEnvironment
+from neuralls.shared.scientific_description.models import FactIdentity
+from neuralls.shared.scientific_description.policy import NotationPolicy
 from neuralls.shared.types import AnalysisId
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class PointRead:
-    """One point's report as read back.
+class IndistinctSeriesError(ValueError):
+    """Series of one figure that it would draw under one label.
+
+    They are different methods by their facts, and the legend shows none of the facts that
+    tell them apart.
 
     Attributes:
-        report: The report and the files read.
-        methods: Its ``methods.toml``.
-        systems: Its ``systems.parquet`` (``SYSTEMS_SCHEMA``).
+        analysis: The analysis.
+        recipe: The right-hand-side class whose figures would draw them.
+        differing: For each of those series, the facts of its method that not all of them share.
     """
 
-    report: PointReport
-    methods: MethodsFile
-    systems: pl.DataFrame
-
-    def completed(self) -> tuple[ListedCompleted, ...]:
-        """The methods the report lists as completed, in file order.
-
-        A method that failed or has no result at this size has no times here, so its series
-        simply lacks this size.
-        """
-        completed: list[ListedCompleted] = []
-        for listed in self.methods.methods:
-            match listed:
-                case ListedCompleted():
-                    completed.append(listed)
-                case ListedFailed() | ListedMissing():
-                    pass
-                case unreachable:
-                    assert_never(unreachable)
-        return tuple(completed)
+    def __init__(
+        self,
+        analysis: AnalysisId,
+        recipe: RecipeKey,
+        differing: tuple[tuple[FactIdentity, ...], ...],
+    ) -> None:
+        self.analysis = analysis
+        self.recipe = recipe
+        self.differing = differing
+        super().__init__(
+            f"Analysis '{analysis}' follows methods its figures of '{recipe}' cannot tell apart: "
+            f"they render to one label and differ only in {list(differing)}. Give the facts a "
+            "symbol in the case's notation, or keep one of the methods."
+        )
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -102,88 +102,43 @@ class ScalingResult:
 
     Attributes:
         machine: The machine every point was timed on.
-        series: Every method followed across the points.
+        points: The points, in the analysis's order.
+        series: Every method and right-hand-side class followed across the points.
         slopes: The fitted exponent of every series and metric.
-        n_systems: The held-out systems of each point's completed methods, in point order.
         tables: The series, slopes and break-even tables.
     """
 
     machine: MachineEnvironment
+    points: tuple[SizePoint, ...]
     series: ScalingSeries
     slopes: tuple[SeriesSlope, ...]
-    n_systems: tuple[int, ...]
     tables: ScalingTables
-
-
-def read_point(report: PointReport) -> PointRead:
-    """Read the two files of ``report``.
-
-    Raises:
-        FileNotFoundError: The point's experiment has not been reported.
-        BenchmarkSchemaMismatchError: Another neuralls version wrote its systems table.
-        Every error of `read_methods_file`.
-    """
-    return PointRead(report, read_methods_file(report.methods), read_systems_table(report.systems))
-
-
-def one_machine(reads: Sequence[PointRead]) -> MachineEnvironment:
-    """The machine every point of ``reads`` was timed on.
-
-    A series of times over points of two machines would show the machines, not the sizes.
-
-    Raises:
-        MachineMismatchError: A point was timed on another machine than the first.
-    """
-    first = reads[0]
-    for read in reads[1:]:
-        if read.methods.machine != first.methods.machine:
-            raise MachineMismatchError(
-                first.report.experiment,
-                read.report.experiment,
-                first.methods.machine,
-                read.methods.machine,
-            )
-    return first.methods.machine
-
-
-def size_point(read: PointRead) -> SizePoint:
-    """``read`` as the point of a scaling analysis: its completed methods and their systems."""
-    completed = read.completed()
-    return SizePoint(
-        systems=read.systems.filter(
-            pl.col("method").is_in([str(listed.method) for listed in completed])
-        ),
-        methods={listed.method: method_identity(listed.presentation) for listed in completed},
-        offline={listed.method: listed.offline for listed in completed},
-    )
 
 
 def analyse_scaling(reads: Sequence[PointRead]) -> ScalingResult:
     """The series, slopes and break-evens of the points ``reads``, in their order.
 
     Raises:
-        MachineMismatchError: Two points were timed on different machines.
-        NotHeldOutError: A point holds a system whose matrix a fit could have read.
-        MixedSizesError: A point does not hold systems of exactly one size.
-        AmbiguousSeriesError: Two methods of one point are one method by their facts.
+        ExperimentMachineMismatchError: Two points were timed on different machines.
+        Every error of `sized_point`.
     """
     machine = one_machine(reads)
-    points = tuple(size_point(read) for read in reads)
+    points = tuple(sized_point(read) for read in reads)
     series = scaling_series(points)
     slopes = series_slopes(series)
     return ScalingResult(
         machine,
+        points,
         series,
         slopes,
-        tuple(point.systems["system_id"].n_unique() for point in points),
         ScalingTables(series.frame, slopes_table(slopes), scaling_breakeven(points, series)),
     )
 
 
-def figure_series(
-    reads: Sequence[PointRead], series: ScalingSeries
-) -> tuple[ScalingFigureSeries, ...]:
-    """Each series of ``series`` with its method as the first of ``reads`` that has it lists it.
+def _presentations(
+    reads: Sequence[PointRead],
+) -> dict[MethodIdentity, ConfiguredMethodPresentation]:
+    """Each method as the first of ``reads`` that has it lists it.
 
     A series is one method by its facts, so every point that has it presents it alike.
     """
@@ -191,10 +146,40 @@ def figure_series(
     for read in reads:
         for listed in read.completed():
             presentations.setdefault(method_identity(listed.presentation), listed.presentation)
-    return tuple(
-        ScalingFigureSeries(number, presentations[identity])
-        for number, identity in enumerate(series.identities)
-    )
+    return presentations
+
+
+def _differing_facts(identities: Sequence[MethodIdentity]) -> tuple[tuple[FactIdentity, ...], ...]:
+    """Per identity, its facts that not every one of ``identities`` has."""
+    facts = [
+        tuple(fact for part in identity.parts for fact in (*part.facts, *part.context_facts))
+        for identity in identities
+    ]
+    shared = set(facts[0]).intersection(*facts[1:])
+    return tuple(tuple(fact for fact in own if fact not in shared) for own in facts)
+
+
+def class_legend(
+    analysis: AnalysisId,
+    recipe: RecipeKey,
+    series: Sequence[tuple[ScalingFigureSeries, SeriesKey]],
+    notation: NotationPolicy,
+) -> Legend:
+    """The label of each series of one right-hand-side class, keyed by `series_key`.
+
+    The labels are rendered as a report renders its methods', so they are refused alike.
+
+    Raises:
+        IndistinctSeriesError: Two of the series render to one label.
+    """
+    keys = {series_key(entry.series): key for entry, key in series}
+    try:
+        return method_legend(
+            {series_key(entry.series): entry.presentation for entry, _ in series}, notation
+        )
+    except IndistinguishableMethodsError as error:
+        alike = [keys[name].identity for name in error.method_ids]
+        raise IndistinctSeriesError(analysis, recipe, _differing_facts(alike)) from error
 
 
 def figure_inputs(
@@ -202,30 +187,51 @@ def figure_inputs(
     reads: Sequence[PointRead],
     result: ScalingResult,
     cited: Sequence[tuple[CitedFile, ...]],
+    notation: NotationPolicy,
 ) -> ScalingFigureInputs:
-    """What the figures of ``analysis`` are drawn and recorded from.
+    """What the figures of ``analysis`` are drawn and recorded from, per right-hand-side class.
 
     Args:
         analysis: The analysis.
         reads: Its points as read back.
         result: `analyse_scaling` of ``reads``.
         cited: The files read of each point's report with their digests, in point order.
+        notation: The notation the legends are rendered in.
+
+    Raises:
+        IndistinctSeriesError: Two series of one class render to one label.
     """
-    points = tuple(
-        ScalingFigurePoint(
-            read.report.experiment, n_dofs, n_systems, read.report.report.path, files
+    presentations = _presentations(reads)
+    numbered = tuple(enumerate(result.series.keys))
+    classes: list[ScalingClassInputs] = []
+    for recipe in dict.fromkeys(key.recipe for key in result.series.keys):
+        series = tuple(
+            (ScalingFigureSeries(number, presentations[key.identity]), key)
+            for number, key in numbered
+            if key.recipe == recipe
         )
-        for read, n_dofs, n_systems, files in zip(
-            reads, result.series.sizes, result.n_systems, cited, strict=True
+        points = tuple(
+            ScalingFigurePoint(
+                read.report.experiment,
+                point.matrix_set,
+                point.n_dofs,
+                point.systems.filter(pl.col("recipe") == recipe)["system_id"].n_unique(),
+                read.report.report.path,
+                files,
+            )
+            for read, point, files in zip(reads, result.points, cited, strict=True)
         )
-    )
-    return ScalingFigureInputs(
-        analysis,
-        figure_series(reads, result.series),
-        points,
-        result.slopes,
-        result.tables.series,
-    )
+        classes.append(
+            ScalingClassInputs(
+                parse_recipe_key(recipe),
+                tuple(entry for entry, _ in series),
+                class_legend(analysis, recipe, series, notation),
+                points,
+                tuple(slope for slope in result.slopes if slope.recipe == recipe),
+                result.tables.series.filter(pl.col("recipe") == recipe),
+            )
+        )
+    return ScalingFigureInputs(analysis, tuple(classes))
 
 
 def cite_files(report: PointReport) -> tuple[CitedFile, ...]:
@@ -243,14 +249,15 @@ def run_scaling_unit(unit: CaseConfig, *, checkout: CheckoutRoot, target: Scalin
 
     Raises:
         UnknownAnalysisError: ``unit`` does not declare the analysis ``target`` names.
-        Every error of `read_point` and `analyse_scaling`.
+        Every error of `read_point`, `analyse_scaling` and `figure_inputs`.
     """
     (analysis,) = narrow_to_analysis(unit, target.analysis).analyses
     inputs = scaling_inputs(analysis, checkout.path)
     reads = tuple(read_point(point) for point in inputs.points)
     result = analyse_scaling(reads)
+    notation = unit.presentation.notation_policy()
     figures = figure_inputs(
-        analysis.id, reads, result, tuple(cite_files(read.report) for read in reads)
+        analysis.id, reads, result, tuple(cite_files(read.report) for read in reads), notation
     )
     directory = checkout.path.joinpath(*target.directory.path.parts)
     if directory.exists():
@@ -258,7 +265,7 @@ def run_scaling_unit(unit: CaseConfig, *, checkout: CheckoutRoot, target: Scalin
     try:
         directory.mkdir(parents=True)
         write_scaling_tables(directory, result.tables)
-        recorder = FigureRecorder(directory, unit.presentation.notation_policy(), result.machine)
+        recorder = FigureRecorder(directory, notation, result.machine)
         record_scaling_figures(recorder, figures)
         recorder.write_analysis_index()
     except BaseException:

@@ -26,7 +26,6 @@ from neuralls.domain.solver.models.benchmark_events import (
 )
 from neuralls.domain.solver.models.cost import FitStage, GenerationCost, OfflineStages
 from neuralls.domain.solver.models.system_provenance import SystemProvenance
-from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.preconditioner import (
     PreconditionerConfig,
     parse_preconditioner_config,
@@ -284,30 +283,40 @@ class PlannedSystemsMismatchError(ValueError):
 class MachineMismatchError(ValueError):
     """Times that would be compared were taken on different machines or library builds.
 
-    They are two methods of a report, or two experiments whose reports one analysis reads.
+    Attributes:
+        first_machine: The machine the others are checked against.
+        other_machine: The other machine.
+    """
+
+    def __init__(
+        self, compared: str, first_machine: MachineEnvironment, other_machine: MachineEnvironment
+    ) -> None:
+        self.first_machine = first_machine
+        self.other_machine = other_machine
+        super().__init__(
+            f"{compared} were timed on different machines "
+            f"({first_machine} and {other_machine}); time both on one machine"
+        )
+
+
+class MethodMachineMismatchError(MachineMismatchError):
+    """Two methods of one report were timed on different machines.
 
     Attributes:
-        first: The method or experiment whose machine the others are checked against.
-        other: The one timed elsewhere.
-        first_machine: The machine of ``first``.
-        other_machine: The machine of ``other``.
+        first: The method whose machine the others are checked against.
+        other: The method timed elsewhere.
     """
 
     def __init__(
         self,
-        first: PreconditionerName | CaseConfigKey,
-        other: PreconditionerName | CaseConfigKey,
+        first: PreconditionerName,
+        other: PreconditionerName,
         first_machine: MachineEnvironment,
         other_machine: MachineEnvironment,
     ) -> None:
         self.first = first
         self.other = other
-        self.first_machine = first_machine
-        self.other_machine = other_machine
-        super().__init__(
-            f"'{first}' and '{other}' were timed on different machines "
-            f"({first_machine} and {other_machine}); time both on one machine"
-        )
+        super().__init__(f"the methods '{first}' and '{other}'", first_machine, other_machine)
 
 
 def read_result_directory(source: ResultDirectory) -> StoredResult:
@@ -466,7 +475,7 @@ def read_stored_benchmark(reads: Sequence[ReadOutcome]) -> StoredBenchmark:
         NoCompletedMethodError: None of ``reads`` completed.
         ValueError: A method is read twice, or two methods present one dataset differently.
         PlannedSystemsMismatchError: Two methods planned different systems.
-        MachineMismatchError: Two methods were timed on different machines.
+        MethodMachineMismatchError: Two methods were timed on different machines.
     """
     results = [read for read in reads if isinstance(read, ReadCompleted)]
     if not results:
@@ -482,7 +491,7 @@ def read_stored_benchmark(reads: Sequence[ReadOutcome]) -> StoredBenchmark:
             raise PlannedSystemsMismatchError(first.method.name, method.name)
         machine = read.result.environment.machine
         if machine != first.environment.machine:
-            raise MachineMismatchError(
+            raise MethodMachineMismatchError(
                 first.method.name, method.name, first.environment.machine, machine
             )
         for dataset, presentation in read.result.datasets.items():

@@ -39,7 +39,7 @@ from neuralls.platform.reporting.benchmark_events import method_config_digest
 from neuralls.platform.reporting.result_directory import FileBenchmarkMethodSink, ResultSource
 from neuralls.platform.reporting.stored_benchmark import (
     CompletedResult,
-    MachineMismatchError,
+    MethodMachineMismatchError,
     NoCompletedMethodError,
     PlannedSystemsMismatchError,
     ReadCompleted,
@@ -233,7 +233,7 @@ def test_methods_timed_on_different_machines_are_rejected(read_method: ReadMetho
         ),
     ]
 
-    with pytest.raises(MachineMismatchError) as raised:
+    with pytest.raises(MethodMachineMismatchError) as raised:
         read_stored_benchmark(results)
 
     assert (

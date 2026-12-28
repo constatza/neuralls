@@ -174,7 +174,7 @@ def run_report_unit(
     Raises:
         NoCompletedMethodError: No method completed.
         PlannedSystemsMismatchError: Two methods planned different systems.
-        MachineMismatchError: Two methods were timed on different machines.
+        MethodMachineMismatchError: Two methods were timed on different machines.
         ReferenceNotAMethodError: The configured reference is none of the case's methods.
         ConfigDigestMismatchError: A result's stored configuration is not the one it ran.
         IncompleteResultError: A result directory has no ``outcome.toml``.

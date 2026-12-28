@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Final, assert_never
 
 import matplotlib.pyplot as plt
@@ -16,9 +16,12 @@ from neuralls.platform.reporting.figure_text import Legend, draw_legend
 from neuralls.platform.reporting.figure_writer import finish_group_figure, use_headless_backend
 from neuralls.platform.reporting.scaling_panels import (
     SIZE_AXIS_LABEL,
+    LineMark,
+    MarkPopulation,
     NoReferenceLine,
     PanelReference,
     ReferenceLine,
+    ScalingLine,
     ScalingPanel,
 )
 from neuralls.platform.reporting.series_style import resolve_styles
@@ -28,6 +31,9 @@ _REFERENCE_COLOR: Final = "0.35"
 
 _REFERENCE_LINESTYLE: Final = (0, (1, 3))
 """Sparse dots, a pattern no series line is given."""
+
+_NO_LINE: Final = "none"
+"""Matplotlib's linestyle of markers alone, and its face colour of a hollow marker."""
 
 
 def series_key(series: int) -> str:
@@ -40,8 +46,9 @@ def draw_scaling_figure(
 ) -> None:
     """Write the figure of ``panels`` at ``target``, one log-log panel each, side by side.
 
-    Every method keeps one colour, marker and linestyle across the panels. The figure carries
-    no title: its card keeps ``title``.
+    Every method keeps one colour, marker and linestyle across the panels. A method whose
+    value at some size is over only part of that size's planned systems is drawn as markers
+    alone, hollow at those sizes. The figure carries no title: its card keeps ``title``.
 
     Args:
         target: Where the figure's files go.
@@ -58,17 +65,19 @@ def draw_scaling_figure(
             key = series_key(line.series)
             style = dict(styles[key])
             scale = style.pop("markersize_scale")
-            ax.plot(
-                line.sizes,
-                line.values,
-                label=legend.label(key),
-                markersize=plt.rcParams["lines.markersize"] * scale,
-                **style,
-            )
+            for position, (marks, overrides) in enumerate(_segments(line)):
+                ax.plot(
+                    [mark.n_dofs for mark in marks],
+                    [mark.value for mark in marks],
+                    # One legend entry a method: its first segment carries the label.
+                    label=legend.label(key) if position == 0 else None,
+                    markersize=plt.rcParams["lines.markersize"] * scale,
+                    **{**style, **overrides},
+                )
         _draw_reference(ax, panel.reference)
         ax.set_xscale("log")
         ax.set_yscale("log")
-        sizes = sorted({size for line in panel.lines for size in line.sizes})
+        sizes = sorted({mark.n_dofs for line in panel.lines for mark in line.marks})
         if sizes:
             # A few sizes within a decade or two: a tick at each measured size, and no minor
             # labels, which would run into them.
@@ -90,6 +99,22 @@ def draw_scaling_figure(
         target=target,
         show=False,
         saved_message="Saved scaling figure to",
+    )
+
+
+def _segments(line: ScalingLine) -> tuple[tuple[tuple[LineMark, ...], Mapping[str, str]], ...]:
+    """What is plotted of ``line``, each part with the style it overrides.
+
+    Joined where its marks are one series; else markers alone, hollow first, then filled.
+    """
+    if line.is_one_population:
+        return ((line.marks, {}),)
+    return (
+        (
+            line.marks_of(MarkPopulation.INCOMPLETE),
+            {"linestyle": _NO_LINE, "markerfacecolor": _NO_LINE},
+        ),
+        (line.marks_of(MarkPopulation.COMPLETE), {"linestyle": _NO_LINE}),
     )
 
 

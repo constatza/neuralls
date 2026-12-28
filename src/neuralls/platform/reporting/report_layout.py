@@ -28,7 +28,7 @@ from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.reporting.report_metrics import (
     sanitize_metric_key_segment,
 )
-from neuralls.shared.rhs_recipe import recipe_key
+from neuralls.shared.rhs_recipe import RhsRecipe, recipe_key
 from neuralls.shared.types import AnalysisId
 
 ROOT_SCOPE_DIR: Final = PurePosixPath(".")
@@ -75,9 +75,16 @@ def report_location(key: CaseConfigKey) -> PurePosixPath:
 def scaling_location(key: CaseConfigKey, analysis: AnalysisId) -> PurePosixPath:
     """``reports/<case>/<config>/scaling/<analysis>``, relative to the checkout root.
 
-    A case that declares an analysis compares nothing, so no report is written above it.
+    A case that declares an analysis compares nothing, so no report is written above it. Its
+    tables and figure index lie at its root, and the figures of each RHS type under
+    `rhs_type_directory` of it.
     """
     return report_location(key) / SCALING_DIR / analysis
+
+
+def rhs_type_directory(recipe: RhsRecipe) -> PurePosixPath:
+    """``rhs_types/<recipe key>``, the directory of one RHS type below what holds several."""
+    return PurePosixPath(RHS_TYPES_DIR, sanitize_metric_key_segment(recipe_key(recipe)))
 
 
 def system_key(scope: System) -> str:
@@ -98,10 +105,6 @@ def scope_directory(scope: ReportScope) -> PurePosixPath:
         case MatrixSet(dataset=dataset):
             return PurePosixPath(MATRIX_SETS_DIR, sanitize_metric_key_segment(dataset))
         case MatrixSetRhsType(dataset=dataset, recipe=recipe):
-            return (
-                scope_directory(MatrixSet(dataset))
-                / RHS_TYPES_DIR
-                / (sanitize_metric_key_segment(recipe_key(recipe)))
-            )
+            return scope_directory(MatrixSet(dataset)) / rhs_type_directory(recipe)
         case unreachable:
             assert_never(unreachable)

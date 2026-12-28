@@ -24,13 +24,12 @@ from neuralls.platform.config.unit_file import SubjectUnit, unit_document
 from neuralls.platform.config.unit_writer import analysis_unit_document
 from neuralls.platform.config.units import narrow_to_analysis
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
-from neuralls.platform.reporting.scaling_figures import SCALING_FIGURE_FILES
 from neuralls.platform.reporting.scaling_tables import SCALING_TABLE_FILES
 from neuralls.shared.types import AnalysisId
 
-_LONGEST_SCALING_FILE: Final = max(
-    (*SCALING_TABLE_FILES, *SCALING_FIGURE_FILES, FIGURE_INDEX_FILE), key=len
-)
+_LONGEST_SCALING_FILE: Final = max((*SCALING_TABLE_FILES, FIGURE_INDEX_FILE), key=len)
+"""The longest file an analysis always writes at its root; its figures lie below, in one
+directory per right-hand-side class its points turn out to hold."""
 
 
 class UnknownExperimentRefError(ValueError):
