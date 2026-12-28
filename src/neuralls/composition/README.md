@@ -271,9 +271,8 @@ The CSR layout is the configured `[output].sparsity_pattern`, which
 `generate_dataset` passes to `build_dataset`. `shared` maps to `SHARED_PATTERN` (one
 indptr/indices, data of shape (N, nnz)); the stream raises on the first sample whose pattern
 differs from sample 0, before the dataset is committed. `ragged` (the default) maps to
-`MANY_MATRICES`. The layout is never inferred from the data, so the generation path never calls
-`choose_layout`. The manifest is assembled by `csr_stream_manifest`; for zarr the shape and
-layout come from `describe_csr_matrix_group`.
+`MANY_MATRICES`. The layout is never inferred from the data. The manifest is assembled by
+`csr_stream_manifest`; for zarr the shape and layout come from `describe_csr_matrix_group`.
 
 A plan whose strategy counts are open-ended (for example a generated strategy with `samples = -1`
 and no file list to size it) has no file grid to pre-size from. Archive sources are always sized

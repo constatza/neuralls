@@ -2,8 +2,8 @@
 
 Storage-agnostic CSR building blocks and the per-format sparse batch backends.
 A batch is a sequence of CSR matrices written to and read from one container.
-The package owns the conversions, the on-disk member schema, the reader/writer
-contracts and the format registry. Storage-level concerns (manifests, dataset
+The package owns the conversions, the on-disk member schema, the reader and stream
+writer contracts and the format registry. Storage-level concerns (manifests, dataset
 directories, artifact resolution) stay in `platform/storage/`.
 
 ## Modules
@@ -11,16 +11,14 @@ directories, artifact resolution) stay in `platform/storage/`.
 - `components.py`: `CsrComponents` (indptr, indices, data, shape) is the canonical
   in-memory form. `to_components` and `to_scipy` convert to and from `csr_array`.
   Indices are int64 and values float64 regardless of the container.
-- `layout.py`: `choose_layout` picks the layout from the sparsity patterns, the
-  pack functions flatten samples into member arrays, and `members_for` maps a
-  layout to its member names. Member name constants live here. `convert_once`
-  converts each distinct matrix object of a batch once and reuses the result for its
-  repeats: a generation batch repeats its binding's one matrix object on every row, and
-  the conversion (a copy and an index sort) is deterministic, so no stored byte changes.
-  The pack functions and the stream writer convert through it.
-- `protocol.py`: `SparseLocation`, `SparseSummary`, the `SparseReader` and
-  `SparseWriter` protocols, and the streaming pair `SparseStreamWriter` and
-  `CsrMemberSink`.
+- `layout.py`: the member name constants, `shape_table` and `indptr_offsets`, and
+  `pack_per_sample`, which flattens a batch of samples into the `MANY_MATRICES` member
+  arrays. `convert_once` converts each distinct matrix object of a batch once and reuses
+  the result for its repeats: a generation batch repeats its binding's one matrix object
+  on every row, and the conversion (a copy and an index sort) is deterministic, so no
+  stored byte changes. `pack_per_sample` and the stream writer convert through it.
+- `protocol.py`: `SparseLocation`, `SparseSummary`, the `SparseReader` protocol and
+  the streaming pair `SparseStreamWriter` and `CsrMemberSink`.
 - `stream.py`: `CsrStreamWriter`, the incremental writer. It owns the running offsets
   and the sample-count check, and writes through a `CsrMemberSink`. The layout
   (`MANY_MATRICES` or `SHARED_PATTERN`) is resolved once in `__init__` to a
@@ -29,18 +27,15 @@ directories, artifact resolution) stay in `platform/storage/`.
   pattern), so the writer itself never branches on the layout again.
 - `pattern.py`: `canonicalise_csr` and `csr_pattern_matches`, the sparsity-pattern
   identity used by the shared-pattern stream (see below).
-- `zarr_store.py`: the zarr backend.
-- `hdf5_store.py`: the hdf5 backend. Every dataset is created with `track_times=HDF5_TRACK_TIMES` (false): no object header timestamps, so writing the same samples twice gives the same file bytes. `storage/array_store.py` uses the same constant.
-- `registry.py`: `backend_for`, the format-name to backend mapping, and
-  `open_stream_writer`, the streamed counterpart.
+- `zarr_store.py`: the zarr backend (`ZarrSparseReader`, `ZarrMemberSink`).
+- `hdf5_store.py`: the hdf5 backend (`Hdf5SparseReader`, `Hdf5MemberSink`). Every dataset is created with `track_times=HDF5_TRACK_TIMES` (false): no object header timestamps, so writing the same samples twice gives the same file bytes. `storage/array_store.py` uses the same constant.
+- `registry.py`: `reader_for`, the format-name to reader mapping, and
+  `open_stream_writer`, its write counterpart. Every write is streamed.
 - `torch_convert.py`: `to_torch_csr`, a float64 `torch.sparse_csr` tensor built from
   components without densifying, with CSR invariants checked at construction.
 
 ## Protocol
 
-- `SparseWriter.write(location, samples) -> SparseSummary` replaces whatever already
-  sits at `location` and returns the sample count and the chosen layout. An empty
-  batch is rejected.
 - `SparseReader.summary(location) -> SparseSummary` reports the sample count and
   layout without reading any sample data.
 - `SparseReader.read_sample(location, sample_index) -> CsrComponents` reads one sample
@@ -61,7 +56,7 @@ opens a `SparseStreamWriter` that receives samples batch by batch:
   back. An empty batch, or a batch that would exceed the planned count, raises.
 - `close() -> SparseSummary` raises `ValueError` if the number of samples written
   differs from `planned_samples`, and otherwise returns the summary.
-- The layout is an argument, not an inference. `choose_layout` needs every sample,
+- The layout is an argument, not an inference: inferring it needs every sample,
   which a stream does not have up front. Under `SHARED_PATTERN`, a sample whose
   pattern differs from the first raises on write, naming the stored sample index.
 - Pattern check under `SHARED_PATTERN`: each sample is canonicalised first (a copy
@@ -74,8 +69,7 @@ opens a `SparseStreamWriter` that receives samples batch by batch:
   written, so a mismatch leaves no partial rows in the staging container.
 - Per-sample members (`shape`, `sample_offsets`, shared `data`) are created at full
   shape and filled by row offset. The ragged `indptr`, `indices` and `data` are
-  growable and extended per batch. The stored arrays and summary equal those of
-  the whole-group writer for the same samples and layout.
+  growable and extended per batch, so the stored arrays do not depend on the batching.
 
 The stream is backend-agnostic: `CsrStreamWriter` drives a `CsrMemberSink`, and
 each format registers a sink opener in `registry.py`.
@@ -108,8 +102,9 @@ so a container always reads back the layout it was written with.
 
 ## Format dispatch
 
-`registry.backend_for(format_name)` is the only place where a storage format name
-selects code for sparse batches. Callers pass the format name recorded in the
-dataset manifest (`"zarr"` or `"hdf5"`). Adding a format means registering one
-entry in `registry.py`, not adding a branch at each call site. A format without an
-entry raises `ValueError` naming the format.
+`registry.reader_for(format_name)` and `registry.open_stream_writer(format_name, ...)`
+are the only places where a storage format name selects code for sparse batches.
+Callers pass the format name recorded in the dataset manifest (`"zarr"` or `"hdf5"`).
+Adding a format means registering its reader and its sink opener in `registry.py`, not
+adding a branch at each call site. A format without an entry raises `ValueError` naming
+the format.

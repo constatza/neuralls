@@ -709,16 +709,15 @@ Dataset storage is split by responsibility:
   container. No generation writer buffers samples here. `npy` is not a generation format; the
   build entry point refuses it (see `composition/README.md`), and npy datasets stay readable
   through the reader modules.
-- `storage/csr_layout.py`: the CSR-in-zarr schema (member names, dtypes, per-sample and
-  shared-pattern layouts) documented in its docstring, plus re-exports of `sparse_io` under storage names.
-- `sparse_io/`: storage-agnostic CSR conversions, member layouts, the sparse reader/writer protocols,
-  and the zarr and hdf5 backends selected by format name through `registry.backend_for`. See
+- `sparse_io/`: storage-agnostic CSR conversions, member layouts, the sparse reader and stream writer
+  protocols, and the zarr and hdf5 backends selected by format name through `registry.reader_for` and
+  `registry.open_stream_writer`. See
   `sparse_io/README.md`.
 - `storage/csr_storage.py`: `open_csr_matrix_stream`, the streamed CSR matrix writer used by generation
   (zarr or hdf5, one sample at a time) and
   `describe_csr_matrix_group`, which reads the manifest descriptor back from a zarr group.
 - `storage/dataset_readers.py`: manifest-driven read helpers and explicit resolved dataset contracts;
-  `load_matrix_sparse_sample` reads one CSR sample through the backend registered for the artifact's
+  `load_row_matrix` reads a row's CSR matrix through the reader registered for the artifact's
   format (dense datasets are converted to CSR); `load_matrix_dense_sample` densifies CSR datasets via
   `.toarray()`.
 

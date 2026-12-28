@@ -276,6 +276,7 @@ each checked-in case.
 | Run the shared family and dataset stages | `uv run --group pipeline neuralls run data` |
 | Run one stage's unit alone | `uv run neuralls stage <unit.toml>` |
 | Evaluate trained checkpoints in one case | `uv run neuralls eval <case.toml>` |
+| Publish a report to the MLflow store | `uv run --group pipeline neuralls publish reports/<case>/<config>` |
 
 Root-resolution rules are also explicit:
 
