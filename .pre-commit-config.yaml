@@ -52,7 +52,7 @@ repos:
         files: ^(configs|src|pipeline)/|^uv\.lock$
       - id: pytest-fast
         name: "pytest: fast smoke"
-        entry: uv run pytest tests -m "not slow" --maxfail=1 --disable-warnings -q
+        entry: uv run pytest tests -m "not slow and not benchmark and not integration" --maxfail=1 --disable-warnings -q
         language: system
         pass_filenames: false
         stages: [pre-push]
