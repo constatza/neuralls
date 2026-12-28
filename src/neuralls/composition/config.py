@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from neuralls.platform.config.case_path import CaseConfigPath as CaseConfigPath
-from neuralls.platform.config.loaders.case import load_case_config as load_case_config
+from neuralls.platform.config.loaders.case_file import load_case_config as load_case_config
 from neuralls.platform.config.profile import (
     PROFILE_ENV_VAR as PROFILE_ENV_VAR,
     TRACKING_URI_KEY as TRACKING_URI_KEY,

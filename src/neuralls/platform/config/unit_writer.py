@@ -2,7 +2,7 @@
 
 `unit_file.unit_document` puts the header naming the unit's operation before it.
 
-A unit is a config loaded with sentinel roots: a case (`units.py`, `load_symbolic_case_config`),
+A unit is a config loaded with sentinel roots: a case (`units.py`, `load_symbolic_case_file`),
 a dataset config (`load_symbolic_data_config`) or a family config
 (`load_symbolic_family_config`). Its data-root paths lie under sentinels and every other
 relative path is anchored in the repository. `case_unit_document`, `data_unit_document` and
@@ -23,8 +23,9 @@ a changed source-code default shows in the unit's diff instead of silently chang
 exceptions are by part, not by default: a train unit (`train_unit_document`) leaves out the
 systems and the compare and report settings, a compare unit (`compare_unit_document`) the
 report settings and the notation, and an analysis unit (`analysis_unit_document`) everything
-but its analysis and the notation; only an analysis unit writes ``[[analyses]]``. What a unit leaves out loads back as its defaults and can
-never rerun the stage.
+but its analysis and the notation; only an analysis unit writes ``[[analyses]]``, which is no
+field of the case the other units are narrowed from. What a unit leaves out loads back as its
+defaults and can never rerun the stage.
 
 A case unit names its datasets and jobs by their rendered data-level units (`dataset_unit_path`,
 `job_unit_path`), never by the configs they were written from: `cited_units` lists those files,
@@ -44,6 +45,7 @@ from pydantic import BaseModel
 
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.platform.config.context import PATH_TEXT, SymbolicRoots
+from neuralls.platform.config.models.case_file import ANALYSES_TABLE, CaseFile
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import (
     DatasetFile,
@@ -71,7 +73,6 @@ _JOB_PATH_FIELD = "path"
 _COMPARE_FIELD = "compare"
 _REPORT_FIELD = "report"
 _PRESENTATION_FIELD = "presentation"
-_ANALYSES_FIELD = "analyses"
 _CASE_FIELDS_WRITTEN_APART = frozenset(
     {
         _DATASETS_FIELD,
@@ -79,12 +80,10 @@ _CASE_FIELDS_WRITTEN_APART = frozenset(
         _COMPARE_FIELD,
         _REPORT_FIELD,
         _PRESENTATION_FIELD,
-        _ANALYSES_FIELD,
     }
 )
 """Case fields whose TOML shape is not their model's: the ``[[datasets]]`` and ``[[jobs]]`` entries,
-which name their units, and the one ``[comparison_baseline]`` table the compare, report and notation parts share;
-and the ``[[analyses]]``, which only an analysis unit writes: no other stage reads them."""
+which name their units, and the one ``[comparison_baseline]`` table the compare, report and notation parts share."""
 _TRAIN_UNIT_FIELDS_LEFT_OUT = frozenset({"comparisons", "comparison_sweeps"})
 """Case fields a train unit does not write: training reads no system."""
 _DATASET_ENTRY_FIELDS_WRITTEN_APART = frozenset({"id", "source"})
@@ -244,8 +243,8 @@ def compare_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str,
     """The compare unit TOML mapping of ``case``, a unit narrowed to one method.
 
     The report settings and the notation, at their defaults in a compare unit, are left out:
-    compare reads neither. `load_symbolic_case_config` of the mapping written at ``location``
-    returns ``case`` with each dataset and job named by its unit.
+    compare reads neither. The case of `load_symbolic_case_file` of the mapping written at
+    ``location`` is ``case`` with each dataset and job named by its unit.
 
     Raises:
         StrayAbsolutePathError: A path of the case is under no data root and outside the
@@ -261,8 +260,8 @@ def compare_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str,
 def report_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, TomlValue]:
     """The report unit TOML mapping of ``case``, a unit narrowed to what the report reads.
 
-    `load_symbolic_case_config` of the mapping written at ``location`` returns ``case`` with
-    each dataset and job named by its unit.
+    The case of `load_symbolic_case_file` of the mapping written at ``location`` is ``case``
+    with each dataset and job named by its unit.
 
     Raises:
         StrayAbsolutePathError: A path of the case is under no data root and outside the
@@ -280,8 +279,8 @@ def report_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, 
 def train_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, TomlValue]:
     """The train unit TOML mapping of ``case``, a unit narrowed to one assignment.
 
-    `load_symbolic_case_config` of the mapping written at ``location`` returns ``case`` with
-    its dataset and job named by their units (`units.narrow_to_assignment`). Only what
+    The case of `load_symbolic_case_file` of the mapping written at ``location`` is ``case``
+    with its dataset and job named by their units (`units.narrow_to_assignment`). Only what
     training reads is written: the assignments, jobs and datasets and the notation, as
     ``[comparison_baseline.presentation]``. The systems and the compare and report settings,
     at their defaults in a train unit, are left out and load back as those defaults.
@@ -299,22 +298,22 @@ def train_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, T
     return document
 
 
-def analysis_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, TomlValue]:
-    """The analysis unit TOML mapping of ``case``, a unit narrowed to one analysis.
+def analysis_unit_document(file: CaseFile, location: UnitLocation) -> dict[str, TomlValue]:
+    """The analysis unit TOML mapping of ``file``, a unit narrowed to one analysis.
 
-    `load_symbolic_case_config` of the mapping written at ``location`` returns ``case``
-    (`units.narrow_to_analysis`). Only what the analysis reads is written: its ``[[analyses]]``
+    `load_symbolic_case_file` of the mapping written at ``location`` returns ``file``
+    (`analysis_units.narrow_to_analysis`). Only what the analysis reads is written: its ``[[analyses]]``
     entry, which names each experiment by its ``<case>/<config>`` key and so holds no path, and
     the notation, as ``[comparison_baseline.presentation]``. Everything else, at its default
     in an analysis unit, is left out and loads back as that default.
     """
     return {
-        _ANALYSES_FIELD: [
-            _model_document(entry, location, f"{_ANALYSES_FIELD}[{index}]")
-            for index, entry in enumerate(case.analyses)
+        ANALYSES_TABLE: [
+            _model_document(entry, location, f"{ANALYSES_TABLE}[{index}]")
+            for index, entry in enumerate(file.analyses)
         ],
         COMPARISON_BASELINE_TABLE: comparison_baseline_table(
-            {}, {}, _presentation_document(case, location)
+            {}, {}, _presentation_document(file.case, location)
         ),
     }
 

@@ -50,7 +50,7 @@ from neuralls.domain.pipeline.operation import COMPARE, TRAIN
 from neuralls.domain.solver.models.cost import FitFolds
 from neuralls.domain.solver.models.fit_record import FitRecord, Untracked
 from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
-from neuralls.platform.config.loaders.case import load_case_config
+from neuralls.platform.config.loaders.case_file import load_case_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.result_envelope import OUTCOME_FILE

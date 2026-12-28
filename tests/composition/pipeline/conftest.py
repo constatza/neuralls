@@ -30,7 +30,7 @@ from neuralls.composition.pipeline.runtime_versions import (
 )
 from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots
-from neuralls.platform.config.loaders.case import parse_case_config
+from neuralls.platform.config.loaders.case_file import parse_case_file
 from neuralls.platform.config.models.data_models import (
     DataConfigFile,
     GenerationConfig,
@@ -124,7 +124,7 @@ def case(roots: SymbolicRoots) -> Callable[..., LoadedCase]:
             "datasets": [{"path": f"../../datasets/{dataset.id}.toml"} for dataset in datasets],
             **copy.deepcopy(dict(tables or {})),
         }
-        config = parse_case_config(
+        file = parse_case_file(
             raw,
             ConfigContext(
                 config_path=roots.repo_root.joinpath(*path.path.parts),
@@ -133,7 +133,7 @@ def case(roots: SymbolicRoots) -> Callable[..., LoadedCase]:
             ),
             lambda source: {"id": source.stem},
         )
-        return LoadedCase(path, config, datasets, jobs, ())
+        return LoadedCase(path, file, datasets, jobs, ())
 
     return build
 

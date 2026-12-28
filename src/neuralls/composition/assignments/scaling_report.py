@@ -43,9 +43,9 @@ from neuralls.domain.presentation.methods import (
     method_identity,
 )
 from neuralls.domain.presentation.render import IndistinguishableMethodsError
+from neuralls.platform.config.analysis_units import narrow_to_analysis
 from neuralls.platform.config.checkout import CheckoutRoot
-from neuralls.platform.config.models.experiments import CaseConfig
-from neuralls.platform.config.units import narrow_to_analysis
+from neuralls.platform.config.models.case_file import CaseFile
 from neuralls.platform.reporting.figure_metadata import (
     CitedFile,
     ScalingFigurePoint,
@@ -239,7 +239,7 @@ def cite_files(report: PointReport) -> tuple[CitedFile, ...]:
     return tuple(CitedFile(file.name, content_digest(file)) for file in report.files)
 
 
-def run_scaling_unit(unit: CaseConfig, *, checkout: CheckoutRoot, target: ScalingTarget) -> Path:
+def run_scaling_unit(unit: CaseFile, *, checkout: CheckoutRoot, target: ScalingTarget) -> Path:
     """Write the scaling analysis ``target`` from its points' reports; return its directory.
 
     Args:
@@ -255,7 +255,7 @@ def run_scaling_unit(unit: CaseConfig, *, checkout: CheckoutRoot, target: Scalin
     inputs = scaling_inputs(analysis, checkout.path)
     reads = tuple(read_point(point) for point in inputs.points)
     result = analyse_scaling(reads)
-    notation = unit.presentation.notation_policy()
+    notation = unit.case.presentation.notation_policy()
     figures = figure_inputs(
         analysis.id, reads, result, tuple(cite_files(read.report) for read in reads), notation
     )

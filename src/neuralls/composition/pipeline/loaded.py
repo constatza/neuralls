@@ -14,6 +14,7 @@ from neuralls.composition.pipeline.layout import family_out
 from neuralls.domain.pipeline.paths import RepoPath, RootedPath
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.context import SymbolicRoots
+from neuralls.platform.config.models.case_file import CaseFile
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.family import FamilyConfigFile
@@ -92,7 +93,7 @@ class LoadedCase:
     Attributes:
         path: The case config file, relative to the checkout:
             ``configs/cases/<case>/<config>.toml``.
-        config: The case.
+        file: The whole case file: the case and its analyses.
         datasets: The dataset config of each ``[[datasets]]`` entry, sweep members included,
             in entry order.
         jobs: The job of each ``[[jobs]]`` entry, in entry order.
@@ -101,10 +102,15 @@ class LoadedCase:
     """
 
     path: RepoPath
-    config: CaseConfig
+    file: CaseFile
     datasets: tuple[DataConfigFile, ...]
     jobs: tuple[LoadedJob, ...]
     configs: tuple[RepoPath, ...]
+
+    @property
+    def config(self) -> CaseConfig:
+        """The case its train, compare and report stages are narrowed from."""
+        return self.file.case
 
     @property
     def key(self) -> CaseConfigKey:

@@ -31,7 +31,7 @@ from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.dlkit_bridge import require_no_dlkit_overrides
 from neuralls.platform.config.job_unit import read_merged_job
 from neuralls.platform.config.loaders.symbolic import (
-    load_symbolic_case_config,
+    load_symbolic_case_file,
     load_symbolic_data_config,
     load_symbolic_family_config,
     symbolic_config_sets,
@@ -68,7 +68,8 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
         ConfigOutsideRepositoryError: The case names a config outside the checkout.
         Every error of `read_merged_job`.
     """
-    case = load_symbolic_case_config(path, roots)
+    file = load_symbolic_case_file(path, roots)
+    case = file.case
     jobs = tuple(
         (entry.id, read_merged_job(resolve_job_config_path(case, path.parent, entry.id), roots))
         for entry in case.jobs
@@ -80,7 +81,7 @@ def load_case(path: Path, roots: SymbolicRoots) -> LoadedCase:
     )
     return LoadedCase(
         path=repo_path(path, roots.repo_root),
-        config=case,
+        file=file,
         datasets=tuple(load_symbolic_data_config(entry.source, roots) for entry in case.datasets),
         jobs=tuple(LoadedJob(job_id, job.document) for job_id, job in jobs),
         configs=tuple(

@@ -10,9 +10,10 @@ import pytest
 import tomli_w
 
 from neuralls.domain.pipeline.operation import DATASET
+from neuralls.platform.config.analysis_units import narrow_to_analysis
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.loaders.symbolic import (
-    load_symbolic_case_config,
+    load_symbolic_case_file,
     load_symbolic_data_config,
     load_symbolic_family_config,
 )
@@ -47,7 +48,6 @@ from neuralls.platform.config.unit_writer import (
 )
 from neuralls.platform.config.units import (
     compare_methods,
-    narrow_to_analysis,
     narrow_to_assignment,
     narrow_to_method,
     report_unit,
@@ -143,7 +143,7 @@ def load_case(
 
     def load(rhs_path: str) -> CaseConfig:
         path = write_symbolic_case(_CASE.format(rhs_path=rhs_path))
-        return load_symbolic_case_config(path, symbolic_roots)
+        return load_symbolic_case_file(path, symbolic_roots).case
 
     return load
 
@@ -245,14 +245,14 @@ def test_a_written_unit_loads_back_citing_data_units_and_holds_only_what_its_sta
     """The dataset units' own header stays out of the dataset configs read through them."""
     case_path = write_symbolic_case(_CASE.format(rhs_path="${NEURALLS_RAW_DIR}/rhs.txt"))
     roots = SymbolicRoots.for_checkout(symbolic_repo)
-    unit = unit_of(load_symbolic_case_config(case_path, roots))
+    unit = unit_of(load_symbolic_case_file(case_path, roots).case)
     location = _unit_location(roots)
     _write_dataset_units(unit, roots)
     document = document_of(unit, location)
     location.path.parent.mkdir(parents=True)
     location.path.write_text(tomli_w.dumps(document), encoding="utf-8")
 
-    loaded = load_symbolic_case_config(location.path, roots)
+    loaded = load_symbolic_case_file(location.path, roots).case
 
     assert loaded == _citing_units(unit, roots)
     assert [load_symbolic_data_config(entry.source, roots) for entry in loaded.datasets] == [
@@ -271,13 +271,13 @@ def test_a_written_analysis_unit_loads_back_and_holds_only_its_analysis_and_the_
     symbolic_roots: SymbolicRoots,
     unit_location: UnitLocation,
 ) -> None:
-    case = load_symbolic_case_config(write_symbolic_case(_SCALING_CASE), symbolic_roots)
+    case = load_symbolic_case_file(write_symbolic_case(_SCALING_CASE), symbolic_roots)
     unit = narrow_to_analysis(case, AnalysisId("dofs"))
     document = analysis_unit_document(unit, unit_location)
     unit_location.path.parent.mkdir(parents=True)
     unit_location.path.write_text(tomli_w.dumps(document), encoding="utf-8")
 
-    assert load_symbolic_case_config(unit_location.path, symbolic_roots) == unit
+    assert load_symbolic_case_file(unit_location.path, symbolic_roots) == unit
     assert document["analyses"] == [
         {
             "kind": "scaling",

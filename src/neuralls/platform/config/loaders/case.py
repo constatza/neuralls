@@ -20,7 +20,6 @@ from neuralls.platform.config.models.dataset_source import (
     sweep_value,
 )
 from neuralls.platform.config.models.experiments import CaseConfig, ComparisonSweepEntry
-from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.sweep_expansion import sweep_member_raw
 
 _DATASET_SWEEP_KEYS = frozenset({"label", "sweep", "values"})
@@ -230,8 +229,3 @@ def parse_compare_unit(config: Mapping[str, object], ctx: ConfigContext) -> Case
     if not unit.comparisons and not unit.comparison_sweeps:
         raise NoComparisonsError
     return unit
-
-
-def load_case_config(path: Path, settings: NeurallsSettings) -> CaseConfig:
-    """Read and validate the top-level case TOML with the machine's data roots."""
-    return parse_case_config(load_raw_toml(path), ConfigContext.for_file(path, settings))

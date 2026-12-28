@@ -11,7 +11,7 @@ import pytest
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.loaders.symbolic import (
     ConfigOutsideRepositoryError,
-    load_symbolic_case_config,
+    load_symbolic_case_file,
     load_symbolic_data_config,
     load_symbolic_family_config,
 )
@@ -56,9 +56,9 @@ def test_a_symbolic_case_names_sentinel_roots_and_repository_paths(
         "../systems/rhs.txt": symbolic_roots.repo_root / "configs" / "systems" / "rhs.txt",
     }
     configs = {
-        rhs_path: load_symbolic_case_config(
+        rhs_path: load_symbolic_case_file(
             write_symbolic_case(_CASE.format(rhs_path=rhs_path)), symbolic_roots
-        )
+        ).case
         for rhs_path in expected_rhs_paths
     }
 
@@ -118,7 +118,7 @@ def test_a_symbolic_load_rejects_a_config_outside_the_repository(
     elsewhere = tmp_path / "elsewhere.toml"
     elsewhere.write_text("", encoding="utf-8")
     loads: list[Callable[[], object]] = [
-        lambda: load_symbolic_case_config(elsewhere, symbolic_roots),
+        lambda: load_symbolic_case_file(elsewhere, symbolic_roots),
         lambda: load_symbolic_data_config(DatasetFile(elsewhere), symbolic_roots),
         lambda: load_symbolic_data_config(SweepMember(elsewhere, 10), symbolic_roots),
         lambda: load_symbolic_family_config(elsewhere, symbolic_roots),
@@ -126,7 +126,7 @@ def test_a_symbolic_load_rejects_a_config_outside_the_repository(
 
     assert {
         entry: _outside_path(
-            lambda entry=entry: load_symbolic_case_config(
+            lambda entry=entry: load_symbolic_case_file(
                 write_symbolic_case(f"[[datasets]]\n{entry}\n"), symbolic_roots
             )
         )

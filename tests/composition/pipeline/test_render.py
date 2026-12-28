@@ -275,7 +275,7 @@ def test_a_scaling_stage_reads_two_files_of_each_points_report(
     nothing, so it has no machine dep."""
     scaling = sized_cases[-1]
     checkout = LoadedCheckout.of(sized_cases, (), roots)
-    plan = scaling_operation.scaling_plan(scaling, scaling.config.analyses[0], checkout)
+    plan = scaling_operation.scaling_plan(scaling, scaling.file.analyses[0], checkout)
     unit = "pipeline/experiments/ani/sizes/units/scaling/dofs.toml"
 
     assert (

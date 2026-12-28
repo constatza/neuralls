@@ -55,8 +55,8 @@ To add an operation, write its work module and its operation module, list it in 
 give the toy pipeline of `tests/integration/test_stage_reads.py` a stage of it.
 
 `operations/scaling.py` plans one `scaling-<id>` stage per `[[analyses]]` entry of a case
-(`scaling_plan`), with the unit `units/scaling/<id>.toml` (the case narrowed by
-`narrow_to_analysis`) and the one out `reports/<case>/<config>/scaling/<id>`. Its deps besides
+(`scaling_plan`), with the unit `units/scaling/<id>.toml` (the case file narrowed by
+`analysis_units.narrow_to_analysis`) and the one out `reports/<case>/<config>/scaling/<id>`. Its deps besides
 the unit are `methods.toml` and `systems.parquet` of each point's report
 (`composition/assignments/scaling_inputs.py::scaling_inputs`, the resolver the stage itself
 reads through), two files inside the directory out of a report stage of another `dvc.yaml`:
@@ -77,8 +77,9 @@ result records) is outside that log.
 loaded with sentinel roots (`SymbolicRoots`, `loaded.py`). `LoadedCheckout(roots, families,
 datasets, jobs)` holds what experiments share: each `LoadedFamily(path, config)`, one dataset config
 per id and one `LoadedJob(id, document)` per id; two different configs under one id are
-`ConflictingDatasetConfigError` or `ConflictingJobConfigError`. `LoadedCase(path, config, datasets,
-jobs, configs)` holds a case, the dataset config of each `[[datasets]]` entry, sweep members
+`ConflictingDatasetConfigError` or `ConflictingJobConfigError`. `LoadedCase(path, file, datasets,
+jobs, configs)` holds a whole case file (a `CaseFile`; `config` is its case, `file.analyses` what
+`operations/scaling.py` plans from), the dataset config of each `[[datasets]]` entry, sweep members
 included, each job with its dlkit profiles merged in (`platform/config/job_unit.py::read_merged_job`)
 and the repository configs all of these were read from, the shared sets included, which only the
 orphan check reads.

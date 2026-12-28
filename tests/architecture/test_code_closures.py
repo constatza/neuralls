@@ -37,12 +37,26 @@ RENDER_ONLY = (
 THREAD_PLACEMENT = "neuralls.platform.process_threads"
 FAMILY_BUILDERS = "neuralls.domain.generation.families"
 RUNTIME_ENVIRONMENT = "neuralls.platform.tracking.runtime_environment"
+ANALYSES = (
+    "neuralls.platform.config.analysis_units",
+    "neuralls.platform.config.loaders.case_file",
+    "neuralls.platform.config.models.analyses",
+    "neuralls.platform.config.models.case_file",
+)
+"""What only a whole case file and an analysis stage read: in the closure of a stage that reads
+no analysis, the next analysis kind would retrain every model and rerun every comparison."""
 
 EXCLUDED = {
-    "family": (*RENDER_ONLY, RUNTIME_ENVIRONMENT, "neuralls.platform.config.models.experiments"),
-    "dataset": (*RENDER_ONLY, FAMILY_BUILDERS, RUNTIME_ENVIRONMENT),
+    "family": (
+        *RENDER_ONLY,
+        *ANALYSES,
+        RUNTIME_ENVIRONMENT,
+        "neuralls.platform.config.models.experiments",
+    ),
+    "dataset": (*RENDER_ONLY, *ANALYSES, FAMILY_BUILDERS, RUNTIME_ENVIRONMENT),
     "train": (
         *RENDER_ONLY,
+        *ANALYSES,
         FAMILY_BUILDERS,
         "neuralls.composition.solvers",
         "neuralls.domain.solver.comparison",
@@ -50,9 +64,15 @@ EXCLUDED = {
         "neuralls.domain.generation.runner",
         "neuralls.domain.generation.strategies",
     ),
-    "compare": (*RENDER_ONLY, FAMILY_BUILDERS, "neuralls.composition.assignments.assembler"),
+    "compare": (
+        *RENDER_ONLY,
+        *ANALYSES,
+        FAMILY_BUILDERS,
+        "neuralls.composition.assignments.assembler",
+    ),
     "report": (
         *RENDER_ONLY,
+        *ANALYSES,
         FAMILY_BUILDERS,
         RUNTIME_ENVIRONMENT,
         "neuralls.composition.assignments.comparison_execute",

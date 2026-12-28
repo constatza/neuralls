@@ -88,7 +88,7 @@ from neuralls.platform.config.case_path import CaseConfigKey, CaseConfigPath
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.context import SymbolicRoots
 from neuralls.platform.config.loaders.symbolic import (
-    load_symbolic_case_config,
+    load_symbolic_case_file,
     load_symbolic_data_config,
 )
 from neuralls.platform.config.models.preconditioner import (
@@ -479,7 +479,7 @@ def _write_report_unit(case_path: CaseConfigPath, checkout: Path) -> Path:
     roots = SymbolicRoots.for_checkout(checkout)
     unit = checkout.joinpath(*experiment_unit_path(case_path.key, REPORT).path.parts)
     unit.parent.mkdir(parents=True)
-    case = report_unit(load_symbolic_case_config(case_path.path, roots))
+    case = report_unit(load_symbolic_case_file(case_path.path, roots).case)
     document = unit_document(
         REPORT, ExperimentUnit(case_path.key), report_unit_document(case, UnitLocation(unit, roots))
     )

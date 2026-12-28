@@ -20,7 +20,7 @@ from neuralls.composition.generation.process_data import generate_dataset
 from neuralls.domain.pipeline.operation import COMPARE
 from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.checkout import find_checkout_root
-from neuralls.platform.config.loaders.case import load_case_config
+from neuralls.platform.config.loaders.case_file import load_case_config
 from neuralls.platform.config.loaders.dataset import load_data_config
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings

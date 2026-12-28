@@ -29,7 +29,7 @@ from neuralls.composition.stale_output import ExperimentStage
 from neuralls.domain.benchmarking.selection import ConfiguredReference
 from neuralls.domain.pipeline.operation import TRAIN
 from neuralls.platform.config.case_path import CaseConfigKey
-from neuralls.platform.config.loaders.case import load_case_config
+from neuralls.platform.config.loaders.case_file import load_case_config
 from neuralls.platform.config.models.coarsening import NeuralPODCoarseningConfig
 from neuralls.platform.config.models.experiments import ReportSettings
 from neuralls.platform.config.models.preconditioner import (

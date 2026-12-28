@@ -17,12 +17,12 @@ from neuralls.composition.pipeline.stage_paths import pipeline_paths, unit_locat
 from neuralls.composition.work import scaling as work
 from neuralls.domain.pipeline.operation import SCALING
 from neuralls.domain.pipeline.stage import CachedOut
+from neuralls.platform.config.analysis_units import narrow_to_analysis
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.models.analyses import ScalingAnalysis
 from neuralls.platform.config.pipeline_files import subject_stage
 from neuralls.platform.config.unit_file import SubjectUnit, unit_document
 from neuralls.platform.config.unit_writer import analysis_unit_document
-from neuralls.platform.config.units import narrow_to_analysis
 from neuralls.platform.reporting.figure_index import FIGURE_INDEX_FILE
 from neuralls.platform.reporting.scaling_tables import SCALING_TABLE_FILES
 from neuralls.shared.types import AnalysisId
@@ -96,7 +96,7 @@ def scaling_plan(
             SCALING,
             SubjectUnit(case.key, analysis.id),
             analysis_unit_document(
-                narrow_to_analysis(case.config, analysis.id), unit_location(unit, roots)
+                narrow_to_analysis(case.file, analysis.id), unit_location(unit, roots)
             ),
         ),
         inputs=pipeline_paths(scaling_inputs(analysis, roots.repo_root).files, roots, name),
@@ -116,7 +116,7 @@ def plans(case: LoadedCase, checkout: LoadedCheckout) -> tuple[StagePlan, ...]:
     Raises:
         UnknownExperimentRefError: An analysis names an experiment that has no report.
     """
-    return tuple(scaling_plan(case, analysis, checkout) for analysis in case.config.analyses)
+    return tuple(scaling_plan(case, analysis, checkout) for analysis in case.file.analyses)
 
 
 OPERATION: Final = ExperimentOperation(SCALING, work.run, MachineUse.FREE, plans)

@@ -13,18 +13,18 @@ from typing import Any
 from pydantic import ValidationError
 
 from neuralls.platform.config.context import ConfigContext, SymbolicRoots
-from neuralls.platform.config.loaders.case import parse_case_config
+from neuralls.platform.config.loaders.case_file import parse_case_file
 from neuralls.platform.config.loaders.config_sets import config_set_files
 from neuralls.platform.config.loaders.dataset import parse_data_config, read_dataset_source
 from neuralls.platform.config.loaders.family import parse_family_config
 from neuralls.platform.config.loaders.toml_file import load_raw_toml
+from neuralls.platform.config.models.case_file import CaseFile
 from neuralls.platform.config.models.data_models import DataConfigFile
 from neuralls.platform.config.models.dataset_source import (
     DatasetSource,
     map_source_file,
     source_file,
 )
-from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.models.family import FamilyConfigFile
 
 
@@ -74,8 +74,8 @@ def read_repository_config(path: Path, roots: SymbolicRoots) -> Mapping[str, Any
     return load_raw_toml(path)
 
 
-def load_symbolic_case_config(path: Path, roots: SymbolicRoots) -> CaseConfig:
-    """Read and validate the top-level case TOML with sentinel roots (`SymbolicRoots`).
+def load_symbolic_case_file(path: Path, roots: SymbolicRoots) -> CaseFile:
+    """Read and validate a whole case TOML, analyses included, with sentinel roots (`SymbolicRoots`).
 
     Every machine loads the same config: no profile, environment variable, env file or data
     file is read, and every config read (the case and each set, dataset config and sweep spec
@@ -85,12 +85,12 @@ def load_symbolic_case_config(path: Path, roots: SymbolicRoots) -> CaseConfig:
         ConfigOutsideRepositoryError: The case (once resolved), a set, a dataset config or a
             sweep spec is outside the repository.
         InvalidCaseConfigError: The case config fails its validation.
-        Every other error of `parse_case_config` and `load_raw_toml`.
+        Every other error of `parse_case_file` and `load_raw_toml`.
     """
     ctx = ConfigContext.symbolic(path, roots)
     read = partial(read_repository_config, roots=roots)
     try:
-        return parse_case_config(dict(read(ctx.config_path)), ctx, read)
+        return parse_case_file(dict(read(ctx.config_path)), ctx, read)
     except ValidationError as error:
         raise InvalidCaseConfigError(ctx.config_path, error) from error
 

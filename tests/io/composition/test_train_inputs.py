@@ -9,7 +9,7 @@ import tomli_w
 
 from neuralls.composition.assignments.train_inputs import train_inputs
 from neuralls.composition.assignments.train_units import train_units, trained_assignments
-from neuralls.platform.config.loaders.case import load_case_config
+from neuralls.platform.config.loaders.case_file import load_case_config
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.shared.types import AssignmentId
 from tests.comparison_support import write_dataset_config
