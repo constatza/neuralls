@@ -20,12 +20,11 @@ from neuralls.domain.benchmarking.breakeven_full import (
 from neuralls.domain.solver.models.cost import (
     Known,
     NotApplicable,
-    OfflineStages,
+    StageCost,
     Unavailable,
 )
 from neuralls.domain.solver.models.statistics import Interval
 from neuralls.shared.types import CostProvenance, PreconditionerName
-from tests.measurement_support import NO_OFFLINE_COST
 from tests.observation_support import solved_row, synthetic_observations
 
 CLASSICAL = PreconditionerName("classical")
@@ -36,18 +35,18 @@ N_MATRICES = 5
 OFFLINE_S = {CLASSICAL: 0.0, FITTED: 10.0, SECOND: 4.0}
 
 
-def _fit(seconds: float) -> OfflineStages:
-    return OfflineStages(NotApplicable(), Known(seconds, None, CostProvenance.HISTORICAL))
+def _fit(seconds: float) -> StageCost:
+    return Known(seconds, None, CostProvenance.HISTORICAL)
 
 
 @pytest.fixture
-def offline() -> dict[PreconditionerName, OfflineStages]:
+def offline() -> dict[PreconditionerName, StageCost]:
     """A classical method (C = 0), two fitted ones (C = 10, 4) and one whose fit went unrecorded."""
     return {
-        CLASSICAL: NO_OFFLINE_COST,
+        CLASSICAL: NotApplicable(),
         FITTED: _fit(OFFLINE_S[FITTED]),
         SECOND: _fit(OFFLINE_S[SECOND]),
-        UNRECORDED: OfflineStages(NotApplicable(), Unavailable("no fit run")),
+        UNRECORDED: Unavailable("fit: no fit run"),
     }
 
 
@@ -80,7 +79,7 @@ def test_count_bounds_map_the_saving_interval_through_the_monotone_count() -> No
 
 
 def test_breakeven_full_charges_both_offline_costs_and_skips_unknown_ones(
-    offline: dict[PreconditionerName, OfflineStages],
+    offline: dict[PreconditionerName, StageCost],
 ) -> None:
     seconds = {CLASSICAL: 3.0, FITTED: 1.0, SECOND: 4.0, UNRECORDED: 0.5}
     observations = synthetic_observations(
@@ -127,7 +126,7 @@ def test_breakeven_full_charges_both_offline_costs_and_skips_unknown_ones(
 
 
 def test_breakeven_full_without_a_common_pair_has_no_means(
-    offline: dict[PreconditionerName, OfflineStages],
+    offline: dict[PreconditionerName, StageCost],
 ) -> None:
     observations = synthetic_observations(
         [solved_row(FITTED, "s0", 0, 1.0), solved_row(CLASSICAL, "s1", 1, 3.0)]

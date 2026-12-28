@@ -15,7 +15,7 @@ from neuralls.domain.benchmarking.paired import (
     speed_ratio_summary,
 )
 from neuralls.domain.benchmarking.profiles import ecdf_series, performance_series
-from neuralls.domain.solver.models.cost import OfflineStages
+from neuralls.domain.solver.models.cost import OfflineStages, combined_offline
 from neuralls.domain.solver.models.group_outcomes import (
     GroupReport,
 )
@@ -72,7 +72,7 @@ def _summary(
         case Statistic.FULL_COST:
             return build_full_cost_breakdown_table(outcome.summaries, offline)
         case Statistic.BREAKEVEN_FULL:
-            return breakeven_full(observations, offline)
+            return breakeven_full(observations, combined_offline(offline))
         case Statistic.ECDF:
             return ecdf_series(observations, variant.metric).frame
         case Statistic.PERFORMANCE_PROFILE:

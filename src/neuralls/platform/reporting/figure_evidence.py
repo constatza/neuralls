@@ -23,7 +23,7 @@ from neuralls.domain.benchmarking.uncertainty import (
     TooFewMatrices,
     cluster_bootstrap,
 )
-from neuralls.domain.solver.models.cost import OfflineStages
+from neuralls.domain.solver.models.cost import OfflineStages, combined_offline
 from neuralls.domain.solver.models.group_presentation import SolverTimingContext
 from neuralls.domain.solver.reporting.metrics import METRICS, MetricId, Unit
 from neuralls.domain.solver.reporting.observations import Outcome
@@ -248,7 +248,7 @@ def intervals_of_breakeven_full(
                 comparison.reference_method,
                 cluster_bootstrap(comparison.n_matrices, bootstrap_kind_of(MetricId.ONLINE_S)),
             )
-            for comparison in full_comparisons(observations, offline)
+            for comparison in full_comparisons(observations, combined_offline(offline))
         )
     )
 

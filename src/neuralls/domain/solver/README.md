@@ -520,7 +520,10 @@ out. `break_even` holds a `BreakEvenState` repeated on every row of a method: `b
 `breakeven_full.py::breakeven_full(obs, offline)` is the offline break-even count $N^\star$, the
 `breakeven_full` of the cost vocabulary, in pairs: the pair count at which two methods' full
 costs $C_m + N\,\bar t^{\mathrm{online}}_m$ and $C_h + N\,\bar t^{\mathrm{online}}_h$ are equal. It
-needs no configured reference: for every method $m$ whose `OfflineStages.combined()` is `Known`
+needs no configured reference. `offline` maps each method to its whole offline cost as one
+`StageCost` (`models/cost.py::combined_offline` of the methods' `OfflineStages`, or the `offline`
+table a report's `methods.toml` lists, so an analysis over reports calls it without a stage
+breakdown): for every method $m$ whose cost is `Known`
 (generation plus fit, $C_m$) and every other method $h$ of the group whose cost is `Known` or
 `NotApplicable` ($C_h = 0$, a classical method), it takes the pairs both converged and
 

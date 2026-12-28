@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import assert_never
@@ -246,3 +247,8 @@ class OfflineStages:
             max(memories) if memories else None,
             CostProvenance.MEASURED if live else CostProvenance.HISTORICAL,
         )
+
+
+def combined_offline[Method](offline: Mapping[Method, OfflineStages]) -> dict[Method, StageCost]:
+    """Each method's generation and fit as one cost, the form the offline break-even charges."""
+    return {method: stages.combined() for method, stages in offline.items()}

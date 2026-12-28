@@ -2,7 +2,7 @@ r"""Offline break-even $N^\star$: the pair count at which two methods' full cost
 
 The unit is a (matrix, RHS) **pair** charged its matrix's whole setup, so a pair's online time is
 $t^{\mathrm{online}}_{m,i,q} = s_{m,i} + t_{m,i,q}$ (``online_s``). A method $m$ with offline cost
-$C_m$ (``offline``: dataset generation plus fit) serving $N$ pairs costs
+$C_m$ (``offline``: dataset generation plus fit, as one stage cost) serving $N$ pairs costs
 $C_m + N\,\bar t^{\mathrm{online}}_m$; a compared method $h$ costs $C_h + N\,\bar t^{\mathrm{online}}_h$,
 with $C_h = 0$ when no offline stage applies to $h$ (a classical method) and no comparison at all
 when $C_h$ is unknown, which is never read as zero. With the online saving per pair
@@ -68,7 +68,6 @@ from neuralls.domain.benchmarking.uncertainty import ClusterStatistic, two_level
 from neuralls.domain.solver.models.cost import (
     Known,
     NotApplicable,
-    OfflineStages,
     StageCost,
     Unavailable,
 )
@@ -225,13 +224,15 @@ class FullComparison:
 
 
 def full_comparisons(
-    obs: pl.DataFrame, offline: Mapping[PreconditionerName, OfflineStages]
+    obs: pl.DataFrame, offline: Mapping[PreconditionerName, StageCost]
 ) -> tuple[FullComparison, ...]:
     """Every method of ``obs`` with a known offline cost against every other, ordered by name.
 
-    ``offline`` holds the offline stages of the methods of ``obs``. A method whose combined
-    offline cost is unavailable (a stage applies but was not recorded), does not apply, or is not
-    given has no comparison as ``method``. It is compared against as ``reference_method`` when its
+    ``offline`` holds the whole offline cost of the methods of ``obs``, generation and fit
+    together (`OfflineStages.combined`), which is also what a report lists per method, so a
+    caller that only has the report needs no stage breakdown. A method whose offline cost is
+    unavailable (a stage applies but was not recorded), does not apply, or is not given has no
+    comparison as ``method``. It is compared against as ``reference_method`` when its
     cost is known or does not apply ($C_h = 0$), never when it is unavailable or not given, which
     would read an unknown cost as zero.
     """
@@ -254,14 +255,13 @@ def full_comparisons(
 
 
 def _combined(
-    offline: Mapping[PreconditionerName, OfflineStages], method: PreconditionerName
+    offline: Mapping[PreconditionerName, StageCost], method: PreconditionerName
 ) -> StageCost:
-    stages = offline.get(method)
-    return _MISSING_OFFLINE if stages is None else stages.combined()
+    return offline.get(method, _MISSING_OFFLINE)
 
 
 def _compared(
-    offline: Mapping[PreconditionerName, OfflineStages],
+    offline: Mapping[PreconditionerName, StageCost],
     methods: Sequence[PreconditionerName],
     method: PreconditionerName,
 ) -> Iterator[tuple[PreconditionerName, float]]:
@@ -301,7 +301,7 @@ def _common_pairs(
 
 def breakeven_full(
     obs: pl.DataFrame,
-    offline: Mapping[PreconditionerName, OfflineStages],
+    offline: Mapping[PreconditionerName, StageCost],
     *,
     seed: int = DEFAULT_RANDOM_SEED,
 ) -> pl.DataFrame:
