@@ -5,22 +5,6 @@ max_iterations = 5000
 m_max = 20
 method_set = "../../method_sets/amg-small-theta.toml"
 
-# [[comparison_baseline.preconditioners]]
-# name = "asa-few-candidates"
-# type = "adaptive_sa_amg"
-# num_candidates = 3
-# theta = 0.05
-
-# [[comparison_baseline.preconditioners]]
-# name = "asa-more-candidates"
-# type = "adaptive_sa_amg"
-# num_candidates = 7
-# theta = 0.05
-
-# [[comparison_baseline.preconditioners]]
-# name = "bamg"
-# type = "bootstrap_amg"
-
 [[datasets]]
 path = "../../datasets/train/spheres-1000x/gaussian-cg10.toml"
 

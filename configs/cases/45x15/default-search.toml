@@ -17,15 +17,6 @@ type = "ic0"
 type = "amg"
 coarsening = { method = "aggregation" }
 
-# [[comparison_baseline.preconditioners]]
-# name = "asa"
-# type = "adaptive_sa_amg"
-# num_candidates = 3
-
-# [[comparison_baseline.preconditioners]]
-# name = "bamg"
-# type = "bootstrap_amg"
-
 [[datasets]]
 path = "../../datasets/train/45x15/gaussian-cg50.toml"
 
