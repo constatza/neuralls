@@ -37,6 +37,9 @@ DatasetId = NewType("DatasetId", str)
 AssignmentId = NewType("AssignmentId", str)
 """An `[[assignments]]` registry id: the dataset-and-job pairing a checkpoint ref may name."""
 
+AnalysisId = NewType("AnalysisId", str)
+"""An `[[analyses]]` entry id: it names the analysis's stage and its output directory."""
+
 SystemId = NewType("SystemId", str)
 """A stable logical identifier for one matrix-and-RHS system."""
 

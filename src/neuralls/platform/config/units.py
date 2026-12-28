@@ -1,10 +1,12 @@
-"""Stage units: a case config narrowed to what one training, compare method or the report reads.
+"""Stage units: a case config narrowed to what one training, compare method, report or analysis reads.
 
-Training runs once per assignment, compare once per method and the report once per case, each
+Training runs once per assignment, compare once per method, the report once per case and an
+analysis once per ``[[analyses]]`` entry, each
 on its own unit, so an edit to a part of the case a stage never reads leaves that stage's
 unit, and so its result, unchanged. The report settings live only in the report unit, so
 restyling a report never retrains or reruns a compare. The notation lives in the report unit and
-in each train unit, whose run names it renders; no compare unit carries it.
+in each train unit, whose run names it renders; no compare unit carries it. An analysis unit
+holds its one analysis and the notation its figures name methods with.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import assert_never
 
+from neuralls.platform.config.models.analyses import Analysis
 from neuralls.platform.config.models.experiments import (
     AssignmentEntry,
     CaseConfig,
@@ -25,7 +28,7 @@ from neuralls.platform.config.models.experiments import (
 )
 from neuralls.platform.config.models.preconditioner import referenced_assignment_ids
 from neuralls.platform.config.models.presentation import ScientificLabelsConfig
-from neuralls.shared.types import AssignmentId, PreconditionerName
+from neuralls.shared.types import AnalysisId, AssignmentId, PreconditionerName
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +74,46 @@ class UnknownAssignmentError(ValueError):
         )
 
 
+class UnknownAnalysisError(ValueError):
+    """The analysis is none of the case's ``[[analyses]]``.
+
+    Attributes:
+        analysis: The analysis asked for.
+        available: The case's analyses, in case order.
+    """
+
+    def __init__(self, analysis: AnalysisId, available: tuple[AnalysisId, ...]) -> None:
+        self.analysis = analysis
+        self.available = available
+        super().__init__(f"{analysis!r} is no analysis of the case; its analyses are {available}")
+
+
+def narrow_to_analysis(case: CaseConfig, analysis: AnalysisId) -> CaseConfig:
+    """The unit of one analysis: the case with only what that analysis reads.
+
+    Kept: the analysis and the notation its figures render method names with. Everything else
+    is at its default: an analysis reads other experiments' reports, never this case's
+    datasets, jobs or methods, so editing those never reruns it.
+
+    Raises:
+        UnknownAnalysisError: ``analysis`` is none of ``case.analyses``.
+    """
+    analyses = [entry for entry in case.analyses if entry.id == analysis]
+    if not analyses:
+        raise UnknownAnalysisError(analysis, tuple(entry.id for entry in case.analyses))
+    return _validated_case(
+        datasets=(),
+        jobs=(),
+        comparisons=(),
+        comparison_sweeps=(),
+        assignments=(),
+        analyses=analyses,
+        compare=CompareSettings(),
+        report=ReportSettings(),
+        presentation=case.presentation,
+    )
+
+
 def narrow_to_assignment(case: CaseConfig, assignment: AssignmentId) -> CaseConfig:
     """The train unit of one assignment: the case with only what training reads.
 
@@ -96,6 +139,7 @@ def narrow_to_assignment(case: CaseConfig, assignment: AssignmentId) -> CaseConf
         compare=CompareSettings(),
         report=ReportSettings(),
         presentation=case.presentation,
+        analyses=(),
     )
 
 
@@ -152,6 +196,7 @@ def narrow_to_method(case: CaseConfig, method: CompareMethod) -> CaseConfig:
         compare=case.compare.model_copy(update={"preconditioners": preconditioners}),
         report=ReportSettings(),
         presentation=ScientificLabelsConfig(),
+        analyses=(),
     )
 
 
@@ -175,6 +220,7 @@ def report_unit(case: CaseConfig) -> CaseConfig:
         compare=CompareSettings(preconditioners=case.compare.preconditioners),
         report=case.report,
         presentation=case.presentation,
+        analyses=(),
     )
 
 
@@ -212,6 +258,7 @@ def _validated_case(
     compare: CompareSettings,
     report: ReportSettings,
     presentation: ScientificLabelsConfig,
+    analyses: Sequence[Analysis],
 ) -> CaseConfig:
     """A case built from already validated parts, with every case-level validator rerun.
 
@@ -226,6 +273,7 @@ def _validated_case(
             "comparisons": list(comparisons),
             "comparison_sweeps": list(comparison_sweeps),
             "assignments": list(assignments),
+            "analyses": list(analyses),
             "compare": compare,
             "report": report,
             "presentation": presentation,

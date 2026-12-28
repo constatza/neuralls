@@ -34,4 +34,4 @@ neuralls = "sha256:3bb8843cd9bebc9fd2408006c4de303940ab3c282a6043b0d6e3aa928d378
 "neuralls.platform.storage.matrix_readers" = "sha256:a6c3553faaecd82325c2ea39b4251365440cf3a13a179f25a9fd24cc78598ded"
 "neuralls.shared" = "sha256:ad2e13b69c4fc1fda46413f740f426fc1793cfc6d6da8d226ba619f1aef48be7"
 "neuralls.shared.constants" = "sha256:c2247c672d991e9cb6e57883a8926933a96a46b6fdf5b1a837f4f55f5ff75bbf"
-"neuralls.shared.types" = "sha256:86d32c2e1df35d578be3109ae645f4f2cd2b3d7441d2b795fb4a4c42bb60c263"
+"neuralls.shared.types" = "sha256:b226f8ad737554bddc0e77751dd03123c688b11b0e7fd93d83394348527b2a6c"

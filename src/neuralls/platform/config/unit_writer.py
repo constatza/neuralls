@@ -21,8 +21,9 @@ stage that builds it reads one file.
 Every field is written, defaults included: a unit states exactly what its stage reads, so
 a changed source-code default shows in the unit's diff instead of silently changing a run. The
 exceptions are by part, not by default: a train unit (`train_unit_document`) leaves out the
-systems and the compare and report settings, and a compare unit (`compare_unit_document`) the
-report settings and the notation. What a unit leaves out loads back as its defaults and can
+systems and the compare and report settings, a compare unit (`compare_unit_document`) the
+report settings and the notation, and an analysis unit (`analysis_unit_document`) everything
+but its analysis and the notation; only an analysis unit writes ``[[analyses]]``. What a unit leaves out loads back as its defaults and can
 never rerun the stage.
 
 A case unit names its datasets and jobs by their rendered data-level units (`dataset_unit_path`,
@@ -70,11 +71,20 @@ _JOB_PATH_FIELD = "path"
 _COMPARE_FIELD = "compare"
 _REPORT_FIELD = "report"
 _PRESENTATION_FIELD = "presentation"
+_ANALYSES_FIELD = "analyses"
 _CASE_FIELDS_WRITTEN_APART = frozenset(
-    {_DATASETS_FIELD, _JOBS_FIELD, _COMPARE_FIELD, _REPORT_FIELD, _PRESENTATION_FIELD}
+    {
+        _DATASETS_FIELD,
+        _JOBS_FIELD,
+        _COMPARE_FIELD,
+        _REPORT_FIELD,
+        _PRESENTATION_FIELD,
+        _ANALYSES_FIELD,
+    }
 )
 """Case fields whose TOML shape is not their model's: the ``[[datasets]]`` and ``[[jobs]]`` entries,
-which name their units, and the one ``[comparison_baseline]`` table the compare, report and notation parts share."""
+which name their units, and the one ``[comparison_baseline]`` table the compare, report and notation parts share;
+and the ``[[analyses]]``, which only an analysis unit writes: no other stage reads them."""
 _TRAIN_UNIT_FIELDS_LEFT_OUT = frozenset({"comparisons", "comparison_sweeps"})
 """Case fields a train unit does not write: training reads no system."""
 _DATASET_ENTRY_FIELDS_WRITTEN_APART = frozenset({"id", "source"})
@@ -287,6 +297,26 @@ def train_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, T
         {}, {}, _presentation_document(case, location)
     )
     return document
+
+
+def analysis_unit_document(case: CaseConfig, location: UnitLocation) -> dict[str, TomlValue]:
+    """The analysis unit TOML mapping of ``case``, a unit narrowed to one analysis.
+
+    `load_symbolic_case_config` of the mapping written at ``location`` returns ``case``
+    (`units.narrow_to_analysis`). Only what the analysis reads is written: its ``[[analyses]]``
+    entry, which names each experiment by its ``<case>/<config>`` key and so holds no path, and
+    the notation, as ``[comparison_baseline.presentation]``. Everything else, at its default
+    in an analysis unit, is left out and loads back as that default.
+    """
+    return {
+        _ANALYSES_FIELD: [
+            _model_document(entry, location, f"{_ANALYSES_FIELD}[{index}]")
+            for index, entry in enumerate(case.analyses)
+        ],
+        COMPARISON_BASELINE_TABLE: comparison_baseline_table(
+            {}, {}, _presentation_document(case, location)
+        ),
+    }
 
 
 def _entries_document(

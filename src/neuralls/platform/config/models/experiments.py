@@ -26,6 +26,7 @@ from neuralls.domain.benchmarking.selection import (
     ReferenceSetting,
 )
 from neuralls.platform.config.context import ConfigContext, expand_config_path
+from neuralls.platform.config.models.analyses import Analysis
 from neuralls.platform.config.models.comparison import ComparisonRhsSourceModel
 from neuralls.platform.config.models.dataset_source import DatasetSourceField
 from neuralls.platform.config.models.figure_style import FigureStyleConfig
@@ -40,7 +41,7 @@ from neuralls.shared.constants import DEFAULT_ATOL, DEFAULT_M_MAX, DEFAULT_RTOL
 from neuralls.shared.scientific_description.models import ValidatedLabel
 from neuralls.shared.system_scaling import GershgorinScaling, RhsScaling, SystemScaling
 from neuralls.shared.timing import TimingRepeatPolicy
-from neuralls.shared.types import FitDeviceSetting, PreconditionerName
+from neuralls.shared.types import AnalysisId, FitDeviceSetting, PreconditionerName
 
 
 class RegistryEntry(BaseModel):
@@ -405,7 +406,8 @@ class ComparisonSweepEntry(ComparisonDataBinding):
 
 
 def _dedupe_ids(
-    kind: str, entries: Sequence[RegistryEntry | DatasetEntry | ComparisonRegistryEntry]
+    kind: str,
+    entries: Sequence[RegistryEntry | DatasetEntry | ComparisonRegistryEntry | Analysis],
 ) -> None:
     """Reject duplicate registry ids with a focused error."""
     counts = Counter(entry.id for entry in entries)
@@ -511,6 +513,24 @@ def _validate_registry_refs(case: CaseConfig) -> None:
             raise UndefinedRegistryRefError(reason, entry, target)
 
 
+class ScalingCaseComparesError(ValueError):
+    """A case that declares both an analysis and systems of its own.
+
+    An analysis writes under the case's report directory, which is the whole out of the report
+    stage a case with systems has; the two outs would overlap.
+
+    Attributes:
+        analyses: The case's analyses.
+    """
+
+    def __init__(self, analyses: tuple[AnalysisId, ...]) -> None:
+        self.analyses = analyses
+        super().__init__(
+            f"a case with analyses {analyses} declares no [[comparisons]] or "
+            "[[comparison_sweeps]]: name the experiments it reads in the analysis instead."
+        )
+
+
 class CaseConfig(BaseModel):
     """Top-level case configuration.
 
@@ -521,6 +541,8 @@ class CaseConfig(BaseModel):
         comparison_sweeps: Sweep entries, each expanded at batch time into
             many ``ComparisonRegistryEntry`` objects via a ``TestSetSelector``.
         assignments: Assignment entries referencing registry ids.
+        analyses: Work over the reports of other experiments, from ``[[analyses]]``; a case
+            that declares one declares no systems of its own.
         compare: What compare solves and times, from ``[comparison_baseline]``; source
             defaults when the case has no such table.
         report: The report's reference and figure layout, from ``[comparison_baseline]``.
@@ -535,6 +557,7 @@ class CaseConfig(BaseModel):
     comparisons: list[ComparisonRegistryEntry] = Field(default_factory=list)
     comparison_sweeps: list[ComparisonSweepEntry] = Field(default_factory=list)
     assignments: list[AssignmentEntry] = Field(default_factory=list)
+    analyses: list[Analysis] = Field(default_factory=list)
     compare: CompareSettings = Field(
         default_factory=CompareSettings,
         validation_alias=AliasPath(COMPARISON_BASELINE_TABLE, _COMPARE_PART),
@@ -593,5 +616,8 @@ class CaseConfig(BaseModel):
         _dedupe_ids("job registry", self.jobs)
         _dedupe_ids("comparison registry", self.comparisons)
         _dedupe_assignment_ids(self.assignments)
+        _dedupe_ids("analysis", self.analyses)
         _validate_registry_refs(self)
+        if self.analyses and (self.comparisons or self.comparison_sweeps):
+            raise ScalingCaseComparesError(tuple(analysis.id for analysis in self.analyses))
         return self

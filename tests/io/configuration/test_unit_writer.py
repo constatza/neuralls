@@ -37,6 +37,7 @@ from neuralls.platform.config.unit_writer import (
     StrayAbsolutePathError,
     TomlValue,
     UnitLocation,
+    analysis_unit_document,
     cited_units,
     compare_unit_document,
     data_unit_document,
@@ -46,11 +47,12 @@ from neuralls.platform.config.unit_writer import (
 )
 from neuralls.platform.config.units import (
     compare_methods,
+    narrow_to_analysis,
     narrow_to_assignment,
     narrow_to_method,
     report_unit,
 )
-from neuralls.shared.types import AssignmentId
+from neuralls.shared.types import AnalysisId, AssignmentId
 
 _CASE = """\
 [[datasets]]
@@ -89,6 +91,21 @@ preconditioners = [
     {{ type = "neural", architecture = "Graph Net", assignment = "graph_net" }},
     {{ type = "neural", architecture = "Other Net", assignment = "other_net" }},
 ]
+
+[comparison_baseline.presentation]
+rendering = "plain"
+"""
+
+_SCALING_CASE = """\
+[[analyses]]
+kind = "scaling"
+id = "dofs"
+points = [{ experiment = "ani-16k/default" }, { experiment = "ani-64k/default" }]
+
+[[analyses]]
+kind = "scaling"
+id = "members"
+points = [{ experiment = "ani-16k/default" }, { experiment = "ani-16k/members" }]
 
 [comparison_baseline.presentation]
 rendering = "plain"
@@ -246,6 +263,31 @@ def test_a_written_unit_loads_back_citing_data_units_and_holds_only_what_its_sta
     assert (set(document), set(document["comparison_baseline"])) == (
         {"datasets", "jobs", "assignments", "comparison_baseline"} | tables,
         baseline_keys,
+    )
+
+
+def test_a_written_analysis_unit_loads_back_and_holds_only_its_analysis_and_the_notation(
+    write_symbolic_case: Callable[[str], Path],
+    symbolic_roots: SymbolicRoots,
+    unit_location: UnitLocation,
+) -> None:
+    case = load_symbolic_case_config(write_symbolic_case(_SCALING_CASE), symbolic_roots)
+    unit = narrow_to_analysis(case, AnalysisId("dofs"))
+    document = analysis_unit_document(unit, unit_location)
+    unit_location.path.parent.mkdir(parents=True)
+    unit_location.path.write_text(tomli_w.dumps(document), encoding="utf-8")
+
+    assert load_symbolic_case_config(unit_location.path, symbolic_roots) == unit
+    assert document["analyses"] == [
+        {
+            "kind": "scaling",
+            "id": "dofs",
+            "points": [{"experiment": "ani-16k/default"}, {"experiment": "ani-64k/default"}],
+        }
+    ]
+    assert (set(document), set(document["comparison_baseline"])) == (
+        {"analyses", "comparison_baseline"},
+        {"presentation"},
     )
 
 
