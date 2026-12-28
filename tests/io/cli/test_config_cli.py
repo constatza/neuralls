@@ -14,8 +14,6 @@ from neuralls.cli.config import app
 
 runner = CliRunner()
 
-_OLD_CONFIG = '[default]\nraw_dir = "/old"\n'
-
 
 @pytest.fixture
 def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
