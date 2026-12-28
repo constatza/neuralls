@@ -155,6 +155,25 @@ def method_parts(configured: ConfiguredMethodPresentation) -> tuple[ScientificDe
 
 
 @dataclass(frozen=True, slots=True)
+class MethodIdentity:
+    """What makes a configured method the same method in another experiment.
+
+    ``parts`` are the identities of every part of its label with every configured fact
+    (``method_parts``): the method's own facts and those of the strategy that generated its
+    fit data. The matrix family the fit data came from is no part of a label, so a method
+    refitted per mesh keeps its identity across sizes, while a change of any fact a label
+    could show, a rank or a snapshot count, is another method.
+    """
+
+    parts: tuple[DescriptionIdentity, ...]
+
+
+def method_identity(configured: ConfiguredMethodPresentation) -> MethodIdentity:
+    """The identity ``configured`` shares with the same method of another experiment."""
+    return MethodIdentity(tuple(part.identity for part in method_parts(configured)))
+
+
+@dataclass(frozen=True, slots=True)
 class MethodPresentationCandidate:
     """One configured method awaiting cohort validation."""
 

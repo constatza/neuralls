@@ -517,6 +517,24 @@ out. `break_even` holds a `BreakEvenState` repeated on every row of a method: `b
 `never` (not faster per RHS; both null) or `no_common_systems` (a mean is null, so
 `matrix_online_amortized_s` is null too).
 
+`domain/benchmarking/scaling.py` follows each method across experiments of different system size.
+A `SizePoint(systems, methods, offline)` is one experiment: its systems view (`SYSTEMS_SCHEMA`),
+each method's `MethodIdentity` and its whole offline `StageCost`. `scaling_series(points)` checks
+every point (`point_size`: only held-out systems, else `NotHeldOutError(point, systems)`; exactly
+one `n_dofs`, else `MixedSizesError(point, sizes)`), numbers the series by identity in order of
+first appearance (two methods of one point with one identity are `AmbiguousSeriesError(point,
+methods)`; a method without an identity is `MissingMethodPresentationError`) and returns
+`ScalingSeries(identities, frame)`, the frame (`SERIES_SCHEMA`) holding `summarize(...,
+Population.OWN)` of `SCALING_METRICS` (`iterations`, `setup_s`, `solve_s`, `online_s`) per
+series and point with `series`, `point` and `n_dofs`. Matching is strict, so a method present at
+one size is a one-point series. `loglog_slope(sizes, values)` is the least-squares slope of
+$\log y$ on $\log n$: `Fitted(slope, n_points)`, `TooFewPoints(n_points)` below two distinct
+sizes, or `NonPositive(value)`; `scaling_slopes(series)` fits it to `mean_over_systems` of every
+series and metric over the points where the series has a value (`SLOPES_SCHEMA`, `slope_status`
+a `SlopeStatus`). `scaling_breakeven(points, series)` is `breakeven_full` of each point with
+`point`, `n_dofs`, `series` and `reference_series` (`BREAKEVEN_SCHEMA`). A point is named by its
+position among the analysis's points.
+
 `breakeven_full.py::breakeven_full(obs, offline)` is the offline break-even count $N^\star$, the
 `breakeven_full` of the cost vocabulary, in pairs: the pair count at which two methods' full
 costs $C_m + N\,\bar t^{\mathrm{online}}_m$ and $C_h + N\,\bar t^{\mathrm{online}}_h$ are equal. It
