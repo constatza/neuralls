@@ -524,14 +524,16 @@ every point (`point_size`: only held-out systems, else `NotHeldOutError(point, s
 one `n_dofs`, else `MixedSizesError(point, sizes)`), numbers the series by identity in order of
 first appearance (two methods of one point with one identity are `AmbiguousSeriesError(point,
 methods)`; a method without an identity is `MissingMethodPresentationError`) and returns
-`ScalingSeries(identities, frame)`, the frame (`SERIES_SCHEMA`) holding `summarize(...,
+`ScalingSeries(identities, sizes, frame)`, `sizes` the size of each point and the frame (`SERIES_SCHEMA`) holding `summarize(...,
 Population.OWN)` of `SCALING_METRICS` (`iterations`, `setup_s`, `solve_s`, `online_s`) per
 series and point with `series`, `point` and `n_dofs`. Matching is strict, so a method present at
 one size is a one-point series. `loglog_slope(sizes, values)` is the least-squares slope of
 $\log y$ on $\log n$: `Fitted(slope, n_points)`, `TooFewPoints(n_points)` below two distinct
-sizes, or `NonPositive(value)`; `scaling_slopes(series)` fits it to `mean_over_systems` of every
-series and metric over the points where the series has a value (`SLOPES_SCHEMA`, `slope_status`
-a `SlopeStatus`). `scaling_breakeven(points, series)` is `breakeven_full` of each point with
+sizes, or `NonPositive(value)`; `series_slopes(series)` fits it to `mean_over_systems` of every
+series and metric over the points where the series has a value, a `SeriesSlope(series, metric,
+fit, n_points)` each, and `slopes_table(slopes)` stores them (`SLOPES_SCHEMA`, `slope_status`
+a `SlopeStatus`, from `slope_fields`). `power_law(sizes, exponent, through=)` is $C n^p$ through
+one point, the reference a figure draws with `LINEAR_EXPONENT` (1, work proportional to $n$). `scaling_breakeven(points, series)` is `breakeven_full` of each point with
 `point`, `n_dofs`, `series` and `reference_series` (`BREAKEVEN_SCHEMA`). A point is named by its
 position among the analysis's points.
 

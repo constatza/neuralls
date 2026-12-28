@@ -12,7 +12,7 @@ versions a stage depends on, the rendered `dvc.yaml` files, and the command ever
 pipeline/
   data/dvc.yaml                              family-*, dataset-* stages, shared by every experiment
   data/units/<operation>/<name>.toml
-  experiments/<case>/<config>/dvc.yaml       train-*, compare-* and report stages of one experiment
+  experiments/<case>/<config>/dvc.yaml       train-*, compare-*, report and scaling-* stages of one experiment
   experiments/<case>/<config>/units/<operation>/<subject>.toml, units/report.toml
   code/<operation>.toml                      the operation's code dep
   runtime-versions.toml, machine.yaml        shared by every file; machine.yaml is git-ignored
@@ -26,7 +26,7 @@ its file (`domain/pipeline/stage.py::StageAddress`, `pipeline_files.py::subject_
 
 A unit file states what runs it (`platform/config/unit_file.py`): `operation`, then `experiment`
 (`<case>/<config>`) for a stage of an experiment, then `subject` for one of several stages of its
-operation (the assignment, the method). The config follows. Its place carries no meaning a stage
+operation (the assignment, the method, the analysis). The config follows. Its place carries no meaning a stage
 reads. A subject is one path segment (`domain/pipeline/operation.py::subject_segment`): past
 `SUBJECT_LIMIT` characters it is shortened and ends in a hash of the whole name, which the unit
 keeps.
@@ -53,6 +53,18 @@ must therefore import nothing from `composition.pipeline`.
 by name); only the render and `stage_runner.py` import it. `operations/__init__.py` stays empty.
 To add an operation, write its work module and its operation module, list it in the registry and
 give the toy pipeline of `tests/integration/test_stage_reads.py` a stage of it.
+
+`operations/scaling.py` plans one `scaling-<id>` stage per `[[analyses]]` entry of a case
+(`scaling_plan`), with the unit `units/scaling/<id>.toml` (the case narrowed by
+`narrow_to_analysis`) and the one out `reports/<case>/<config>/scaling/<id>`. Its deps besides
+the unit are `methods.toml` and `systems.parquet` of each point's report
+(`composition/assignments/scaling_inputs.py::scaling_inputs`, the resolver the stage itself
+reads through), two files inside the directory out of a report stage of another `dvc.yaml`:
+DVC runs those reports first and reruns the analysis only when one of the two files changes,
+not when a figure of the report does. A point must name an experiment that has a report
+(`LoadedCheckout.reported`, the cases that plan systems), else
+`UnknownExperimentRefError(key, analysis, experiment, reported)` at render. The operation is
+`MachineUse.FREE`: it times nothing, so another machine's facts do not rerun it.
 
 A stage reads only its deps: a file its work opens and `plans` does not declare is a change DVC
 never sees. `tests/integration/test_stage_reads.py` runs a stage of every operation under a log of
