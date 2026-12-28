@@ -28,7 +28,8 @@ output root, and `neuralls publish` only the tracking store.
 - `eval.py`: checkpoint evaluation of one case and its aggregate metric plot
 - `publish.py`: publication of report directories, continuing past one that fails
 - `error_messages.py`: an error as one typed message (`format_cli_error`); under a stale out's it gives
-  the command that replaces it (`error_text`).
+  the command that replaces it, and under a scaling point's missing report
+  (`MissingPointReportError`) `neuralls run <case>/<config>`, which writes it (`error_text`).
 - `errors.py`: the shared top-level failure renderer; blocking workflow exceptions retain
   their concrete type, message, contextual exception notes, and logged traceback
 - `options.py`: shared option aliases (profile, env file)

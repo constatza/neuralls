@@ -370,6 +370,9 @@ collapse every closure to `src/neuralls`, so a stage's code dep is its file-leve
 error's message (`cli/error_messages.py::error_text`): the work that raises the error knows its stage
 as `ExperimentStage(key, operation, subject)` only, so `platform/config/pipeline_files.py` and
 `domain/pipeline/stage.py` are in no closure and an edit to the layout reruns no compare.
+`run_command(key)` is `neuralls run <case>/<config>`, the command that brings an experiment up
+to date, its report included; `error_text` adds it under a `MissingPointReportError`, a scaling
+point whose report is not written.
 
 ## Running the pipeline (run cache, retiming a case, `dvc gc`)
 

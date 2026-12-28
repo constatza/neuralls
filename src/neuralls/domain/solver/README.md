@@ -518,24 +518,38 @@ out. `break_even` holds a `BreakEvenState` repeated on every row of a method: `b
 `matrix_online_amortized_s` is null too).
 
 `domain/benchmarking/scaling.py` follows each method across experiments of different system size.
-A `SizePoint(systems, methods, offline)` is one experiment: its systems view (`SYSTEMS_SCHEMA`),
-each method's `MethodIdentity` and its whole offline `StageCost`. `scaling_series(points)` checks
-every point (`point_size`: only held-out systems, else `NotHeldOutError(point, systems)`; exactly
-one `n_dofs`, else `MixedSizesError(point, sizes)`), numbers the series by identity in order of
-first appearance (two methods of one point with one identity are `AmbiguousSeriesError(point,
-methods)`; a method without an identity is `MissingMethodPresentationError`) and returns
-`ScalingSeries(identities, sizes, frame)`, `sizes` the size of each point and the frame (`SERIES_SCHEMA`) holding `summarize(...,
-Population.OWN)` of `SCALING_METRICS` (`iterations`, `setup_s`, `solve_s`, `online_s`) per
-series and point with `series`, `point` and `n_dofs`. Matching is strict, so a method present at
-one size is a one-point series. `loglog_slope(sizes, values)` is the least-squares slope of
-$\log y$ on $\log n$: `Fitted(slope, n_points)`, `TooFewPoints(n_points)` below two distinct
-sizes, or `NonPositive(value)`; `series_slopes(series)` fits it to `mean_over_systems` of every
-series and metric over the points where the series has a value, a `SeriesSlope(series, metric,
-fit, n_points)` each, and `slopes_table(slopes)` stores them (`SLOPES_SCHEMA`, `slope_status`
-a `SlopeStatus`, from `slope_fields`). `power_law(sizes, exponent, through=)` is $C n^p$ through
-one point, the reference a figure draws with `LINEAR_EXPONENT` (1, work proportional to $n$). `scaling_breakeven(points, series)` is `breakeven_full` of each point with
-`point`, `n_dofs`, `series` and `reference_series` (`BREAKEVEN_SCHEMA`). A point is named by its
-position among the analysis's points.
+A point is one experiment and a series one method on one class of right-hand sides,
+`SeriesKey(identity, recipe)`: a `MethodIdentity` and a `RecipeKey`. `size_point(systems, methods,
+offline)` takes an experiment's systems view (`SYSTEMS_SCHEMA`), each method's `MethodIdentity`
+and its whole offline `StageCost` and returns a `SizePoint(systems, methods, offline, matrix_set,
+n_dofs)` or, as data, the `PointDefect` that makes it none: `NoCompletedMethod` (no system),
+`NotHeldOut(systems)` (a system whose matrix a fit could have read), `MixedMatrixSets(matrix_sets)`,
+`MixedSizes(sizes)` (not exactly one `n_dofs`) or `SharedIdentity(methods)` (two methods with one
+identity); a method without an identity is `MissingMethodPresentationError`. So a point holds
+held-out systems of exactly one matrix set and one size. `scaling_series(points)` numbers the
+series in order of first appearance (point, then method name, then recipe key) and returns
+`ScalingSeries(keys, sizes, frame)`, `sizes` the size of each point and the frame
+(`SERIES_SCHEMA`) holding `summarize(..., Population.OWN)` of `SCALING_METRICS` (`iterations`,
+`setup_s`, `solve_s`, `online_s`) per series and point with `series`, `recipe`, `point` and
+`n_dofs`. Each class is summarized on its own systems and never pooled with another, since a
+mean over several classes would depend on how many systems each contributes; a class a point's
+experiment does not hold has no row there. Matching is strict, so a method present at one size
+is a one-point series. `loglog_slope(sizes, values)` is the least-squares slope of $\log y$ on
+$\log n$, a `LineFit`: `Fitted(slope)`, `TooFewPoints()` below two distinct sizes, or
+`NonPositive(value)`. `series_slopes(series)` gives a `SeriesSlope(series, recipe, metric, fit,
+n_sizes)` per series and metric, `n_sizes` the distinct sizes where the series has a value and
+`fit` a `Slope`: `IncompletePoints(points)`, each an `IncompletePoint(point, n_planned,
+n_defined)`, when a row of the series has `n_defined < n_planned` (`incomplete_point()`), since a
+mean over the systems that converged is over another subset at each size and a line through
+such means follows the subsets; else the `LineFit` of `mean_over_systems` over the points where
+the series has a value. `slopes_table(slopes)` stores them (`SLOPES_SCHEMA`: `series`, `recipe`,
+`metric`, `slope_status` a `SlopeStatus`, `slope`, `n_sizes` and `incomplete_points`, a list of
+structs set for `incomplete_points` only; from `slope_fields`). `power_law(sizes, exponent,
+through=)` is $C n^p$ through one point, the reference a figure draws with `LINEAR_EXPONENT` (1,
+work proportional to $n$). `scaling_breakeven(points, series)` is `breakeven_full` of each
+right-hand-side class of each point, over its own systems, with `point`, `recipe`, `n_dofs`,
+`series` and `reference_series` (`BREAKEVEN_SCHEMA`). A point is named by its position among the
+analysis's points.
 
 `breakeven_full.py::breakeven_full(obs, offline)` is the offline break-even count $N^\star$, the
 `breakeven_full` of the cost vocabulary, in pairs: the pair count at which two methods' full
