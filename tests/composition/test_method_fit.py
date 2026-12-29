@@ -23,6 +23,7 @@ from neuralls.composition.comparison._method_fit import (
 from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.domain.solver.models.cost import MeasuredFit, Unavailable
 from neuralls.platform.config.models.coarsening import (
+    ALL_SNAPSHOTS,
     NeuralPODCoarseningConfig,
     PODCoarseningConfig,
 )
@@ -94,12 +95,12 @@ def test_an_energy_pod_fit_is_orthonormal_in_the_train_mean_inner_product_and_me
     assert fit.cost.cost.provenance is CostProvenance.MEASURED
 
 
+@pytest.mark.parametrize(("n_snapshots", "rows"), [(ALL_SNAPSHOTS, 5), (3, 3)])
 def test_a_pod_fit_reads_only_the_train_fold_cut_to_its_snapshot_count(
-    fit_data: FakeFitData, splits: InMemorySplitStore
+    fit_data: FakeFitData, splits: InMemorySplitStore, n_snapshots: int, rows: int
 ) -> None:
     """Comparisons draw held-out systems from the test fold, so the fit never sees them."""
-    rows = 3
-    pod = PODCoarseningConfig(dataset_dir=FIT_DIR, rank=2, n_snapshots=rows)
+    pod = PODCoarseningConfig(dataset_dir=FIT_DIR, rank=2, n_snapshots=n_snapshots)
 
     fit = fit_method(
         AMGPreconditionerConfig(coarsening=pod),
