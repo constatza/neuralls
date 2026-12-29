@@ -132,6 +132,7 @@ def prepare_comparison_batch(
         FitOnHeldOutMembersError: A method is fitted on a matrix that another dataset, one its
             systems are drawn from, holds out.
         MissingMatrixMembersError: A dataset was built before its members were recorded.
+        StaleMatrixMembersError: A dataset's members are of another split than its pinned one.
         Every error of `plan_comparisons` and `prepare_comparison_entry`.
     """
     config_dir = unit_path.parent
@@ -140,7 +141,7 @@ def prepare_comparison_batch(
         require_reachable_rank(method.config, FS_SPLIT_STORE)
     evaluated = evaluation_dataset_dirs(unit, config_dir, settings)
     for spec, source in sources:
-        require_disjoint_members(spec.name, source, evaluated, read_matrix_members)
+        require_disjoint_members(spec.config, source, evaluated, read_matrix_members)
     context = ComparisonResolutionContext(
         case_config_path=unit_path,
         settings=settings,

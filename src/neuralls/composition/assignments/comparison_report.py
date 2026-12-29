@@ -313,7 +313,7 @@ def _read_one(
                 )
             _require_current_data(method, target, current)
             require_disjoint_members(
-                method.name,
+                method.config,
                 method.source,
                 (datasets[system.tag.dataset] for system in result.method.systems),
                 read_matrix_members,

@@ -40,6 +40,7 @@ from neuralls.composition.comparison.models import (
     ResolvedMethod,
 )
 from neuralls.composition.comparison.trained_methods import RunnableMethod
+from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.preconditioners.checkpoint_store import CheckpointLoaders, CheckpointStore
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.domain.presentation.methods import (
@@ -512,6 +513,7 @@ def execute_method_workload(
             method=method,
             service=PreconditionerService(
                 FS_FIT_DATA,
+                FS_SPLIT_STORE,
                 CheckpointLoaders.dlkit(device),
                 checkpoints=checkpoints,
                 coarse_space=fitted_coarse_space(fit),

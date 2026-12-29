@@ -106,7 +106,8 @@ dataset, never on the matrix they precondition, so `composition/comparison/_meth
 each once per method, before the method's timed setups and before the workload memory observer
 starts. No setup pays for it; every build borrows the fitted coarse space
 (`composition/preconditioners/fitted_coarse_space.py`). Every other method has nothing to fit
-here: neural POD's snapshots come from its checkpoint's predictions, so it fits inside its setup.
+here: neural POD's snapshots are its checkpoint's predictions over the train-fold parameter rows of its
+dataset, cut to `n_snapshots`, so it fits inside its setup.
 
 **Outside the timer.** For POD, the train-fold rows of the fit dataset's pinned split are read
 (only train rows, so no held-out system shapes the basis it is solved with; `n_snapshots` cuts the

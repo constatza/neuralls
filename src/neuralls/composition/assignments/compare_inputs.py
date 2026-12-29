@@ -16,7 +16,10 @@ from typing import assert_never
 from neuralls.composition.assignments.case_models import case_trained_models
 from neuralls.composition.assignments.compare_units import CaseMethodSpec, case_method_specs
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
-from neuralls.composition.comparison.member_separation import member_dataset_dirs
+from neuralls.composition.comparison.member_separation import (
+    member_dataset_dirs,
+    parameter_dataset_dirs_of,
+)
 from neuralls.composition.comparison.method_data_origin import (
     Checkpoints,
     InlineFit,
@@ -26,13 +29,8 @@ from neuralls.composition.comparison.method_data_origin import (
     method_data_source,
 )
 from neuralls.platform.config.case_path import CaseConfigKey
-from neuralls.platform.config.models.coarsening import NeuralPODCoarseningConfig
 from neuralls.platform.config.models.comparison import RawLhsSourceModel, RawRhsSourceModel
 from neuralls.platform.config.models.experiments import CaseConfig
-from neuralls.platform.config.models.preconditioner import (
-    AMGPreconditionerConfig,
-    PreconditionerConfig,
-)
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.matrix_members import matrix_members_path
@@ -141,7 +139,9 @@ def compare_inputs(
             (*matrix_dirs, *fit_dataset_dirs(sources), *parameter_dataset_dirs(sources))
         ),
         training_dataset_dirs=unique(model.dataset_dir for model in trained),
-        member_dataset_dirs=member_dataset_dirs((source for _, source in sources), matrix_dirs),
+        member_dataset_dirs=member_dataset_dirs(
+            ((spec.config, source) for spec, source in sources), matrix_dirs
+        ),
         trained_models=unique(
             path for model in trained for path in (model.files.checkpoint, model.files.fit_record)
         ),
@@ -202,7 +202,7 @@ def parameter_dataset_dirs(sources: MethodSources) -> tuple[Path, ...]:
     result records the dataset's version like a fit dataset's.
     """
     return unique(
-        directory for spec, _ in sources for directory in _parameter_datasets(spec.config)
+        directory for spec, _ in sources for directory in parameter_dataset_dirs_of(spec.config)
     )
 
 
@@ -220,15 +220,6 @@ def _fit_datasets(source: MethodDataSource) -> tuple[Path, ...]:
             return ()
         case _ as unreachable:
             assert_never(unreachable)
-
-
-def _parameter_datasets(config: PreconditionerConfig) -> tuple[Path, ...]:
-    """The parameter dataset of ``config``: one for a learned POD basis, none otherwise."""
-    match config:
-        case AMGPreconditionerConfig(coarsening=NeuralPODCoarseningConfig() as learned):
-            return (learned.dataset_dir,)
-        case _:
-            return ()
 
 
 def _trained(source: MethodDataSource) -> tuple[TrainedModel, ...]:

@@ -106,7 +106,7 @@ def _neural_pod_coarsening(
     preloaded: PreloadedCheckpoints,
     staged_fit_data: tuple[np.ndarray, ...] | None = None,
 ) -> PODCoarseningStrategy:
-    """POD basis fit on the predictions of the model at ``ckpt`` over the parameter samples."""
+    """POD basis fit on the predictions of the model at ``ckpt`` over the staged parameter rows."""
     # Loaders are needed even when the predictor was preloaded: their device is the one the
     # prediction's memory is measured on.
     loaders = require_loaders(loaders, "neural POD coarsening")
@@ -131,8 +131,6 @@ def _neural_pod_coarsening(
             predictor, feature_batch, batch_size=PREDICTION_BATCH_SIZE, device=loaders.device
         )
     predicted = stack_predictions(raw_predictions)
-    if cfg.n_snapshots != -1:
-        predicted = predicted[: cfg.n_snapshots]
     snapshots = torch.as_tensor(predicted, dtype=matrix.dtype, device=matrix.device)
     return PODCoarseningStrategy(CoarseBasis(compute_pod_basis(snapshots, cfg.rank)))
 
@@ -159,7 +157,8 @@ def _build_amg_coarsening(
             are then rejected. POD serves both layouts and never densifies A.
         preloaded: Checkpoints loaded ahead of the build (see `checkpoint_store`);
             the default loads inside the build.
-        staged_fit_data: Parameter arrays a neural POD predicts its snapshots from.
+        staged_fit_data: The rows of the parameter arrays a neural POD predicts its snapshots
+            from, one snapshot per row.
         coarse_space: What the method fitted before its timed setups; a POD build needs its
             `PODBasis`.
         trained: The checkpoint file of each trained model; a neural POD loads its own.

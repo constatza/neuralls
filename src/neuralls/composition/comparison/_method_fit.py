@@ -4,8 +4,8 @@ A POD method's basis and a learned local prolongator's candidates depend on thei
 dataset, never on the matrix they precondition, so each is fitted once per method rather
 than once per matrix. Its method's offline ``fit`` cost is a `MeasuredFit`; what is timed and
 what is not is in `domain/solver/measurement-protocol.md`. Every other method has nothing to
-fit here; neural POD's snapshots come from its checkpoint's predictions, so it still fits
-inside its setup.
+fit here; neural POD's snapshots come from its checkpoint's predictions over the rows
+`pod_fit_rows` names, so it still fits inside its setup.
 """
 
 from __future__ import annotations
@@ -49,7 +49,9 @@ from neuralls.domain.solver.models.cost import (
     Unavailable,
 )
 from neuralls.platform.config.models.coarsening import (
+    ALL_SNAPSHOTS,
     LocalPODSACoarseningConfig,
+    NeuralPODCoarseningConfig,
     PODCoarseningConfig,
 )
 from neuralls.platform.config.models.preconditioner import (
@@ -421,14 +423,24 @@ def _local_fit_fingerprint(fit: LocalProlongatorFit) -> int:
     return _tensor_fingerprint(fit.candidates)
 
 
-def _pod_fit_rows(cfg: PODCoarseningConfig, splits: SplitStore) -> list[int]:
-    """The train-fold rows the fit of ``cfg`` reads.
+def pod_fit_rows(
+    cfg: PODCoarseningConfig | NeuralPODCoarseningConfig, splits: SplitStore
+) -> list[int]:
+    """The train-fold rows the basis of ``cfg`` is made of, read or predicted.
+
+    Comparisons draw held-out systems from the test fold, so no basis sees one it is tested on.
 
     Raises:
         PODRankAboveFitRowsError: The rank exceeds them.
     """
     train = list(pinned_train_rows(cfg.dataset_dir, splits))
-    rows = train[: cfg.inline_fit_rows(len(train))]
+    match cfg:
+        case PODCoarseningConfig():
+            rows = train[: cfg.inline_fit_rows(len(train))]
+        case NeuralPODCoarseningConfig(n_snapshots=count):
+            rows = train if count == ALL_SNAPSHOTS else train[:count]
+        case unreachable:
+            assert_never(unreachable)
     if cfg.rank > len(rows):
         raise PODRankAboveFitRowsError(cfg.rank, len(rows), cfg.dataset_dir)
     return rows
@@ -441,8 +453,10 @@ def require_reachable_rank(config: PreconditionerConfig, splits: SplitStore) -> 
         PODRankAboveFitRowsError: The rank exceeds the rows the fit reads.
     """
     match config:
-        case AMGPreconditionerConfig(coarsening=PODCoarseningConfig() as pod):
-            _pod_fit_rows(pod, splits)
+        case AMGPreconditionerConfig(
+            coarsening=(PODCoarseningConfig() | NeuralPODCoarseningConfig()) as pod
+        ):
+            pod_fit_rows(pod, splits)
         case _:
             pass
 
@@ -455,7 +469,7 @@ def _read_host_inputs(
     Raises:
         PODRankAboveFitRowsError: The rank exceeds the rows the fit reads.
     """
-    rows = _pod_fit_rows(cfg, splits)
+    rows = pod_fit_rows(cfg, splits)
     _, solutions = fit_data.dense(cfg.dataset_dir)
     snapshots = torch.as_tensor(solutions[rows], dtype=FIT_DTYPE)
     return _HostFitInputs(snapshots, _host_weight(cfg, fit_data=fit_data, splits=splits))

@@ -1,7 +1,8 @@
 """Refuse a method fitted on a matrix it is evaluated on, when the two lie in different datasets.
 
-A dataset's pinned split keeps each of its matrices in one fold, so a method fitted and
-evaluated on one dataset never sees a held-out matrix. A method fitted on dataset F and
+A build refuses a dataset with one matrix on both sides of its pinned split
+(`MatrixOnBothSidesError`), and every fit reads only rows of the fit folds, so a method fitted
+and evaluated on one dataset never sees a held-out matrix. A method fitted on dataset F and
 evaluated on dataset E has no such split between the two: each has its own, and their matrix
 ids do not compare. The members file each build writes (`platform/storage/matrix_members.py`)
 names the matrices of each side by content, and the one rule here reads it: no matrix a fit of
@@ -24,6 +25,11 @@ from neuralls.domain.solver.models.matrix_members import (
     MatrixMembers,
     SharedMember,
     shared_members,
+)
+from neuralls.platform.config.models.coarsening import NeuralPODCoarseningConfig
+from neuralls.platform.config.models.preconditioner import (
+    AMGPreconditionerConfig,
+    PreconditionerConfig,
 )
 from neuralls.platform.storage.manifest import dataset_id_of
 from neuralls.shared.types import DatasetId, PreconditionerName
@@ -63,24 +69,43 @@ class FitOnHeldOutMembersError(ValueError):
         )
 
 
-def fit_dataset_dirs_of(source: MethodDataSource) -> tuple[Path, ...]:
-    """Every dataset ``source`` is fitted or trained on, each once; none for a method that is not."""
+def parameter_dataset_dirs_of(config: PreconditionerConfig) -> tuple[Path, ...]:
+    """The dataset whose parameters a learned POD basis is predicted from; none otherwise."""
+    match config:
+        case AMGPreconditionerConfig(coarsening=NeuralPODCoarseningConfig() as learned):
+            return (learned.dataset_dir,)
+        case _:
+            return ()
+
+
+def _trained_or_fitted_on(source: MethodDataSource) -> tuple[Path, ...]:
     match source:
         case NoFitData():
             return ()
         case InlineFit() as fitted:
             return (fitted.fit_dataset,)
         case Checkpoints(models=models):
-            return tuple(dict.fromkeys(model.dataset_dir for model in models))
+            return tuple(model.dataset_dir for model in models)
         case unreachable:
             assert_never(unreachable)
 
 
+def _fit_dataset_dirs(config: PreconditionerConfig, source: MethodDataSource) -> tuple[Path, ...]:
+    """Every dataset whose fit folds shape the method, each once; none for one built from A alone.
+
+    A learned POD basis counts two: the dataset its network was trained on and the one whose
+    train fold the network predicts the snapshots of.
+    """
+    return tuple(
+        dict.fromkeys((*_trained_or_fitted_on(source), *parameter_dataset_dirs_of(config)))
+    )
+
+
 def _checked_pairs(
-    source: MethodDataSource, evaluation_dirs: Iterable[Path]
+    config: PreconditionerConfig, source: MethodDataSource, evaluation_dirs: Iterable[Path]
 ) -> tuple[tuple[Path, Path], ...]:
     """Each (fit dataset, evaluation dataset) pair of two different datasets."""
-    fitted_on = fit_dataset_dirs_of(source)
+    fitted_on = _fit_dataset_dirs(config, source)
     return tuple(
         (fit_dir, evaluation_dir)
         for evaluation_dir in dict.fromkeys(evaluation_dirs)
@@ -90,9 +115,10 @@ def _checked_pairs(
 
 
 def member_dataset_dirs(
-    sources: Iterable[MethodDataSource], evaluation_dirs: Iterable[Path]
+    methods: Iterable[tuple[PreconditionerConfig, MethodDataSource]],
+    evaluation_dirs: Iterable[Path],
 ) -> tuple[Path, ...]:
-    """Every dataset whose members file `require_disjoint_members` reads for ``sources``.
+    """Every dataset whose members file `require_disjoint_members` reads for ``methods``.
 
     What a stage declares as its inputs, so the files read and the files declared follow from
     one rule. Empty when no method is fitted on another dataset than it is evaluated on.
@@ -101,33 +127,33 @@ def member_dataset_dirs(
     return tuple(
         dict.fromkeys(
             directory
-            for source in sources
-            for pair in _checked_pairs(source, evaluated)
+            for config, source in methods
+            for pair in _checked_pairs(config, source, evaluated)
             for directory in pair
         )
     )
 
 
 def require_disjoint_members(
-    method: PreconditionerName,
+    config: PreconditionerConfig,
     source: MethodDataSource,
     evaluation_dirs: Iterable[Path],
     read_members: MembersReader,
 ) -> None:
-    """Fail if ``method`` is fitted on a matrix one of ``evaluation_dirs`` holds out.
+    """Fail if a method is fitted on a matrix one of ``evaluation_dirs`` holds out.
 
-    Checked for every dataset F the method is fitted or trained on and every other dataset E it
-    is evaluated on: the fit members of F, the matrices of its train and validation folds, must
-    share no digest with the held-out members of E. Both folds count whichever the fit reads,
-    so a refusal never depends on that choice.
+    Checked for every dataset F the method is fitted or trained on, or predicts its POD
+    snapshots from, and every other dataset E it is evaluated on: the fit members of F, the
+    matrices of its train and validation folds, must share no digest with the held-out members
+    of E. Both folds count whichever the fit reads, so a refusal never depends on that choice.
 
-    Where F is E nothing is read: that dataset's own pinned split keeps every matrix in one
-    fold, so its fit and held-out members are disjoint by construction. A single-matrix
-    dataset holds out right-hand sides only, has no held-out member and so is never refused:
-    evaluating on the matrix a method was fitted on is then the declared, in-sample design.
+    Where F is E nothing is read: `MatrixMembers` with one matrix on both sides cannot be
+    constructed, so no build finishes such a dataset. A single-matrix dataset holds out
+    right-hand sides only, has no held-out member and so is never refused: evaluating on the
+    matrix a method was fitted on is then the declared, in-sample design.
 
     Args:
-        method: The method, named in the error.
+        config: The method's configuration, whose name the error gives.
         source: What the method is built from.
         evaluation_dirs: The datasets its systems are drawn from.
         read_members: Reads a dataset directory's members.
@@ -136,9 +162,12 @@ def require_disjoint_members(
         FitOnHeldOutMembersError: Naming the first pair of datasets that share a matrix.
         Every error of ``read_members``.
     """
-    for fit_dir, evaluation_dir in _checked_pairs(source, evaluation_dirs):
+    for fit_dir, evaluation_dir in _checked_pairs(config, source, evaluation_dirs):
         shared = shared_members(read_members(fit_dir), read_members(evaluation_dir))
         if shared:
             raise FitOnHeldOutMembersError(
-                method, dataset_id_of(fit_dir), dataset_id_of(evaluation_dir), shared
+                PreconditionerName(config.name),
+                dataset_id_of(fit_dir),
+                dataset_id_of(evaluation_dir),
+                shared,
             )

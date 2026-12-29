@@ -244,7 +244,9 @@ def report_inputs(
             for directory in charged_dirs
         },
         fit_records=unique(model.files.fit_record for model in trained),
-        member_dataset_dirs=member_dataset_dirs((source for _, source in sources), dataset_dirs),
+        member_dataset_dirs=member_dataset_dirs(
+            ((method.config, method.source) for method in methods), dataset_dirs
+        ),
     )
 
 

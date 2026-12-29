@@ -18,10 +18,14 @@ from neuralls.composition.comparison._method_fit import (
     PODRankAboveFitRowsError,
     fit_cost,
     fit_method,
+    require_reachable_rank,
 )
 from neuralls.composition.preconditioners.pod_fit import compute_pod_basis
 from neuralls.domain.solver.models.cost import MeasuredFit, Unavailable
-from neuralls.platform.config.models.coarsening import PODCoarseningConfig
+from neuralls.platform.config.models.coarsening import (
+    NeuralPODCoarseningConfig,
+    PODCoarseningConfig,
+)
 from neuralls.platform.config.models.preconditioner import (
     AMGPreconditionerConfig,
 )
@@ -29,7 +33,13 @@ from neuralls.shared.device import (
     fit_torch_device,
 )
 from neuralls.shared.timing import TimingRepeatPolicy
-from neuralls.shared.types import CostProvenance, FitDevice, FitDeviceSetting, InnerProductKind
+from neuralls.shared.types import (
+    AssignmentId,
+    CostProvenance,
+    FitDevice,
+    FitDeviceSetting,
+    InnerProductKind,
+)
 from tests.fakes.fit_data import FakeFitData
 from tests.fakes.split_store import InMemorySplitStore
 
@@ -121,20 +131,26 @@ def test_a_rank_above_the_snapshot_dimensions_is_a_measured_fit_failure(
     assert fit.cost.cost.provenance is CostProvenance.MEASURED
 
 
+@pytest.mark.parametrize(
+    "pod",
+    [
+        PODCoarseningConfig(dataset_dir=FIT_DIR, rank=3, n_snapshots=2),
+        NeuralPODCoarseningConfig(
+            dataset_dir=FIT_DIR,
+            rank=3,
+            n_snapshots=2,
+            assignment=AssignmentId("net"),
+            input_names=("x",),
+        ),
+    ],
+    ids=["stored-snapshots", "predicted-snapshots"],
+)
 def test_a_rank_above_the_fit_rows_is_refused_before_the_fit(
-    fit_data: FakeFitData, splits: InMemorySplitStore
+    pod: PODCoarseningConfig | NeuralPODCoarseningConfig, splits: InMemorySplitStore
 ) -> None:
     """Two of the five train rows are fitted, so rank 3 cannot be reached on any machine."""
-    pod = PODCoarseningConfig(dataset_dir=FIT_DIR, rank=3, n_snapshots=2)
-
     with pytest.raises(PODRankAboveFitRowsError) as raised:
-        fit_method(
-            AMGPreconditionerConfig(coarsening=pod),
-            fit_data=fit_data,
-            splits=splits,
-            device=CPU,
-            policy=POLICY,
-        )
+        require_reachable_rank(AMGPreconditionerConfig(coarsening=pod), splits)
 
     assert (raised.value.rank, raised.value.fit_rows) == (3, 2)
 
