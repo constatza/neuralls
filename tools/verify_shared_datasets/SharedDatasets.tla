@@ -39,6 +39,7 @@ VARIABLES
     changed,         \* the builds that have changed a file
     digest, planned, \* build -> the data it digested; the split it planned
     noted, notedSplit, \* run -> the manifest and the split it started on
+    readMembers,     \* run -> the members it last read
     there,           \* the runs that found a dataset.h5 when they started
     worked,          \* the runs that have read data
     used,            \* run -> every content it has read
@@ -47,7 +48,7 @@ VARIABLES
 files   == <<data, split, members, dataFrom, manifest, changed>>
 locks   == <<buildLock, writer, readers>>
 building == <<digest, planned>>
-running == <<noted, notedSplit, there, worked, used, wrote>>
+running == <<noted, notedSplit, readMembers, there, worked, used, wrote>>
 vars    == <<makes, status, at, files, locks, building, running>>
 
 BuildOrder == SubSeq(<<"b1", "b2">>, 1, BuildCount)
@@ -86,6 +87,7 @@ Init ==
     /\ planned = [b \in Builds |-> Missing]
     /\ noted = [r \in Runs |-> NoManifest]
     /\ notedSplit = [r \in Runs |-> Missing]
+    /\ readMembers = [r \in Runs |-> Missing]
     /\ there = {} /\ worked = {} /\ wrote = {}
     /\ used = [r \in Runs |-> {}]
 
@@ -100,7 +102,8 @@ Start(p) ==
     /\ InOrder(p, BuildOrder) /\ InOrder(p, RunOrder)
     /\ status' = [status EXCEPT ![p] = "running"]
     /\ there' = IF p \in Runs /\ data # Missing THEN there \cup {p} ELSE there
-    /\ UNCHANGED <<makes, at, files, locks, building, noted, notedSplit, worked, used, wrote>>
+    /\ UNCHANGED <<makes, at, files, locks, building, noted, notedSplit, readMembers,
+                   worked, used, wrote>>
 
 \* However a process ends, the operating system lets go of its locks.
 Ends(p, how) ==
@@ -249,7 +252,7 @@ NoteManifest(r) ==
     /\ IF manifest.kind = "none"
        THEN Ends(r, "stopped") /\ UNCHANGED noted
        ELSE Advance(r) /\ noted' = [noted EXCEPT ![r] = manifest]
-    /\ UNCHANGED <<makes, files, building, notedSplit, there, worked, used, wrote>>
+    /\ UNCHANGED <<makes, files, building, notedSplit, readMembers, there, worked, used, wrote>>
 
 \* The split's digest goes into the run's output, so noting it uses it.
 NoteSplit(r) ==
@@ -257,7 +260,7 @@ NoteSplit(r) ==
     /\ IF split = Missing
        THEN Ends(r, "stopped") /\ UNCHANGED <<notedSplit, used>>
        ELSE Advance(r) /\ notedSplit' = [notedSplit EXCEPT ![r] = split] /\ Uses(r, split)
-    /\ UNCHANGED <<makes, files, building, noted, there, worked, wrote>>
+    /\ UNCHANGED <<makes, files, building, noted, readMembers, there, worked, wrote>>
 
 \* Only a finished build's manifest is accepted (DatasetGenerationIncompleteError otherwise).
 ReadManifest(r) ==
@@ -265,21 +268,28 @@ ReadManifest(r) ==
     /\ IF manifest.kind = "finished"
        THEN Advance(r) /\ Uses(r, manifest.names)
        ELSE Refuses(r) /\ UNCHANGED used
-    /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, worked, wrote>>
+    /\ UNCHANGED <<makes, files, building, noted, notedSplit, readMembers, there, worked, wrote>>
 
 ReadSplit(r) ==
     /\ Does(r, "ReadSplit")
     /\ IF split.whole
        THEN Advance(r) /\ Uses(r, split)
        ELSE Refuses(r) /\ UNCHANGED used
-    /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, worked, wrote>>
+    /\ UNCHANGED <<makes, files, building, noted, notedSplit, readMembers, there, worked, wrote>>
 
 ReadMembers(r) ==
     /\ Does(r, "ReadMembers")
     /\ IF members.whole
-       THEN Advance(r) /\ Uses(r, members)
-       ELSE Refuses(r) /\ UNCHANGED used
+       THEN Advance(r) /\ Uses(r, members) /\ readMembers' = [readMembers EXCEPT ![r] = members]
+       ELSE Refuses(r) /\ UNCHANGED <<used, readMembers>>
     /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, worked, wrote>>
+
+\* The members name the split they describe by its digest (StaleMatrixMembersError otherwise).
+\* Only that digest is compared, so the split is not used here.
+CheckMembers(r) ==
+    /\ Does(r, "CheckMembers")
+    /\ IF split = readMembers[r] THEN Advance(r) ELSE Refuses(r)
+    /\ UNCHANGED <<makes, files, building, running>>
 
 \* A file that is not whole may fail to open, or give wrong numbers.
 ReadData(r) ==
@@ -287,7 +297,7 @@ ReadData(r) ==
     /\ \/ /\ data # Missing /\ ~ReadRefused(r)
           /\ Advance(r) /\ Uses(r, data) /\ worked' = worked \cup {r}
        \/ (~data.whole \/ ReadRefused(r)) /\ Refuses(r) /\ UNCHANGED <<used, worked>>
-    /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, wrote>>
+    /\ UNCHANGED <<makes, files, building, noted, notedSplit, readMembers, there, wrote>>
 
 \* At the start of a run (DatasetInUseError) and before it writes (DatasetChangedError).
 Check(r) ==
@@ -302,7 +312,7 @@ Check(r) ==
 WriteOutput(r) ==
     /\ Does(r, "WriteOutput") /\ Advance(r)
     /\ wrote' = wrote \cup {r}
-    /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, worked, used>>
+    /\ UNCHANGED <<makes, files, building, noted, notedSplit, readMembers, there, worked, used>>
 
 -----------------------------------------------------------------------------
 AllEnded == /\ \A p \in Processes : status[p] \notin {"waiting", "running"}
@@ -316,8 +326,8 @@ Next ==
          \/ ReadBindings(b) \/ WriteSplit(b) \/ WriteMembers(b)
     \/ \E r \in Runs :
          \/ HoldData(r) \/ ReleaseData(r) \/ NoteManifest(r) \/ NoteSplit(r)
-         \/ ReadManifest(r) \/ ReadSplit(r) \/ ReadMembers(r) \/ ReadData(r) \/ Check(r)
-         \/ WriteOutput(r)
+         \/ ReadManifest(r) \/ ReadSplit(r) \/ ReadMembers(r) \/ CheckMembers(r)
+         \/ ReadData(r) \/ Check(r) \/ WriteOutput(r)
     \/ AllEnded
 
 Spec == Init /\ [][Next]_vars

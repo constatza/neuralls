@@ -70,6 +70,7 @@ WORDS = {
     "ReadManifest": "reads manifest.json",
     "ReadSplit": "reads split.json",
     "ReadMembers": "reads members.json",
+    "CheckMembers": "checks that members.json describes split.json",
     "ReadData": "reads dataset.h5",
     "CheckManifest": "checks manifest.json against what it noted",
     "CheckSplit": "checks split.json against what it noted",
@@ -149,6 +150,7 @@ def self_test() -> bool:
     code = Steps(build, run, "ChecksWriteTime == TRUE" in text)
     claim = ("ClaimData", "ReleaseClaim")
     final = ("OpenManifest", "FillManifest")
+    members = ("ReadMembers", "CheckMembers")
     start_check = run.index("CheckManifest")
     variants = [
         (
@@ -198,6 +200,12 @@ def self_test() -> bool:
             "OutputIsOfOneDataset",
             LOCKS,
             replace(code, run=("ReadData", *run)),
+        ),
+        (
+            "a run reads the members before it notes the manifest",
+            "OutputIsOfOneDataset",
+            LOCKS,
+            replace(code, run=(*members, *_without(run, *members))),
         ),
         (
             "a run does not check the dataset at its end",

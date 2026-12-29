@@ -35,12 +35,15 @@ from tests.fakes.generation_timings import InMemoryGenerationTimingStore
 from tests.integration.test_dataset_rebuilt_during_run import (
     SharedDataset,
     cases,
-    comparison_case,
     dataset,
     settings,
 )
+from tests.integration.test_fit_on_held_out_members import (
+    PodCase,
+    build_dataset,
+    pod_case,
+)
 
-from neuralls.platform.config.case_path import CaseConfigPath
 from neuralls.platform.config.models.dataset_source import DatasetFile
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.dataset_hold import BUILD_LOCK_FILENAME, DatasetChangedError
@@ -268,6 +271,8 @@ def _run_steps(tokens: list[Token]) -> list[str]:
             case ("close", "data"):
                 if (closing := closes_as.pop()) is not None:
                     steps.append(closing)
+            case ("digest", "split") if steps[-1:] == ["ReadMembers"]:
+                steps.append("CheckMembers")
             case ("digest", str(kind)) if kind in ("manifest", "split"):
                 steps.append(first_digest.pop(kind, f"Check{kind.capitalize()}"))
             case ("read", "manifest"):
@@ -286,25 +291,26 @@ def _run_steps(tokens: list[Token]) -> list[str]:
     return steps
 
 
-def test_extract_run_steps(
-    comparison_case: CaseConfigPath, dataset: SharedDataset, settings: NeurallsSettings
-) -> None:
-    """A compare; then one whose dataset gets a rebuild of the same bytes before its last read."""
-    results = comparison_case.path.parent.parent / "results"
-    with watching(Watch(dataset.directory, results)) as watch:
-        compare_case(comparison_case, settings)
+def test_extract_run_steps(pod_case: PodCase, neuralls_settings: NeurallsSettings) -> None:
+    """A compare; then one whose dataset gets a rebuild of the same bytes before its last read.
+
+    The method is fitted on another dataset than the watched one it solves on, so the compare
+    also reads the members of both.
+    """
+    with watching(Watch(pod_case.evaluation, pod_case.result)) as watch:
+        compare_case(pod_case.path, neuralls_settings)
     _record_outcome("run", _run_steps(watch.tokens))
 
     def rebuilt_the_same() -> None:
-        manifest = dataset.directory / DATASET_MANIFEST_FILENAME
+        manifest = pod_case.evaluation / DATASET_MANIFEST_FILENAME
         later = manifest.stat().st_mtime_ns + LATER_NS
         os.utime(manifest, ns=(later, later))
 
     last_read = max(i for i, token in enumerate(watch.tokens) if token == ("open r", "data"))
     refused = False
     try:
-        with watching(Watch(dataset.directory, results, (last_read, rebuilt_the_same))):
-            compare_case(comparison_case, settings)
+        with watching(Watch(pod_case.evaluation, pod_case.result, (last_read, rebuilt_the_same))):
+            compare_case(pod_case.path, neuralls_settings)
     except DatasetChangedError:
         refused = True
     _record_outcome("checks_write_time", refused)
@@ -314,3 +320,9 @@ def test_extract_run_steps(
 def changed_seed() -> str:
     """Which seed the unused replacement of the ``dataset`` fixture changes."""
     return "data_seed"
+
+
+@pytest.fixture
+def held_out_matrices() -> tuple[int, ...]:
+    """Seeds of matrices the dataset the POD basis is fitted on does not hold."""
+    return (2, 3)

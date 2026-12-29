@@ -23,7 +23,7 @@ An ordinary test only catches this if someone thinks to write that exact order o
 
 ## How the check works
 
-1. **Watch the real code.** `test_code_steps.py` runs a real build and a real compare on the test suite's fixtures, and notes each lock and file operation in order.
+1. **Watch the real code.** `test_code_steps.py` runs a real build and a real compare, whose method is fitted on another dataset, on the test suite's fixtures, and notes each lock and file operation in order.
 2. **Try every order.** `SharedDatasets.tla` describes what each operation does to the files and locks. TLC, a model checker for the TLA+ language, runs two builds and one run in every possible order, killing them at every point, and looks for an order that breaks a promise.
 
 The order of steps comes from the code, so moving a line in the code moves it in the model. The effect of each step is written by hand. `tests/io/generation/test_shared_dataset_rebuild.py` and `tests/integration/test_dataset_rebuilt_during_run.py` check the main refusals on the real code.
@@ -62,7 +62,7 @@ Six rules in the code keep the promises:
 - **`BROKEN`**: follow the numbered steps in the code, using the table below. If the code can do each step, it is a real bug: fix the code, not the promise. If it cannot, the model is wrong: correct that step's effect in `SharedDatasets.tla`.
 - **`SharedDatasets.tla has no step for`**: the code does an operation the model does not know. Add its effect to `SharedDatasets.tla`, its name to `test_code_steps.py` and its sentence to `WORDS` in `check.py`.
 - **`OUT OF DATE`**: the code's order of steps is not the one saved in `CodeSteps.tla`. Follow "Changing the code on purpose".
-- **`CANNOT CHECK`**: often a renamed test fixture. They come from `tests/integration/test_dataset_rebuilt_during_run.py`.
+- **`CANNOT CHECK`**: often a renamed test fixture. They come from `tests/integration/test_dataset_rebuilt_during_run.py` and `tests/integration/test_fit_on_held_out_members.py`.
 
 ## Which code it covers
 
@@ -78,7 +78,8 @@ Run the check after changing any of this.
 | `HoldData`, `ReleaseData` | `platform/storage/dataset_hold.py::hold_datasets` |
 | `NoteManifest`, `NoteSplit` | `platform/storage/dataset_hold.py::_start_on` |
 | `CheckManifest`, `CheckSplit` | `platform/storage/dataset_hold.py::DatasetHold.require_unchanged`; the first `CheckManifest` is in `_start_on` |
-| `ReadManifest`, `ReadSplit`, `ReadMembers`, `ReadData`, `WriteOutput` | `composition/assignments/compare_method.py::run_compare_unit` |
+| `ReadMembers`, `CheckMembers` | `platform/storage/matrix_members.py::read_matrix_members` |
+| `ReadManifest`, `ReadSplit`, `ReadData`, `WriteOutput` | `composition/assignments/compare_method.py::run_compare_unit` |
 
 Paths are under `src/neuralls/`.
 
@@ -94,9 +95,9 @@ Paths are under `src/neuralls/`.
 
 - It assumes `build.lock` works. Where a file system ignores that lock, two overlapping builds can corrupt a dataset, and no check in the code notices. Try the locks on a new share before generating on it.
 - The steps of a run come from a compare. Training, evaluation and the report use the same hold and the same check, which `tests/integration/test_dataset_rebuilt_during_run.py` tests, but their own order of reads is not modelled.
-- The compare the steps come from fits on no other dataset, so it reads no `members.json` and the saved order has no `ReadMembers`. A compare that does reads the file of a held dataset after it noted the manifest, like the split; the members of a training dataset, which is not held, are read like that dataset's split and manifest.
+- That compare fits a POD basis on one dataset and solves on another, and the steps are those on the dataset it solves on. The one it fits on is held, noted and checked by the same code, but its own order of reads is not modelled. The dataset a network was trained on is not held at all: nothing here covers the compare's reads of its split, manifest and members.
 - The steps of a build come from an HDF5 dataset, dense and CSR. A zarr build is assumed to take the same order.
-- `CheckSplit` could be left out and every promise would still hold: a build replaces the manifest before the split, so `CheckManifest` notices first. The code keeps it for a split changed by hand.
+- `CheckSplit` could be left out and every promise would still hold: a build replaces the manifest before the split, so `CheckManifest` notices first. The code keeps it for a split changed by hand. The same holds for `CheckMembers`, which the code keeps for a build by an older version that wrote no `members.json` and left an earlier one in place.
 - A build killed while it has `dataset.h5` claimed leaves one byte of the file different (HDF5's mark of a file open for writing), although the model says the claim changes nothing. The manifest then still says the dataset is finished, and the file's digest no longer matches the one it names.
 - The order of steps is read on Linux. On Windows the locks are assumed to refuse the same opens; only the way HDF5 words a refusal there is tested.
 - Raw matrix families, power loss, a clock set back during a run and hand-edited files are left out.
