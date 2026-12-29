@@ -530,8 +530,8 @@ held-out systems of exactly one matrix set and one size. `scaling_series(points)
 series in order of first appearance (point, then method name, then recipe key) and returns
 `ScalingSeries(keys, sizes, frame)`, `sizes` the size of each point and the frame
 (`SERIES_SCHEMA`) holding `summarize(..., Population.OWN)` of `SCALING_METRICS` (`iterations`,
-`setup_s`, `solve_s`, `online_s`) per series and point with `series`, `recipe`, `point` and
-`n_dofs`. Each class is summarized on its own systems and never pooled with another, since a
+`setup_s`, `solve_s`, `online_s`) per series and point with `series`, `rhs_class` (the recipe
+key), `point`, `matrix_set` and `n_dofs`. Each class is summarized on its own systems and never pooled with another, since a
 mean over several classes would depend on how many systems each contributes; a class a point's
 experiment does not hold has no row there. Matching is strict, so a method present at one size
 is a one-point series. `loglog_slope(sizes, values)` is the least-squares slope of $\log y$ on
@@ -556,8 +556,8 @@ status; from `slope_fields` and `missing_point_fields`). The series and break-ev
 series row's `n_planned` and in the card's per-point `n_systems`. `power_law(sizes, exponent,
 through=)` is $C n^p$ through one point, the reference a figure draws with `LINEAR_EXPONENT` (1,
 work proportional to $n$). `scaling_breakeven(points, series)` is `breakeven_full` of each
-right-hand-side class of each point, over its own systems, with `point`, `recipe`, `n_dofs`,
-`series` and `reference_series` (`BREAKEVEN_SCHEMA`). A point is named by its position among the
+right-hand-side class of each point, over its own systems, with `point`, `rhs_class`,
+`matrix_set`, `n_dofs`, `series` and `reference_series` (`BREAKEVEN_SCHEMA`). A point is named by its position among the
 analysis's points.
 
 `breakeven_full.py::breakeven_full(obs, offline)` is the offline break-even count $N^\star$, the
