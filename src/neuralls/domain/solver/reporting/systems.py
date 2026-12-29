@@ -3,10 +3,10 @@
 An analysis over several reports reads this one table per report, so it never opens a result
 directory or a dataset to learn whether a system's matrix lies in its dataset's test fold.
 
-The mark is about the system's own dataset only. A method fitted on another dataset is not
-checked against it: that the other dataset holds none of these matrices is a property of the
-dataset configs (a family's construction members feed the fit datasets, its held-out members
-the evaluation ones), which nothing here reads.
+The mark is read from the system's own dataset only, but it holds for every method of the
+report: compare and the report refuse a method fitted or trained on another dataset whose fit
+folds hold a matrix this dataset holds out, comparing the raw matrices by digest. A held-out
+system's matrix was so read by no fit of any method reported on it.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ from neuralls.shared.types import DatasetId
 
 HELD_OUT_COLUMN = "held_out"
 """True where the system's matrix is in the test fold of its own dataset's pinned split, a
-split that keeps each matrix in one fold; no other dataset's folds are consulted."""
+split that keeps each matrix in one fold. No reported method was fitted on such a matrix: one
+fitted on another dataset that holds it in a fit fold is refused before it runs."""
 
 SYSTEMS_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     **OBSERVATION_SCHEMA,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from neuralls.composition.assignments.compare_inputs import MethodSources
+from neuralls.composition.assignments.compare_inputs import MethodSources, evaluation_dataset_dirs
 from neuralls.composition.assignments.comparison_prepared import (
     PreparedComparisonBatch,
     PreparedComparisonExecution,
@@ -22,6 +22,7 @@ from neuralls.composition.comparison.config_assembler import (
     resolve_comparison_config,
     resolve_dataset_dir,
 )
+from neuralls.composition.comparison.member_separation import require_disjoint_members
 from neuralls.composition.comparison.models import PlannedSystem
 from neuralls.composition.comparison.plan import plan_comparisons
 from neuralls.composition.comparison.source_handlers import (
@@ -36,6 +37,7 @@ from neuralls.platform.config.models.comparison import ComparisonConfig
 from neuralls.platform.config.models.experiments import CaseConfig
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
+from neuralls.platform.storage.matrix_members import read_matrix_members
 
 
 def matrix_scope(
@@ -112,8 +114,8 @@ def prepare_comparison_batch(
     """Plan and resolve every system of the unit, and resolve its methods once for all of them.
 
     Its datasets are held by the caller (`hold_datasets`), so each is finished, described and
-    split. Any error (an input that does not fit, a POD rank above its fit rows) propagates
-    before the method executes.
+    split. Any error (an input that does not fit, a POD rank above its fit rows, a method fitted
+    on a matrix another dataset holds out for it) propagates before the method executes.
 
     Args:
         unit: The compare unit.
@@ -127,12 +129,18 @@ def prepare_comparison_batch(
     Raises:
         StaleFitRecordError: A trained model's fit record is not of its current dataset.
         PODRankAboveFitRowsError: A POD rank exceeds the rows its fit reads.
+        FitOnHeldOutMembersError: A method is fitted on a matrix that another dataset, one its
+            systems are drawn from, holds out.
+        MissingMatrixMembersError: A dataset was built before its members were recorded.
         Every error of `plan_comparisons` and `prepare_comparison_entry`.
     """
     config_dir = unit_path.parent
     methods = tuple(resolve_method(spec.config, source) for spec, source in sources)
     for method in methods:
         require_reachable_rank(method.config, FS_SPLIT_STORE)
+    evaluated = evaluation_dataset_dirs(unit, config_dir, settings)
+    for spec, source in sources:
+        require_disjoint_members(spec.name, source, evaluated, read_matrix_members)
     context = ComparisonResolutionContext(
         case_config_path=unit_path,
         settings=settings,

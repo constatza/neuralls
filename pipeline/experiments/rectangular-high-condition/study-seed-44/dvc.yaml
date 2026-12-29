@@ -16,6 +16,8 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/dataset.h5
     - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/split.json
     - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/manifest.json
+    - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/members.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -37,6 +39,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/split.json
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/members.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -66,6 +70,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/manifest.json
     - timings/datasets/gaussian-cg20-n1000-seed44-rectangular-high-condition.toml
     - timings/datasets/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition.toml
+    - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/members.json
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/members.json
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/members.json
     - pipeline/code/report.toml
     - pipeline/runtime-versions.toml
     outs:

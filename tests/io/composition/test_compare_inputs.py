@@ -138,6 +138,7 @@ def test_compare_inputs_name_its_datasets_trained_models_and_raw_vectors(
     assert inputs == CompareInputs(
         dataset_dirs=(processed / "eval", processed / "fit"),
         training_dataset_dirs=(processed / "train",),
+        member_dataset_dirs=(processed / "fit", processed / "eval", processed / "train"),
         trained_models=(net.checkpoint, net.fit_record),
         raw_vectors=(tmp_path / "raw" / "lhs.txt",),
     )
@@ -147,6 +148,7 @@ def test_compare_inputs_name_its_datasets_trained_models_and_raw_vectors(
         *(processed / "eval" / file for file in _DATASET_FILES),
         *(processed / "fit" / file for file in _DATASET_FILES),
         *(processed / "train" / file for file in _TRAINING_FILES),
+        *(processed / name / "members.json" for name in ("fit", "eval", "train")),
         *inputs.trained_models,
         *inputs.raw_vectors,
     )

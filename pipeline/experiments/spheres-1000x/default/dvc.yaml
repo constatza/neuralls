@@ -49,6 +49,8 @@ stages:
     - ${roots.processed}/gaussian-cg100-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg100-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg100-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -70,6 +72,8 @@ stages:
     - ${roots.processed}/gaussian-cg20-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg20-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg20-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -91,6 +95,8 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -112,6 +118,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -133,6 +141,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -154,6 +164,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -175,6 +187,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -213,6 +227,8 @@ stages:
     - ${roots.processed}/gaussian-cg100-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg100-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg100-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -234,6 +250,8 @@ stages:
     - ${roots.processed}/gaussian-cg20-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg20-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg20-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -255,6 +273,8 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1000x/dataset.h5
     - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json
     - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -276,6 +296,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -297,6 +319,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -318,6 +342,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -339,6 +365,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -461,6 +489,14 @@ stages:
     - timings/datasets/smoother-filtered-probes-k20-spheres-1000x.toml
     - timings/datasets/smoother-filtered-probes-k50-spheres-1000x.toml
     - timings/datasets/smoother-filtered-probes-k100-spheres-1000x.toml
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/members.json
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/members.json
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/members.json
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/members.json
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/members.json
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/members.json
     - pipeline/code/report.toml
     - pipeline/runtime-versions.toml
     outs:

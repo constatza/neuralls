@@ -368,6 +368,7 @@ def test_a_neural_compare_stage_reads_the_checkpoint_and_record_its_train_stage_
         CompareInputs(
             dataset_dirs=(),
             training_dataset_dirs=(processed / "fit",),
+            member_dataset_dirs=(),
             trained_models=(
                 output / "models" / "toy" / "default" / "net" / "model.ckpt",
                 roots.repo_root / "fits" / "toy" / "default" / "net.toml",

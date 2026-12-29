@@ -51,6 +51,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-93x31/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-93x31/split.json
     - ${roots.processed}/smoother-filtered-probes-93x31/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-93x31/members.json
+    - ${roots.processed}/gaussian-cg10-93x31/members.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
@@ -91,6 +93,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-93x31/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-93x31/split.json
     - ${roots.processed}/smoother-filtered-probes-93x31/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-93x31/members.json
+    - ${roots.processed}/gaussian-cg10-93x31/members.json
     - ${roots.raw}/SpectralData/93x31-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
@@ -175,6 +179,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-93x31/manifest.json
     - timings/datasets/gaussian-cg10-93x31.toml
     - timings/datasets/smoother-filtered-probes-93x31.toml
+    - ${roots.processed}/gaussian-cg10-93x31/members.json
+    - ${roots.processed}/smoother-filtered-probes-93x31/members.json
     - pipeline/code/report.toml
     - pipeline/runtime-versions.toml
     outs:

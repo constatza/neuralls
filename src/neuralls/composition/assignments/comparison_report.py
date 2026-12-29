@@ -26,6 +26,7 @@ from neuralls.composition.assignments.report_inputs import ReportInputs as Repor
 from neuralls.composition.assignments.report_inputs import (
     report_inputs as report_stage_inputs,
 )
+from neuralls.composition.comparison.member_separation import require_disjoint_members
 from neuralls.composition.comparison.postprocessing.generation_share import generation_share
 from neuralls.composition.comparison.postprocessing.group_reporting import report_all_levels
 from neuralls.composition.comparison.postprocessing.ports import ReportSink
@@ -37,6 +38,7 @@ from neuralls.composition.comparison.postprocessing.system_figures import write_
 from neuralls.composition.comparison.trained_methods import RunnableMethod
 from neuralls.composition.generation.default_services import FS_SPLIT_STORE
 from neuralls.composition.generation.split_pinning import require_pinned_split
+from neuralls.composition.generation.split_records import pinned_split_record
 from neuralls.composition.preconditioners.default_services import FS_FIT_DATA
 from neuralls.composition.stale_output import ExperimentStage, StaleOutputError
 from neuralls.domain.benchmarking.selection import ReferenceFailed
@@ -47,7 +49,7 @@ from neuralls.domain.presentation.methods import (
 from neuralls.domain.presentation.planner import prepare_alone
 from neuralls.domain.solver.models.benchmark_events import SolveConverged
 from neuralls.domain.solver.models.report_scope import System
-from neuralls.domain.solver.models.split_record import DatasetSplitRecord, build_split_record
+from neuralls.domain.solver.models.split_record import DatasetSplitRecord
 from neuralls.domain.solver.reporting.systems import systems_frame
 from neuralls.platform.config.checkout import CheckoutRoot
 from neuralls.platform.config.models.experiments import CaseConfig
@@ -73,6 +75,7 @@ from neuralls.platform.storage.dataset_readers import load_matrix_sample_index
 from neuralls.platform.storage.generation_timing import read_dataset_timing
 from neuralls.platform.storage.manifest import DatasetVersion, dataset_id_of
 from neuralls.platform.storage.manifest_io import load_dataset_presentation
+from neuralls.platform.storage.matrix_members import read_matrix_members
 from neuralls.shared.device import ResourceUsage
 from neuralls.shared.digest import Digest, content_digest
 from neuralls.shared.scientific_description.policy import NotationPolicy
@@ -180,6 +183,8 @@ def run_report_unit(
         StaleResultError: A result is of another method or configuration than the case's.
         StaleResultDataError: A result was made from a dataset that was generated again since.
         StaleFitRecordError: A trained model's fit record is not of its current dataset.
+        FitOnHeldOutMembersError: A method was fitted on a matrix that a dataset its systems
+            were drawn from holds out.
         Every error of `hold_datasets`: another process is generating a dataset, or its last
             generation did not finish.
         DatasetChangedError: A dataset was generated again while the report was written.
@@ -258,11 +263,16 @@ def _read_results(
     Raises:
         StaleResultError: A result is of another method or configuration than the case's.
         StaleResultDataError: A result was made from contents that are not in ``current``.
+        FitOnHeldOutMembersError: A completed method was fitted on a matrix that a dataset its
+            systems were drawn from holds out.
     """
     timings = _ResolvedTimings(
         {dataset_id_of(directory): path for directory, path in inputs.fit_timings.items()}
     )
-    return tuple(_read_one(method, checkout, target, timings, current) for method in inputs.methods)
+    datasets = {dataset_id_of(directory): directory for directory in inputs.dataset_dirs}
+    return tuple(
+        _read_one(method, checkout, target, timings, current, datasets) for method in inputs.methods
+    )
 
 
 def _read_one(
@@ -271,6 +281,7 @@ def _read_one(
     target: ReportTarget,
     timings: _ResolvedTimings,
     current: frozenset[DatasetVersion],
+    datasets: Mapping[DatasetId, Path],
 ) -> ReadOutcome:
     path = PurePosixPath(method.result.relative_to(checkout.path).as_posix())
     if not method.result.exists():
@@ -301,6 +312,12 @@ def _read_one(
                     target.compare_stage(method.name),
                 )
             _require_current_data(method, target, current)
+            require_disjoint_members(
+                method.name,
+                method.source,
+                (datasets[system.tag.dataset] for system in result.method.systems),
+                read_matrix_members,
+            )
             generation = generation_share(runnable.origin, FS_SPLIT_STORE, timings)
             return ReadCompleted(result, path, digest, generation)
         case unreachable:
@@ -360,14 +377,11 @@ def _split_record(dataset_dir: Path) -> DatasetSplitRecord:
         ValueError: The split puts a row, or a matrix of a multi-matrix dataset, in both the
             fit and the test folds.
     """
-    split = require_pinned_split(dataset_dir, FS_SPLIT_STORE)
-    return build_split_record(
-        dataset_id_of(dataset_dir),
-        content_digest(FS_SPLIT_STORE.require(dataset_dir)),
-        train=split.train,
-        validation=split.validation,
-        test=split.test,
-        matrix_sample_index=load_matrix_sample_index(dataset_dir),
+    return pinned_split_record(
+        dataset_dir,
+        require_pinned_split(dataset_dir, FS_SPLIT_STORE),
+        load_matrix_sample_index(dataset_dir),
+        FS_SPLIT_STORE,
     )
 
 

@@ -16,6 +16,8 @@ stages:
     - ${roots.processed}/cg10-ani-16k/dataset.h5
     - ${roots.processed}/cg10-ani-16k/split.json
     - ${roots.processed}/cg10-ani-16k/manifest.json
+    - ${roots.processed}/cg10-ani-16k/members.json
+    - ${roots.processed}/gaussian-eval-ani-16k/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -53,6 +55,8 @@ stages:
     - ${roots.processed}/cg10-ani-16k/dataset.h5
     - ${roots.processed}/cg10-ani-16k/split.json
     - ${roots.processed}/cg10-ani-16k/manifest.json
+    - ${roots.processed}/cg10-ani-16k/members.json
+    - ${roots.processed}/gaussian-eval-ani-16k/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -74,6 +78,8 @@ stages:
     - ${roots.processed}/cg10-ani-16k/dataset.h5
     - ${roots.processed}/cg10-ani-16k/split.json
     - ${roots.processed}/cg10-ani-16k/manifest.json
+    - ${roots.processed}/cg10-ani-16k/members.json
+    - ${roots.processed}/gaussian-eval-ani-16k/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -187,6 +193,8 @@ stages:
     - ${roots.processed}/gaussian-eval-ani-16k/split.json
     - ${roots.processed}/gaussian-eval-ani-16k/manifest.json
     - timings/datasets/cg10-ani-16k.toml
+    - ${roots.processed}/cg10-ani-16k/members.json
+    - ${roots.processed}/gaussian-eval-ani-16k/members.json
     - pipeline/code/report.toml
     - pipeline/runtime-versions.toml
     outs:

@@ -32,6 +32,8 @@ stages:
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/members.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -53,6 +55,8 @@ stages:
     - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/dataset.h5
     - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/split.json
     - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/manifest.json
+    - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/members.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -74,6 +78,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/members.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -95,6 +101,8 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/dataset.h5
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/split.json
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/manifest.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/members.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -222,6 +230,11 @@ stages:
     - timings/datasets/smoother-filtered-probes-k20-n280-spectral-3d-field.toml
     - timings/datasets/gaussian-cg40-n4460-spectral-3d-field.toml
     - timings/datasets/smoother-filtered-probes-k40-n4460-spectral-3d-field.toml
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/members.json
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/members.json
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/members.json
+    - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/members.json
+    - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/members.json
     - pipeline/code/report.toml
     - pipeline/runtime-versions.toml
     outs:

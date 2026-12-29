@@ -22,6 +22,7 @@ from neuralls.composition.assignments.compare_inputs import (
     unique,
 )
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
+from neuralls.composition.comparison.member_separation import member_dataset_dirs
 from neuralls.composition.comparison.method_data_origin import MethodDataSource
 from neuralls.composition.comparison.trained_methods import RunnableMethod, resolve_method
 from neuralls.composition.stale_output import ExperimentStage
@@ -40,6 +41,7 @@ from neuralls.platform.reporting.report_layout import report_location
 from neuralls.platform.reporting.result_envelope import result_location
 from neuralls.platform.storage.generation_timing import dataset_timing_location
 from neuralls.platform.storage.manifest import dataset_id_of
+from neuralls.platform.storage.matrix_members import matrix_members_path
 from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.shared.types import PreconditionerName
 
@@ -153,12 +155,17 @@ class ReportInputs:
             trained on, whose generation share the method is charged.
         fit_records: The fit record of every trained model a method loads, which states the
             model's training wall time and the folds it read.
+        member_dataset_dirs: Every dataset whose members file may be read to check that no
+            method was fitted on a matrix it was evaluated on. Which datasets a method was
+            evaluated on is in its result, not in the unit, so this names every fit dataset
+            against every other dataset of the unit.
     """
 
     methods: tuple[ReportedMethodInput, ...]
     dataset_dirs: tuple[Path, ...]
     fit_timings: Mapping[Path, Path]
     fit_records: tuple[Path, ...]
+    member_dataset_dirs: tuple[Path, ...]
 
     @property
     def dataset_files(self) -> tuple[Path, ...]:
@@ -173,13 +180,14 @@ class ReportInputs:
 
     @property
     def files(self) -> tuple[Path, ...]:
-        """Every input path, each once: results, dataset files, timings, fit records."""
+        """Every input path, each once: results, dataset files, timings, fit records, members."""
         return unique(
             (
                 *(method.result for method in self.methods),
                 *self.dataset_files,
                 *self.fit_timings.values(),
                 *self.fit_records,
+                *(matrix_members_path(directory) for directory in self.member_dataset_dirs),
             )
         )
 
@@ -236,6 +244,7 @@ def report_inputs(
             for directory in charged_dirs
         },
         fit_records=unique(model.files.fit_record for model in trained),
+        member_dataset_dirs=member_dataset_dirs((source for _, source in sources), dataset_dirs),
     )
 
 

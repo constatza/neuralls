@@ -16,6 +16,8 @@ stages:
     - ${roots.processed}/gaussian-cg0-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg0-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg0-spheres-50x/manifest.json
+    - ${roots.processed}/gaussian-cg0-spheres-50x/members.json
+    - ${roots.processed}/gaussian-cg50-spheres-50x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -37,6 +39,8 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-50x/dataset.h5
     - ${roots.processed}/gaussian-cg10-spheres-50x/split.json
     - ${roots.processed}/gaussian-cg10-spheres-50x/manifest.json
+    - ${roots.processed}/gaussian-cg10-spheres-50x/members.json
+    - ${roots.processed}/gaussian-cg50-spheres-50x/members.json
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
     params:
@@ -153,6 +157,9 @@ stages:
     - timings/datasets/gaussian-cg0-spheres-50x.toml
     - timings/datasets/gaussian-cg10-spheres-50x.toml
     - timings/datasets/gaussian-cg50-spheres-50x.toml
+    - ${roots.processed}/gaussian-cg0-spheres-50x/members.json
+    - ${roots.processed}/gaussian-cg10-spheres-50x/members.json
+    - ${roots.processed}/gaussian-cg50-spheres-50x/members.json
     - pipeline/code/report.toml
     - pipeline/runtime-versions.toml
     outs:

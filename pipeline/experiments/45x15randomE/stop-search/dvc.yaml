@@ -16,6 +16,8 @@ stages:
     - ${roots.processed}/gaussian-cg0-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-cg0-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg0-45x15randomE/manifest.json
+    - ${roots.processed}/gaussian-cg0-45x15randomE/members.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/members.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
@@ -38,6 +40,8 @@ stages:
     - ${roots.processed}/gaussian-cg10-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-cg10-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg10-45x15randomE/manifest.json
+    - ${roots.processed}/gaussian-cg10-45x15randomE/members.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/members.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
@@ -60,6 +64,8 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15randomE/dataset.h5
     - ${roots.processed}/gaussian-cg50-45x15randomE/split.json
     - ${roots.processed}/gaussian-cg50-45x15randomE/manifest.json
+    - ${roots.processed}/gaussian-cg50-45x15randomE/members.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/members.json
     - ${roots.raw}/SpectralData/45x15-displacements/UaVectorsFromSpectral/ua_vector from_spectral_no_realization_0.txt
     - pipeline/code/compare.toml
     - pipeline/runtime-versions.toml
@@ -168,6 +174,10 @@ stages:
     - timings/datasets/gaussian-cg0-45x15randomE.toml
     - timings/datasets/gaussian-cg10-45x15randomE.toml
     - timings/datasets/gaussian-cg50-45x15randomE.toml
+    - ${roots.processed}/gaussian-cg0-45x15randomE/members.json
+    - ${roots.processed}/gaussian-cg10-45x15randomE/members.json
+    - ${roots.processed}/gaussian-cg50-45x15randomE/members.json
+    - ${roots.processed}/gaussian-eval-45x15randomE/members.json
     - pipeline/code/report.toml
     - pipeline/runtime-versions.toml
     outs:

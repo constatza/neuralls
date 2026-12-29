@@ -16,6 +16,7 @@ from typing import assert_never
 from neuralls.composition.assignments.case_models import case_trained_models
 from neuralls.composition.assignments.compare_units import CaseMethodSpec, case_method_specs
 from neuralls.composition.comparison.config_assembler import resolve_dataset_dir
+from neuralls.composition.comparison.member_separation import member_dataset_dirs
 from neuralls.composition.comparison.method_data_origin import (
     Checkpoints,
     InlineFit,
@@ -34,6 +35,7 @@ from neuralls.platform.config.models.preconditioner import (
 )
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
+from neuralls.platform.storage.matrix_members import matrix_members_path
 from neuralls.platform.storage.trained_model import TrainedModels
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SPLIT_FILENAME
 
@@ -55,6 +57,8 @@ class CompareInputs:
             basis reads its parameters from. The method solves, fits or predicts from their rows, so compare holds them while it runs (`hold_datasets`).
         training_dataset_dirs: Every dataset a loaded model was trained on. The method runs
             from the model's archived checkpoint, not from these rows.
+        member_dataset_dirs: Every dataset whose members file is read to check that no method
+            is fitted on a matrix it is evaluated on (`member_dataset_dirs`).
         trained_models: The checkpoint and fit record of every trained model a method loads,
             each an out of its assignment's ``train-*`` stage.
         raw_vectors: The vector files of ``raw_lhs`` and ``raw_rhs`` RHS sources.
@@ -62,6 +66,7 @@ class CompareInputs:
 
     dataset_dirs: tuple[Path, ...]
     training_dataset_dirs: tuple[Path, ...]
+    member_dataset_dirs: tuple[Path, ...]
     trained_models: tuple[Path, ...]
     raw_vectors: tuple[Path, ...]
 
@@ -70,7 +75,7 @@ class CompareInputs:
         """What compare reads of each dataset, each file once.
 
         `DATASET_FILES_READ` of ``dataset_dirs``, then `TRAINING_DATASET_FILES_READ` of
-        ``training_dataset_dirs``.
+        ``training_dataset_dirs``, then the members file of ``member_dataset_dirs``.
         """
         return unique(
             (
@@ -84,6 +89,7 @@ class CompareInputs:
                     for directory in self.training_dataset_dirs
                     for file in TRAINING_DATASET_FILES_READ
                 ),
+                *(matrix_members_path(directory) for directory in self.member_dataset_dirs),
             )
         )
 
@@ -122,10 +128,7 @@ def compare_inputs(
         settings: The roots its dataset configs are loaded with.
         models: Where the trained models of the unit's case config lie.
     """
-    matrix_dirs = (
-        resolve_dataset_dir(unit, config_dir, entry.matrix_dataset, settings)
-        for entry in (*unit.comparisons, *unit.comparison_sweeps)
-    )
+    matrix_dirs = evaluation_dataset_dirs(unit, config_dir, settings)
     sources = method_sources(unit, config_dir, settings, models)
     trained = trained_models(sources)
     raw_vectors = (
@@ -138,10 +141,21 @@ def compare_inputs(
             (*matrix_dirs, *fit_dataset_dirs(sources), *parameter_dataset_dirs(sources))
         ),
         training_dataset_dirs=unique(model.dataset_dir for model in trained),
+        member_dataset_dirs=member_dataset_dirs((source for _, source in sources), matrix_dirs),
         trained_models=unique(
             path for model in trained for path in (model.files.checkpoint, model.files.fit_record)
         ),
         raw_vectors=unique(raw_vectors),
+    )
+
+
+def evaluation_dataset_dirs(
+    unit: CaseConfig, config_dir: Path, settings: NeurallsSettings
+) -> tuple[Path, ...]:
+    """The dataset directory of every matrix dataset the unit's systems are drawn from."""
+    return unique(
+        resolve_dataset_dir(unit, config_dir, entry.matrix_dataset, settings)
+        for entry in (*unit.comparisons, *unit.comparison_sweeps)
     )
 
 
