@@ -164,7 +164,8 @@ lifecycle hooks since dlkit reports no training duration: the job's own data loa
 the checkpoint copy and fit record written after it are not.
 
 **Generation.** The dataset generation time is the wall time of the whole build, every strategy
-and the storage writes (not the split pinning), with the process peak-RSS growth as its memory. The
+and the storage writes, with the content digest of each raw matrix, taken where the matrix is
+scaled since it is not kept afterwards (not the split pinning or the members file), with the process peak-RSS growth as its memory. The
 build returns it and generation keeps it in `timings/datasets/<dataset id>.toml` of the checkout,
 outside the dataset directory, whose bytes must not depend on it; it discards the earlier timing
 before the build, so a build that fails leaves none. Compare never reads it: the report reads it
