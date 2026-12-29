@@ -9,7 +9,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath
 
 import pytest
 import scipy.sparse as sp
@@ -29,11 +29,12 @@ from neuralls.composition.publishing.publish import (
 )
 from neuralls.composition.publishing.verified_report import RemovedStage, Superseded
 from neuralls.domain.pipeline.lock import DvcLock, ExperimentLocks, NewerInput
+from neuralls.domain.pipeline.paths import RepoPath
 from neuralls.domain.pipeline.revision import LockModified
-from neuralls.domain.pipeline.stage import StageName
+from neuralls.domain.pipeline.stage import StageAddress, StageName
 from neuralls.platform.config.case_path import CaseConfigKey
 from neuralls.platform.config.checkout import CheckoutRoot
-from neuralls.platform.config.pipeline_files import experiment_file
+from neuralls.platform.config.pipeline_files import DATA_FILE, experiment_file
 from neuralls.platform.config.settings import NeurallsSettings
 from neuralls.platform.config.tracking_store import fallback_store
 from neuralls.platform.reporting.methods_file import METHODS_FILE
@@ -55,14 +56,30 @@ DATASET = {
 }
 
 
-DATA_STAGE = "pipeline/data/dvc.yaml:dataset-toy"
-STARTED_STAGE = re.compile(r"^Running stage '([^']+)'", re.MULTILINE)
+DATA_STAGE = StageAddress(DATA_FILE, StageName("dataset-toy"))
+STARTED_STAGE = re.compile(r"^Running stage '([^']+):([^':]+)'", re.MULTILINE)
+"""The ``dvc.yaml`` and the name of a stage DVC says it runs."""
 DVC_FAILURE = 255
 """``dvc repro``'s exit code when a stage fails, whatever the stage's own."""
 
 
-def _stages(key: CaseConfigKey) -> list[str]:
-    return [f"{experiment_file(key).render()}:{name}" for name in ("compare-jacobi", "report")]
+def _stages(key: CaseConfigKey) -> list[StageAddress]:
+    return [
+        StageAddress(experiment_file(key), StageName(name)) for name in ("compare-jacobi", "report")
+    ]
+
+
+def _started_stages(printed: str) -> list[StageAddress]:
+    """The stages DVC printed that it runs, in order.
+
+    DVC prints a stage's ``dvc.yaml`` with the separator of the platform it runs on, a
+    backslash on Windows, so the printed file is read as a path of this platform and
+    compared as the checkout-relative path it names, never as text.
+    """
+    return [
+        StageAddress(RepoPath(PurePosixPath(PurePath(file).as_posix())), StageName(name))
+        for file, name in STARTED_STAGE.findall(printed)
+    ]
 
 
 def _case(max_iterations: int, method: str = "jacobi") -> dict[str, object]:
@@ -145,15 +162,15 @@ def checkout(
 @pytest.fixture
 def neuralls_run(
     checkout: Path, capfd: pytest.CaptureFixture[str], request: pytest.FixtureRequest
-) -> Callable[..., tuple[int, list[str]]]:
+) -> Callable[..., tuple[int, list[StageAddress]]]:
     """``neuralls run <arguments>`` in the checkout: its exit code and the stages DVC started."""
 
-    def run(*arguments: str) -> tuple[int, list[str]]:
+    def run(*arguments: str) -> tuple[int, list[StageAddress]]:
         result = CliRunner().invoke(app, ["run", *arguments])
         printed = capfd.readouterr()
         report = f"{result.output}\n{printed.out}\n{printed.err}"
         request.node.add_report_section("call", f"neuralls run {' '.join(arguments)}", report)
-        return result.exit_code, STARTED_STAGE.findall(printed.out)
+        return result.exit_code, _started_stages(printed.out)
 
     return run
 
@@ -190,7 +207,7 @@ def test_run_reproduces_an_experiment_and_the_data_it_shares(
     checkout: Path,
     raw_matrices: Path,
     machine_settings: NeurallsSettings,
-    neuralls_run: Callable[..., tuple[int, list[str]]],
+    neuralls_run: Callable[..., tuple[int, list[StageAddress]]],
 ) -> None:
     """The first run builds the data stage from the other file, the second experiment reuses it,
     and a run with nothing stale starts nothing. DVC fails a stage that leaves an out unwritten,
