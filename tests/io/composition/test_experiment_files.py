@@ -25,6 +25,7 @@ from tests.pipeline_support import (
     RUNTIME_VERSIONS,
     UNCACHED,
     dataset_files,
+    dataset_outs,
     stage_tuple,
 )
 
@@ -146,7 +147,7 @@ def test_each_experiment_has_its_own_file_and_shares_the_data_file(
                 (unit, "${roots.raw}/a.mtx", "pipeline/code/dataset.toml", RUNTIME_VERSIONS),
                 (),
                 (
-                    *((UNCACHED, path) for path in dataset_files("eval")),
+                    *((UNCACHED, path) for path in dataset_outs("eval")),
                     (CACHED, "timings/datasets/eval.toml"),
                 ),
             )

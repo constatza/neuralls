@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import partial
@@ -16,11 +16,14 @@ from neuralls.composition.generation.default_solver import make_solver
 from neuralls.composition.generation.dense_streaming import write_dense_streamed
 from neuralls.composition.generation.generation_log import log_strategy_rows
 from neuralls.composition.generation.split_pinning import pin_split, plan_split
+from neuralls.composition.generation.split_records import pinned_split_record
 from neuralls.composition.generation.streamed_write import StreamedDataset
 from neuralls.domain.generation.interfaces import FinalIterateSolverCallable
 from neuralls.domain.generation.provenance import describe_dataset_generation
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
+from neuralls.domain.matrix_identity import MatrixDigest
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
+from neuralls.domain.solver.models.matrix_members import matrix_members
 from neuralls.platform.config.models.data_models import SplitConfig
 from neuralls.platform.storage.dataset_hold import claim_from_readers, lock_build
 from neuralls.platform.storage.dataset_readers import load_described_matrix_sample_index
@@ -34,9 +37,16 @@ from neuralls.platform.storage.manifest_io import (
     save_dataset_manifest,
     stored_dataset_format,
 )
+from neuralls.platform.storage.matrix_members import write_matrix_members
 from neuralls.shared.device import ResourceUsage, track_resource_usage
 from neuralls.shared.digest import content_digest
-from neuralls.shared.types import DatasetFormat, MatrixFormat, MatrixReplication, SparsityPattern
+from neuralls.shared.types import (
+    DatasetFormat,
+    MatrixFormat,
+    MatrixReplication,
+    MatrixSampleId,
+    SparsityPattern,
+)
 
 _GENERATION_DEVICE = torch.device("cpu")
 
@@ -129,21 +139,26 @@ def _finish_dataset(
     manifest: DatasetManifest,
     presentation: DatasetPresentation,
     split: SplitConfig,
+    matrix_digests: Mapping[MatrixSampleId, MatrixDigest],
 ) -> None:
-    """Pin the freshly written dataset's split, then write its final manifest.
+    """Pin the freshly written dataset's split, record its members, then write its final manifest.
 
     Runs once the arrays are written. The manifest is last, so a build stopped before it leaves
-    the mark of an unfinished build and never new data that looks finished beside an older split.
+    the mark of an unfinished build and never new data that looks finished beside an older split
+    or the members of one.
 
     Args:
         dataset_dir: Directory holding the arrays just written.
         manifest: The manifest describing them.
         presentation: The dataset's finished scientific presentation.
         split: The partition to pin for the arrays' matrix bindings.
+        matrix_digests: Digest of each raw matrix the arrays were built from, by the id the
+            rows carry.
 
     Raises:
         DatasetProvenanceMismatchError: If the manifest records no sample count or one that
             differs from the rows the presentation says were generated.
+        MissingMatrixDigestError: A matrix of the split has no digest.
     """
     persisted_rows = manifest.matrix.logical_sample_count
     recorded_rows = presentation.generation.generated_rows
@@ -152,8 +167,11 @@ def _finish_dataset(
     # Every array lies in one container: `dataset.h5`, or the zarr group `dataset.zarr`.
     container = PurePosixPath(manifest.rhs.path).parts[0]
     stamp = DatasetStamp(presentation, content_digest(dataset_dir / container))
-    planned = plan_split(load_described_matrix_sample_index(dataset_dir, manifest), split)
+    matrix_sample_index = load_described_matrix_sample_index(dataset_dir, manifest)
+    planned = plan_split(matrix_sample_index, split)
     pin_split(dataset_dir, planned, split, FS_SPLIT_STORE)
+    record = pinned_split_record(dataset_dir, planned, matrix_sample_index, FS_SPLIT_STORE)
+    write_matrix_members(dataset_dir, matrix_members(record, matrix_digests))
     save_dataset_manifest(dataset_dir, replace(manifest, stamp=stamp))
 
 
@@ -219,7 +237,8 @@ def build_dataset(
     """Build a persisted dataset by streaming batches from the generator to storage.
 
     Always writes, replacing a dataset already there in place. The arrays come first, then the
-    split, then the final manifest with the provenance and the data's digest. The generation's
+    split, the members of each side of it by matrix digest, then the final manifest with the
+    provenance and the data's digest. The generation's
     cost is returned, not stored.
 
     Args:
@@ -263,5 +282,6 @@ def build_dataset(
             generation=describe_dataset_generation(spec, written.strategy_rows),
         ),
         split,
+        written.matrix_digests,
     )
     return GeneratedDataset(build.directory, usage())

@@ -5,6 +5,7 @@
 (* Files of <processed>/<id>:                                                   *)
 (*   data      dataset.h5, with the lock HDF5 takes on it while it is open      *)
 (*   split     split.json                                                       *)
+(*   members   members.json: the matrices on each side of the split, by digest  *)
 (*   manifest  manifest.json: the mark of an unfinished build, or the finished  *)
 (*             dataset's description                                            *)
 (*   build.lock, whose lock a build holds                                       *)
@@ -32,6 +33,7 @@ VARIABLES
     writer,          \* the build with dataset.h5 open for writing, or "free"
     readers,         \* the runs that hold dataset.h5 open for reading
     data, split,     \* the content of each file
+    members,
     dataFrom,        \* the build that last emptied dataset.h5
     manifest,        \* kind, content, the data digest it names, and when it was written
     changed,         \* the builds that have changed a file
@@ -42,7 +44,7 @@ VARIABLES
     used,            \* run -> every content it has read
     wrote            \* the runs that wrote their output
 
-files   == <<data, split, dataFrom, manifest, changed>>
+files   == <<data, split, members, dataFrom, manifest, changed>>
 locks   == <<buildLock, writer, readers>>
 building == <<digest, planned>>
 running == <<noted, notedSplit, there, worked, used, wrote>>
@@ -71,6 +73,7 @@ Init ==
     /\ \E built \in BOOLEAN :
          /\ data = (IF built THEN Whole("x") ELSE Missing)
          /\ split = data
+         /\ members = data
          /\ manifest = (IF built
                         THEN [kind |-> "finished", content |-> data, names |-> data, written |-> 0]
                         ELSE NoManifest)
@@ -172,7 +175,7 @@ WriteManifest(b) ==
        \/ Does(b, "FillManifest") /\ manifest' = Manifest("finished", Whole(makes[b]), digest[b])
     /\ Advance(b)
     /\ changed' = changed \cup {b}
-    /\ UNCHANGED <<makes, data, split, dataFrom, building, running>>
+    /\ UNCHANGED <<makes, data, split, members, dataFrom, building, running>>
 
 \* HDF5 empties the file before it asks for the lock, so also when it is refused.
 OpenData(b) ==
@@ -182,14 +185,14 @@ OpenData(b) ==
     /\ IF WriteRefused(b)
        THEN Ends(b, "stopped")
        ELSE Moves(b) /\ writer' = b /\ UNCHANGED <<buildLock, readers>>
-    /\ UNCHANGED <<makes, split, manifest, building, running>>
+    /\ UNCHANGED <<makes, split, members, manifest, building, running>>
 
 \* What two builds wrote into one file is no dataset.
 FillData(b) ==
     /\ Does(b, "FillData") /\ Moves(b)
     /\ data' = IF dataFrom = b THEN Whole(makes[b]) ELSE Torn(makes[b])
     /\ writer' = IF writer = b THEN "free" ELSE writer
-    /\ UNCHANGED <<makes, split, dataFrom, manifest, changed, buildLock, readers, building, running>>
+    /\ UNCHANGED <<makes, split, members, dataFrom, manifest, changed, buildLock, readers, building, running>>
 
 DigestData(b) ==
     /\ Does(b, "DigestData") /\ Advance(b)
@@ -209,7 +212,15 @@ WriteSplit(b) ==
        \/ Does(b, "FillSplit") /\ split' = planned[b]
     /\ Advance(b)
     /\ changed' = changed \cup {b}
-    /\ UNCHANGED <<makes, data, dataFrom, manifest, building, running>>
+    /\ UNCHANGED <<makes, data, members, dataFrom, manifest, building, running>>
+
+\* The members are those of the split the build planned.
+WriteMembers(b) ==
+    /\ \/ Does(b, "OpenMembers") /\ members' = Torn(makes[b])
+       \/ Does(b, "FillMembers") /\ members' = planned[b]
+    /\ Advance(b)
+    /\ changed' = changed \cup {b}
+    /\ UNCHANGED <<makes, data, split, dataFrom, manifest, building, running>>
 
 -----------------------------------------------------------------------------
 (* Running: hold_datasets, what the run reads, and its check                   *)
@@ -263,6 +274,13 @@ ReadSplit(r) ==
        ELSE Refuses(r) /\ UNCHANGED used
     /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, worked, wrote>>
 
+ReadMembers(r) ==
+    /\ Does(r, "ReadMembers")
+    /\ IF members.whole
+       THEN Advance(r) /\ Uses(r, members)
+       ELSE Refuses(r) /\ UNCHANGED used
+    /\ UNCHANGED <<makes, files, building, noted, notedSplit, there, worked, wrote>>
+
 \* A file that is not whole may fail to open, or give wrong numbers.
 ReadData(r) ==
     /\ Does(r, "ReadData")
@@ -295,10 +313,11 @@ Next ==
     \/ \E b \in Builds :
          \/ TakeBuildLock(b) \/ ReleaseBuildLock(b) \/ ClaimData(b) \/ ReleaseClaim(b)
          \/ WriteManifest(b) \/ OpenData(b) \/ FillData(b) \/ DigestData(b)
-         \/ ReadBindings(b) \/ WriteSplit(b)
+         \/ ReadBindings(b) \/ WriteSplit(b) \/ WriteMembers(b)
     \/ \E r \in Runs :
          \/ HoldData(r) \/ ReleaseData(r) \/ NoteManifest(r) \/ NoteSplit(r)
-         \/ ReadManifest(r) \/ ReadSplit(r) \/ ReadData(r) \/ Check(r) \/ WriteOutput(r)
+         \/ ReadManifest(r) \/ ReadSplit(r) \/ ReadMembers(r) \/ ReadData(r) \/ Check(r)
+         \/ WriteOutput(r)
     \/ AllEnded
 
 Spec == Init /\ [][Next]_vars
@@ -310,7 +329,8 @@ Spec == Init /\ [][Next]_vars
 FinishedDatasetIsOneBuild ==
     manifest.kind = "finished" =>
         /\ manifest.content.whole
-        /\ data = manifest.content /\ split = manifest.content /\ manifest.names = manifest.content
+        /\ data = manifest.content /\ split = manifest.content /\ members = manifest.content
+        /\ manifest.names = manifest.content
 
 \* Whatever a run read before it wrote its output was one whole dataset.
 OutputIsOfOneDataset ==

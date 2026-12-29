@@ -489,6 +489,7 @@ def open_batch_stream(
             matrix_sample_id=MatrixSampleId(inputs.binding.matrix_sample_id),
             matrix_norm_value=inputs.matrix.matrix_norm_value,
             alpha=inputs.matrix.alpha,
+            digest=inputs.matrix.digest,
         )
 
     def observe_binding(binding_index: int) -> None:

@@ -33,10 +33,16 @@ from neuralls.platform.config.unit_file import SharedUnit, unit_document
 from neuralls.platform.config.unit_writer import data_unit_document
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.generation_timing import dataset_timing_location
+from neuralls.platform.storage.matrix_members import MATRIX_MEMBERS_FILENAME
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SPLIT_FILENAME
 from neuralls.shared.types import DatasetId
 
-_OUT_FILES: Final = (HDF5_FILENAME, SPLIT_FILENAME, DATASET_MANIFEST_FILENAME)
+_OUT_FILES: Final = (
+    HDF5_FILENAME,
+    SPLIT_FILENAME,
+    MATRIX_MEMBERS_FILENAME,
+    DATASET_MANIFEST_FILENAME,
+)
 """The files a dataset stage writes into its dataset directory, in out order."""
 
 

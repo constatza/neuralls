@@ -42,6 +42,7 @@ from neuralls.platform.storage.manifest import (
     manifest_path_for,
 )
 from neuralls.platform.storage.manifest_io import read_dataset_manifest, read_dataset_version
+from neuralls.platform.storage.matrix_members import MATRIX_MEMBERS_FILENAME
 from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.digest import Digest, content_digest
 
@@ -118,7 +119,12 @@ def _write_again(path: Path) -> None:
 
 
 def _files(dataset: Path) -> dict[str, Digest]:
-    names = (HDF5_FILENAME, SPLIT_FILENAME, manifest_path_for(dataset).name)
+    names = (
+        HDF5_FILENAME,
+        SPLIT_FILENAME,
+        MATRIX_MEMBERS_FILENAME,
+        manifest_path_for(dataset).name,
+    )
     return {name: content_digest(dataset / name) for name in names}
 
 
@@ -224,19 +230,18 @@ def test_a_started_build_that_ends_early_leaves_a_dataset_no_run_accepts(dataset
 
 @pytest.mark.parametrize(
     "file",
-    [HDF5_FILENAME, SPLIT_FILENAME, manifest_path_for(Path()).name],
+    [HDF5_FILENAME, SPLIT_FILENAME, MATRIX_MEMBERS_FILENAME, manifest_path_for(Path()).name],
 )
 def test_a_dataset_a_killed_build_left_truncated_is_rebuilt(
     build: Build, dataset: Path, atomic_spec: DatasetSpec, file: str
 ) -> None:
-    reference = (dataset_content_digest(dataset), content_digest(dataset / SPLIT_FILENAME))
+    reference = (dataset_content_digest(dataset), _files(dataset))
     path = dataset / file
     path.write_bytes(path.read_bytes()[: path.stat().st_size // 2])
 
     build(atomic_spec)
 
-    rebuilt = (dataset_content_digest(dataset), content_digest(dataset / SPLIT_FILENAME))
-    assert rebuilt == reference
+    assert (dataset_content_digest(dataset), _files(dataset)) == reference
 
 
 def test_a_manifest_written_again_with_the_same_bytes_is_a_change(dataset: Path) -> None:

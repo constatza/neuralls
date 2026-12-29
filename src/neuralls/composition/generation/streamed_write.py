@@ -8,6 +8,7 @@ exactly those pieces so neither streaming module has to repeat them.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
 
@@ -19,11 +20,12 @@ from neuralls.domain.generation.ports import ArrayStore
 from neuralls.domain.generation.sample_writer import StrategyRowCount
 from neuralls.domain.generation.scalar_aggregate import ScaleSummary
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
+from neuralls.domain.matrix_identity import MatrixDigest
 from neuralls.platform.storage.archive_source import CachingArchiveSource
 from neuralls.platform.storage.dense_stream import StreamedManifestFacts
 from neuralls.platform.storage.manifest import DatasetManifest, DatasetScaling
 from neuralls.platform.storage.matrix_readers import read_dense_npy, read_matrix
-from neuralls.shared.types import LayoutType, MatrixFormat
+from neuralls.shared.types import LayoutType, MatrixFormat, MatrixSampleId
 
 _READERS = MatrixReaders(
     generic=partial(read_matrix, lazy=True),
@@ -38,10 +40,13 @@ class StreamedDataset:
     Attributes:
         manifest: The manifest describing the arrays, not yet stamped or written.
         strategy_rows: Rows each strategy wrote, as recorded by the sample writer.
+        matrix_digests: Digest of each raw matrix the rows bind, by matrix sample id. Not in the
+            manifest: training reads that file, and which matrix is which is no input of it.
     """
 
     manifest: DatasetManifest
     strategy_rows: tuple[StrategyRowCount, ...]
+    matrix_digests: Mapping[MatrixSampleId, MatrixDigest]
 
 
 def open_prepared_stream(

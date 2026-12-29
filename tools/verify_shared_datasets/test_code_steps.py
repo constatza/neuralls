@@ -47,6 +47,7 @@ from neuralls.platform.storage.dataset_hold import BUILD_LOCK_FILENAME, DatasetC
 from neuralls.platform.storage.generation_formats import HDF5_FILENAME
 from neuralls.platform.storage.manifest import DatasetGenerationIncompleteError
 from neuralls.platform.storage.manifest_io import read_dataset_manifest
+from neuralls.platform.storage.matrix_members import MATRIX_MEMBERS_FILENAME
 from neuralls.shared import digest
 from neuralls.shared.constants import DATASET_MANIFEST_FILENAME, SPLIT_FILENAME
 
@@ -60,6 +61,7 @@ _NAMES = {
     HDF5_FILENAME: "data",
     DATASET_MANIFEST_FILENAME: "manifest",
     SPLIT_FILENAME: "split",
+    MATRIX_MEMBERS_FILENAME: "members",
 }
 
 
@@ -222,6 +224,10 @@ def _build_steps(tokens: list[Token]) -> list[str]:
                 steps += ["OpenMark", "FillMark"]
             case ("write", "split"):
                 steps += ["OpenSplit", "FillSplit"]
+            case ("digest", "split"):
+                pass  # of the split this build has just written, for its members: changes nothing
+            case ("write", "members"):
+                steps += ["OpenMembers", "FillMembers"]
             case ("write", "final manifest"):
                 steps += ["OpenManifest", "FillManifest"]
             case unknown:
@@ -268,6 +274,8 @@ def _run_steps(tokens: list[Token]) -> list[str]:
                 steps.append("ReadManifest")
             case ("read", "split"):
                 steps.append("ReadSplit")
+            case ("read", "members"):
+                steps.append("ReadMembers")
             case ("read", "output"):
                 pass
             case (_, "output"):

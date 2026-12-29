@@ -436,7 +436,9 @@ above the file's `K` rows is capped at `K` per binding and reported as one `Rows
   (with the set of `ScaleField`s some binding disagreed on) and one `alpha` per matrix sample
   id, so its state grows with the number of distinct matrices, never with the number of
   bindings. A matrix seen twice with a different `alpha` raises `ConflictingMatrixScaleError`.
-  `ScaleSummary.matrix_scales` becomes the manifest's per-matrix factors and
+  `ScaleSummary.matrix_scales` becomes the manifest's per-matrix factors,
+  `ScaleSummary.matrix_digests` (the `domain/matrix_identity.py::matrix_digest` of each raw matrix, taken in
+  `matrix_cache.py` before scaling, where the raw matrix is last held) names the build's members, and
   `ScaleSummary.disagreements` goes to composition, which logs one warning per field
 - `notices.py`: the outcomes generation reports instead of logging: `RowsCapped` (a request its
   source could not fill, known at planning time) and `SolveNotice`, the closed union of what a

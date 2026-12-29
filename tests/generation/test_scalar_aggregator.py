@@ -1,4 +1,4 @@
-"""Cross-binding scalars: first matrix norm kept, one scale factor recorded per matrix."""
+"""Cross-binding facts: first matrix norm kept, one scale factor and one digest per matrix."""
 
 from __future__ import annotations
 
@@ -13,7 +13,11 @@ from neuralls.domain.generation.scalar_aggregate import (
     ScaleField,
     ScaleSummary,
 )
+from neuralls.domain.matrix_identity import MatrixDigest
 from neuralls.shared.types import MatrixSampleId
+
+_DIGEST_BY_ID = {4: MatrixDigest("4" * 64), 7: MatrixDigest("7" * 64)}
+_OTHER_DIGEST = MatrixDigest("0" * 64)
 
 
 @pytest.fixture
@@ -27,6 +31,7 @@ def make_binding_scale() -> Callable[..., BindingScale]:
             matrix_sample_id=MatrixSampleId(matrix_sample_id),
             matrix_norm_value=matrix_norm_value,
             alpha=alpha,
+            digest=_DIGEST_BY_ID.get(matrix_sample_id, _OTHER_DIGEST),
         )
 
     return _build
@@ -41,7 +46,12 @@ def test_scalar_aggregator_records_alpha_per_matrix_sample_id(
     aggregator.observe(make_binding_scale(matrix_sample_id=4, alpha=3.0))
 
     assert aggregator.result() == ScaleSummary(
-        matrix_norm=1.0, matrix_scales={MatrixSampleId(4): 3.0, MatrixSampleId(7): 5.0}
+        matrix_norm=1.0,
+        matrix_scales={MatrixSampleId(4): 3.0, MatrixSampleId(7): 5.0},
+        matrix_digests={
+            MatrixSampleId(4): _DIGEST_BY_ID[4],
+            MatrixSampleId(7): _DIGEST_BY_ID[7],
+        },
     )
 
 

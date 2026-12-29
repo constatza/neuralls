@@ -83,6 +83,9 @@ stages:
     - ${roots.processed}/cg10-ani-16k/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/cg10-ani-16k/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/cg10-ani-16k/manifest.json:
         cache: false
         persist: true
@@ -100,6 +103,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/cg10-ani-32k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-ani-32k/members.json:
         cache: false
         persist: true
     - ${roots.processed}/cg10-ani-32k/manifest.json:
@@ -121,6 +127,9 @@ stages:
     - ${roots.processed}/cg10-ani-64k/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/cg10-ani-64k/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/cg10-ani-64k/manifest.json:
         cache: false
         persist: true
@@ -138,6 +147,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/cg10-elasticity-16k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-elasticity-16k/members.json:
         cache: false
         persist: true
     - ${roots.processed}/cg10-elasticity-16k/manifest.json:
@@ -159,6 +171,9 @@ stages:
     - ${roots.processed}/cg10-elasticity-32k/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/cg10-elasticity-32k/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/cg10-elasticity-32k/manifest.json:
         cache: false
         persist: true
@@ -176,6 +191,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/cg10-elasticity-64k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/cg10-elasticity-64k/members.json:
         cache: false
         persist: true
     - ${roots.processed}/cg10-elasticity-64k/manifest.json:
@@ -197,6 +215,9 @@ stages:
     - ${roots.processed}/gaussian-cg0-45x15/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg0-45x15/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg0-45x15/manifest.json:
         cache: false
         persist: true
@@ -214,6 +235,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg0-45x15randomE/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-45x15randomE/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg0-45x15randomE/manifest.json:
@@ -235,6 +259,9 @@ stages:
     - ${roots.processed}/gaussian-cg0-93x31/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg0-93x31/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg0-93x31/manifest.json:
         cache: false
         persist: true
@@ -252,6 +279,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg0-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg0-rectangular-high-condition/manifest.json:
@@ -273,6 +303,9 @@ stages:
     - ${roots.processed}/gaussian-cg0-spheres-1000x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg0-spheres-1000x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg0-spheres-1000x/manifest.json:
         cache: false
         persist: true
@@ -290,6 +323,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg0-spheres-1x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg0-spheres-1x/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg0-spheres-1x/manifest.json:
@@ -311,6 +347,9 @@ stages:
     - ${roots.processed}/gaussian-cg0-spheres-50x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg0-spheres-50x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg0-spheres-50x/manifest.json:
         cache: false
         persist: true
@@ -328,6 +367,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg1-n1000-rectangular-high-condition/manifest.json:
@@ -349,6 +391,9 @@ stages:
     - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg1-n1120-spectral-3d-field/manifest.json:
         cache: false
         persist: true
@@ -366,6 +411,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg10-45x15/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-45x15/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg10-45x15/manifest.json:
@@ -387,6 +435,9 @@ stages:
     - ${roots.processed}/gaussian-cg10-45x15randomE/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg10-45x15randomE/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg10-45x15randomE/manifest.json:
         cache: false
         persist: true
@@ -404,6 +455,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg10-93x31/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-93x31/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg10-93x31/manifest.json:
@@ -425,6 +479,9 @@ stages:
     - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg10-n1000-rectangular-high-condition/manifest.json:
         cache: false
         persist: true
@@ -442,6 +499,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg10-n1120-spectral-3d-field/manifest.json:
@@ -463,6 +523,9 @@ stages:
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg10-rectangular-high-condition/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg10-rectangular-high-condition/manifest.json:
         cache: false
         persist: true
@@ -480,6 +543,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg10-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-spheres-1000x/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg10-spheres-1000x/manifest.json:
@@ -501,6 +567,9 @@ stages:
     - ${roots.processed}/gaussian-cg10-spheres-1x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg10-spheres-1x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg10-spheres-1x/manifest.json:
         cache: false
         persist: true
@@ -518,6 +587,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg10-spheres-50x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg10-spheres-50x/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg10-spheres-50x/manifest.json:
@@ -539,6 +611,9 @@ stages:
     - ${roots.processed}/gaussian-cg100-spheres-1000x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg100-spheres-1000x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg100-spheres-1000x/manifest.json:
         cache: false
         persist: true
@@ -556,6 +631,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-n1000-rectangular-high-condition/manifest.json:
@@ -577,6 +655,9 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg20-n1000-seed43-rectangular-high-condition/manifest.json:
         cache: false
         persist: true
@@ -594,6 +675,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-n1000-seed44-rectangular-high-condition/manifest.json:
@@ -615,6 +699,9 @@ stages:
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg20-n1120-spectral-3d-field/manifest.json:
         cache: false
         persist: true
@@ -632,6 +719,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-n2230-spectral-3d-field/manifest.json:
@@ -653,6 +743,9 @@ stages:
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg20-n280-spectral-3d-field/manifest.json:
         cache: false
         persist: true
@@ -670,6 +763,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-n4460-spectral-3d-field/manifest.json:
@@ -691,6 +787,9 @@ stages:
     - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg20-n560-spectral-3d-field/manifest.json:
         cache: false
         persist: true
@@ -708,6 +807,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition/manifest.json:
@@ -729,6 +831,9 @@ stages:
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-2000/manifest.json:
         cache: false
         persist: true
@@ -746,6 +851,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-250/manifest.json:
@@ -767,6 +875,9 @@ stages:
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg20-rectangular-high-condition-500/manifest.json:
         cache: false
         persist: true
@@ -784,6 +895,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg20-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg20-spectral-3d-field/manifest.json:
@@ -805,6 +919,9 @@ stages:
     - ${roots.processed}/gaussian-cg20-spheres-1000x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg20-spheres-1000x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg20-spheres-1000x/manifest.json:
         cache: false
         persist: true
@@ -822,6 +939,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg40-n1000-rectangular-high-condition/manifest.json:
@@ -843,6 +963,9 @@ stages:
     - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg40-n1120-spectral-3d-field/manifest.json:
         cache: false
         persist: true
@@ -860,6 +983,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg40-n4460-spectral-3d-field/manifest.json:
@@ -881,6 +1007,9 @@ stages:
     - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg5-n1000-rectangular-high-condition/manifest.json:
         cache: false
         persist: true
@@ -898,6 +1027,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg5-n1120-spectral-3d-field/manifest.json:
@@ -919,6 +1051,9 @@ stages:
     - ${roots.processed}/gaussian-cg50-45x15/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg50-45x15/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg50-45x15/manifest.json:
         cache: false
         persist: true
@@ -936,6 +1071,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg50-45x15randomE/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-45x15randomE/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg50-45x15randomE/manifest.json:
@@ -957,6 +1095,9 @@ stages:
     - ${roots.processed}/gaussian-cg50-93x31/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg50-93x31/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg50-93x31/manifest.json:
         cache: false
         persist: true
@@ -974,6 +1115,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg50-rectangular-high-condition/manifest.json:
@@ -995,6 +1139,9 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-1000x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg50-spheres-1000x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg50-spheres-1000x/manifest.json:
         cache: false
         persist: true
@@ -1012,6 +1159,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg50-spheres-1x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-cg50-spheres-1x/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-cg50-spheres-1x/manifest.json:
@@ -1033,6 +1183,9 @@ stages:
     - ${roots.processed}/gaussian-cg50-spheres-50x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-cg50-spheres-50x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-cg50-spheres-50x/manifest.json:
         cache: false
         persist: true
@@ -1050,6 +1203,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-eval-45x15randomE/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-45x15randomE/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-eval-45x15randomE/manifest.json:
@@ -1071,6 +1227,9 @@ stages:
     - ${roots.processed}/gaussian-eval-ani-16k/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-eval-ani-16k/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-eval-ani-16k/manifest.json:
         cache: false
         persist: true
@@ -1088,6 +1247,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-eval-ani-32k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-ani-32k/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-eval-ani-32k/manifest.json:
@@ -1109,6 +1271,9 @@ stages:
     - ${roots.processed}/gaussian-eval-ani-64k/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-eval-ani-64k/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-eval-ani-64k/manifest.json:
         cache: false
         persist: true
@@ -1126,6 +1291,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-eval-elasticity-16k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-elasticity-16k/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-eval-elasticity-16k/manifest.json:
@@ -1147,6 +1315,9 @@ stages:
     - ${roots.processed}/gaussian-eval-elasticity-32k/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/gaussian-eval-elasticity-32k/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/gaussian-eval-elasticity-32k/manifest.json:
         cache: false
         persist: true
@@ -1164,6 +1335,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-eval-elasticity-64k/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/gaussian-eval-elasticity-64k/members.json:
         cache: false
         persist: true
     - ${roots.processed}/gaussian-eval-elasticity-64k/manifest.json:
@@ -1185,6 +1359,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-45x15/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-45x15/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-45x15/manifest.json:
         cache: false
         persist: true
@@ -1202,6 +1379,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-45x15randomE/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-45x15randomE/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-45x15randomE/manifest.json:
@@ -1223,6 +1403,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-93x31/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-93x31/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-93x31/manifest.json:
         cache: false
         persist: true
@@ -1240,6 +1423,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k1-n1120-spectral-3d-field/manifest.json:
@@ -1261,6 +1447,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-k10-n1120-spectral-3d-field/manifest.json:
         cache: false
         persist: true
@@ -1278,6 +1467,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k10-spheres-1000x/manifest.json:
@@ -1299,6 +1491,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-k100-spheres-1000x/manifest.json:
         cache: false
         persist: true
@@ -1316,6 +1511,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k20-n1120-spectral-3d-field/manifest.json:
@@ -1337,6 +1535,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-k20-n2230-spectral-3d-field/manifest.json:
         cache: false
         persist: true
@@ -1354,6 +1555,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k20-n280-spectral-3d-field/manifest.json:
@@ -1375,6 +1579,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-k20-n4460-spectral-3d-field/manifest.json:
         cache: false
         persist: true
@@ -1392,6 +1599,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k20-n560-spectral-3d-field/manifest.json:
@@ -1413,6 +1623,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-k20-spheres-1000x/manifest.json:
         cache: false
         persist: true
@@ -1430,6 +1643,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k40-n1120-spectral-3d-field/manifest.json:
@@ -1451,6 +1667,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-k40-n4460-spectral-3d-field/manifest.json:
         cache: false
         persist: true
@@ -1468,6 +1687,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-k5-n1120-spectral-3d-field/manifest.json:
@@ -1489,6 +1711,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-k50-spheres-1000x/manifest.json:
         cache: false
         persist: true
@@ -1506,6 +1731,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu1-n1000-rectangular-high-condition/manifest.json:
@@ -1527,6 +1755,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-nu10-n1000-rectangular-high-condition/manifest.json:
         cache: false
         persist: true
@@ -1544,6 +1775,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-rectangular-high-condition/manifest.json:
@@ -1565,6 +1799,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed43-rectangular-high-condition/manifest.json:
         cache: false
         persist: true
@@ -1582,6 +1819,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-n1000-seed44-rectangular-high-condition/manifest.json:
@@ -1603,6 +1843,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-2000/manifest.json:
         cache: false
         persist: true
@@ -1620,6 +1863,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-250/manifest.json:
@@ -1641,6 +1887,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-500/manifest.json:
         cache: false
         persist: true
@@ -1658,6 +1907,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu20-rectangular-high-condition-5000/manifest.json:
@@ -1679,6 +1931,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-nu40-n1000-rectangular-high-condition/manifest.json:
         cache: false
         persist: true
@@ -1696,6 +1951,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-nu5-n1000-rectangular-high-condition/manifest.json:
@@ -1717,6 +1975,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-rectangular-high-condition/manifest.json:
         cache: false
         persist: true
@@ -1736,6 +1997,9 @@ stages:
     - ${roots.processed}/smoother-filtered-probes-spheres-1x/split.json:
         cache: false
         persist: true
+    - ${roots.processed}/smoother-filtered-probes-spheres-1x/members.json:
+        cache: false
+        persist: true
     - ${roots.processed}/smoother-filtered-probes-spheres-1x/manifest.json:
         cache: false
         persist: true
@@ -1753,6 +2017,9 @@ stages:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-spheres-50x/split.json:
+        cache: false
+        persist: true
+    - ${roots.processed}/smoother-filtered-probes-spheres-50x/members.json:
         cache: false
         persist: true
     - ${roots.processed}/smoother-filtered-probes-spheres-50x/manifest.json:

@@ -1,10 +1,11 @@
-"""Per-matrix-sample scaling cache: scale and measure a matrix once per sample id."""
+"""Per-matrix-sample scaling cache: scale, measure and name a matrix once per sample id."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from neuralls.domain.matrix_identity import MatrixDigest, matrix_digest
 from neuralls.domain.normalization import matrix_norm as system_matrix_norm
 from neuralls.domain.normalization import scale_factor, scale_matrix
 from neuralls.shared.types import MatrixFormat, MatrixNormType, SystemMatrix
@@ -23,11 +24,13 @@ class _CachedMatrix:
             (dense ndarray or CSR; CSR is never densified).
         alpha: The scalar the raw matrix (and any archived RHS) is divided by.
         matrix_norm_value: Norm of the scaled matrix.
+        digest: Digest of the raw matrix, taken here because the raw matrix is not kept.
     """
 
     matrix_norm: SystemMatrix
     alpha: float
     matrix_norm_value: float
+    digest: MatrixDigest
 
 
 def _cached_matrix_loader(
@@ -60,6 +63,7 @@ def _cached_matrix_loader(
             matrix_norm=scaled,
             alpha=alpha,
             matrix_norm_value=system_matrix_norm(scaled, MatrixNormType(spec.matrix_norm_type)),
+            digest=matrix_digest(raw_matrix),
         )
 
     def _get_matrix(sample_id: int) -> _CachedMatrix:

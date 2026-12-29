@@ -67,10 +67,11 @@ def write_dense_streamed(
         release_after_failure(store)
         raise
     layout = LayoutType.BROADCAST_SINGLE if stream.single_matrix else LayoutType.MANY_MATRICES
+    scale_summary = logged_scale_summary(stream)
     manifest = dense_stream_manifest(
-        dataset_format, artifacts, manifest_facts(spec, logged_scale_summary(stream), layout)
+        dataset_format, artifacts, manifest_facts(spec, scale_summary, layout)
     )
-    return StreamedDataset(manifest, artifacts.strategy_rows)
+    return StreamedDataset(manifest, artifacts.strategy_rows, scale_summary.matrix_digests)
 
 
 def _dense_lookup(matrix_for: Callable[[int], SystemMatrix]) -> MatrixLookup:

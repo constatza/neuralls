@@ -98,14 +98,15 @@ def write_csr_streamed(
         release_after_failure(store)
         _close_after_failure(csr_writer)
         raise
+    scale_summary = logged_scale_summary(stream)
     manifest = csr_stream_manifest(
         dataset_dir,
         dataset_format,
         artifacts,
-        manifest_facts(spec, logged_scale_summary(stream), summary.layout),
+        manifest_facts(spec, scale_summary, summary.layout),
         summary,
     )
-    return StreamedDataset(manifest, artifacts.strategy_rows)
+    return StreamedDataset(manifest, artifacts.strategy_rows, scale_summary.matrix_digests)
 
 
 def _write_batches(

@@ -12,6 +12,8 @@ BuildSteps ==
       "ReadBindings",
       "OpenSplit",
       "FillSplit",
+      "OpenMembers",
+      "FillMembers",
       "OpenManifest",
       "FillManifest",
       "ReleaseBuildLock">>

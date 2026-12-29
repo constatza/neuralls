@@ -23,7 +23,16 @@ def stage_tuple(stage: Stage) -> tuple[object, ...]:
 
 
 def dataset_files(dataset_id: str) -> tuple[str, ...]:
+    """The files of a dataset every stage that runs on its rows reads."""
     return tuple(
         f"${{roots.processed}}/{dataset_id}/{file}"
         for file in ("dataset.h5", "split.json", "manifest.json")
+    )
+
+
+def dataset_outs(dataset_id: str) -> tuple[str, ...]:
+    """Every file a dataset stage writes into its dataset directory, in out order."""
+    return tuple(
+        f"${{roots.processed}}/{dataset_id}/{file}"
+        for file in ("dataset.h5", "split.json", "members.json", "manifest.json")
     )
