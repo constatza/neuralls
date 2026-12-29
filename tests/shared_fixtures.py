@@ -246,15 +246,13 @@ def single_matrix_dataset(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def pin_test_fold() -> Callable[[Path, tuple[int, ...]], None]:
-    """Write a `split.json` holding out the given rows, as generation would."""
-    from dlkit.infrastructure.io.index import save_split_indices
+    """Pin a split holding out the given rows of a built dataset."""
     from dlkit.infrastructure.types.split import IndexSplit
 
+    from tests.dataset_support import repin_split
+
     def _pin(dataset_dir: Path, test_rows: tuple[int, ...]) -> None:
-        save_split_indices(
-            IndexSplit(train=(), validation=(), test=test_rows, predict=None),
-            dataset_dir / "split.json",
-        )
+        repin_split(dataset_dir, IndexSplit(train=(), validation=(), test=test_rows, predict=None))
 
     return _pin
 

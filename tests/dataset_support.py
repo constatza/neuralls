@@ -10,6 +10,8 @@ from pathlib import Path
 import h5py
 import numpy as np
 import zarr
+from dlkit.infrastructure.io.index import save_split_indices
+from dlkit.infrastructure.types.split import IndexSplit
 from scipy.sparse import csr_array
 
 from neuralls.composition.generation.dataset_builder import (
@@ -18,8 +20,11 @@ from neuralls.composition.generation.dataset_builder import (
     start_build,
 )
 from neuralls.composition.generation.dataset_plan import plan_dataset
+from neuralls.composition.generation.default_services import FS_SPLIT_STORE
+from neuralls.composition.generation.split_records import pinned_split_record
 from neuralls.domain.generation.specs import DatasetSpec, SourceSpec
 from neuralls.domain.presentation.provenance import DatasetPresentation, DatasetSourceProvenance
+from neuralls.domain.solver.models.matrix_members import matrix_members
 from neuralls.platform.config.models.data_models import DataConfigFile, SplitConfig
 from neuralls.platform.sparse_io.components import to_scipy
 from neuralls.platform.sparse_io.protocol import SparseLocation
@@ -27,6 +32,7 @@ from neuralls.platform.sparse_io.registry import reader_for
 from neuralls.platform.storage.dataset_readers import (
     DatasetArtifacts,
     ResolvedDatasetArtifact,
+    load_matrix_sample_index,
     resolve_dataset_artifacts,
 )
 from neuralls.platform.storage.manifest import (
@@ -39,10 +45,22 @@ from neuralls.platform.storage.manifest_io import (
     read_dataset_manifest,
     save_dataset_manifest,
 )
+from neuralls.platform.storage.matrix_members import (
+    decode_matrix_members,
+    matrix_members_path,
+    write_matrix_members,
+)
+from neuralls.shared.constants import SPLIT_FILENAME
 from neuralls.shared.digest import Digest, canonical_digest
 from neuralls.shared.scientific_description.models import ScientificDescription
 from neuralls.shared.system_scaling import NoScaling
-from neuralls.shared.types import DatasetFormat, MatrixFormat, MatrixReplication, SparsityPattern
+from neuralls.shared.types import (
+    DatasetFormat,
+    MatrixFormat,
+    MatrixReplication,
+    MatrixSampleId,
+    SparsityPattern,
+)
 from tests.digest_support import RowSliceable, array_digest
 
 DEFAULT_TEST_PROBLEM = DatasetSourceProvenance(ScientificDescription("Test problem"))
@@ -222,3 +240,19 @@ def dataset_content_digest(data_dir: Path) -> Digest:
     }
     digests["matrix"] = _matrix_digest(artifacts.matrix)
     return canonical_digest(digests)
+
+
+def repin_split(dataset_dir: Path, split: IndexSplit) -> None:
+    """Pin ``split`` for a built dataset with the members of its sides, as a build would."""
+    path = matrix_members_path(dataset_dir)
+    built = decode_matrix_members(path.read_text(encoding="utf-8"), path)
+    digests = {
+        MatrixSampleId(matrix_id): digest
+        for side in (built.fit, built.held_out)
+        for matrix_id, digest in side.items()
+    }
+    save_split_indices(split, dataset_dir / SPLIT_FILENAME)
+    record = pinned_split_record(
+        dataset_dir, split, load_matrix_sample_index(dataset_dir), FS_SPLIT_STORE
+    )
+    write_matrix_members(dataset_dir, matrix_members(record, digests))

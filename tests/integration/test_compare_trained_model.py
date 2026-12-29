@@ -15,11 +15,11 @@ from pathlib import Path
 import pytest
 import tomli_w
 import torch
-from dlkit.infrastructure.io.index import save_split_indices
 from dlkit.infrastructure.types.split import IndexSplit
 from mlflow.tracking import MlflowClient
 from tests.case_run_support import compare_case
 from tests.comparison_support import write_dataset_config
+from tests.dataset_support import repin_split
 from torchalg.preconditioners.base import Preconditioner
 
 from neuralls.composition.assignments.compare_inputs import MissingCompareInputsError
@@ -113,10 +113,7 @@ def case_path(
     pin_test_fold(solutions, (0, 1, 2, 3))
     training = neuralls_settings.processed_dir / "training"
     single_matrix_dataset.rename(training)
-    save_split_indices(
-        IndexSplit(train=(0, 1), validation=(2,), test=(3,), predict=None),
-        training / "split.json",
-    )
+    repin_split(training, IndexSplit(train=(0, 1), validation=(2,), test=(3,), predict=None))
     case_dir = checkout / "cases"
     (case_dir / "datasets").mkdir(parents=True)
     (case_dir / "jobs").mkdir()
