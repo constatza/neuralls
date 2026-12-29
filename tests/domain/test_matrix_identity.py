@@ -63,17 +63,23 @@ def test_every_layout_of_one_matrix_has_its_dense_digest(dense: np.ndarray, layo
     assert matrix_digest(other) == matrix_digest(dense)
 
 
-def test_another_value_or_shape_is_another_digest(dense: np.ndarray) -> None:
-    changed = dense.copy()
-    changed[0, 0] = 5.0
-    digests = {
-        matrix_digest(dense),
-        matrix_digest(changed),
-        matrix_digest(np.zeros((3, 3))),
-        matrix_digest(np.zeros((4, 4))),
-    }
+@pytest.fixture
+def distinct(dense: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Matrices differing in a value or in shape; the last is the float32 copy of the one before."""
+    tenths = np.array([[0.1, -0.2], [-0.2, 0.3]])
+    return (
+        dense,
+        dense + np.diag([1.0, 0.0, 0.0]),
+        np.zeros((3, 3)),
+        np.zeros((4, 4)),
+        tenths,
+        tenths.astype(np.float32),
+    )
 
-    assert len(digests) == 4
+
+def test_another_value_or_shape_is_another_digest(distinct: tuple[np.ndarray, ...]) -> None:
+    """A float32 copy that rounds a value is another matrix."""
+    assert len({matrix_digest(matrix) for matrix in distinct}) == len(distinct)
 
 
 def test_a_digest_is_64_lowercase_hex_digits() -> None:

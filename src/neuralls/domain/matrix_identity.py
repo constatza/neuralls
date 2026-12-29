@@ -58,9 +58,10 @@ def matrix_digest(matrix: SystemMatrix) -> MatrixDigest:
 
     The canonical form is CSR in float64 with duplicate entries summed, stored zeros dropped and
     column indices ascending, hashed as its shape, row pointers, column indices and values in
-    little-endian 64-bit words. A dense array, a CSR matrix with unsorted indices or stored
-    zeros and a float32 copy of one matrix so all hash alike, while the shape keeps an empty
-    3 by 3 matrix apart from an empty 4 by 4 one.
+    little-endian 64-bit words. Two matrices so hash alike exactly when they have one shape and
+    their nonzero entries are bitwise equal in float64: a dense array and a CSR matrix with
+    unsorted indices or stored zeros do, and a matrix rounded to float32 only where rounding
+    changed no value, so one holding 0.1 has another digest than its float32 copy.
 
     Args:
         matrix: The raw matrix, before any scaling: two datasets that scale one matrix
