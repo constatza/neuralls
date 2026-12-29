@@ -242,7 +242,8 @@ since it may not delete it.
   run total for archive pairs, per binding for a solution file); `render_solve_notice` matches
   every `SolveNotice` variant exhaustively.
 
-Both writers return a `StreamedDataset`: the manifest of the arrays, not yet written, and the
+Both writers return a `StreamedDataset`: the manifest of the arrays, not yet written, the digest of
+each raw matrix the rows bind (`matrix_digests`, from the stream's `ScaleSummary`) and the
 per-strategy row counts that `SampleWriter` recorded from the batches it actually wrote; `build_dataset` turns them into the dataset's provenance, so nothing is recomputed
 from the spec. `source_provenance` is a required argument, filled from the required
 `[source] problem` (generation refuses to start without it, naming the config). Once
@@ -329,7 +330,10 @@ dataset's `matrix_sample_index` and its config's `[split]` section
 `SplitStore` port (`generation/ports.py`; `platform/storage/split_store.py::FsSplitStore`
 keeps `split.json` in the dataset directory, written in place in the JSON DLKit's reader
 takes, never through DLKit's rename-based writer; wired as `default_services.FS_SPLIT_STORE`)
-as part of the build (`dataset_builder.py::_finish_dataset`), before the final manifest. It
+as part of the build (`dataset_builder.py::_finish_dataset`), before the final manifest. Between the
+two the build writes `members.json` (`platform/storage/matrix_members.py`): the split record of the
+split just pinned (`generation/split_records.py::pinned_split_record`, which the report also builds
+its `splits.toml` from) named by matrix digest, `MatrixMembers(fit, held_out)`. `pin_split`
 always writes and never reads the stored split, which an interrupted build may have cut short;
 an unchanged split gives the same bytes. `[split]` changes no generated
 byte; training and comparison identities include the split file's content digest, so a changed split

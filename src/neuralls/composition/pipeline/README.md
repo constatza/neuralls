@@ -121,7 +121,7 @@ one `<case>/<config>` are `DuplicateExperimentError`.
   (`domain/generation/sample_ids.py::index_matched_files`), and a `first_n`
   sweep of a case over it must select at most that many: else (`family_slices.py`)
   `FamilySliceError(reason, dataset, held_out=, declared=)`, `reason`
-  `samples_not_held_out_count` or `first_n_above_held_out_count`. Outs: `dataset.h5`, `split.json` and
+  `samples_not_held_out_count` or `first_n_above_held_out_count`. Outs: `dataset.h5`, `split.json`, `members.json` and
   `manifest.json` in `<[output] data_dir, else ${roots.processed}>/<id>/`, uncached, and the
   cached `timings/datasets/<id>.toml`.
 - `train-<assignment>`: one stage per assignment dlkit trains (`assignments/train_units.py::train_units`). Deps: its unit, then every
@@ -141,7 +141,9 @@ one `<case>/<config>` are `DuplicateExperimentError`.
   `stage_start.py::start_stage`.
 - `compare-<method>`: one stage per compare method (`assignments/compare_units.py::compare_units`). Deps: its unit, the dataset and job
   units it cites, then every input from `compare_inputs`: `dataset.h5`, `split.json` and
-  `manifest.json` of each matrix dataset and each fit dataset, `split.json` and `manifest.json`
+  `manifest.json` of each matrix dataset and each fit dataset, `members.json` of each fit or training dataset
+  and each other dataset the method is evaluated on (`comparison/member_separation.py::member_dataset_dirs`; none
+  for a method fitted on nothing or only on the dataset it is evaluated on), `split.json` and `manifest.json`
   of each dataset a loaded model was trained on (its fit record must match that split and
   the data digest of that manifest, which also presents the method), each such model's checkpoint and fit record (a train stage's outs,
   so DVC compares after training), and the vector files of `raw_lhs` and `raw_rhs` RHS sources; then `pipeline/code/compare.toml`,
@@ -158,6 +160,8 @@ one `<case>/<config>` are `DuplicateExperimentError`.
   (each a compare stage's out, so DVC runs the report after them), `dataset.h5` and `split.json`
   of each of the unit's datasets and each fit dataset, whose pinned splits `splits.toml` records,
   the fit record of each trained model a method loads, `manifest.json` of each training dataset,
+  `members.json` of each fit or training dataset and of every other dataset of the unit (which of them a method
+  was evaluated on is in its result, so the report declares all and reads those),
   and `timings/datasets/<id>.toml` of each fit and training dataset, whose generation time the
   method's offline cost charges a share of (a fit dataset in no case's datasets has no stage writing its timing:
   `FitDatasetNotRenderedError(stage, path)`); then `pipeline/code/report.toml` and
@@ -234,10 +238,10 @@ recipe assignment (`fit_dataset_dirs`, from `compare_units.py::case_method_specs
 loads trained models adds each model's checkpoint and fit record (`trained_models`, from the
 `TrainedModels` of the case config: `assignments/case_models.py::case_trained_models`) and the
 `TRAINING_DATASET_FILES_READ` (`split.json`, `manifest.json`) of each dataset a model was trained
-on.
+on. `member_dataset_dirs` are the datasets whose `members.json` the fit-and-evaluation check reads.
 
 `assignments/report_inputs.py::report_inputs(unit, config_dir, settings, *, checkout, target) ->
-ReportInputs(methods, dataset_dirs, fit_timings, fit_records)` is the one resolver of what a report
+ReportInputs(methods, dataset_dirs, fit_timings, fit_records, member_dataset_dirs)` is the one resolver of what a report
 stage reads besides its unit: the render declares `ReportInputs.files` and
 `assignments/comparison_report.py::run_report_unit` reads exactly what it lists. `methods` holds
 one `ReportedMethodInput(config, source, result)` per method of the case, in case order: the

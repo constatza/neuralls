@@ -16,7 +16,7 @@ For example, suppose a build released its lock as soon as it had marked the data
 
 1. Build 1 marks the dataset and releases the lock.
 2. Build 2 takes the lock and marks the dataset too.
-3. Build 1 writes its data, split and final manifest: the dataset looks finished.
+3. Build 1 writes its data, split, members and final manifest: the dataset looks finished.
 4. Build 2 empties `dataset.h5` and is killed. The manifest still says the dataset is finished.
 
 An ordinary test only catches this if someone thinks to write that exact order of events.
@@ -32,7 +32,7 @@ The order of steps comes from the code, so moving a line in the code moves it in
 
 | Promise | Name in the model |
 |---|---|
-| A dataset whose manifest says it is finished is whole, and its data, split and manifest are of one build. | `FinishedDatasetIsOneBuild` |
+| A dataset whose manifest says it is finished is whole, and its data, split, members and manifest are of one build. | `FinishedDatasetIsOneBuild` |
 | A run writes output only if all it read was one whole dataset. | `OutputIsOfOneDataset` |
 | A build refused with `DatasetInUseError` changed nothing. | `RefusedBuildChangedNothing` |
 | No build stops a run that has begun to read the data, if `dataset.h5` was there when the run started. | `NoRunWorksInVain` |
@@ -78,7 +78,7 @@ Run the check after changing any of this.
 | `HoldData`, `ReleaseData` | `platform/storage/dataset_hold.py::hold_datasets` |
 | `NoteManifest`, `NoteSplit` | `platform/storage/dataset_hold.py::_start_on` |
 | `CheckManifest`, `CheckSplit` | `platform/storage/dataset_hold.py::DatasetHold.require_unchanged`; the first `CheckManifest` is in `_start_on` |
-| `ReadManifest`, `ReadSplit`, `ReadData`, `WriteOutput` | `composition/assignments/compare_method.py::run_compare_unit` |
+| `ReadManifest`, `ReadSplit`, `ReadMembers`, `ReadData`, `WriteOutput` | `composition/assignments/compare_method.py::run_compare_unit` |
 
 Paths are under `src/neuralls/`.
 
@@ -94,6 +94,7 @@ Paths are under `src/neuralls/`.
 
 - It assumes `build.lock` works. Where a file system ignores that lock, two overlapping builds can corrupt a dataset, and no check in the code notices. Try the locks on a new share before generating on it.
 - The steps of a run come from a compare. Training, evaluation and the report use the same hold and the same check, which `tests/integration/test_dataset_rebuilt_during_run.py` tests, but their own order of reads is not modelled.
+- The compare the steps come from fits on no other dataset, so it reads no `members.json` and the saved order has no `ReadMembers`. A compare that does reads the file of a held dataset after it noted the manifest, like the split; the members of a training dataset, which is not held, are read like that dataset's split and manifest.
 - The steps of a build come from an HDF5 dataset, dense and CSR. A zarr build is assumed to take the same order.
 - `CheckSplit` could be left out and every promise would still hold: a build replaces the manifest before the split, so `CheckManifest` notices first. The code keeps it for a split changed by hand.
 - A build killed while it has `dataset.h5` claimed leaves one byte of the file different (HDF5's mark of a file open for writing), although the model says the claim changes nothing. The manifest then still says the dataset is finished, and the file's digest no longer matches the one it names.
